@@ -103,8 +103,7 @@ The first settle of a world takes 1.5 to 2 times as long (it finds the lift of t
 again over the whole grid (`Terrain::built`: 0.26, 1.0 and 4.2 million samples at 32, 64 and 128): the flood that
 finds each sample's way down (`space::drain::flood`) is 60 to 70 % of that and every sample's way and pond can change
 with one sample's height, so it cannot work on the box of the edit and give the same world. What reads the box alone
-is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`). At 128 a settle is longer
-than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
+is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`).
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|

@@ -151,6 +151,8 @@ export const SHOCK_SEEN_S = 3.8;
 export const SOFT_SIDE_PX = 4;
 /** Cloud clock rate in a near view (lib/shower.wgsl). */
 export const CLOUD_NEAR_RATE = 2.5;
+/** How far the ground a meteor struck glows, crater radii (meteor.wgsl, air-meteor.ts). */
+export const CRATER_GLOW_RADII = 1.1;
 /** A meteor cloud lasts this many seconds (lib/shower.wgsl). */
 export const CLOUD_S = 40.0;
 /** View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl). */

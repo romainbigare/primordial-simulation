@@ -2,10 +2,11 @@
 // it, one every few tenths of a second, each seen falling for about a second. Where one strikes land the core cuts its
 // crater and heats the ground about it; where it strikes standing liquid it cuts its crater in the floor and raises
 // rings of waves (wasm/src/edit/make.rs `impact`: `Act::Impact`, `Act::Heat`; the waves are the Tsunami's, god-wave.ts
-// `WaveRun.launch`, which call the core's surge, `Act::Surge`, where they come ashore). Every `SETTLE_EVERY_S` a landing
-// asks the world to settle at once, the stroke going on, so the map shows the world's own craters, scorched ground and
-// fire as the shower falls (front.ts). Let go, no more fall; those in the air still land and their waves arrive, then the
-// stroke settles. This holds the bodies and their timing and writes them as events (tool-events.ts): a `rock` while it
+// `WaveRun.launch`, which call the core's surge, `Act::Surge`, where they come ashore). Each crater is cut and its ground
+// heated at its landing; the laws settle twice at most: once within the stroke at its first landing on land, as for any
+// fire lit (events.ts `stir`), so that fire burns while the shower falls, and when the stroke is quiet, where the later
+// landings' fires begin, each from its own place (front.ts). Let go, no more fall; those in the air still land and their
+// waves arrive, then the stroke settles. This holds the bodies and their timing and writes them as events (tool-events.ts): a `rock` while it
 // falls, an `impact` once it landed. Every draw is from the stroke's seed (seed.ts), so the same stroke falls the same.
 import type { Probe } from './god-types';
 import { Airborne } from './airborne';
@@ -16,21 +17,21 @@ import type { Point } from './stroke';
 
 /** A body of the shower: where it lands (squares), its crater's radius and depth (m), its seed word, when it landed (s;
  * 0: not yet), whether it strikes standing liquid (null: not known yet; the core's answer is the last word, `afloat`),
- * when its waves were raised (s; 0: none, -1: they are done), its event while it falls and the event of its blast. */
+ * when its waves were raised (s; 0: none, -1: they are done), whether a fire of the map has grown from it (`sites`), its event while it falls and the event of its blast. */
 export interface Meteor {
-  at: Point; craterM: number; depthM: number; seed: number; hit: number; wet: boolean | null; splashed: number;
+  at: Point; craterM: number; depthM: number; seed: number; hit: number; wet: boolean | null; splashed: number; grown: boolean;
   rock: ToolEvent; impact: { id: number; e: ToolEvent } | null;
 }
 
 /** What the shower asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m);
  * the part of the map in view (squares: west, north, east, south; null: not drawn yet); what lies under a place (the
- * core's `probe`); that a body landed (its impact sent to the core; `settle`: the world settles after it); and that a body
+ * core's `probe`); that a body landed (its impact sent to the core); and that a body
  * in the liquid raises its waves (they flood the shores they reach, god-floods.ts). */
 export interface ShowerHooks {
   where(): Point | null; radiusM(): number; squareM(): number;
   view(): [number, number, number, number] | null;
   probe(at: Point, answer: (p: Probe) => void): void;
-  impact(m: Meteor, settle: boolean): void; waves(m: Meteor, travelS: number): void;
+  impact(m: Meteor): void; waves(m: Meteor, travelS: number): void;
 }
 
 /** A crater's radius is this share of the brush's radius (no less than `CRATER_LEAST_M`), times a draw between
@@ -47,9 +48,6 @@ const RADIANT_SPREAD = 0.35;
 /** Where the view is narrower than the brush, this share of the bodies fall within the view (most of the shower is
  * seen wherever one looks); the rest anywhere under the brush. Tries at a place in the view before giving up. */
 const IN_VIEW = 0.7, IN_VIEW_TRIES = 24;
-/** A landing asks the world to settle at once (its craters built, its fire lit) when this long passed since the last
- * that did, s: often enough that the world's own fire runs with the shower, seldom enough for the core to keep up. */
-const SETTLE_EVERY_S = 1.5;
 /** Where the core has not answered yet, a place is taken as standing liquid where the open low ground lies within this
  * many m of it (`Probe.low`), or its cell holds less than this share of land. */
 const WET_NEAR_M = 80, WET_LAND_SHARE = 0.15;
@@ -75,23 +73,20 @@ export class Shower {
   private asked: Meteor[] = [];
   private held = false;
   /** The stroke the shower is of, its seed, the bodies begun (their draws' numbers), the last time it was ticked (s), the
-   * time the next body begins to fall, the shower's way on the screen (radians), when a landing last asked the world to
-   * settle, and when the places a burn grows from were last asked for (s). */
+   * time the next body begins to fall, and the shower's way on the screen (radians). */
   private stroke = 0;
   private seed = 0;
   private begun = 0;
   private nowS = 0;
   private next = 0;
   private radiant = 0;
-  private settledAt = 0;
-  private sitesFrom = 0;
 
   constructor(private hooks: ShowerHooks, private events: ToolEvents) {}
 
   /** The brush of stroke `stroke` (seed `seed`) is held at `nowS`: bodies begin to fall under it, the first at once. */
   begin(stroke: number, seed: number, nowS: number): void {
     this.held = true; this.stroke = stroke; this.seed = seed; this.begun = 0;
-    this.nowS = nowS; this.next = nowS; this.settledAt = nowS;
+    this.nowS = nowS; this.next = nowS;
     this.radiant = 2 * Math.PI * unit(seed, SHOWER_RADIANT_STREAM);
   }
 
@@ -110,13 +105,13 @@ export class Shower {
     if (wet) this.splash(m);
   }
 
-  /** The places of the landings on land since this was last asked, m, for the burn the map plays (`LIT_MOST`, the
-   * newest): the burn grows from them; and the largest of their craters' radii, m: the ground is hot that far about
-   * them (front.ts `burnt`). */
+  /** The places of the landings on land that the core has answered (it had them when it settled) and no burn has grown
+   * from, m, for the burn the map plays (`LIT_MOST`, the newest): the burn grows from them; and the largest of their
+   * craters' radii, m: the ground is hot that far about them (front.ts `burnt`). */
   sites(): { lit: [number, number][]; hotM: number } {
-    const m = this.hooks.squareM(), from = this.sitesFrom;
-    this.sitesFrom = this.nowS;
-    const landed = this.hits.filter(h => !h.wet && h.hit > from).slice(-LIT_MOST);
+    const m = this.hooks.squareM(), fresh = this.hits.filter(h => !h.wet && !h.grown && !this.asked.includes(h));
+    for (const h of fresh) h.grown = true;
+    const landed = fresh.slice(-LIT_MOST);
     return { lit: landed.map(h => [h.at[0] * m, h.at[1] * m]), hotM: Math.max(0, ...landed.map(h => h.craterM)) };
   }
 
@@ -159,7 +154,7 @@ export class Shower {
     const fallS = FALL_S + FALL_MORE_S * r(), way = this.radiant + RADIANT_SPREAD * (2 * r() - 1);
     const rock: ToolEvent = { kind: 'rock', stroke: this.stroke, at: place, t0S: born, lifeS: fallS, size: craterM, seed: draw, a: way, b: 0 };
     this.events.add(rock);
-    const m: Meteor = { at: place, craterM, depthM: DEPTH_RADII * craterM, seed: draw, hit: 0, wet: null, splashed: 0, rock, impact: null };
+    const m: Meteor = { at: place, craterM, depthM: DEPTH_RADII * craterM, seed: draw, hit: 0, wet: null, splashed: 0, grown: false, rock, impact: null };
     this.hooks.probe(m.at, p => {
       if (m.wet !== null) return;
       const [x0, y0, x1, y1] = p.bounds, cell = (x1 - x0) * (y1 - y0) * sq * sq;
@@ -186,8 +181,7 @@ export class Shower {
     return draw();
   }
 
-  /** Body `m` lands at `t` (s): its impact goes to the core (asking the world to settle after it, every `SETTLE_EVERY_S`),
-   * and it shows what it left (an `impact` event, open till the stroke settles); in the liquid it raises its waves. */
+  /** Body `m` lands at `t` (s): its impact goes to the core, and it shows what it left (an `impact` event, open till the stroke settles); in the liquid it raises its waves. */
   private land(m: Meteor, t: number): void {
     m.hit = t;
     m.rock.lifeS = Math.min(m.rock.lifeS, t - m.rock.t0S);
@@ -195,9 +189,7 @@ export class Shower {
     m.impact = { id: this.events.add(e), e };
     this.hits.push(m);
     this.asked.push(m);
-    const settle = t - this.settledAt >= SETTLE_EVERY_S;
-    if (settle) this.settledAt = t;
-    this.hooks.impact(m, settle);
+    this.hooks.impact(m);
     if (m.wet) this.splash(m);
   }
 

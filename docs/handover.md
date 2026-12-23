@@ -1199,7 +1199,9 @@ terrain tool let go just now). The page's clock moves it on at each turn, whethe
 drawn or a panel is up. The panel is only the hand: putting the tool away, taking another or closing god mode lifts the
 brush and changes nothing else, and the effects, the flash and the shake read the events. A stroke pressed while an event
 goes on joins it: every body still falls, the core settles once when all is quiet, and one Undo takes all of it back. A
-fire lit while its event goes on is settled at once within it (wasm `settle_within`), so it burns on the map. An Undo of
+fire lit while its event goes on is settled at once within it (wasm `settle_within`), so it burns on the map (a shower
+lights with its first landing on land: the later landings' fires begin when the event is quiet, and till then the struck
+ground glows under the clouds). An Undo of
 an event that goes on stops it: its effects are gone, the core settles what was done, then takes it back. Only an Undo or
 a world that goes away (a new world, a tape, a load) ends an event early. The world holds still while an event goes on
 (the date waits; `web/src/gear-hold.ts`, 10.6) and then goes on at the player's gear; a save asked meanwhile waits for
@@ -1299,7 +1301,7 @@ the record of `settle`, and the page keys bodies from what it says really died. 
 | Jolt | `WorldEvents.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
 
 **Tool modules own only their own moment.** The meteor (`meteor.ts`, `air-meteor.ts`, `meteor.wgsl`) owns the fall,
-the blast (flash, fireball, dust cloud, shock ring, which reads the ground window as the wave does: brighter on ridges, thin over liquid) and the splash and steam over water. Then it calls the core
+the blast (flash, fireball, dust cloud, the struck ground's glow, shock ring, which reads the ground window as the wave does: brighter on ridges, thin over liquid) and the splash and steam over water. Then it calls the core
 impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt. The Tsunami owns its timing and
 hands the front to `launch`; the Fire tool owns its brush.
 

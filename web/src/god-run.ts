@@ -104,9 +104,11 @@ const showerRun: Driver = {
   move() {},
   // (A shower's bodies in the air still land: its event goes on till the last has.)
   end(h) { h.shower.release(); return true; },
-  // (A shower's landing says whether it struck liquid, and of a settling what burnt; its flood says nothing.)
+  // (A shower's landing says whether it struck liquid, and the first on land has lit its fire: events.ts `stir`. Of a
+  // settling within it, what burnt.)
   brushed(h, st, r) {
     r.afloat?.forEach(w => h.shower.afloat(w));
+    if (!st.lit && r.afloat?.includes(false)) st.lit = performance.now();
     if (r.burnt?.length && r.squares) { const s = h.shower.sites(); h.page.burnt(r.squares, st.now, s.lit, s.hotM); }
     h.page.redraw();
   },

@@ -44,7 +44,7 @@ export class Effects {
     this.shower = new Shower({
       where, radiusM: () => host.radiusM(), squareM: () => page.squareM(),
       probe: (at, answer) => host.editor()?.probe(at[0], at[1], answer), view: () => host.view(),
-      impact: (m, settle) => this.struck(host, m, settle), waves: (m, travelS) => this.floods.splash(host.strokeOf(m.rock.stroke), m, travelS),
+      impact: m => this.struck(host, m), waves: (m, travelS) => this.floods.splash(host.strokeOf(m.rock.stroke), m, travelS),
     }, this.events);
     this.storm = new Storm({ where, wind: page.wind, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
     this.blow = new Blow({ squareM: () => page.squareM(), ports: () => page.blow, strike: (stroke, ask) => this.blown(host, stroke, ask), landAt: at => page.landAt(at) }, this.events);
@@ -55,14 +55,14 @@ export class Effects {
   }
 
   /** Body `m` of the shower landed: its crater cut and the ground about it heated, in its stroke's event
-   * (wasm/src/edit/make.rs `impact`), the world settling after it where `settle` (the core's `row` 1). */
-  private struck(host: EffectHost, m: Meteor, settle: boolean): void {
+   * (wasm/src/edit/make.rs `impact`). */
+  private struck(host: EffectHost, m: Meteor): void {
     const st = host.strokeOf(m.rock.stroke);
     if (!st) return;
     host.sent(st);
     const sq = host.page.squareM();
     host.page.struck([m.at[0] * sq, m.at[1] * sq], m.craterM);
-    host.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
+    host.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, 0);
   }
 
   /** A blow of Stomp or Flick of stroke `stroke` met the ground: the core lays its mark and kills the takers it names, in

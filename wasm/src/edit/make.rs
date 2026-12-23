@@ -111,15 +111,10 @@ pub(super) fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], ra
 /// A meteor at each place of `stamps` (x and y in squares, the crater's depth at its centre, m), its crater of radius
 /// `radius` m (`World::meteors`: the crater, and where it strikes land the ground about it heated), and the plants on
 /// the ground it threw out wrecked when the stroke ends (`Live::wreck`); where it strikes standing liquid none heated, its crater cut in
-/// the floor (the page then sends the waves it raises, `Tool::RingSurge`). Where `now` (the page's `row` 1), what the edits of
-/// the stroke so far start that takes no time runs at once (`World::settle`: the samples built again, the liquid
-/// settled, what was heated burnt) as a job (`Settling`; it answers `{"work": true}`), the stroke going on: the page
-/// draws the world's own ground and fire as the shower falls. The job's answer, as JSON: whether each place was afloat
-/// (`afloat`), and of the settling the cells the flames reached and when, s after their strike (`burnt`), the takers
-/// the edits since the last settling killed (`slain`, as `settle`'s), and the squares whose centre lies in one of them
-/// (`squares`), with the whole preview and a frame (as `lake`). Else it returns the preview of the part the craters
-/// moved, as `shape`'s, and whether each place was afloat. It names no cells.
-pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
+/// the floor (the page then sends the waves it raises, `Tool::RingSurge`). What the heat lights burns when the stroke's
+/// edits settle (`settle`, `settle_within`). It answers as `shape`, with the preview of the part the craters moved, and
+/// whether each place was afloat (`afloat`). It names no cells.
+pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
     let m = l.world.meteors(stamps, radius);
     let blast = l.world.cfg.edit_blast_radii * radius;
     let done = make_ground(l, &m.edits, &stamps.iter().map(|p| p.0).collect::<Vec<_>>(), blast);
@@ -127,13 +122,7 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now:
     let st = l.stroke.as_mut().expect("a stroke under way");
     st.buried.extend(m.buried);
     st.blasted.extend(m.blasted);
-    let wet = m.afloat;
-    if !now {
-        return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
-    }
-    let job = super::Settling::begin(l, super::Answer::Within { changed: done, afloat: wet });
-    crate::work::begin(job);
-    serde_json::from_str(crate::work::WORKING).expect("JSON")
+    json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": m.afloat})
 }
 
 /// A lake under a brush of radius `radius` m at each place of `stamps` (x and y in squares, its floor's depth under its

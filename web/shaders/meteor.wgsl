@@ -134,6 +134,17 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
 // The flash: its light at the strike for e^-(t / `FLASH_S`), a glow `FLASH_RADII` crater radii wide (the bloom over the
 // whole view is the Jolt's, jolt.ts).
 const FLASH_S = 0.06; const FLASH_RADII = 1.2;
+// The struck ground is hot from its landing: it glows out to `CRATER_GLOW_RADII` crater radii, brightest along cracks
+// `GLOW_CRACK_RADII` wide, from white-yellow cooling in e^-(t / `GLOW_COOL_S`) s to a dull red it keeps till the stroke
+// settles (the fire and burnt ground of the map then stand there), and fades with what the landing left.
+const GLOW_COOL_S = 4.0; const GLOW_LEAST = 0.35; const GLOW_GAIN = 0.9; const GLOW_CRACK_RADII = 0.12;
+fn crater_glow(rel: vec2f, l: Landing, strong: f32) -> vec3f {
+  let crack = 1.0 - abs(noise3(vec3f(rel / (GLOW_CRACK_RADII * l.rc), 0.0), l.seed));
+  let edge = 1.0 - ease(0.6 * CRATER_GLOW_RADII, CRATER_GLOW_RADII, length(rel) / l.rc);
+  let heat = (GLOW_LEAST + (1.0 - GLOW_LEAST) * exp(-l.age / GLOW_COOL_S)) * edge;
+  return flame_rgb(0.2 + 0.5 * heat) * GLOW_GAIN * heat * (0.3 + 0.7 * crack * crack * crack) * strong;
+}
+
 fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let l = landing_of(k);
@@ -148,6 +159,7 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     out.cover = w.cover;
     return out;
   }
+  if (d < CRATER_GLOW_RADII) { out.light += crater_glow(rel, l, shower.state[k].y) * l.exposure; }
   // On the ground, under the cloud: the shock's band of dust (while it is seen).
   if (l.clock < SHOCK_SEEN_S) {
     let front = shock(rel, l.rc, l.clock, l.seed, e);

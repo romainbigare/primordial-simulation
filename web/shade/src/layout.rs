@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 120] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 121] = [
     ("LIGHT_SIDE", "The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts).", Number::Real(0.683)),
     ("LIGHT_UP", "The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`).", Number::Real(0.259)),
     ("CLOUD_CAP_FIRST", "A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.8)),
@@ -48,6 +48,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 120] = [
     ("SHOCK_SEEN_S", "The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts).", Number::Real(3.8)),
     ("SOFT_SIDE_PX", "The screen's pixels a side of one pixel of the soft picture of the clouds and smoke (soft-target.ts, lib/soft_cover.wgsl).", Number::Whole(4)),
     ("CLOUD_NEAR_RATE", "Cloud clock rate in a near view (lib/shower.wgsl).", Number::Real(2.5)),
+    ("CRATER_GLOW_RADII", "How far the ground a meteor struck glows, crater radii (meteor.wgsl, air-meteor.ts).", Number::Real(1.1)),
     ("CLOUD_S", "A meteor cloud lasts this many seconds (lib/shower.wgsl).", Number::Real(40.0)),
     ("NEAR_RADII", "View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl).", Number::Real(10.0)),
     ("ROLL_LONGEST_M", "Longest resolved wavelength of a channel's running water, m (lib/running.wgsl, land.ts).", Number::Real(12.8)),

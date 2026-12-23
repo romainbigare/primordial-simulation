@@ -6,7 +6,7 @@ import { spend } from './cost';
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import {
   BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_FLARE,
-  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, LIGHT_SIDE, LIGHT_UP, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
+  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
   TRAIL_SIDE_SHARE,
 } from './layout';
 import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
@@ -44,7 +44,7 @@ function cloudBox(h: MeteorSpec['landed'][number], clock: number, wind: [number,
 /** The part of a landing's draws: the box of what it shows on the ground now (null: nothing). */
 function groundBox(h: MeteorSpec['landed'][number], near: number, wind: [number, number]): Box | null {
   const clock = h.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near);
-  if (!h.wet) return clock < SHOCK_SEEN_S ? boxAround(h.at, (1.15 * SHOCK_REACH) * h.craterM) : null;
+  if (!h.wet) return boxAround(h.at, (clock < SHOCK_SEEN_S ? 1.15 * SHOCK_REACH : CRATER_GLOW_RADII) * h.craterM);
   if (clock >= CLOUD_S) return null;
   const b = boxAround(h.at, h.craterM * (SPLASH_REACH_RADII + SPLASH_GROWS * clock));
   return [b[0] + Math.min(wind[0] * clock, 0), b[1] + Math.min(wind[1] * clock, 0), b[2] + Math.max(wind[0] * clock, 0), b[3] + Math.max(wind[1] * clock, 0)];

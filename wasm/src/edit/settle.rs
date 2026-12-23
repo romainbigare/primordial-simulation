@@ -42,10 +42,10 @@ pub extern "C" fn settle() -> *const u8 {
 
 /// Settle what the edits of the stroke under way start that takes no time (as `settle`), the stroke going on: a fire lit
 /// while its event still goes on burns at once. A course under way lives on. Answers `{"work": true}`; the job's answer,
-/// as JSON, is a shower's (`{cells: [], changed, preview, frame, afloat: [], burnt, slain, squares}`).
+/// as JSON, is `{cells: [], changed: false, preview, frame, burnt, slain, squares}`.
 #[no_mangle]
 pub extern "C" fn settle_within() -> *const u8 {
-    work::begin(with(|l| Settling::begin(l, Answer::Within { changed: false, afloat: Vec::new() })));
+    work::begin(with(|l| Settling::begin(l, Answer::Within)));
     give(WORKING.to_string().into_bytes())
 }
 
