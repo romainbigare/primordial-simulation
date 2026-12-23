@@ -1,4 +1,4 @@
-// `hits OUT [--world FILE] [--at X,Y] [--speed MS_PER_MP] [--screen-ms MS] [--only stomp,flick,season,shower] [--true yes]`: the god tools' blows
+// `hits OUT [--world FILE] [--at X,Y] [--speed MS_PER_MP] [--screen-ms MS] [--only stomp,flick,season,coming,shower] [--true yes]`: the god tools' blows
 // played on a pretend phone and counted (README.md "The blows"). The real built page, its core and its tools run in the headless
 // browser with the heavy programs made stubs (ground.mjs `stubbed`), so the map's logic (versions, queue, budget, plates) runs whole and
 // the pixels cost nothing; the card's time is played by holding each batch's fence until a phone would have finished it.
@@ -63,7 +63,7 @@ function card({ perMp, screenMs, lateMs }) {
 
 /** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing and the frames' gaps. */
 function watch() {
-  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [] };
+  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [] };
   const begin = v.begin.bind(v), commit = v.commit.bind(v), drop = v.drop.bind(v);
   const open = () => H.versions.find(x => x.id === v.pending?.id);
   v.begin = (...args) => {
@@ -81,6 +81,7 @@ function watch() {
     H.gaps.push({ at: now, ms: now - last });
     last = now;
     if (e.composed() !== composed) {
+      H.screens.push({ at: now, pending: v.pending !== null, mp: e.platesDrawn().plateMp });
       composed = e.composed();
       e.struck().forEach((m, i) => { if (!H.seen.has(i) && e.markSeen(m)) H.seen.set(i, { at: now, drawn: e.platesDrawn() }); });
     }
@@ -144,6 +145,7 @@ const SCENARIOS = {
   stomp: { mpp: CLOSE_MPP, blows: 3, blow: stomp },
   flick: { mpp: CLOSE_MPP, blows: 5, blow: flick },
   season: { mpp: CLOSE_MPP, blows: 3, blow: stomp, before: seasonDueNow },
+  coming: { mpp: CLOSE_MPP, blows: 1, blow: async () => {}, before: seasonDueNow },
   shower: { mpp: FAR_MPP, blows: 1, blow: shower, tailMs: SHOWER_TAIL_MS },
 };
 
@@ -172,7 +174,7 @@ async function play(page, name, s, at) {
       now: performance.now(), drawn: e.platesDrawn(),
       marks: e.struck().slice(from.struck).map((m, k) => ({ ...m, seen: H.seen.get(from.struck + k) ?? null })),
       versions: H.versions.filter(v => v.committed > from.at || v.at >= from.at || (!v.committed && !v.end)),
-      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at),
+      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at), screens: H.screens.filter(s => s.at >= from.at),
     };
   }, from);
   return { name, settled, calm, waits, from, ...read };
@@ -213,6 +215,21 @@ function frames(run, a, b) {
 /** A version as told: whole or box, when it began after `t`, and what became of it. */
 const versionOf = (t, v) => ({ kind: `${v.box ? 'box' : 'whole'} ${v.of}`, began_ms: Math.round(v.at - t), commit_ms: v.committed ? Math.round(v.committed - v.at) : null, end: v.committed ? 'shown' : v.end || 'on the way' });
 
+/** While a version is on the way: the screens the card showed a second (their median gap) and the gap the 95th part of them keep under, ms, and the megapixels of plates a second. */
+function whilePending(screens) {
+  const gaps = [];
+  let mp = 0, ms = 0;
+  for (let i = 1; i < screens.length; i++) {
+    const a = screens[i - 1], b = screens[i];
+    if (!a.pending || !b.pending) continue;
+    gaps.push(b.at - a.at); ms += b.at - a.at; mp += b.mp - a.mp;
+  }
+  if (!gaps.length) return null;
+  gaps.sort((a, b) => a - b);
+  const at = share => gaps[Math.min(Math.floor(share * gaps.length), gaps.length - 1)];
+  return { screens: gaps.length, median_fps: +(1000 / at(0.5)).toFixed(1), gap_95_ms: Math.round(at(0.95)), mp_a_second: +(mp / ms * 1000).toFixed(2) };
+}
+
 /** The numbers of a scenario: a row for each blow (from its contact to the next one's) and the scenario's sums. */
 function tally(run) {
   const start = run.from.at, marks = run.marks.length ? run.marks : [{ atMs: start, drawn: run.from.drawn, seen: null, tool: run.name, namedMs: start }];
@@ -231,7 +248,7 @@ function tally(run) {
     scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
     mp_first_contact_to_quiet: +(run.drawn.plateMp - marks[0].drawn.plateMp).toFixed(2), mp_all: +mp.toFixed(2), plates_all: Math.round(run.drawn.plates - run.from.drawn.plates),
     versions_on_the_way_at_first_contact: run.versions.filter(v => v.at < first && (!v.committed || v.committed > first)).map(v => versionOf(first, v)),
-    versions_all: run.versions.map(v => versionOf(first, v)), ...frames(run, start, run.now), blows,
+    versions_all: run.versions.map(v => versionOf(first, v)), pending: whilePending(run.screens), ...frames(run, start, run.now), blows,
   };
 }
 
@@ -244,6 +261,8 @@ function print(rows, say) {
     if (r.versions_on_the_way_at_first_contact.length) say(`  on the way at the first contact: ${vers(r.versions_on_the_way_at_first_contact)}`);
     if (r.scenario === 'shower') { say(`  versions begun (${r.versions_all.length}): ${vers(r.versions_all)}`); }
     else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms`);
+    const p = r.pending;
+    if (p) say(`  while a version is on the way: ${p.median_fps} screens a second (median of ${p.screens}), 95 % within ${p.gap_95_ms} ms, ${p.mp_a_second} MP a second`);
     if (r.slow_ms !== null) say(`  longest slow frame ${r.slow_ms} ms: ${r.parts.join(', ')}`);
   }
 }

@@ -579,9 +579,13 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 
    **How much a batch holds** (`job-budget.ts`). There are two measures and no price.
    - **The card says how many plate pixels** (`room`). A batch that is seen landed in time and was at least half full lets
-     the room grow; a late one shrinks it. In time is one display frame while the camera moves fast and two at rest, by the
-     camera's speed (`CameraMotion.pace`, the same reading as the look ahead): at rest nothing moves, and a wait of two
-     frames for a much sharper picture is right. The room starts at two plates, is never under two and at most eight: below two a batch's fixed cost outweighs its plates, so a smaller batch lands hardly sooner and draws far less.
+     the room grow; a late one shrinks it. How long it may take and the least it holds follow how urgent its plates are.
+     **Awaited** plates are what the player waits for: a version the hand made, or a screen that lacks plates
+     (`map-plan.ts` `awaited`). They may take six frames at rest, and a batch of them holds two plates at least, so the
+     card gives them most of its time for the few batches they take. All others (a season, an event, plates ahead of the
+     view) may take two frames at rest, and a batch holds a quarter of a plate's rows at least, about 10 ms on a card of
+     600 ms a megapixel: the frames come first. Both limits fall to one frame as the camera moves fast
+     (`CameraMotion.pace`, the same reading as the look ahead). The room starts at two plates and is at most eight.
      A plate is its marks' cells decided first (each counts the pixels it draws), then its rows. A late batch whose time the
      page's thread mostly took says nothing of the card. The ratio of the landed batches' time to their plate pixels is the
      one reading of how long a screenful takes (`screenMs`: the catch-up, the order of source windows, the gauges).

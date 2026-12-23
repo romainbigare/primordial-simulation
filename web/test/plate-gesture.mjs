@@ -160,7 +160,8 @@ class Run {
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) return;
-    let left = this.budget.room, used = 0;
+    const awaited = !this.sharpView(sc);
+    let left = this.budget.holds(awaited), used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (done.length && !this.cur && left < SLIVER_ROWS * P.PLATE_SIDE) break;
@@ -179,7 +180,7 @@ class Run {
     if (used === 0) return;
     this.mpAll += used / 1e6; if (this.sharp) this.mpSharp += used / 1e6;
     const { fixed, perMp, screen } = this.card, ms = fixed + screen + used * perMp / 1e6;
-    this.job = { px: used, allowed: this.budget.landingMs(pace), sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(ms / FRAME_MS)), done };
+    this.job = { px: used, allowed: this.budget.landingMs(pace, awaited), sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(ms / FRAME_MS)), done };
     this.jobs++;
   }
 

@@ -6,7 +6,6 @@ import { notMade, type Fence, type HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { detailUpload } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
-import { ROOM_LEAST } from './job-budget';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { DECIDED_CELL_PX } from './deciding';
@@ -16,7 +15,7 @@ import { type MapState } from './map-state';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
-import { type Plan, plateRank, spares } from './map-plan';
+import { type Plan, awaited, plateRank, spares } from './map-plan';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
 import { waterLive } from './map-clock';
@@ -25,8 +24,8 @@ import { waterLive } from './map-clock';
 export type JobKind = 'plate' | 'ground' | 'detail' | 'animals' | 'readback';
 /** A plate a batch drew to its last row: it shows once the batch's fence is seen. */
 export interface Made { slot: number; at: PlateAt; version: number }
-/** What a batch holds besides the screen: the plate pixels drawn (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up. */
-export interface Work { px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean }
+/** What a batch holds besides the screen: whether its plates are awaited (job-budget.ts), the plate pixels drawn (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up. */
+export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean }
 /** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms the page's thread took to make it, and whether it holds a screen. */
 export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; thread: number; screen: boolean }
 
@@ -44,7 +43,7 @@ export function monthStep(st: MapState): void {
 
 /** Send the work that waits, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
 export function sendWork(st: MapState, gpu: HeldGpu): Work {
-  const work: Work = { px: 0, whole: [], kinds: [], groundSeen: false };
+  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false };
   gpu.begin();
   uploads(st, gpu, work);
   const began = performance.now(), read = readJob(st, gpu);
@@ -110,7 +109,7 @@ export function landBatch(st: MapState, now: number): boolean {
 function timeBatch(st: MapState, batch: Batch, now: number): void {
   const ms = now - batch.at, late = st.budget.landed(batch.px, ms, batch.allowed, batch.thread);
   // (A batch the page's thread took most of says nothing of the card.)
-  if (batch.thread <= ms / 2) st.live.budget.landed(late, batch.px > ROOM_LEAST, st.live.playing, now);
+  if (batch.thread <= ms / 2) st.live.budget.landed(late, batch.px > st.budget.least(batch.awaited), st.live.playing, now);
   if (batch.kinds.length) spend(BOOK.landed[Math.min(Math.max(st.frames - batch.frame, 1), BOOK.landed.length) - 1], 1);
   if (batch.px) {
     spend(BOOK.batch.landed, 1); spend(BOOK.batch.ms, ms);
@@ -196,7 +195,7 @@ function inHandOf(st: MapState, plan: Plan, whole: Made[]): PlateDrawing | null 
 function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
-  const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.room;
+  const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.holds(work.awaited);
   let drawn = 0, cells = 0;
   while (room - work.px >= PLATE_SIDE) {
     if (work.px && performance.now() - began >= target) break;

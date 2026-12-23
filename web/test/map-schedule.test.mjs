@@ -36,7 +36,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     detailUpload: () => (layers > 0 ? (layers--, commands.push('detail'), 1000) : 0),
     pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: () => true, decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
     readClasses: st => { commands.push('readback'); st.asked.length = 0; return Promise.resolve(); },
-    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop,
+    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, awaited: () => false,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
   const source = ['pace', 'debug-screens', 'beat', 'cost', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
@@ -59,7 +59,7 @@ function fixture(coastMode = 'baseline', wet = false) {
       alive: () => [1], of: v => ({ id: v }),
     },
     store: { slot: () => ({}), take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
-    budget: { room: 16 * 16, targetMs: () => 0, landingMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
+    budget: { holds: () => 16 * 16, least: () => 0, targetMs: () => 0, landingMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
     month: { running: () => true, run: () => { months++; return 0; } },
     season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false, upload: () => 0, budget: { landed() {} } },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },

@@ -82,6 +82,11 @@ export function viewSharp(st: MapState, g: Grid, sc: Screen): boolean {
   return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(p => st.store.best(p) !== null);
 }
 
+/** Whether the player waits for the plates to draw: the hand made a version not shown yet, or the screen lacks plates. */
+export function awaited(st: MapState): boolean {
+  return st.versions.pending?.of === 'hand' || (st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc));
+}
+
 /** The places of the plates kept that a change of the ground made stale: they are drawn again. */
 function staleOf(st: MapState): PlateAt[] {
   const out: PlateAt[] = [];
