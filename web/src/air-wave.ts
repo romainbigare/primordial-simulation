@@ -62,6 +62,7 @@ function waveBox(w: Wave): Box {
 
 export class WaveLayer implements LiveLayer {
   readonly name = 'wave';
+  readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
   private gpu: Gpu | null = null;

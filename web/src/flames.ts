@@ -34,6 +34,7 @@ function partOf(b: Box | null, f: LiveFrame): number[] | null {
 
 export class Flames implements LiveLayer {
   readonly name = 'fire';
+  readonly effect = true;
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
@@ -64,7 +65,7 @@ export class Flames implements LiveLayer {
     if (!parts) { spend('fire culled', 1); return; }
     this.burning = true;
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
-    const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs);
+    const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs, f.budget.embers);
     if (!binds) return;
     const all = { ...ground, ...binds, ...f.binds };
     if (parts.smoke) {

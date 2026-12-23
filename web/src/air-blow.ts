@@ -63,6 +63,7 @@ function blowBox(spec: BlowSpec): Box | null {
 
 export class BlowLayer implements LiveLayer {
   readonly name = 'blow';
+  readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
   private gpu: Gpu | null = null;

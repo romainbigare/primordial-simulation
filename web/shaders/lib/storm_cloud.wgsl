@@ -20,6 +20,8 @@ struct Storm {
   leaves: array<vec4f, 4>,
   // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
   fine: vec4f,
+  // The share of the cloud's march steps beyond the fewest (web/src/frame-budget.ts).
+  march: vec4f,
 }
 @group(0) @binding(2) var<uniform> storm: Storm;
 
@@ -157,12 +159,13 @@ fn cloud_march(rel: vec2f, c: Cell, jitter: f32) -> vec4f {
   let reach = (SLAB_R * c.rb + 1.0 * c.r) + (ANVIL.x + 0.75) * c.r * ease(0.4, 0.95, c.grow);
   if (abs(rel.x) > reach || rel.y > reach || rel.y < -reach - MAP_VIEW.y * c.zt) { return vec4f(0.0); }
   let z_low = c.zb - 0.1 * c.r;
-  let dz = (c.zt - z_low) / f32(MARCH);
+  let steps = i32(mix(0.5 * f32(MARCH), f32(MARCH), storm.march.x));
+  let dz = (c.zt - z_low) / f32(steps);
   let seg = dz * length(vec2f(1.0, MAP_VIEW.y));
   var col = vec3f(0.0);
   var T = 1.0;
   // (From the top, nearest the eye, down to the base.)
-  for (var s = 0; s < rolled(MARCH); s++) {
+  for (var s = 0; s < rolled(steps); s++) {
     let z = c.zt - (f32(s) + jitter) * dz;
     let P = vec3f(rel.x, rel.y + MAP_VIEW.y * z, z);
     let dens = density_at(P, c, c.oct, 0.3);

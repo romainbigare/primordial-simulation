@@ -32,6 +32,7 @@ function rainBox(spec: StormSpec): Box {
 
 export class StormLayer implements LiveLayer {
   readonly name = 'storm';
+  readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
 
@@ -70,7 +71,7 @@ export class StormLayer implements LiveLayer {
   /** The storm as the programs read it, its pixels `m` metres across. */
   private uniforms(f: LiveFrame, a: AirFrame, spec: StormSpec, m: number, ground: number[]): ArrayBuffer {
     const { origin, corner } = a, bolts = spec.bolts.slice(-BOLTS_MOST), at = (p: [number, number]) => a.at(p);
-    const u = new Uniforms(5 + 2 * BOLTS_MOST + 1)
+    const u = new Uniforms(5 + 2 * BOLTS_MOST + 2)
       .vec4(origin[0], origin[1], m, a.timeS)
       .vec4(corner[0] - origin[0], corner[1] - origin[1], bolts.length, a.viewM)
       .vec4(...at(spec.at), spec.radiusM, spec.seed)
@@ -78,6 +79,6 @@ export class StormLayer implements LiveLayer {
       .vec4(...spec.wind, f.d, spec.thin);
     for (let k = 0; k < BOLTS_MOST; k++) { const b = bolts[k]; u.vec4(...(b ? [...at(b.to), b.power, b.seed] : [])); }
     for (let k = 0; k < BOLTS_MOST; k++) { const b = bolts[k]; u.vec4(...(b ? [...at(b.from), b.z, b.cloud ? 1 : 0] : [])); }
-    return u.vec4(...ground).buffer;
+    return u.vec4(...ground).vec4(f.budget.march).buffer;
   }
 }

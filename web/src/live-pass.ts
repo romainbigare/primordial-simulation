@@ -28,6 +28,7 @@ import { liveS } from './live-time';
 import { ViewBlock, ViewIn } from './live-view';
 import { SoftTarget } from './soft-target';
 import { LivePace } from './pace';
+import { FrameBudget } from './frame-budget';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
@@ -46,7 +47,7 @@ export interface LiveSight {
 
 /** What a layer is given at each frame: the map's sight, what is shown at this zoom (live-lod.ts), the programs a layer goes without as they are not made yet (or
  * what else it waits for: a picture is not whole while one is told), and the bindings every live program reads: the view block. */
-export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds']; soft: SoftTarget }
+export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds']; soft: SoftTarget; budget: FrameBudget }
 
 /** What a layer needs of the map: whether it moves, when it next changes (ms from now) and whether its prepared draw reads tree depth. */
 export interface LiveNeed { moves: boolean; nextMs: number; trees?: boolean }
@@ -58,6 +59,8 @@ export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
 export interface LiveLayer {
   /** Its name in the performance log: the frame's account, and the depth pass's requests. */
   readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'storm' | 'meteor' | 'wave' | 'blow' | 'brushfire' | 'lines' | 'signs';
+  /** Whether it is an effect, which the budget counts as playing while it moves (frame-budget.ts). */
+  readonly effect?: boolean;
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided: under the soft picture (`draw`), over it (`above`). */
@@ -88,6 +91,9 @@ export class LivePass {
   readonly pace = new LivePace();
   /** What the layers needed at the last frame, together. */
   readonly need: LiveNeed = { moves: false, nextMs: Infinity };
+  /** What the effects may cost (frame-budget.ts), and whether one of them moved at the last frame. */
+  readonly budget = new FrameBudget();
+  playing = false;
   /** What the layers waited for at the last frame, by name: a program not made, ground not read, a layout not made (none: nothing; it is no part of the map's `settled`, the layers live in real time). */
   waiting: string[] = [];
   private nextAt = Infinity;
@@ -111,11 +117,13 @@ export class LivePass {
   /** Work out the layers' frame once and say whether any prepared draw needs the picture's tree depth. */
   prepare(sight: LiveSight, rect: number[], depthRequest?: (source: string) => void): boolean {
     const f = this.setFrame(sight, rect);
-    this.soft.clear();
+    this.soft.clear(this.budget.softPx);
     let moves = false, next = Infinity, trees = false;
+    this.playing = false;
     for (const l of this.layers) {
       const need = inFrame(`live ${l.name}`, () => l.frame(f));
       moves = moves || need.moves;
+      this.playing ||= need.moves && l.effect === true;
       next = Math.min(next, need.nextMs);
       if (need.trees) {
         trees = true;
@@ -152,7 +160,7 @@ export class LivePass {
 
   /** The layers' frame for `sight`, set in place: the zoom's detail and the shared view block. */
   private setFrame(sight: LiveSight, rect: number[]): LiveFrame {
-    const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {}, soft: this.soft };
+    const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {}, soft: this.soft, budget: this.budget };
     f.gpu = sight.gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
     f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment; f.seasonBinds = sight.seasonBinds;
     f.waiting.length = 0;

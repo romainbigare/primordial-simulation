@@ -39,7 +39,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
-  const source = ['pace', 'debug-screens', 'beat', 'cost', 'deciding', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
+  const source = ['pace', 'debug-screens', 'beat', 'cost', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
   const { plates, wantsFrame, MapState, Beat } = new Function(...Object.keys(deps),
     `${source}\nreturn { plates, wantsFrame, MapState, Beat };`)(...Object.values(deps));
   const tiles = {
@@ -61,7 +61,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     store: { slot: () => ({}), take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
     budget: { room: 16 * 16, targetMs: () => 0, landingMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
     month: { running: () => true, run: () => { months++; return 0; } },
-    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false, upload: () => 0 },
+    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false, upload: () => 0, budget: { landed() {} } },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },
   };
   return {
@@ -144,7 +144,7 @@ test('a plate shows once its batch is seen landed, and the card\'s time goes to 
 
 test('a batch holds a piece of every upload that waits and the plates, whatever goes with them', () => {
   const m = fixture();
-  m.st.live = { need: { moves: false }, toSend: () => true, upload: () => 500 };
+  m.st.live = { need: { moves: false }, toSend: () => true, upload: () => 500, budget: { landed() {} } };
   m.detail(3);
   m.st.plan.queue.push({ ready: true, held: false, at: { x: 5, visible: true }, version: 1 });
   m.frame(1);

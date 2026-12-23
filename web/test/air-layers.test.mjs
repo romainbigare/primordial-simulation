@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround } = new Function('notMade', 'spend', 'performance', 'Uniforms',
-  `${['layout', 'soft-target', 'air-frame', 'air-storm', 'air-fire', 'air-meteor'].map(plain).join('\n')}\nreturn { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround };`)(() => [], () => {}, { now: () => 1000 }, class { vec4() { return this; } });
+const { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround, FrameBudget } = new Function('notMade', 'spend', 'performance', 'Uniforms',
+  `${['layout', 'soft-target', 'frame-budget', 'air-frame', 'air-storm', 'air-fire', 'air-meteor'].map(plain).join('\n')}\nreturn { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround, FrameBudget };`)(() => [], () => {}, { now: () => 1000 }, class { vec4() { return this; } });
 
 const gpu = { texture: (_l, w, h) => ({ w, h }), write() {}, drop() {} };
-const frame = () => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 200, h: 200, map: { cellM: 1000, w: 8, h: 8 }, waiting: [], binds: {}, soft: new SoftTarget() });
+const frame = () => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 200, h: 200, map: { cellM: 1000, w: 8, h: 8 }, waiting: [], binds: {}, soft: new SoftTarget(), budget: new FrameBudget() });
 const drawn = (layer, f) => {
   const calls = [], pass = { draw: (name, d) => calls.push([name, d.rect]) };
   layer.draw?.(pass, f, {});

@@ -1144,7 +1144,10 @@ column and the drift) and the flames over the smoke (`fire_flames.wgsl`: flames,
 that move). A program's size on the phone's card sets its frame rate, so each is small and reads only what its thing needs.
 The smoke has no fine edge: it is drawn into the **soft target** (`web/src/soft-target.ts`, a quarter of the screen's
 width and height) and laid over the map through a smooth filter (`soft.wgsl`); any soft thing of the live layer goes
-through it.
+through it. What the effects may cost is one budget (`web/src/frame-budget.ts`), read from when the frames' fences land:
+while an effect plays and a frame lands late, the plates give way first, then the soft picture grows coarser, the clouds
+are marched in fewer steps and the embers go out, in this order; they come back slowly, no event is dropped, and no
+effect keeps a measure of its own.
 
 The animals are one instanced pass of the live layer (`web/shaders/members.wgsl`), a quad for each animal (the box its sprite's own cover box and the shadow it casts along the sun fill, a pixel more on each side): the members of
 the herds in view, listed by `web/src/walk-source.ts` from the groups it finds in view, then the members that walk over a cell

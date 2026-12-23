@@ -3,7 +3,8 @@
 // (fire_ground.wgsl, fire_flames.wgsl, fire_smoke.wgsl), and by the dead trees standing on them among the plants (snag.wgsl, cover.wgsl). Points are in metres from the map's north-west corner.
 
 struct Fire {
-  // A square's side, m; the map's squares across and down; w is not read.
+  // A square's side, m; the map's squares across and down; the embers' share in a draw of the live
+  // layer (web/src/frame-budget.ts).
   map: vec4f,
   // The time, s (wrapped); the months since a burn that mean none (the core tells no more apart); how far the picture
   // stands between the frame before and the latest (between.wgsl; 1: the latest).

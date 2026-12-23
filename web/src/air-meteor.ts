@@ -59,6 +59,7 @@ function fallBox(b: MeteorSpec['falling'][number]): Box {
 
 export class MeteorLayer implements LiveLayer {
   readonly name = 'meteor';
+  readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** The draws `frame` decided: the landings' on the ground and the bodies' in the air, each over its box. */
   private readonly under: { rect: number[]; k: number }[] = [];
@@ -103,10 +104,10 @@ export class MeteorLayer implements LiveLayer {
     if (missing.length) this.under.length = this.over.length = 0;
     if (this.under.length + this.over.length + clouds.length === 0) return 0;
     const ground = this.ground.read(f.gpu, a);
-    this.binds = { ...f.binds, [BIND.shower]: this.uniforms(a, falls, hits, spec.wind, a.mpp, ground.rect), [BIND.fineTex]: ground.texture };
+    this.binds = { ...f.binds, [BIND.shower]: this.uniforms(a, falls, hits, spec.wind, a.mpp, ground.rect, f.budget.march), [BIND.fineTex]: ground.texture };
     if (clouds.length) {
       // (A pixel of the soft picture takes this many times the screen's metres.)
-      const shower = this.uniforms(a, falls, hits, spec.wind, a.mpp * f.soft.px, ground.rect);
+      const shower = this.uniforms(a, falls, hits, spec.wind, a.mpp * f.soft.px, ground.rect, f.budget.march);
       for (const { rect, k } of clouds) {
         spend('cloud draws', 1);
         f.soft.add('cloud', rect, { [BIND.shower]: shower, [BIND.pick]: new Uniforms(1).vec4(k).buffer });
@@ -126,9 +127,9 @@ export class MeteorLayer implements LiveLayer {
   }
 
   /** The shower as the programs read it, its pixels `m` metres across. */
-  private uniforms(a: AirFrame, falls: MeteorSpec['falling'], hits: MeteorSpec['landed'], wind: [number, number], m: number, ground: number[]): ArrayBuffer {
+  private uniforms(a: AirFrame, falls: MeteorSpec['falling'], hits: MeteorSpec['landed'], wind: [number, number], m: number, ground: number[], march: number): ArrayBuffer {
     const { origin, corner } = a, at = (p: [number, number]) => a.at(p);
-    const u = new Uniforms(4 + 5 * SHOWER_MOST).vec4(origin[0], origin[1], m, a.timeS).vec4(corner[0] - origin[0], corner[1] - origin[1], falls.length, hits.length).vec4(...wind, a.viewM, 1);
+    const u = new Uniforms(4 + 5 * SHOWER_MOST).vec4(origin[0], origin[1], m, a.timeS).vec4(corner[0] - origin[0], corner[1] - origin[1], falls.length, hits.length).vec4(...wind, a.viewM, march);
     for (let k = 0; k < SHOWER_MOST; k++) { const b = falls[k]; u.vec4(...(b ? [...at(b.head), b.headM, b.done] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const b = falls[k]; u.vec4(...(b ? [...at(b.top), b.fallS, b.seed] : [])); }
     for (let k = 0; k < SHOWER_MOST; k++) { const b = falls[k]; u.vec4(...(b ? [...at(b.under), ...at(b.underTop)] : [])); }

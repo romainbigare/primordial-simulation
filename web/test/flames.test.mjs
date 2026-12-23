@@ -11,7 +11,7 @@ test('fire requests tree depth only for visible light or smoke, using display pi
   const layer = new Flames(local);
   layer.land = { lawBinds: () => ({}) };
   const frame = mpp => ({ ox: 0, oy: 0, w: 390, h: 675, s: 2000 / (3 * mpp), d: 3,
-    waiting: [], map: { cellM: 2000, w: 32, h: 32 }, moment: { share: 0.5, fireMs: 0 } });
+    waiting: [], budget: { embers: 1 }, map: { cellM: 2000, w: 32, h: 32 }, moment: { share: 0.5, fireMs: 0 } });
   const target = { pass: () => ({ draw() {}, end() {} }), texture: (_l, w, h) => ({ w, h }), drop() {} };
   const run = mpp => {
     const calls = [], soft = new SoftTarget(), f = { ...frame(mpp), gpu: target, soft };

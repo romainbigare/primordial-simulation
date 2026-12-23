@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, UNRECORDED } from './kit.mjs';
 
-const { BIND, lodOf, LivePass, LivePace, ViewBlock } = new Function('inFrame', `${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'soft-target', 'live-pass'].map(plain).join('\n')}\nreturn { BIND, lodOf, LivePass, LivePace, ViewBlock };`)(UNRECORDED.inFrame);
+const { BIND, lodOf, LivePass, LivePace, ViewBlock } = new Function('inFrame', `${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'soft-target', 'frame-budget', 'live-pass'].map(plain).join('\n')}\nreturn { BIND, lodOf, LivePass, LivePace, ViewBlock };`)(UNRECORDED.inFrame);
 
 /** A card that draws nothing and counts the passes it is asked for. */
 const card = () => { const c = { passes: 0, pass: () => { c.passes++; return { draw() {}, end() {} }; }, texture: () => ({}), write() {} }; return c; };

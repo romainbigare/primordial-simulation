@@ -16,6 +16,7 @@ const SIDE_RADII = 2.6, ABOVE_RADII = 4.2;
 
 export class BrushFireLayer implements LiveLayer {
   readonly name = 'brushfire';
+  readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
 
@@ -36,7 +37,7 @@ export class BrushFireLayer implements LiveLayer {
       const missing = notMade(f.gpu, ['brushfire']);
       f.waiting.push(...missing);
       const { origin, corner, mpp } = a;
-      const u = new Uniforms(4).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1])
+      const u = new Uniforms(4).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], f.budget.embers)
         .vec4(...a.at(spec.at), spec.radiusM, spec.progress).vec4(a.timeS, spec.burstMs, ...BREEZE_M_S);
       if (!missing.length) this.drawn = { rect, binds: { ...f.binds, [BIND.brush]: u.buffer } };
     }

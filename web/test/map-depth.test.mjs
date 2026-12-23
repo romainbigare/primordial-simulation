@@ -6,7 +6,7 @@ import { plain, UNRECORDED } from './kit.mjs';
 
 const { BIND, Flames, PlateCompose, LivePass, composeScreen } = new Function(
   'sharedSlot', 'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between', 'inFrame',
-  `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass', 'soft-target', 'flames', 'map-compose'].map(plain).join('\n')}
+  `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'frame-budget', 'live-pass', 'soft-target', 'flames', 'map-compose'].map(plain).join('\n')}
    return { BIND, Flames, PlateCompose, LivePass, composeScreen };`
 )(
   P.sharedSlot, P.contributingSlots, () => [0, 0, 0], () => 1, v => v, (gpu, names) => names.filter(name => !gpu.ready(name)),

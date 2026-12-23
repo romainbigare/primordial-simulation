@@ -7,7 +7,7 @@
 struct Brush {
   // The origin of the draw, m from the map's corner (a whole multiple of 1024), and the metres a pixel takes.
   frame: vec4f,
-  // The world's point under the first pixel, m from the origin.
+  // The world's point under the first pixel, m from the origin; the embers' share (web/src/frame-budget.ts).
   corner: vec4f,
   // The brush's middle, m from the origin, its radius, m, and how far the heat it holds has lit the ground, 0..1.
   spot: vec4f,
@@ -88,7 +88,7 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     let crack = cracks(p, radius, e);
     bed += flame_rgb(0.22 + 0.4 * heat_here * flicker) * crack * heat_here * CRACK_GLOW * (0.5 + 0.8 * flicker);
     let speck = ease(EMBER_SPARSE, 1.0, noise_l(lat_axes(max(EMBER_M, 2.5 * e), vec2f(0.0, time * EMBER_HZ * 0.6)), GROUND_NOISE + 4).x);
-    bed += flame_rgb(0.3 + 0.35 * flicker) * speck * heat_here * (1.0 - 0.6 * crack);
+    bed += flame_rgb(0.3 + 0.35 * flicker) * speck * heat_here * (1.0 - 0.6 * crack) * brush.corner.z;
   }
   // The warm light the fire casts: soft, as far as it reaches, flickering with the flames; it adds light and hides nothing.
   let gust = noise_l(lat_axes(LIGHT_PATCH * radius, vec2f(0.0, time * LIGHT_HZ)), GROUND_NOISE + 5).x;
