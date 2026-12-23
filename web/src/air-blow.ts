@@ -2,7 +2,10 @@
 // lifting; the wind of a fingertip along its strip; soil thrown up that rains down; and, before a blow, only its shadow.
 // With the boot's atlas (textures/boot.webp, baked from a 3D model by textures/bake/boot.py). One draw over the box of all.
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
-import { BIND, CLOD_MIPS, CLOD_TUMBLES, CLOD_VARIANTS, DUST_PUFFS } from './layout';
+import {
+  BIND, BLOW_M, BLOW_SCALE_LEAST, BLOW_SCALE_MOST, CLOD_MIPS, CLOD_TUMBLES, CLOD_VARIANTS, DUST_PUFFS, GUST_AHEAD, GUST_BEHIND, GUST_SIDE, GUST_THROW,
+  LANDING_REACH, SOIL_REACH_M, SOIL_THROWN_M, SOIL_THROWN_SHARE,
+} from './layout';
 import { AirFrame, Box, boxAround, joinedBox } from './air-frame';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
@@ -34,10 +37,6 @@ const FEET_VEC4S = Math.ceil((CLOD_VARIANTS * CLOD_TUMBLES) / 4);
 
 /** In its sole's lengths, how far about a boot its picture, shadow and dust reach (blow.wgsl). */
 const BOOT_REACH = 6;
-/** In a fingertip's widths over 7, how far a gust's things fly behind, ahead and to the sides of its strip, beside this
- * share of its throw (blow.wgsl `spray_at`). */
-const GUST_BEHIND = 12, GUST_AHEAD = 30, GUST_SIDE = 26, GUST_THROW = 0.1;
-
 /** The box of a gust: its strip, turned as it lies, with what flies from it. */
 function gustBox(g: BlowSpec['gusts'][number]): Box {
   const [dx, dy] = [Math.cos(g.angle), Math.sin(g.angle)], s = g.widthM / 7, side = GUST_SIDE * s;
@@ -47,8 +46,8 @@ function gustBox(g: BlowSpec['gusts'][number]): Box {
 
 /** How far from its place a rain of soil shows (blow.wgsl, which draws nothing farther). */
 function soilReach(c: BlowSpec['clods'][number]): number {
-  const scale = Math.min(Math.max(Math.sqrt((2 * Math.max(c.halfWidthM, c.halfM)) / 30), 0.3), 1.8);
-  return Math.max(c.halfM + c.halfWidthM + (c.throwM > 0 ? 90 * scale + 0.3 * c.throwM : 34 * scale), 3 * c.halfWidthM);
+  const scale = Math.min(Math.max(Math.sqrt((2 * Math.max(c.halfWidthM, c.halfM)) / BLOW_M), BLOW_SCALE_LEAST), BLOW_SCALE_MOST);
+  return Math.max(c.halfM + c.halfWidthM + (c.throwM > 0 ? SOIL_THROWN_M * scale + SOIL_THROWN_SHARE * c.throwM : SOIL_REACH_M * scale), LANDING_REACH * c.halfWidthM);
 }
 
 /** The box of all that the blows of `spec` show. */

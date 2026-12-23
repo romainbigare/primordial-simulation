@@ -10,16 +10,15 @@
 // noise that show (`oct`) and the stream of the landing (`seed`).
 struct Blast { rc: f32, rb: f32, zc: f32, zt: f32, flare: f32, clock: f32, oct: i32, seed: i32, flat: f32 }
 
-// The cap is this many radii across at first, and grows to this many more over e^-(t / `CAP_SWELL_S`) and by `CAP_CREEP` of
-// a radius a second; its middle stands this many radii up at first and rises this many more over e^-(t / `CAP_RISE_S`).
-const CAP_R = vec2f(0.8, 1.7); const CAP_SWELL_S = 2.5; const CAP_CREEP = 0.04; const CAP_Z = vec2f(0.6, 5.0); const CAP_RISE_S = 9.0;
-// The cap's height as a share of its radius: a ball at first, an oblate dome in `CAP_FLAT_S` s; its rim rolled in a ring this
-// share of the cap's radius thick.
-const CAP_FLAT = vec2f(1.0, 0.6); const CAP_FLAT_S = vec2f(0.5, 4.0); const ROLL_THICK = 0.3;
+// The cap is `CLOUD_CAP_FIRST` radii across at first, and grows by `CLOUD_CAP_SWELL` over e^-(t / `CAP_SWELL_S`) and by
+// `CLOUD_CAP_CREEP` of a radius a second; its middle stands `CLOUD_CAP_LOW` radii up at first and rises by
+// `CLOUD_CAP_RISE` over e^-(t / `CAP_RISE_S`).
+const CAP_SWELL_S = 2.5; const CAP_RISE_S = 9.0;
+// The cap's height as a share of its radius: a ball at first (`CLOUD_CAP_ROUND`), an oblate dome in `CAP_FLAT_S` s; its
+// rim rolled in a ring this share of the cap's radius thick.
+const CAP_FLAT_LAST = 0.6; const CAP_FLAT_S = vec2f(0.5, 4.0); const ROLL_THICK = 0.3;
 // The stem is this share of the cap's radius across, wider lower down by this much, from `STEM_S` s on.
 const STEM_R = 0.2; const STEM_BELLY = 0.1; const STEM_S = vec2f(0.8, 2.2);
-// The high wind carries the top this many times as fast as the ground's, from the ground up to the cap.
-const HIGH_WIND = 3.0;
 // The noise: its first octave is this many cells across the cap's radius and its edge is eroded by this much of it.
 const BILLOW_CELLS = 3.0; const ERODE = 0.6; const BILLOW_RISE = 0.3;
 // The march: this many steps through the cloud's height, this many taps toward the sun, how far each reaches (cap radii)
@@ -35,19 +34,19 @@ const COLUMN_SOOT = vec3f(0.025, 0.021, 0.018); const COLUMN_DUST = vec3f(0.15, 
 fn blast_for(rc: f32, clock: f32, e: f32, seed: i32) -> Blast {
   var b: Blast;
   b.rc = rc; b.clock = clock; b.seed = seed;
-  b.rb = rc * (CAP_R.x + CAP_R.y * (1.0 - exp(-clock / CAP_SWELL_S)) + CAP_CREEP * clock);
-  b.zc = rc * (CAP_Z.x + CAP_Z.y * (1.0 - exp(-clock / CAP_RISE_S)));
-  let flat = mix(CAP_FLAT.x, CAP_FLAT.y, ease(CAP_FLAT_S.x, CAP_FLAT_S.y, clock));
+  b.rb = rc * (CLOUD_CAP_FIRST + CLOUD_CAP_SWELL * (1.0 - exp(-clock / CAP_SWELL_S)) + CLOUD_CAP_CREEP * clock);
+  b.zc = rc * (CLOUD_CAP_LOW + CLOUD_CAP_RISE * (1.0 - exp(-clock / CAP_RISE_S)));
+  let flat = mix(CLOUD_CAP_ROUND, CAP_FLAT_LAST, ease(CAP_FLAT_S.x, CAP_FLAT_S.y, clock));
   b.flat = flat;
-  b.zt = b.zc + (flat + 0.1) * b.rb;
-  b.flare = 1.1 * rc;
+  b.zt = b.zc + (flat + CLOUD_CAP_OVER) * b.rb;
+  b.flare = CLOUD_FLARE * rc;
   b.oct = clamp(octaves_of(b.rb / BILLOW_CELLS, e), 1, 4);
   return b;
 }
 
 // How far the cloud's middle is carried by the wind at height `z`, m (east, south): nothing at the ground, the high wind's
 // at the cap.
-fn drift_at(b: Blast, z: f32) -> vec2f { return shower.wind.xy * b.clock * (1.0 + (HIGH_WIND - 1.0) * ease(0.0, b.zc, z)); }
+fn drift_at(b: Blast, z: f32) -> vec2f { return shower.wind.xy * b.clock * (1.0 + (CLOUD_HIGH_WIND - 1.0) * ease(0.0, b.zc, z)); }
 
 // The cloud's shape at `P` (m from the strike, east, south, up): how deep inside it is, about -1 (far) to 1 (its heart):
 // the cap, its rolled rim, the stem and the dust's flare at its foot.
@@ -83,7 +82,7 @@ fn blast_density_shaped(P: vec3f, b: Blast, oct: i32, soft: f32, shape: f32) -> 
 // `heat` is how hot its fire still runs (1 at first, 0 when out); `soot` how black it is, 0..1; `exposure` the eye's; `under`
 // how strongly the fire below still lights it.
 fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure: f32, jitter: f32) -> vec4f {
-  let reach = 1.35 * b.rb + 0.5 * b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND;
+  let reach = 1.35 * b.rb + 0.5 * b.flare + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
   if (abs(rel.x) > reach || rel.y > reach || rel.y < -reach - MAP_VIEW.y * b.zt) { return vec4f(0.0); }
   let steps = i32(mix(16.0, f32(MARCH_STEPS), shower.wind.w));
   let sun_steps = i32(mix(1.0, f32(SUN_STEPS), shower.wind.w));
@@ -127,7 +126,7 @@ fn blast_shadow(rel: vec2f, b: Blast) -> f32 {
   // (The nearest the ray comes to the cloud's axis between the ground and the cloud's top, m: the cloud is only marched
   // where it can touch it.)
   let along = clamp(-dot(rel, slant) / max(dot(slant, slant), 1e-6), 0.0, b.zt);
-  if (length(rel + slant * along) > 2.2 * b.rb + b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND) { return 0.0; }
+  if (length(rel + slant * along) > CLOUD_REACH_CAPS * b.rb + b.flare + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND) { return 0.0; }
   let steps = i32(mix(8.0, f32(MARCH_STEPS), shower.wind.w));
   let dz = b.zt / f32(steps);
   let seg = dz / LIGHT.z;

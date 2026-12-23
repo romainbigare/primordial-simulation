@@ -53,17 +53,17 @@ const RUN_S = 0.9; const DRAIN_S = 2.6;
 // by `TRAIL_BEND` radii; the shadow ahead of the wave shortens to `FAR_SHADOW` of its length seen from far (`FAR_E`).
 const BACK_SLOPE = 0.2; const STEEPEN = 0.7; const FACE_SHADE = 0.55; const TRAIL_BEND = 0.22; const FAR_SHADOW = 0.3;
 // A wave rises over its first `RISE_S` s; its front reaches `ASHORE_RADII` radii to each side of its way at the brush,
-// wider far out by `WIDTH_FAR` of its distance, fading out from `FULL_SHARE` of that to all of it (the core floods as wide: the same `ASHORE_RADII` and `FULL_SHARE`, lib/layout.wgsl); its sides trail by
-// `BOW_RADII` radii; its front is ragged by `RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
-const RISE_S = 0.5; const WIDTH_FAR = 0.35; const BOW_RADII = 0.9;
-const RAGGED_RADII = 0.11; const RAGGED_SIZE = 0.4;
+// wider far out by `WAVE_WIDTH_FAR` of its distance, fading out from `FULL_SHARE` of that to all of it (the core floods as wide: the same `ASHORE_RADII` and `FULL_SHARE`, lib/layout.wgsl); its sides trail by
+// `WAVE_BOW_RADII` radii; its front is ragged by `WAVE_RAGGED_RADII` radii of noise `RAGGED_SIZE` radii across, and finer.
+const RISE_S = 0.5; 
+const RAGGED_SIZE = 0.4;
 // Across the wave, radii from its front: its crest of breaking foam `CREST_RADII` deep; the spray and its mist
-// `SPRAY_RADII` ahead; its shadow `SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
-const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; const SHADOW_RADII = 0.9;
+// `SPRAY_RADII` ahead; its shadow `WAVE_SHADOW_RADII` ahead; its liquid fades out behind it from `FADE_RADII.x` to `.y`.
+const CREST_RADII = 0.3; const SPRAY_RADII = 0.08; 
 // Before it breaks the wave draws the water down ahead of it: the sand it leaves bare in the shallows is `DRAWDOWN_RGB` over
 // `DRAWDOWN_RADII` radii, `DRAWDOWN` of full.
 const DRAWDOWN_RGB = vec3f(0.5, 0.42, 0.26); const DRAWDOWN_RADII = 0.5; const DRAWDOWN = 0.75;
-const FADE_RADII = vec2f(1.6, 4.5);
+const FADE_RADII = vec2f(1.6, WAVE_FADE_RADII);
 // From far the wave is a long low swell, not a wall: a trough of `FAR_TROUGH` cover darkens the sea ahead of the front over
 // `FAR_TROUGH_RADII` radii, and the liquid behind the crest is lifted toward `FAR_SWELL_RGB` by `FAR_SWELL` (a pale band of
 // light through thin water over the rise) from `FAR_SWELL_RADII.x` of a radius behind the front to `.y`.
@@ -168,15 +168,15 @@ fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   let drained = select(1.0 - ease(0.3 * DRAIN_S, DRAIN_S + RUN_S, broke), 1.0, broke < 0.0);
   if (power * drained <= 0.002) { return out; }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
-  let width = radius * (ASHORE_RADII + WIDTH_FAR * max(front, 0.0) / radius);
+  let width = radius * (ASHORE_RADII + WAVE_WIDTH_FAR * max(front, 0.0) / radius);
   let across = select(b / width, 0.0, ring);
   let n1 = noise(vec2f(b / (RAGGED_SIZE * radius), 0.35 * age), NOISE_K).x;
   let n2 = noise(vec2f(b / (0.1 * radius), 0.9 * age), NOISE_K + 1).x;
   let n3 = noise(vec2f(b / (0.025 * radius), 1.7 * age), NOISE_K + 5).x;
-  let swept = front + BOW_RADII * radius * across * across + RAGGED_RADII * radius * n1;
+  let swept = front + WAVE_BOW_RADII * radius * across * across + WAVE_RAGGED_RADII * radius * n1;
   let ends = (1.0 - ease(FULL_SHARE, 1.0, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
-  let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
-  if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
+  let x = (a - swept) / radius - WAVE_RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
+  if (ends <= 0.0 || x < -WAVE_SHADOW_RADII - 0.1 || x > WAVE_FADE_RADII) { return out; }
   let sea = sea_at(p, e);
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
   out.came = start - front; out.front = front; out.broke = broke;
@@ -299,7 +299,7 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
     // over it, short from far.)
     let far = ease(FAR_RADII.x, FAR_RADII.y, e / pl.radius);
     let down = select(DRAWDOWN * ease(-DRAWDOWN_RADII, 0.0, pl.x) * pl.shallow * pl.strength * (1.0 - far), 0.0, pl.broke >= 0.0);
-    let reach = SHADOW_RADII * (1.0 - (1.0 - FAR_SHADOW) * ease(FAR_E.x, FAR_E.y, e));
+    let reach = WAVE_SHADOW_RADII * (1.0 - (1.0 - FAR_SHADOW) * ease(FAR_E.x, FAR_E.y, e));
     let shade = SHADOW * (1.0 + 0.4 * pl.shallow) * pl.strength * ease(-reach, 0.0, pl.x) * select(1.0, pl.drained, pl.broke > 0.0);
     let floor_rgb = DRAWDOWN_RGB * (0.6 + 0.4 * clamp(dot(normalize(vec3f(-0.2 * sea_slope(vec2f(pl.a, pl.b), e, mat2x2f(1.0, 0.0, 0.0, 1.0)), 1.0)), LIGHT) / LIGHT.z, 0.0, 1.5));
     let trough = far * FAR_TROUGH * pl.strength * ease(-FAR_TROUGH_RADII, -0.1, pl.x) * ease(0.0, 0.5, pl.sea) * (1.0 - ease(-0.1, 0.0, pl.x));

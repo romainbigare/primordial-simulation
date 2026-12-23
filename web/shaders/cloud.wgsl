@@ -31,8 +31,8 @@ struct CloudVertex {
   let k = i32(pick.k.x);
   let l = landing_of(k);
   let b = blast_for(l.rc, l.clock, shower.frame.z, l.seed);
-  let wind = length(shower.wind.xy) * b.clock * HIGH_WIND;
-  let reach = 2.2 * b.rb + b.flare + wind;
+  let wind = length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
+  let reach = CLOUD_REACH_CAPS * b.rb + b.flare + wind;
   let slant = LIGHT.xy / LIGHT.z * b.zt;
   let lo = min(vec2f(-reach, -reach - MAP_VIEW.y * b.zt), vec2f(-reach) - max(slant, vec2f(0.0)));
   let hi = max(vec2f(reach), vec2f(reach) - min(slant, vec2f(0.0)));

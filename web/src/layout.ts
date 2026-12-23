@@ -83,6 +83,66 @@ export const FULL_SHARE = 0.45;
 export const SURFACE_M = 1.8;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
+/** The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts). */
+export const LIGHT_SIDE = 0.683;
+/** The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`). */
+export const LIGHT_UP = 0.259;
+/** A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_FIRST = 0.8;
+/** The crater radii the cap swells by (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_SWELL = 1.7;
+/** The crater radii the cap grows by each second after (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_CREEP = 0.04;
+/** The height of the cap's middle, in crater radii, at first (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_LOW = 0.6;
+/** The crater radii the cap's middle rises by (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_RISE = 5.0;
+/** The cap's height as a share of its radius at first, its most (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_ROUND = 1.0;
+/** How much of the cap's radius its top stands over its own height (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_OVER = 0.1;
+/** The flare of dust at the foot of the stem, crater radii (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_FLARE = 1.1;
+/** How many times as fast as the ground's wind the cap is carried (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_HIGH_WIND = 3.0;
+/** How far from its middle a cloud and its shadow are looked for, cap radii (cloud.wgsl, lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_REACH_CAPS = 2.2;
+/** A falling body shows this many of its head's radii beside its trail (meteor.wgsl, air-meteor.ts). */
+export const TRAIL_SIDE_HEADS = 30.0;
+/** And this share of the way along the trail beside it (meteor.wgsl, air-meteor.ts). */
+export const TRAIL_SIDE_SHARE = 0.5;
+/** A wave is wider far out by this share of its front's distance (wave.wgsl, air-wave.ts). */
+export const WAVE_WIDTH_FAR = 0.35;
+/** A wave's sides trail its middle by this many brush radii (wave.wgsl, air-wave.ts). */
+export const WAVE_BOW_RADII = 0.9;
+/** A wave's front is ragged by this many brush radii of noise (wave.wgsl, air-wave.ts). */
+export const WAVE_RAGGED_RADII = 0.11;
+/** A wave's shadow lies this many brush radii ahead of it (wave.wgsl, air-wave.ts). */
+export const WAVE_SHADOW_RADII = 0.9;
+/** A wave's liquid is gone this many brush radii behind it (wave.wgsl, air-wave.ts). */
+export const WAVE_FADE_RADII = 4.5;
+/** In a seventh of its strip's width, how far behind where it began a gust's things fly (lib/blow spray, air-blow.ts). */
+export const GUST_BEHIND = 12.0;
+/** The same beyond its strip's far end (blow.wgsl, air-blow.ts). */
+export const GUST_AHEAD = 30.0;
+/** The same to each side of its strip (blow.wgsl, air-blow.ts). */
+export const GUST_SIDE = 26.0;
+/** And this share of its throw beyond the far end (blow.wgsl, air-blow.ts). */
+export const GUST_THROW = 0.1;
+/** A body's landing dust shows this many half widths from it (blow.wgsl, air-blow.ts). */
+export const LANDING_REACH = 3.0;
+/** Soil thrown from a place shows this many m beyond it for a blow `BLOW_M` wide (blow.wgsl, air-blow.ts). */
+export const SOIL_REACH_M = 34.0;
+/** The same for soil thrown along a way (blow.wgsl, air-blow.ts). */
+export const SOIL_THROWN_M = 90.0;
+/** And this share of its throw (blow.wgsl, air-blow.ts). */
+export const SOIL_THROWN_SHARE = 0.3;
+/** The width of a blow whose soil flies at its own measure, m (blow.wgsl, air-blow.ts). */
+export const BLOW_M = 30.0;
+/** The least a narrow blow's soil flies of that (blow.wgsl, air-blow.ts). */
+export const BLOW_SCALE_LEAST = 0.3;
+/** The most a wide one's does (blow.wgsl, air-blow.ts). */
+export const BLOW_SCALE_MOST = 1.8;
 /** The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts). */
 export const SHOCK_REACH = 10.0;
 /** The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts). */
