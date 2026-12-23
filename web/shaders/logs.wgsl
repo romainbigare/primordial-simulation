@@ -7,7 +7,7 @@
 // Of each log (a row) three texels: the map square of its foot and the metres into it; the unit vector (east, south)
 // from its foot to its top, its length as seen from above and its width, m; how far it has tipped over (1: lying),
 // whether it floats (1) and the slope of the ground under it (rise over run, east and south).
-@group(0) @binding(46) var log_tex: texture_2d<f32>;
+@group(0) @binding(48) var log_tex: texture_2d<f32>;
 
 // The share a trunk narrows toward its top; the root plate this many times the trunk's width across, its soil and the
 // bark (linear); the shadow's reach over the trunk's width and depth; the water a floating trunk is half under.

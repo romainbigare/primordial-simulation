@@ -384,7 +384,7 @@ draws no marks; `marks` counts the marks' program (`cover.wgsl`) over a black gr
 (`members.wgsl`: each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
 pixels of the bodies' quads (`drawn`, below). The marks decided once a frame
 for each cell (`marks.wgsl`) are not counted: they are not a pixel's work, nor are the flames and smoke over the map
-(`flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`). The animals are drawn by the
+(`fire_ground.wgsl`, `fire_smoke.wgsl`, `fire_flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`). The animals are drawn by the
 `members` build alone.
 
 `cost.json`: for each scene and build, of `reads`, `noise` and `photos` a pixel over the middle 80 % of the picture: the

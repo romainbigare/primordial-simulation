@@ -133,7 +133,7 @@ export const interactions = new AnimalInteractions(() => walkSource.wakes.events
 map.live.layers = [floodLive, logLive, sprites, interactions, flames, lines, signs];
 map.live.paintLayers = [floodLive, logLive, interactions, sprites, flames, lines, signs];
 map.live.phone = () => PHONE.matches;
-export const front = new FireFront(fire);
+export const front = new FireFront(fire, () => page.world);
 /** The sea's squares of the world open now (the waves' shore). */
 const seaMasks = new SeaMasks();
 const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page.frame) : null);
@@ -162,7 +162,10 @@ const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { 
 flash.style.display = 'none';
 map.shake = () => (page.live !== null ? events.shake() : [0, 0]);
 map.overlay = pageOverlay({ map, slots, god, events, brushes, flash, live: () => page.live !== null, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
-map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
+map.paint = {
+  on: () => godOn() && god.toolOn(), how: type => (!godOn() || !god.toolOn() ? 'pan' : type === 'touch' && god.liftsToAct() ? 'lift' : god.aiming() ? 'pan' : 'stroke'),
+  start: (x, y, lift, ms) => page.live !== null && godOn() && god.start(x, y, lift, ms), move: (x, y, ms) => god.move(x, y, ms), end: ms => god.end(ms), cancel: () => god.cancel(),
+};
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });
 slots.listen($<HTMLCanvasElement>('cv'), () => inspect());
 export const inspector = new Inspector($('inspect-card'), $('inspect'), $('texture'), map, slots);

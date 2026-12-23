@@ -57,12 +57,17 @@ export class MapState {
   /** The marks of the small god tools on the ground (null: none drawn). */
   blows: BlowBook | null = null;
   overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) => void) | null = null;
-  /** A tool that paints with the pointer (god mode): told where a press of the main button starts (squares), true
-   * takes the press and its drag in place of a pan; then told of each move and of the end. A second finger, or another
-   * button, still moves the map; while a tool is on (`on`), the right button's menu does not open; and whether a
-   * pointer down may paint (`direct`; false: the tool acts elsewhere, a phone's sight, and a finger moves the map at
-   * once). */
-  paint: { on(): boolean; direct(): boolean; start(x: number, y: number): boolean; move(x: number, y: number): void; end(): void } | null = null;
+  /** A tool that acts with the pointer (god mode; null: none, map-pointer.ts). `how` says what a pointer of `type` down
+   * on the map does: `stroke`, a brush (a finger's waits a moment for a second one); `lift`, the pointer itself aims and
+   * acts when it is lifted, and two fingers move the map; `pan`, it moves the map. `start` (squares) takes a press of the
+   * main button (false: it moves the map), `lift` for one that acts at its lift; then `move`, then `end`, or `cancel`
+   * where a `lift` press is not to act. `ms` is when the pointer was there (the event's own time: a swipe's speed is
+   * the hand's, however late the page hears of it). A second finger, or another button, still moves the map; while a tool is on
+   * (`on`), the right button's menu and the double click's fit do nothing. */
+  paint: {
+    on(): boolean; how(type: string): 'stroke' | 'lift' | 'pan'; start(x: number, y: number, lift: boolean, ms: number): boolean;
+    move(x: number, y: number, ms: number): void; end(ms: number): void; cancel(): void;
+  } | null = null;
   // ---- the GPU and the canvases
   /** The GPU once it is open (null: none yet, or the browser has none). */
   gpu: HeldGpu | null = null;

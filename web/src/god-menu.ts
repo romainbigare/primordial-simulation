@@ -28,7 +28,7 @@ export class GodMenu {
   private built = '';
   private state: MenuState | null = null;
   private had: GodTool | null | undefined = undefined;
-  /** The bar, and in it how to use the tool with a mouse; the reason the tool cannot act here; the card of the tool's
+  /** The bar, and in it how to use the tool; the reason the tool cannot act here; the card of the tool's
    * setting. */
   private bar = make('div', 'gbar glass');
   private why = make('p', 'gwhy glass');
@@ -87,7 +87,9 @@ export class GodMenu {
       this.list.el.hidden = !this.listing;
       this.panel.classList.toggle('listing', this.listing);
       this.list.mark(t);
-      this.hint.textContent = t?.hint ?? '';
+      const touch = matchMedia('(pointer: coarse)').matches ? t?.touchHint : undefined;
+      this.hint.textContent = touch ?? t?.hint ?? '';
+      this.hint.classList.toggle('touch', touch !== undefined);
       this.hint.hidden = !t;
       if (lost) this.list.jump(0);
     }
@@ -118,8 +120,8 @@ export class GodMenu {
   }
 
   /** The bar's two lines: the tool on (a tap opens or closes the list), Undo and Done; under them its sizes and its
-   * setting, or with no tool on the one line that says where the tools are. Then how to use the tool on (with a mouse
-   * alone). */
+   * setting, or with no tool on the one line that says where the tools are. Then how to use the tool on (with a mouse, or
+   * with a finger where the tool has words for it). */
   private barLines(t: GodTool | null, set: GodSetting | undefined): HTMLElement[] {
     const name = tapButton(`gtool${t ? '' : ' none'}`, `<span class="disc">${iconSvg(t?.icon ?? 'bolt')}</span><b></b>${iconSvg(this.listing ? 'down' : 'up')}`,
       this.listing ? 'Hide the tools' : 'All tools', () => { this.listing = !this.listing; this.opened(); });
