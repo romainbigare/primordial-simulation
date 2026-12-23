@@ -270,7 +270,7 @@ The planner's day is a function of a herd's seed, so `herds.ts` searches seeds, 
 (a graze with members stepping, a walk of at least 60 m with every member moving, a stand at the bank: it needs `water`). It stops with a message where
 none does.
 
-The `blow` layer draws the effects program (`blow.wgsl`: the boot, the gust, the clods and the dust) over the flat background: `blow` holds the lists `boots`, `gusts` and `clods`, each item with `at` (m from the scene's origin), `t0`, `lifeS`, `seed` and the event's own numbers (`web/look/bench/blow-stomp.json`, `blow-flick.json`; a picture takes about 100 ms).
+The `blow` layer draws the effects of Stomp and Flick (`air-blow.ts`, the `blow_*` programs: the boot, the gust, the clods and the dust) over the flat background: `blow` holds the lists `boots`, `gusts` and `clods`, each item with `at` (m from the scene's origin), `t0`, `lifeS`, `seed` and the event's own numbers, and `aim`, a blow not yet struck (`at`, and `finger`, `sizeM`, `turn`, `angle`, `trackM`) (`web/look/bench/blow-stomp.json`, `blow-flick.json`, `blow-mixed.json` with both kinds at once, `blow-aim-boot.json`, `blow-aim-finger.json`; a picture takes about 100 ms). `thrown.json` is 30 thrown trees that fly and then lie (the `members` layer; the one living animal in it lets the bench know the sprites are made).
 
 ### Making a layer
 
@@ -381,7 +381,7 @@ pixel counts what it does and draws the counts as its colour: every texture read
 photograph (`tex.wgsl` `photo`, blue). Three builds: `ground` counts the ground's
 program (`land.wgsl`: `lib/live_map.wgsl`, the far field of the plants in it) and
 draws no marks; `marks` counts the marks' program (`cover.wgsl`) over a black ground; `members` counts the animals' program
-(`members.wgsl`: each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
+(`members.wgsl`, not the thrown trees': each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
 pixels of the bodies' quads (`drawn`, below). The marks decided once a frame
 for each cell (`marks.wgsl`) are not counted: they are not a pixel's work, nor are the flames and smoke over the map
 (`fire_ground.wgsl`, `fire_smoke.wgsl`, `fire_flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`). The animals are drawn by the

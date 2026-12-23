@@ -1,0 +1,117 @@
+{
+ "name": "blow-mixed",
+ "camera": {
+  "center": [
+   0,
+   0
+  ],
+  "mpp": [
+   0.2
+  ],
+  "px": 390
+ },
+ "background": {
+  "color": "#4f5a3c",
+  "grid": 5
+ },
+ "blow": {
+  "boots": [
+   {
+    "at": [
+     -22,
+     -20
+    ],
+    "sizeM": 12,
+    "turn": 0.7,
+    "t0": 0.1,
+    "lifeS": 1.45,
+    "seed": 11
+   },
+   {
+    "at": [
+     20,
+     -18
+    ],
+    "sizeM": 20,
+    "turn": 2.5,
+    "t0": 0,
+    "lifeS": 1.45,
+    "seed": 12
+   }
+  ],
+  "gusts": [
+   {
+    "at": [
+     -30,
+     12
+    ],
+    "angle": 0.5,
+    "sweepM": 30,
+    "widthM": 7,
+    "throwM": 60,
+    "t0": 0.1,
+    "seed": 9
+   },
+   {
+    "at": [
+     5,
+     25
+    ],
+    "angle": -0.9,
+    "sweepM": 25,
+    "widthM": 7,
+    "throwM": 100,
+    "t0": 0.2,
+    "seed": 4
+   }
+  ],
+  "clods": [
+   {
+    "at": [
+     -18,
+     0
+    ],
+    "halfWidthM": 4,
+    "halfM": 0,
+    "angle": 0,
+    "throwM": 0,
+    "t0": 0,
+    "lifeS": 3,
+    "seed": 3
+   },
+   {
+    "at": [
+     18,
+     6
+    ],
+    "halfWidthM": 4,
+    "halfM": 0,
+    "angle": 0,
+    "throwM": -1,
+    "t0": 0,
+    "lifeS": 3,
+    "seed": 5
+   },
+   {
+    "at": [
+     0,
+     -2
+    ],
+    "halfWidthM": 4,
+    "halfM": 10,
+    "angle": 0.6,
+    "throwM": 0,
+    "t0": 0.1,
+    "lifeS": 3,
+    "seed": 8
+   }
+  ]
+ },
+ "times": [
+  0.2,
+  0.5,
+  0.9,
+  1.4,
+  2.2
+ ]
+}

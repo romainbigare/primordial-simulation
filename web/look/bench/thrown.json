@@ -1,0 +1,934 @@
+{
+ "name": "thrown",
+ "camera": {
+  "center": [
+   0,
+   0
+  ],
+  "mpp": [
+   0.2
+  ],
+  "px": 390
+ },
+ "background": {
+  "color": "#7d8f55",
+  "grid": 2
+ },
+ "times": [
+  0.3,
+  0.9,
+  1.5,
+  1.9,
+  6
+ ],
+ "bodies": [
+  {
+   "at": [
+    -24.44,
+    -28.2
+   ],
+   "heading": 139,
+   "pose": "dead",
+   "length": 11.4,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -28.55,
+      -23.82
+     ],
+     "seconds": 2,
+     "apexM": 3.3,
+     "turns": 0.5
+    }
+   }
+  },
+  {
+   "at": [
+    -15.74,
+    -30.93
+   ],
+   "heading": 114,
+   "pose": "dead",
+   "length": 10.3,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -15.15,
+      -24.96
+     ],
+     "seconds": 2,
+     "apexM": 7.2,
+     "turns": 1.2
+    }
+   }
+  },
+  {
+   "at": [
+    -0.97,
+    -20.9
+   ],
+   "heading": 251,
+   "pose": "dead",
+   "length": 10.7,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -4.94,
+      -25.4
+     ],
+     "seconds": 2,
+     "apexM": 6.7,
+     "turns": 1.5
+    }
+   }
+  },
+  {
+   "at": [
+    8.8,
+    -19.72
+   ],
+   "heading": 201,
+   "pose": "dead",
+   "length": 7.2,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      3.76,
+      -22.97
+     ],
+     "seconds": 2,
+     "apexM": 7.3,
+     "turns": 1.2
+    }
+   }
+  },
+  {
+   "at": [
+    18.72,
+    -16.64
+   ],
+   "heading": 282,
+   "pose": "dead",
+   "length": 9.8,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      17.38,
+      -22.48
+     ],
+     "seconds": 2,
+     "apexM": 7.0,
+     "turns": 1.2
+    }
+   }
+  },
+  {
+   "at": [
+    24.33,
+    -25.93
+   ],
+   "heading": 13,
+   "pose": "dead",
+   "length": 8.5,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      29.24,
+      -22.48
+     ],
+     "seconds": 2,
+     "apexM": 7.8,
+     "turns": 1.2
+    }
+   }
+  },
+  {
+   "at": [
+    -21.0,
+    -12.52
+   ],
+   "heading": 176,
+   "pose": "dead",
+   "length": 9.5,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -26.99,
+      -12.8
+     ],
+     "seconds": 2,
+     "apexM": 5.9,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "at": [
+    -20.3,
+    -8.68
+   ],
+   "heading": 356,
+   "pose": "dead",
+   "length": 13.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -14.88,
+      -11.27
+     ],
+     "seconds": 2,
+     "apexM": 6.4,
+     "turns": 0.7
+    }
+   }
+  },
+  {
+   "at": [
+    -9.01,
+    -6.76
+   ],
+   "heading": 330,
+   "pose": "dead",
+   "length": 12.0,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -4.06,
+      -10.14
+     ],
+     "seconds": 2,
+     "apexM": 4.1,
+     "turns": 1.7
+    }
+   }
+  },
+  {
+   "at": [
+    0.26,
+    -15.19
+   ],
+   "heading": 44,
+   "pose": "dead",
+   "length": 13.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      5.79,
+      -12.86
+     ],
+     "seconds": 2,
+     "apexM": 3.4,
+     "turns": 1.7
+    }
+   }
+  },
+  {
+   "at": [
+    17.78,
+    -19.17
+   ],
+   "heading": 122,
+   "pose": "dead",
+   "length": 13.1,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      16.14,
+      -13.4
+     ],
+     "seconds": 2,
+     "apexM": 3.2,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "at": [
+    28.6,
+    -16.37
+   ],
+   "heading": 142,
+   "pose": "dead",
+   "length": 13.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      25.68,
+      -11.13
+     ],
+     "seconds": 2,
+     "apexM": 5.5,
+     "turns": 2.0
+    }
+   }
+  },
+  {
+   "at": [
+    -23.4,
+    1.83
+   ],
+   "heading": 188,
+   "pose": "dead",
+   "length": 8.4,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -28.26,
+      -1.69
+     ],
+     "seconds": 2,
+     "apexM": 5.0,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "at": [
+    -21.92,
+    2.6
+   ],
+   "heading": 301,
+   "pose": "dead",
+   "length": 13.7,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -17.88,
+      -1.83
+     ],
+     "seconds": 2,
+     "apexM": 7.5,
+     "turns": 1.1
+    }
+   }
+  },
+  {
+   "at": [
+    -1.95,
+    4.8
+   ],
+   "heading": 238,
+   "pose": "dead",
+   "length": 10.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -5.66,
+      0.08
+     ],
+     "seconds": 2,
+     "apexM": 6.1,
+     "turns": 1.9
+    }
+   }
+  },
+  {
+   "at": [
+    6.64,
+    5.62
+   ],
+   "heading": 244,
+   "pose": "dead",
+   "length": 9.1,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      5.53,
+      -0.28
+     ],
+     "seconds": 2,
+     "apexM": 7.9,
+     "turns": 1.3
+    }
+   }
+  },
+  {
+   "at": [
+    21.86,
+    -5.0
+   ],
+   "heading": 154,
+   "pose": "dead",
+   "length": 7.1,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      16.69,
+      -1.95
+     ],
+     "seconds": 2,
+     "apexM": 6.1,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "at": [
+    31.61,
+    -0.75
+   ],
+   "heading": 179,
+   "pose": "dead",
+   "length": 9.5,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      25.74,
+      0.51
+     ],
+     "seconds": 2,
+     "apexM": 6.5,
+     "turns": 1.6
+    }
+   }
+  },
+  {
+   "at": [
+    -26.72,
+    15.61
+   ],
+   "heading": 271,
+   "pose": "dead",
+   "length": 8.8,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -29.41,
+      10.24
+     ],
+     "seconds": 2,
+     "apexM": 5.3,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "at": [
+    -14.92,
+    5.92
+   ],
+   "heading": 105,
+   "pose": "dead",
+   "length": 11.2,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -17.22,
+      11.46
+     ],
+     "seconds": 2,
+     "apexM": 4.5,
+     "turns": 1.1
+    }
+   }
+  },
+  {
+   "at": [
+    1.03,
+    12.64
+   ],
+   "heading": 219,
+   "pose": "dead",
+   "length": 9.2,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -4.41,
+      10.11
+     ],
+     "seconds": 2,
+     "apexM": 4.1,
+     "turns": 1.7
+    }
+   }
+  },
+  {
+   "at": [
+    9.96,
+    8.37
+   ],
+   "heading": 169,
+   "pose": "dead",
+   "length": 7.7,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      4.45,
+      10.75
+     ],
+     "seconds": 2,
+     "apexM": 4.6,
+     "turns": 1.0
+    }
+   }
+  },
+  {
+   "at": [
+    14.14,
+    16.48
+   ],
+   "heading": 288,
+   "pose": "dead",
+   "length": 9.4,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      17.83,
+      11.75
+     ],
+     "seconds": 2,
+     "apexM": 6.3,
+     "turns": 1.8
+    }
+   }
+  },
+  {
+   "at": [
+    22.95,
+    6.77
+   ],
+   "heading": 45,
+   "pose": "dead",
+   "length": 8.3,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      27.3,
+      10.9
+     ],
+     "seconds": 2,
+     "apexM": 7.0,
+     "turns": 1.8
+    }
+   }
+  },
+  {
+   "at": [
+    -30.88,
+    28.73
+   ],
+   "heading": 299,
+   "pose": "dead",
+   "length": 12.6,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -28.77,
+      23.11
+     ],
+     "seconds": 2,
+     "apexM": 4.7,
+     "turns": 0.7
+    }
+   }
+  },
+  {
+   "at": [
+    -16.54,
+    19.23
+   ],
+   "heading": 88,
+   "pose": "dead",
+   "length": 9.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 0,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -17.33,
+      25.18
+     ],
+     "seconds": 2,
+     "apexM": 5.1,
+     "turns": 1.1
+    }
+   }
+  },
+  {
+   "at": [
+    -9.81,
+    22.45
+   ],
+   "heading": 28,
+   "pose": "dead",
+   "length": 13.2,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 1,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      -3.82,
+      22.62
+     ],
+     "seconds": 2,
+     "apexM": 7.9,
+     "turns": 1.2
+    }
+   }
+  },
+  {
+   "at": [
+    6.25,
+    19.8
+   ],
+   "heading": 95,
+   "pose": "dead",
+   "length": 12.9,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 2,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      7.3,
+      25.71
+     ],
+     "seconds": 2,
+     "apexM": 6.3,
+     "turns": 1.3
+    }
+   }
+  },
+  {
+   "at": [
+    14.81,
+    17.42
+   ],
+   "heading": 56,
+   "pose": "dead",
+   "length": 11.1,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 3,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      15.66,
+      23.36
+     ],
+     "seconds": 2,
+     "apexM": 4.4,
+     "turns": 1.7
+    }
+   }
+  },
+  {
+   "at": [
+    27.76,
+    31.24
+   ],
+   "heading": 275,
+   "pose": "dead",
+   "length": 13.3,
+   "dead": {
+    "cause": "broken",
+    "ageS": 100,
+    "tree": {
+     "sprite": 4,
+     "leaf": [
+      0.045,
+      0.085,
+      0.02
+     ]
+    },
+    "flight": {
+     "to": [
+      25.68,
+      25.61
+     ],
+     "seconds": 2,
+     "apexM": 7.5,
+     "turns": 1.4
+    }
+   }
+  },
+  {
+   "animal": "cow",
+   "at": [
+    -36,
+    -36
+   ],
+   "length": 2.3
+  }
+ ]
+}

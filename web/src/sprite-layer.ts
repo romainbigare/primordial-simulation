@@ -1,5 +1,5 @@
-// Every body of the live map, drawn by one layer in one draw call (shaders/members.wgsl): the living animals of the groups in view, the
-// prey of the kills' scenes and the bodies edits killed. Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
+// Every body of the live map, drawn by one layer: the living animals of the groups in view, the prey of the kills' scenes and the
+// bodies edits killed in one draw call (shaders/members.wgsl), the thrown trees among them by their own (sprite-trees.ts). Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
 // the page's real clock (sprite-keys.ts); where it stands is a function of that clock alone. The layer owns the table and each body's slot in
 // it; what exists comes from `LiveSource`s (live-source.ts), each of which lists its bodies and makes a body's key when asked.
 //  - A list is made when a source says it can differ (`version`) or the zoom moved: the bodies that do not fit in the table (`rowsMost`) are
@@ -21,6 +21,7 @@ import { RowStore, rowStore } from './live-rows';
 import { liveDiff, liveS } from './live-time';
 import { DueQueue } from './sprite-due';
 import { KEY_FLOATS, KeyLooks, keyLooks, nextGrazeS, swayRate } from './sprite-keys';
+import { ThrownTrees } from './sprite-trees';
 import { Pose } from './walk/walk-types';
 
 /** The most bytes of rows sent to the card in a frame. */
@@ -80,6 +81,7 @@ export class SpriteLayer implements LiveLayer {
   private readonly block = new HerdBlock();
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
+  private readonly trees = new ThrownTrees();
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** What the bodies shown are doing (`scan`): the animals in view with the length of the longest and whether one runs, the fastest speed, m/s, the length of the
    * longest body that is stepping, m, and of those that sway or graze, the fastest sway, m/s, and the soonest frame of a grazing round, real s. */
@@ -114,6 +116,7 @@ export class SpriteLayer implements LiveLayer {
     const need = this.need;
     need.moves = false; need.nextMs = Infinity;
     this.shows = false;
+    this.trees.clear();
     this.told = this.sent = 0;
     const view = this.host.frame(f);
     if (view) this.work(f, view);
@@ -131,6 +134,7 @@ export class SpriteLayer implements LiveLayer {
     if (!this.shows) return;
     this.drawn.binds[BIND.treesTex] = trees;
     p.draw('members', this.drawn, true);
+    this.trees.draw(p, { [BIND.treesTex]: trees });
   }
 
   /** What the animals' sprites have to send to the card (animal-store.ts). */
@@ -154,6 +158,7 @@ export class SpriteLayer implements LiveLayer {
     this.shows = rows.live > 0 && !missing.length;
     if (!this.shows) return;
     herdDraw(this.drawn, view.herd, view.laws, f.binds, this.block.write(view.herd.animals, view.slope, view.alpha), rows.texture, rows.reach);
+    this.trees.prepare(f.gpu, this.drawn, f.waiting);
   }
 
   /** Whether the bodies are listed again: a source says its list can differ, the zoom moved (the bodies that show, and which fit, are by length on the screen)
@@ -251,7 +256,8 @@ export class SpriteLayer implements LiveLayer {
       if (row[12] <= 0 || row[11] < lod.bodyLeastM) continue;
       keyLooks(row, look);
       // (A tree's sprite is the plants', not an animal's: only the animals' are asked for. A body in the air moves its picture at every frame.)
-      if (!look.tree) {
+      if (look.tree) this.trees.add(slot);
+      else {
         this.seenLength[look.animal] = Math.max(this.seenLength[look.animal], look.lengthM);
         if (look.pose === Pose.Run) this.seenRun[look.animal] = 1;
       }
