@@ -1,7 +1,6 @@
 // What god mode draws over the map with the 2D canvas (god.ts `draw`): the brush at its true size with the reason over it
 // where its tool cannot act, and the aim of a wave and of a throw. And the place and progress of the fire of the heat the brush holds, which the map's layer
 // draws (air-fire.ts).
-import type { BrushFireSpec } from './air-fire';
 import { drawArrow, drawArrowTag, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
 import type { WaveAim } from './god-wave';
 import { ASHORE_RADII, FULL_SHARE } from './layout';
@@ -11,10 +10,6 @@ import type { Stroke } from './god-paint';
 
 /** The ink of the brush where the tool cannot act: a dull red. */
 const NO_INK = 'rgba(196,76,60,.95)';
-/** The fire of a burn that ended is drawn at least this long after the core answered its end, ms, and on while the
- * map's own burn plays (front.ts, `GodPage.burning`): the map's flames are as long as the core's (a metre or two), a
- * speck unless the map is near, so the brush's fire shows where the ground lit while it burns. */
-const FIRE_LINGERS_MS = 1500;
 /** The brush's radii, m (its sizes), the one it starts at, and how long its size shows on the map after one is picked, ms. */
 export const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2, SIZE_SHOWN_MS = 1500;
 /** The ring about an aiming finger is this far across, css px. */
@@ -33,7 +28,7 @@ export const radiiFor = (least = 0): number[] => RADII_M.filter(m => m >= least)
  * whose heat shows (the last of those), and where the map's corner is (`ox`, `oy`) and how many pixels a square takes. */
 export interface BrushLook {
   tool: GodTool; at: [number, number]; aim: [number, number] | null; why: string; radius: number;
-  stroke: Stroke | null; burning: Stroke | null; now: number; ox: number; oy: number; s: number;
+  stroke: Stroke | null; now: number; ox: number; oy: number; s: number;
 }
 
 export class GodView {
@@ -42,7 +37,6 @@ export class GodView {
   /** When the size of the brush picked last stops showing on the map (ms). */
   sizeShownTill = 0;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
-  private lingers: { at: [number, number]; progress: number; till: number; lit: number } = { at: [0, 0], progress: 0, till: 0, lit: 0 };
 
   /** A ring about a finger that aims tool `tool` at `at` (squares), so the aim shows round the finger: never less than
    * `FINGER_RING_PX` across. */
@@ -68,20 +62,6 @@ export class GodView {
     const px = Math.min(Math.max((trackM / squareM) * s, THROW_ARROW_PX[0]), THROW_ARROW_PX[1]);
     const from: [number, number] = [ox + at[0] * s, oy + at[1] * s];
     drawArrow(ctx, from, [from[0] + way[0] * px, from[1] + way[1] * px], ink);
-  }
-
-  /** A burn that settled: its fire stays in the brush till the map's own has begun. */
-  lingered(st: Stroke): void { this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS, lit: st.lit }; }
-
-  /** The fire of the heat the stroke `burnt` holds, where the tool can act (`why` ''), else of a burn that ended, till the
-   * map's own fire has begun to spread from it (null: none), in the brush of radius `radius` m at `now` (ms). */
-  fire(burnt: Stroke | null, why: string, radius: number, now: number, page: GodPage): BrushFireSpec | null {
-    if (this.lingers.till > 0 && now >= this.lingers.till && !page.burning()) this.lingers.till = 0;
-    const linger = this.lingers.till > 0 ? this.lingers : null;
-    const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress, lit: burnt.lit } : linger;
-    if (!fire || !(fire.progress > 0)) return null;
-    const m = page.squareM();
-    return { at: [fire.at[0] * m, fire.at[1] * m], radiusM: radius, progress: fire.progress, burstMs: fire.lit > 0 ? now - fire.lit : -1 };
   }
 
   /** The brush at its true size at the sight or under the cursor, with its size just after one was picked (and always

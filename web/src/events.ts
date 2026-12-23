@@ -6,7 +6,8 @@
 // each turn (`step`), whether or not god mode is open and whether or not the map is drawn; god mode (god.ts) is only the
 // hand that presses, moves and lets go.
 import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
-import { litSites } from './god-fire';
+import { litSites, StrokeFire } from './god-fire';
+import type { BrushFireSpec } from './air-fire';
 import { heatOf, paintWhy, tellSettled } from './god-answers';
 import { noToll, tally } from './event-result';
 import { Effects } from './god-effects';
@@ -30,17 +31,16 @@ const SHAPE_REST_MS = 400;
 const driverOf = (t: GodTool): Driver => DRIVERS[t.run.kind];
 
 /** What the events ask of the hand (god mode): the tool in it and its brush's radius, m, what to tell the player (why the
- * last paint edited nothing), the menu drawn anew, and a burn whose fire the brush draws on. */
+ * last paint edited nothing), and the menu drawn anew. */
 export interface Hand {
   tool(): GodTool | null;
   radiusM(): number;
   said(why: string): void;
   show(): void;
-  lingered(st: Stroke): void;
 }
 
 /** The hand before god mode takes it. */
-const NO_HAND: Hand = { tool: () => null, radiusM: () => 0, said() {}, show() {}, lingered() {} };
+const NO_HAND: Hand = { tool: () => null, radiusM: () => 0, said() {}, show() {} };
 
 export class WorldEvents implements RunHost {
   hand = NO_HAND;
@@ -56,6 +56,7 @@ export class WorldEvents implements RunHost {
   private taking: { tool: GodTool; beats: Beat[]; grown: number } | null = null;
   private work: Brushwork;
   private fx: Effects;
+  private strokeFire = new StrokeFire();
   private marks = new EventMarks();
   /** The part of the map in view as last drawn, squares (west, north, east, south), and the css px a square took. */
   private viewed: [number, number, number, number] | null = null;
@@ -81,8 +82,8 @@ export class WorldEvents implements RunHost {
   /** The stroke whose brush is down (null: none). */
   get stroke(): Stroke | null { return this.strokes.get(this.life.held) ?? null; }
 
-  /** The newest stroke of the events the core has not settled (null: none). */
-  get latest(): Stroke | null { return [...this.strokes.values()].at(-1) ?? null; }
+  /** The fire of the strokes' heat at `now` (ms; null: none). */
+  fire(now: number): BrushFireSpec | null { return this.strokeFire.at(now, this.page.squareM(), this.page.burning()); }
 
   /** The phase the strokes are in (stroke.ts). */
   get phase(): StrokePhase { return phaseOf(this.life); }
@@ -162,6 +163,7 @@ export class WorldEvents implements RunHost {
   /** The world went away (a new world, a tape, a load): every event ends at once, and nothing of them stays. */
   reset(): void {
     this.fx.clear();
+    this.strokeFire.clear();
     this.marks.clear();
     this.page.course.forget();
     this.strokes.clear();
@@ -222,7 +224,7 @@ export class WorldEvents implements RunHost {
       case 'stop': this.fx.clear(); this.marks.clear(); this.page.course.forget(); break;
       case 'settle': this.editor()?.settle(); break;
       case 'revert': this.page.told(''); this.book.undo(t.event); this.hand.show(); break;
-      case 'drop': this.strokes.delete(t.id); this.fx.clear(t.id); break;
+      case 'drop': this.strokes.delete(t.id); this.fx.clear(t.id); this.strokeFire.clear(t.id); break;
     }
   }
 
@@ -237,7 +239,7 @@ export class WorldEvents implements RunHost {
       this.book.keep(event, () => this.page.course.forget());
     }
     this.book.keep(event, () => this.page.undid(id));
-    this.book.keep(event, () => this.fx.clear(id));
+    this.book.keep(event, () => { this.fx.clear(id); this.strokeFire.clear(id); });
     driverOf(t).begin(this, st);
     this.page.stroked(true, at, t.label, this.hand.radiusM());
   }
@@ -306,6 +308,7 @@ export class WorldEvents implements RunHost {
   private heated(st: Stroke, cells: Brushed['cells']): void {
     const heat = heatOf(st.tool, cells);
     st.progress = heat.progress;
+    if (heat.why) this.strokeFire.clear(st.id); else this.strokeFire.hold(st, this.hand.radiusM(), performance.now());
     if (st.progress >= 1 && !st.lit) st.lit = performance.now();
     this.hand.said(heat.why);
     if (st === this.stroke && heldOf(st.tool)?.settlesLit && heat.lights) this.up();
@@ -329,12 +332,11 @@ export class WorldEvents implements RunHost {
     for (const st of new Map(list.map(st => [st.tool.run.kind, st])).values()) driverOf(st.tool).settled(this, st, r);
   }
 
-  /** The flames a settling burnt (`Settled.burnt`), to the map's fire from where stroke `st` is, and the fire of the
-   * brush drawn on, where the ground lit, till the map's own has begun. */
+  /** The flames a settling burnt (`Settled.burnt`), to the map's fire from where stroke `st` is. */
   burnt(st: Stroke, r: Settled): void {
+    this.strokeFire.give(st);
     if (!r.burnt.length) return;
     const m = this.page.squareM();
     this.page.burnt(r.squares, st.now, litSites([st.now[0] * m, st.now[1] * m], this.hand.radiusM(), st.progress).map(s => [s.x, s.y]));
-    this.hand.lingered(st);
   }
 }

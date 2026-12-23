@@ -53,7 +53,7 @@ function world() {
   const course = new FloodCourse(() => link, () => {});
   const page = {
     holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, burnt() {}, wind: () => [1, 0], aim: () => null,
-    waveReply() {}, warmEffect() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => false, landAt: () => true,
+    waveReply() {}, warmEffect() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => answer.burning ?? false, landAt: () => true,
     slain() {}, struck() {}, undid(id) { edit('undid', id); }, stroked() {}, held: on => held.push(on),
     blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => [], warm() {} },
   };
@@ -62,7 +62,7 @@ function world() {
     splashHeight: (_c, answer) => later(() => answer(10)),
     runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height })),
     aimWave: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, inlandM: 1000, inland: [] })),
-    brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: [], changed: true })); },
+    brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: answer.heat ?? [], changed: true })); },
     blow: ask => { edit('blow', ask.kind, ask.at); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
     settleWithin: () => edit('settle within'),
     settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0, ...answer })); },
@@ -260,3 +260,17 @@ test('a tap tool acts when it is let go, grown a size each while its press holds
   }
 });
 
+test('the fire of a stroke is the event\'s: it burns on with the map\'s burn whatever the hand does, then dies down with no jump', () => {
+  const fire = tool('Fire', { kind: 'held', rate: () => 1, settlesLit: true });
+  for (const leave of [() => {}, ...Object.values(LEAVES)]) {
+    const w = world(), seen = () => w.events.fire(now)?.progress ?? 0;
+    w.answer.heat = [{ cell: 0, progress: 1, why: '' }];
+    w.god.pick(fire); w.god.start(10, 10); w.run(400); w.god.end();
+    w.answer.burning = true; w.run(200); leave(w.god, fire);
+    for (let t = 0; t < 6000; t += 50) { w.run(50); assert.equal(seen(), 1, 'it burns while the map burns'); }
+    w.answer.burning = false;
+    let last = 1;
+    for (let t = 0; t < 2000; t += 50) { w.run(50); const p = seen(); assert.ok(p <= last && last - p < 0.05, 'it dies down'); last = p; }
+    assert.equal(w.events.fire(now), null);
+  }
+});

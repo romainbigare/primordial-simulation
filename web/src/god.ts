@@ -16,7 +16,6 @@ import { handBeat } from './god-paint';
 import type { Point } from './stroke';
 import { strokeSeed } from './tool-events';
 import type { BlowAim } from './tool-specs';
-import type { BrushFireSpec } from './air-fire';
 import { FIRST_RADIUS, GodView, RADII_M, SIZE_SHOWN_MS, radiiFor } from './god-view';
 import type { WorldEvents } from './events';
 
@@ -57,7 +56,7 @@ export class God {
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     events.hand = {
       tool: () => this.tool, radiusM: () => this.radius, said: why => { this.says.why = why; },
-      show: () => this.show(), lingered: st => this.view.lingered(st),
+      show: () => this.show(),
     };
     this.show();
   }
@@ -201,17 +200,10 @@ export class God {
     const throwing = this.aim(now);
     if (throwing?.way && this.tool) this.view.throwing(ctx, throwing.at, throwing.way, throwing.trackM, this.tool.ink, ox, oy, s, this.page.squareM());
     if (!this.tool || !this.pointer.at) return;
-    this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, burning: stroke ?? this.events.latest, now, ox, oy, s }, this.page);
+    this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, now, ox, oy, s }, this.page);
     if (this.tool.run.kind !== 'waves' || stroke) return;
     const shore = this.pointer.shore(this.tool.code, this.radius, this.tool.run.amount(), this.page.ground()[0]);
     if (shore) this.view.wave(ctx, this.pointer.at, shore, this.radius, this.tool.ink, ox, oy, s, this.page.squareM());
-  }
-
-  /** The fire of the heat the brush holds, or of a burn that ended till the map's own has begun to spread from it (null:
-   * none), at `now` (ms). */
-  fire(now: number): BrushFireSpec | null {
-    if (!this.tool || !this.pointer.at) return null;
-    return this.view.fire(this.events.stroke ?? this.events.latest, this.why(), this.radius, now, this.page);
   }
 
   /** Why the tool cannot act where the brush is ('': it can). */
