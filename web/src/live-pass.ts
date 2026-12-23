@@ -139,6 +139,9 @@ export class LivePass {
     return trees;
   }
 
+  /** The names of the layers that drew in the latest pass (batch-log.ts). */
+  readonly drawn = new Set<string>();
+
   /** Draw the prepared layers in one pass, with the depth for this picture or a blank. */
   drawPrepared(gpu: Gpu, trees: Texture | null): void {
     const f = this.f;
@@ -146,10 +149,18 @@ export class LivePass {
     const depth = trees ?? this.blankTrees(gpu);
     const p = gpu.pass(null);
     const layers = this.paintLayers ?? this.layers;
-    for (const l of layers) if (l.draw) inFrame(`draw ${l.name}`, () => l.draw!(p, f, depth));
+    this.drawn.clear();
+    for (const l of layers) if (l.draw) this.painted(gpu, l.name, () => l.draw!(p, f, depth));
     this.soft.over(p);
-    for (const l of layers) if (l.above) inFrame(`draw ${l.name}`, () => l.above!(p, f, depth));
+    for (const l of layers) if (l.above) this.painted(gpu, l.name, () => l.above!(p, f, depth));
     p.end();
+  }
+
+  /** Run the draw of layer `name`, noting whether it sent a draw call. */
+  private painted(gpu: Gpu, name: string, draw: () => void): void {
+    const calls = (): number => (gpu as { draws?: number }).draws ?? 0, before = calls();
+    inFrame(`draw ${name}`, draw);
+    if (calls() > before) this.drawn.add(name);
   }
 
   /** Prepare and draw over a picture whose depth is already known. */

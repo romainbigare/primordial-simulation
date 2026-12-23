@@ -16,6 +16,7 @@ import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
 import { type Plan, awaited, plateRank, spares } from './map-plan';
+import { type BatchNote, slowBatch } from './batch-log';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
 import { waterLive } from './map-clock';
@@ -24,10 +25,11 @@ import { waterLive } from './map-clock';
 export type JobKind = 'plate' | 'ground' | 'detail' | 'animals' | 'readback';
 /** A plate a batch drew to its last row: it shows once the batch's fence is seen. */
 export interface Made { slot: number; at: PlateAt; version: number }
-/** What a batch holds besides the screen: whether its plates are awaited (job-budget.ts), the plate pixels drawn (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up. */
-export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean }
-/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it, and whether it holds a screen. */
-export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean }
+/** What a batch holds besides the screen: whether its plates are awaited (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
+ * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun, the cells of marks decided, and the ground tiles and bytes sent. */
+export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; cells: number; tiles: number; groundBytes: number }
+/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it, whether it holds a screen, and the log's note of it. */
+export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean; note: BatchNote }
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
 const SLIVER_ROWS = 8;
@@ -43,7 +45,7 @@ export function monthStep(st: MapState): void {
 
 /** Send the work that waits, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
 export function sendWork(st: MapState, gpu: HeldGpu): Work {
-  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false };
+  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, cells: 0, tiles: 0, groundBytes: 0 };
   gpu.begin();
   uploads(st, gpu, work);
   const began = performance.now(), read = readJob(st, gpu);
@@ -82,7 +84,7 @@ function groundPiece(st: MapState, gpu: HeldGpu, work: Work): number {
   if (!grid || !plan || !land) return 0;
   const next = land.tiles.uploadChoice(t => plan.visibleGround.has(placeKey(t)) || squaresInView(grid, plan.sc, tileSquares(grid, t)));
   const bytes = next ? land.tiles.upload(gpu, next.layer) : 0;
-  if (bytes) { work.groundSeen ||= next!.visible; spend('ground batch tiles', 1); }
+  if (bytes) { work.groundSeen ||= next!.visible; work.tiles++; work.groundBytes += bytes; spend('ground batch tiles', 1); }
   return bytes;
 }
 
@@ -108,6 +110,7 @@ export function landBatch(st: MapState, now: number): boolean {
 /** How long the batch took, for the room and the log. */
 function timeBatch(st: MapState, batch: Batch, now: number): void {
   const ms = now - batch.at, late = st.budget.landed(batch.px, ms, batch.allowed, batch.thread, batch.screen);
+  slowBatch(batch, ms);
   // (A batch the page's thread took most of says nothing of the card.)
   if (batch.thread <= ms / 2) st.live.budget.landed(ms > batch.due, batch.px > st.budget.least(batch.awaited), st.live.playing, now);
   if (batch.kinds.length) spend(BOOK.landed[Math.min(Math.max(st.frames - batch.frame, 1), BOOK.landed.length) - 1], 1);
@@ -198,7 +201,6 @@ function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
   const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.holds(work.awaited);
-  let drawn = 0, cells = 0;
   while (room - work.px >= PLATE_SIDE) {
     if (work.px && performance.now() - began >= target) break;
     if (work.whole.length && !st.drawing && room - work.px < SLIVER_ROWS * PLATE_SIDE) break;
@@ -207,20 +209,21 @@ function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
     if (!d.begun) {
       const version = st.versions.of(d.version)!;
       if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
+      work.begun++;
     }
     if (!d.decided) {
       const done = decidePlate(ps, gpu, d, (room - work.px) / DECIDED_CELL_PX);
-      cells += done; work.px += done * DECIDED_CELL_PX;
+      work.cells += done; work.px += done * DECIDED_CELL_PX;
       if (!d.decided) break;
       continue;
     }
     const left = PLATE_SIDE - d.rows, fit = Math.floor((room - work.px) / PLATE_SIDE);
     const rows = left - fit <= SLIVER_ROWS ? left : fit;
     if (!drawPlate(ps, gpu, d, rows)) break;
-    work.px += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
+    work.px += rows * PLATE_SIDE; work.drawn += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
   if (!work.px) return;
   work.kinds.push('plate'); sent('plate', began);
-  spend(BOOK.plateMp, drawn); spend(BOOK.units.plate, work.px); spend(BOOK.units.decide, cells);
+  spend(BOOK.plateMp, work.drawn); spend(BOOK.units.plate, work.px); spend(BOOK.units.decide, work.cells);
 }

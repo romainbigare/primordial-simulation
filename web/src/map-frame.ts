@@ -13,6 +13,7 @@ import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
 import { landBatch, monthStep, sendWork } from './map-jobs';
+import { batchNote } from './batch-log';
 import { freshSlot, pendingMirror, planFor, screenOf } from './map-plan';
 import { behind, behindSquares } from './map-version';
 import { tileSquares } from './tree-tiles';
@@ -133,7 +134,8 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   if (!screen && !work.kinds.length) return false;
   const fence = timed('map batch submit ms', () => gpu.submit());
   spend(BOOK.batch.sent, 1);
-  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: performance.now() - began, screen };
+  const at = performance.now();
+  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: at - began, screen, note: batchNote(st, at - now, screen) };
   if (!screen || !versions.shown) return false;
   if (moved) {
     st.submittedView = { ox, oy, s };

@@ -6,6 +6,8 @@
 // (the page does not wait: one question a flick, asked when the hand lets go) and those whose foot lies in the shape are kept. Where the cover or its programs are not ready, there are none.
 import { Uniforms, notMade } from './gpu';
 import { detailReady } from './detail';
+import { spend } from './cost';
+import { TOOL_QUESTIONS } from './batch-log';
 import { groundTiles, levelsAt, type Squares } from './plate-grid';
 import { behindSquares, momentOf } from './map-version';
 import { screenOf } from './map-plan';
@@ -59,6 +61,7 @@ export async function treesIn(st: MapState, shape: Shape): Promise<TreeStand[]> 
   const [cx, cy] = [cellsOver(STANDS, decision.marks.at[0], decision.marks.at[0] + (east - west), 0), cellsOver(STANDS, decision.marks.at[1], decision.marks.at[1] + (south - north), 0)], cells = { cols: cx[1] - cx[0] + 1, rows: cy[1] - cy[0] + 1 };
   if (cells.cols * cells.rows === 0) return [];
   // One row of the target for each cell, its places across.
+  spend(TOOL_QUESTIONS, 1);
   const target = gpu.texture('trees', TREE_WORDS * CLUMP_MOST, cells.cols * cells.rows, 'rgba8unorm', 1, 1, true);
   const pass = gpu.pass(target);
   pass.draw('trees_query', { rect: [0, 0, target.w, target.h], binds: { ...decision.binds, [BIND.treeCells]: new Uniforms(1).ivec4(cells.cols).buffer } }, false);

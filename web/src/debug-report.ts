@@ -13,6 +13,8 @@ export interface Recording {
 const SUMMARY_PER_REASON = 8;
 /** The slow frames a summary lists, and the parts it names of each. */
 const SLOW_FRAMES_NAMED = 8, SLOW_PARTS_NAMED = 6;
+/** The slowest batches the summary names. */
+const SLOW_BATCHES_NAMED = 10;
 /** What a page's flag in the summary leaves out (its time is said before it; the rest is in log.jsonl). */
 const SUMMARY_LEFT_OUT = ['t', 'k', 'reason', 'view', 'tool', 'layer'];
 
@@ -112,6 +114,12 @@ Kinds:
   context (map), op (draw, texture, upload, buffer, pass, mipmap, read now, copy out), name (a program's
   use: program, target, blend; or a texture's label), bytes, first (the context's first draw of that use), ms. Kept:
   every first draw and new texture, uploads and buffers of 1 MB or more, and any call of 10 ms or more.
+- slow-batch: one batch of the map (the work a frame sends behind one fence) that landed more than 50 ms after its
+  frame, at most one a frame. ms: from the frame to the frame that saw it landed; submitted_ms: from the frame to its
+  sending; plate_px: pixels drawn into plates; plates_begun; cells: cells of the trees' tiles decided; ground_tiles,
+  ground_kb: the ground sent; tool_question: a tool asked the card (the flick's trees) since the batch before;
+  screen: it composed the screen; live: the live layers that drew on it; pending: the version being drawn then (of
+  what, boxes in squares).
 - screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
 A snapshot in worlds/ opens in the page as index.html?world=<its URL>, at its date, or with
@@ -171,7 +179,7 @@ function summaryOf(r: Recording): string {
   out.push('', 'Loaded and made as the page went:',
     `- the ground's detail: ${of('detail-load').length} loads begun, ${done.length} done, ${of('detail-failed').length} failed${slowLoad ? `; the slowest at ${at(slowLoad)}: ${JSON.stringify(slowLoad)}` : ''}`,
     `- the GPU's programs: ${made.length} made, ${made.filter(e => e.how === 'draw').length} while a draw waited${slowProgram ? `; the most of the page's thread at ${at(slowProgram)}: ${JSON.stringify(slowProgram)}` : ''}`);
-  out.push(...slowFrameLines(of('slow-frame')), ...platesLines(ev));
+  out.push(...slowFrameLines(of('slow-frame')), ...slowBatchLines(of('slow-batch')), ...platesLines(ev));
   return `${out.join('\n')}\n`;
 }
 
@@ -182,6 +190,16 @@ function slowFrameLines(frames: Record<string, unknown>[]): string[] {
     const parts = Object.entries(f.parts as Record<string, number>).slice(0, SLOW_PARTS_NAMED).map(([k, v]) => `${k} ${v}`).join(', ');
     const call = (f.calls as { op: string; name: string; ms: number; first?: boolean }[]).reduce<{ op: string; name: string; ms: number; first?: boolean } | null>((m, c) => (m && m.ms >= c.ms ? m : c), null);
     out.push(`- at ${((f.t as number) / 1000).toFixed(1)} s: ${f.ms} ms (${parts})${call ? `; slowest call: ${call.first ? 'first ' : ''}${call.op} ${call.name}, ${call.ms} ms` : ''}`);
+  }
+  return out;
+}
+
+/** The summary's lines on the slow batches: how many, and the slowest, each with what it held. */
+function slowBatchLines(batches: Record<string, unknown>[]): string[] {
+  const out = ['', `Slow batches (${batches.length}):`];
+  for (const b of [...batches].sort((a, c) => (c.ms as number) - (a.ms as number)).slice(0, SLOW_BATCHES_NAMED)) {
+    const { t, k, ms, ...held } = b;
+    out.push(`- at ${((t as number) / 1000).toFixed(1)} s: ${ms} ms ${JSON.stringify(held)}`);
   }
   return out;
 }
