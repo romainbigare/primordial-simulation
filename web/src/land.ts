@@ -6,8 +6,8 @@
 // land-wind.ts; this holds what the draws bind of them.
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
 import { BOOK, spend, timed } from './cost';
+import { partsApart, type Rect } from './change-reach';
 import { GroundTiles, Preview } from './ground';
-import type { Box } from './gpu';
 import type { Page, Reads } from './ground-types';
 import { PARTS, type Part } from './ground-parts';
 import { World, decode } from './data';
@@ -134,9 +134,12 @@ export class Land {
   /** What edits moved the ground since the samples of a version (wasm/src/shown.rs `preview`, `over`): drawn over the
    * tiles made of those samples alone (land.wgsl `moved_at`), till the tiles of the samples built again come. A whole
    * preview takes the place of what was held; a part (a paint's) is set over it, in its window alone, and only that
-   * window is sent to the GPU. The box of samples whose picture changes by it (null: none). */
-  preview(p: Preview): Box | null {
-    const [, , w, h] = p.window, box = w * h > 0 ? p.window : null, changed = this.flows.changedBy(p);
+   * window is sent to the GPU. The boxes of the samples it moves otherwise than before (their ground or their loose
+   * ground), one for each part that lies apart. */
+  preview(p: Preview): Rect[] {
+    const [, , w, h] = p.window, box = w * h > 0 ? p.window : null, changed = new Set<number>(), see = (k: number) => { changed.add(k); };
+    this.flows.changedBy(p, see);
+    this.rock.changedBy(p, see);
     if (!p.part) { this.flows.clearMoved(); this.rock.clearPreview(); }
     this.flows.preview(p, box);
     // (Over no tile where nothing moved: the map reads none of it.)
@@ -144,7 +147,7 @@ export class Land {
     if (!Object.is(over, this.over)) { this.over = over; this.tiles.previewOver(over); }
     // The loose ground of the samples it moved, set in the rock the GPU holds.
     this.rock.preview(p, box);
-    return changed;
+    return partsApart(changed, this.samples.across);
   }
 
   /** Where load came into a body of liquid in the last month, `bytes` (land-flows.ts `plumesIn`). */

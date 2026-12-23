@@ -71,6 +71,21 @@ export class LandRock {
     if (this.shown) this.box = boxOf(this.box, box);
   }
 
+  /** Tell `see` each sample whose loose ground `p` would set otherwise than the GPU holds it (a whole preview: held
+   * outside its window too). */
+  changedBy(p: Preview, see: (k: number) => void): void {
+    const rock = this.shown, across = this.samples.across, [x0, y0, w, h] = p.window;
+    if (!rock) return;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = (y0 + y) * across + x0 + x;
+      if (half(p.loose[y * w + x]) !== rock[4 * k]) see(k);
+    }
+    if (!p.part) forBox(this.looseIn, across, k => {
+      const x = k % across, y = Math.floor(k / across);
+      if ((x < x0 || x >= x0 + w || y < y0 || y >= y0 + h) && this.laid[k] && this.own[k] !== rock[4 * k]) see(k);
+    });
+  }
+
   /** The preview held taken away: the ground's own loose ground put back in the rock the GPU holds. */
   clearPreview(): void {
     this.duneAny = null;

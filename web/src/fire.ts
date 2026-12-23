@@ -15,6 +15,7 @@ import { scene } from './scene-clock';
 import { BIND } from './layout';
 import { liveS } from './live-time';
 import { type Squares, blendedBox } from './plate-grid';
+import { squaresUnder } from './change-reach';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -233,7 +234,7 @@ export class Fire {
    * (burns.ts): its front further on, its ground cooler; once one played out, `played` is told. */
   step(): boolean {
     const [w, , cellM] = this.last, { redraw, ended, swept } = this.burns.step(scene.ms(), this.last[5], w, cellM);
-    this.sweep(swept);
+    for (const r of swept) this.swept(squaresUnder(r, cellM, w, this.last[1]));
     if (ended) this.played(false);
     return redraw;
   }

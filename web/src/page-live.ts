@@ -16,7 +16,7 @@ import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, seasonOf, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
-import { blendedBox } from './plate-grid';
+import { movedRect, squaresUnder } from './change-reach';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, logLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
@@ -147,11 +147,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
       } else trailBook.clearHistory();
       // (The plates over what moved otherwise than before are drawn aside and come in together: ground-catchup.ts.)
-      const changed = page.land.preview(p);
-      if (changed) {
-        const [cx, cy, cw, ch] = changed, sx = m.w / samples.across, sy = m.h / samples.down;
-        map.swept(blendedBox([Math.floor(cx * sx), Math.floor(cy * sy), Math.ceil((cx + cw) * sx), Math.ceil((cy + ch) * sy)], m.w, m.h), hand);
-      }
+      const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
+      for (const box of page.land.preview(p)) map.swept(squaresUnder(movedRect(box, dx, dy), m.cell_m, m.w, m.h), hand);
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

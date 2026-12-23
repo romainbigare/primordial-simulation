@@ -10,7 +10,8 @@
 
 import { scene } from './scene-clock';
 import { BURN_RAGGED } from './layout';
-import { type Squares, joinSquares } from './plate-grid';
+import { ASH_WARP_SHARE, PLANT_M, type Rect } from './change-reach';
+import { BLEND_SQUARES, type Squares, joinSquares } from './plate-grid';
 
 /** What a burn left glowing cools, its embers and its hot ground (an impact's floor): its heat, 1 when fresh, falls by
  * e^-(hours / `HOT_COOL_H`) of the world's time since its front played out (embers smoulder for hours; a melt sheet's
@@ -111,6 +112,17 @@ function limits(g: Growth, shares: Map<number, number>, w: number, cellM: number
   return out;
 }
 
+/** Of each place burn `b` grew from, the box (m) of the ellipse its land is burnt within at the reach `t` (`reachAt`'s, its
+ * edge ragged by no more than `BURN_EDGE_MOST` times `BURN_RAGGED`), grown by `margin` m. */
+function ellipses(b: Burn, t: number, margin: number): Rect[] {
+  const r = t + BURN_EDGE_MOST * BURN_RAGGED * Math.max(t, BURN_EDGE_LEAST_M), [wx, wy] = b.way;
+  const hx = Math.hypot(r * wx, r * b.breadth * wy) + margin, hy = Math.hypot(r * wy, r * b.breadth * wx) + margin;
+  return b.seeds.map(([x, y]): Rect => {
+    const cx = x + wx * b.ahead * r, cy = y + wy * b.ahead * r;
+    return [cx - hx, cy - hy, cx + hx, cy + hy];
+  });
+}
+
 export class Burns {
   /** The burns kept, oldest first, no more than `BURNS`. */
   list: Burn[] = [];
@@ -159,23 +171,25 @@ export class Burns {
     return b.over || this.finished(b, ms) ? PASSED_M : b.end * Math.min(Math.max((ms - b.begun) / b.ms, 0), 1);
   }
 
-  /** The box of squares (on a map `w` squares across, of `cellM` m) on which burn `b`'s drawing changes as its front goes on from scene
-   * time `from` to `to`: the squares whose share is not yet taken at `from` and whose place its edge, ragged by `BURN_RAGGED` of its reach,
-   * has come near by `to`. Null: none. */
-  private swept(b: Burn, from: number, to: number, w: number, cellM: number): Squares | null {
-    const was = this.reached(b, from), is = Math.min(this.reached(b, to), b.end) * (1 + BURN_RAGGED), taken: number[] = [];
-    for (const [i, limit] of b.squares) {
-      if (limit > was && reachAt(b, ((i % w) + 0.5) * cellM, (Math.floor(i / w) + 0.5) * cellM) - cellM <= is) taken.push(i);
-    }
-    return squaresBox(taken, w);
+  /** The boxes (m) of the ground burn `b`'s front has crossed by scene time `to` where it went on since `from`: about the
+   * places it grew from as far as it has come, as far about that as its marks are read and drawn (change-reach.ts), and no
+   * farther than about the squares it lies on. None where it stood still. */
+  private swept(b: Burn, from: number, to: number, w: number, cellM: number): Rect[] {
+    const t = Math.min(this.reached(b, to), b.end), own = squaresBox([...b.squares.keys()], w);
+    if (!own || (!b.over && t <= this.reached(b, from))) return [];
+    const [west, north, east, south] = own.map((v, i) => (v + (i < 2 ? -BLEND_SQUARES : BLEND_SQUARES)) * cellM);
+    return ellipses(b, t, ASH_WARP_SHARE * cellM + PLANT_M)
+      .map((r): Rect => [Math.max(r[0], west), Math.max(r[1], north), Math.min(r[2], east), Math.min(r[3], south)])
+      .filter(r => r[0] < r[2] && r[1] < r[3]);
   }
 
   /** Whether the map is to be drawn anew at time `now` (scene ms) in the world's month `month` as a burn
    * plays (at most `FRONT_FPS` times a second) or what it left glowing cools (`HOT_STEP`); the burns that played out by
    * now (their flames burn on `FLAME_BAND_S` s after their front's last step), which then stop; and the box of squares (a map `w` squares
    * across, of `cellM` m) the front's play since the last step changed on, all of a burn's that played out (null: none). */
-  step(now: number, month: number, w: number, cellM: number): { redraw: boolean; ended: boolean; swept: Squares | null } {
-    let redraw = false, ended = false, swept: Squares | null = null;
+  step(now: number, month: number, w: number, cellM: number): { redraw: boolean; ended: boolean; swept: Rect[] } {
+    let redraw = false, ended = false;
+    const swept: Rect[] = [];
     for (const b of this.list) {
       const heat = this.heat(b, now, month);
       if (Math.abs(heat - b.shown) >= HOT_STEP || (heat === 0 && b.shown > 0)) { redraw = true; b.shown = heat; }
@@ -185,7 +199,7 @@ export class Burns {
       const from = Math.max(b.drawn, b.begun);
       b.drawn = now;
       if (this.finished(b, now)) { b.over = true; ended = true; }
-      swept = joinSquares(swept, b.over ? squaresBox([...b.squares.keys()], w) : this.swept(b, from, now, w, cellM));
+      swept.push(...this.swept(b, from, now, w, cellM));
     }
     return { redraw, ended, swept };
   }
@@ -215,15 +229,11 @@ export class Burns {
    * ellipse its land is burnt within at the reach its front has come to (`reachAt`'s, its edge ragged by no more than
    * `BURN_EDGE_MOST` times `BURN_RAGGED`), and, but with `fronts`, the disc its hot ground is in (fire_burn.wgsl
    * `hot_at`). With `fronts`, only the burns whose front plays: flames and smoke stand there. */
-  burning(now: number, month: number, fronts: boolean, margin: number): [number, number, number, number][] {
+  burning(now: number, month: number, fronts: boolean, margin: number): Rect[] {
     return this.list.filter(b => !b.over || (!fronts && this.heat(b, now, month) > 0)).flatMap(b => {
-      const t = Math.min(this.reached(b, now), b.end), r = t + BURN_EDGE_MOST * BURN_RAGGED * Math.max(t, BURN_EDGE_LEAST_M);
-      const [wx, wy] = b.way, hx = Math.hypot(r * wx, r * b.breadth * wy) + margin, hy = Math.hypot(r * wy, r * b.breadth * wx) + margin;
       const hot = fronts || b.hot <= 0 ? 0 : b.hot * HOT_EDGE_REACH + margin;
-      return b.seeds.flatMap(([x, y]): [number, number, number, number][] => {
-        const cx = x + wx * b.ahead * r, cy = y + wy * b.ahead * r;
-        return [[cx - hx, cy - hy, cx + hx, cy + hy], ...(hot ? [[x - hot, y - hot, x + hot, y + hot] as [number, number, number, number]] : [])];
-      });
+      const front = ellipses(b, Math.min(this.reached(b, now), b.end), margin);
+      return hot ? [...front, ...b.seeds.map(([x, y]): Rect => [x - hot, y - hot, x + hot, y + hot])] : front;
     });
   }
 
