@@ -1,15 +1,16 @@
 // How each program of the page is drawn: into what, and with or without blending. The card finishes a program's state for a target at its first draw, so a
 // program made ahead is drawn once for each of these (`WebGl2.firstDraw`, `warmCanvas`), and for no other. A way of drawing that is not here is made at its first
 // real draw, which may fall in a gesture; one that is here and never drawn costs a first draw for nothing.
-import type { Format, Target } from './gpu';
+import type { Blend, Format, Target } from './gpu';
 
 declare const PAGE_BUILD: string;
 
-/** One way a program is drawn: into the canvas (`to`), or into `n` textures of format `to` at once, over what is there (`blend`) or replacing it. */
-export interface Use { to: Format | 'canvas'; n: number; blend: boolean }
+/** One way a program is drawn: into the canvas (`to`), or into `n` textures of format `to` at once, over what is there or keeping the greater (`blend`), or replacing it. */
+export interface Use { to: Format | 'canvas'; n: number; blend: Blend }
 
 const into = (n: number, blend = false): Use => ({ to: 'rgba8unorm', n, blend });
 const canvas = (blend: boolean): Use => ({ to: 'canvas', n: 1, blend });
+const darkest: Use = { to: 'rg8unorm', n: 1, blend: 'max' };
 
 /** The ways each program (web/shaders/<name>.wgsl) is drawn, where the page draws it. */
 export const USES: Record<string, Use[]> = {
@@ -23,7 +24,8 @@ export const USES: Record<string, Use[]> = {
   plates: [canvas(false), canvas(true), into(1)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts), the tools' effects among them.
   members: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], fire_ground: [canvas(true)], fire_flames: [canvas(true)], soft: [canvas(true)], moving_flood: [canvas(true)], logs: [canvas(true)],
-  brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],
+  brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], // (The shadows of Stomp and Flick go into one picture, the darkest of what casts at each pixel, which `blow_shadow` lays.)
+  blow_boot_shadow: [darkest], blow_soil_shadow: [darkest], blow_shadow: [canvas(true)], blow_boot: [canvas(true)], blow_soil: [canvas(true)], blow_dust: [canvas(true)], blow_leaves: [canvas(true)],
   // What lies soft over the screen, drawn over one another into the soft picture (soft-target.ts).
   cloud: [into(1, true)], stormcloud: [into(1, true)], fire_smoke: [into(1, true)],
   // A texel read once (`HeldGpu.touch`), the smoke's column, the readbacks (map-readback.ts).
@@ -45,12 +47,12 @@ const undeclaredTold = new Set<string>();
 /** Check that a draw of program `name` into `target` (null: the canvas; a list: the targets at once, a null in it a target let go), with or without `blend`, is a way `USES` declares: the
  * source of what `firstDraw` and `warmCanvas` make ahead. Returns the use's name. So a way drawn that is not declared would be made at its first real draw, which may fall in a gesture. In a development
  * build (and in a test) an undeclared way throws; in a build for the page it is told once (`reportError`) and drawn. */
-export function checkDraw(name: string, target: Target | (Target | null)[] | null, blend: boolean): string {
+export function checkDraw(name: string, target: Target | (Target | null)[] | null, blend: Blend): string {
   const all = Array.isArray(target) ? target : [target], first = all.find(t => t !== null) ?? null;
   const to = first === null ? 'canvas' : ('of' in first ? first.of : first).format, n = all.length;
-  const use = `${name} ${n === 1 ? '' : `${n}x`}${to}${blend ? ' blend' : ''}`;
+  const use = `${name} ${n === 1 ? '' : `${n}x`}${to}${blend === 'max' ? ' max' : blend ? ' blend' : ''}`;
   if (usesOf(name).some(u => u.to === to && u.n === n && u.blend === blend)) return use;
-  const message = `gpu: ${name} is drawn into ${n === 1 ? '' : `${n} targets of `}${to} ${blend ? 'with' : 'without'} blending, which gpu-uses.ts does not declare`;
+  const message = `gpu: ${name} is drawn into ${n === 1 ? '' : `${n} targets of `}${to} ${blend === 'max' ? 'with max' : blend ? 'with' : 'without'} blending, which gpu-uses.ts does not declare`;
   if (typeof PAGE_BUILD === 'undefined' || PAGE_BUILD.startsWith('dev')) throw new Error(message);
   if (!undeclaredTold.has(message)) { undeclaredTold.add(message); reportError(new Error(message)); }
   return use;

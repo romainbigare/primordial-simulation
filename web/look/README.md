@@ -270,7 +270,7 @@ The planner's day is a function of a herd's seed, so `herds.ts` searches seeds, 
 (a graze with members stepping, a walk of at least 60 m with every member moving, a stand at the bank: it needs `water`). It stops with a message where
 none does.
 
-The `blow` layer draws the effects program (`blow.wgsl`: the boot, the gust, the clods and the dust) over the flat background: `blow` holds the lists `boots`, `gusts` and `clods`, each item with `at` (m from the scene's origin), `t0`, `lifeS`, `seed` and the event's own numbers (`web/look/bench/blow-stomp.json`, `blow-flick.json`; a picture takes about 100 ms).
+The `blow` layer draws the effects of Stomp and Flick (`air-blow.ts`, the `blow_*` programs: the boot, the gust, the clods and the dust) over the flat background: `blow` holds the lists `boots`, `gusts` and `clods`, each item with `at` (m from the scene's origin), `t0`, `lifeS`, `seed` and the event's own numbers, and `aim`, a blow not yet struck (`at`, and `finger`, `sizeM`, `turn`, `angle`, `trackM`) (`web/look/bench/blow-stomp.json`, `blow-flick.json`, `blow-mixed.json` with both kinds at once, `blow-aim-boot.json`, `blow-aim-finger.json`; a picture takes about 100 ms).
 
 ### Making a layer
 

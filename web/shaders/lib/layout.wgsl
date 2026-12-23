@@ -69,27 +69,11 @@ const WAVE_RAGGED_RADII = 0.11;
 const WAVE_SHADOW_RADII = 0.9;
 // A wave's liquid is gone this many brush radii behind it (wave.wgsl, air-wave.ts).
 const WAVE_FADE_RADII = 4.5;
-// In a seventh of its strip's width, how far behind where it began a gust's things fly (lib/blow spray, air-blow.ts).
-const GUST_BEHIND = 12.0;
-// The same beyond its strip's far end (blow.wgsl, air-blow.ts).
-const GUST_AHEAD = 30.0;
-// The same to each side of its strip (blow.wgsl, air-blow.ts).
-const GUST_SIDE = 26.0;
-// And this share of its throw beyond the far end (blow.wgsl, air-blow.ts).
-const GUST_THROW = 0.1;
-// A body's landing dust shows this many half widths from it (blow.wgsl, air-blow.ts).
-const LANDING_REACH = 3.0;
-// Soil thrown from a place shows this many m beyond it for a blow `BLOW_M` wide (blow.wgsl, air-blow.ts).
-const SOIL_REACH_M = 34.0;
-// The same for soil thrown along a way (blow.wgsl, air-blow.ts).
-const SOIL_THROWN_M = 90.0;
-// And this share of its throw (blow.wgsl, air-blow.ts).
-const SOIL_THROWN_SHARE = 0.3;
-// The width of a blow whose soil flies at its own measure, m (blow.wgsl, air-blow.ts).
+// The width of a blow whose soil flies at its own measure, m (blow_soil.wgsl, air-blow.ts).
 const BLOW_M = 30.0;
-// The least a narrow blow's soil flies of that (blow.wgsl, air-blow.ts).
+// The least a narrow blow's soil flies of that (blow_soil.wgsl, air-blow.ts).
 const BLOW_SCALE_LEAST = 0.3;
-// The most a wide one's does (blow.wgsl, air-blow.ts).
+// The most a wide one's does (blow_soil.wgsl, air-blow.ts).
 const BLOW_SCALE_MOST = 1.8;
 // The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts).
 const SHOCK_REACH = 10.0;
@@ -173,15 +157,33 @@ const BURN_RAGGED = 0.45;
 const TRAIL_SEGS = 64;
 // The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
 const BLOW_SEGS = 16;
-// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, air-blow.ts).
+// The most boots the programs of the small god tools hold (lib/air_blow.wgsl, air-blow.ts).
+const BOOTS_MOST = 16;
+// The most gusts they hold (lib/air_blow.wgsl, air-blow.ts).
+const GUSTS_MOST = 16;
+// The most rains of soil they hold (lib/air_blow.wgsl, air-blow.ts).
+const CLODS_MOST = 128;
+// The puffs of dust a boot drives out (blow_dust.wgsl, air-blow.ts).
+const BOOT_PUFFS = 44;
+// The puffs of dust a body raises where it lands (blow_dust.wgsl, air-blow.ts).
+const LANDING_PUFFS = 5;
+// The places of a gust's spray, every third a puff of dust and the others lumps (blow_dust.wgsl, blow_soil.wgsl, air-blow.ts).
+const SPRAY = 72;
+// The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts).
+const GUST_LEAVES = 40;
+// The lumps of a rain of soil thrown from a shape (blow_soil.wgsl, air-blow.ts).
+const LUMPS_SHAPED = 64;
+// The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl).
+const LUMPS_FALL = 10;
+// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).
 const CLOD_VARIANTS = 10;
-// The crumbs of soil among the clods' shapes (blow.wgsl, air-blow.ts).
+// The crumbs of soil among the clods' shapes (blow_soil.wgsl, air-blow.ts).
 const CLOD_CRUMBS = 2;
-// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, air-blow.ts).
+// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).
 const CLOD_TUMBLES = 8;
-// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, air-blow.ts).
+// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow_soil.wgsl, air-blow.ts).
 const CLOD_MIPS = 5;
-// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, air-blow.ts).
+// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).
 const DUST_PUFFS = 6;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
 const COVER_LATTICES = 3;

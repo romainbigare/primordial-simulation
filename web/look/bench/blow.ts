@@ -1,4 +1,4 @@
-// The small god tools' layer of the bench (blow.wgsl): the page's own `BlowLayer` (src/air-blow.ts) given the scene's
+// The small god tools' layer of the bench (blow_*.wgsl): the page's own `BlowLayer` (src/air-blow.ts) given the scene's
 // boots, gusts and rains of soil, each from its own start, drawn over the still ground at the real time the bench holds
 // the page's clock at.
 import { BlowLayer, type BlowSpec } from '../../src/air-blow';
@@ -30,7 +30,7 @@ class BenchBlow implements BenchLive {
       boots: shown(b.boots, t, i => i.lifeS ?? 1.5, ctx).map(i => ({ at: i.at, sizeM: i.sizeM ?? 30, turn: i.turn ?? 0, fallS: 0.32, age: i.age, lifeS: i.lifeS ?? 1.5, seed: i.seed ?? 1 })),
       gusts: shown(b.gusts, t, i => i.lifeS ?? 3.2, ctx).map(i => ({ at: i.at, angle: i.angle ?? 0, sweepM: i.sweepM ?? 40, widthM: i.widthM ?? 7, throwM: i.throwM ?? 100, age: i.age, seed: i.seed ?? 1 })),
       clods: shown(b.clods, t, i => i.lifeS ?? 3, ctx).map(i => ({ at: i.at, halfWidthM: i.halfWidthM ?? 5.5, halfM: i.halfM ?? 15, angle: i.angle ?? 0, throwM: i.throwM ?? 0, age: i.age, lifeS: i.lifeS ?? 3, seed: i.seed ?? 1 })),
-      aim: null,
+      aim: b.aim ? { finger: b.aim.finger ?? false, at: [ctx.origin[0] + b.aim.at[0], ctx.origin[1] + b.aim.at[1]], sizeM: b.aim.sizeM ?? 30, turn: b.aim.turn ?? 0, angle: b.aim.angle ?? null, trackM: b.aim.trackM ?? 0 } : null,
     };
   }
 
@@ -42,6 +42,6 @@ class BenchBlow implements BenchLive {
 
 export const blow: BenchLayer = {
   name: 'blow',
-  programs: ['blow'],
+  programs: ['blow_boot_shadow', 'blow_soil_shadow', 'blow_shadow', 'blow_leaves', 'blow_dust', 'blow_soil', 'blow_boot'],
   fill(scene, ctx) { return scene.blow ? new BenchBlow(scene, ctx) : null; },
 };
