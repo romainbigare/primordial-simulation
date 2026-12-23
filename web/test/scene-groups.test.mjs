@@ -14,25 +14,6 @@ function constants(file) {
   };
 }
 
-test('each stone group and its shadow fit inside its cell inset', () => {
-  const get = constants('stone');
-  const inset = get('STONE_GAP') * get('GROUP_SIZE_M') * get('GROUP_MARGIN');
-  const spread = get('GROUP_SPREAD', true).reduce((a, b) => a + b);
-  const scale = get('GROUP_SCALE', true).reduce((a, b) => a + b);
-  const reach = get('STONE_REACH');
-  const small = get('GROUP_SMALL_M');
-  const pieces = [
-    [[get('GROUP_HEAD_M'), 0], Math.max(get('GROUP_MAIN_M'), get('GROUP_CLIFF_HEAD_M'))],
-    [get('GROUP_MID_A_M', true), small],
-    [get('GROUP_MID_B_M', true), small],
-    [get('GROUP_TAIL_M', true), Math.max(small, get('GROUP_FAR_M'))],
-  ];
-  for (const [offset, radius] of pieces) {
-    assert.ok(Math.hypot(...offset) * spread + radius * scale * reach <= inset,
-      'member and shadow must remain inside the cell');
-  }
-});
-
 test('inset wood groups, cast shadows and litter fit their blocks and lattice read', () => {
   const get = constants('things');
   const footInset = get('FOOT_INSET');

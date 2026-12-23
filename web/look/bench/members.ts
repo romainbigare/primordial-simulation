@@ -113,7 +113,7 @@ export class Members implements BenchLive {
 
 export const members: BenchLayer = {
   name: 'members',
-  programs: ['members'],
+  programs: ['members', 'thrown', 'tree_leaves'],
   fill(scene, ctx) {
     if (!scene.bodies?.length && !scene.herds?.length) return null;
     const { given, refs, follow } = bodiesOf(scene, ctx);

@@ -114,10 +114,13 @@ export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: 
 /** What a pass draws into: a texture, or one layer of an array texture. */
 export type Target = Texture | { of: Texture; layer: number };
 
+/** How a draw meets what is in its target: over it, the greater of the two in each channel, or in its place (false). */
+export type Blend = boolean | 'max';
+
 /** Draws into one target, in order. */
 export interface Pass {
-  /** Draw program `name`; `blend` draws over what is there (colours premultiplied by their cover), else replaces it. */
-  draw(name: string, d: Draw, blend: boolean): void;
+  /** Draw program `name`; `blend` draws over what is there (colours premultiplied by their cover), or keeps the greater of the two (`max`), else replaces it. */
+  draw(name: string, d: Draw, blend: Blend): void;
   end(): void;
 }
 

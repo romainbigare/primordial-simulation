@@ -77,7 +77,11 @@ export interface BlowItemScene {
 }
 
 /** The small god tools (the `blow` layer, `blow.ts`): boots, gusts and rains of soil, each as the page's events make them (`tool-events.ts`). */
-export interface BlowScene { boots?: BlowItemScene[]; gusts?: BlowItemScene[]; clods?: BlowItemScene[] }
+export interface BlowScene {
+  boots?: BlowItemScene[]; gusts?: BlowItemScene[]; clods?: BlowItemScene[];
+  /** Where a blow not yet struck would strike (`BlowAim`): only its shadow. */
+  aim?: { finger?: boolean; at: [number, number]; sizeM?: number; turn?: number; angle?: number; trackM?: number };
+}
 
 export interface Scene {
   name: string;

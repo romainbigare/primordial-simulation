@@ -1,7 +1,7 @@
 // The bodies of the takers that edits killed (handover 11.3: `slain` of the core's answers): a source of the sprite layer (sprite-layer.ts) that
 // has a carcass lie where each fell, in the animal's own sprite lying dead (lib/body_marks.wgsl, web/textures/bake/animals.cjs).
 // The core says how many members of a slot died and how (`Slain`); body-slain.ts makes whole bodies of them, each where a member
-// of the slot stood, and this source gives each a key that the layer draws at every frame, never faded between two pictures of the world, hidden by
+// of the slot stood, in steps that the layer gives a share of each frame (`work`), and this source gives each a key that the layer draws at every frame, never faded between two pictures of the world, hidden by
 // the trees in front as the animals are, and lets each go by its own decay, by the world's clock. A floating body's drift is a few straight keys.
 import { DAY_S } from './between';
 import type { WalkSource } from './walk-source';
@@ -12,6 +12,7 @@ import { LiveBox, LiveItem, LiveSource, addItem } from './live-source';
 import { Lod, SINGLE_FROM_PX } from './live-lod';
 import { slainBodies } from './body-slain';
 import { inFrame } from './cost';
+import { Stage, Steps } from './month-stage';
 import { Body, CAUSE, Flight, Laid, isLaid, letGo } from './body-types';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
@@ -19,6 +20,8 @@ import { DeadKey, packDead, riseOf } from './sprite-keys';
 
 /** The bodies kept at most (the oldest go first): a view of a stroke over a herd shows a few score. */
 export const BODIES_KEPT = 256;
+/** The ms of a frame the making of bodies takes (one step at least, however long it is). */
+const SLAIN_MS = 2;
 /** A body is whole for this many days of the world's time and goes in this many (from its death): a large mammal's carcass in the
  * open lies whole for about a week and is gone, bones apart, in three to five weeks, taken by scavengers, insects and weather (from
  * memory: Carter, Yellowlees and Tibbett 2007; Hewadikaram and Goff 1991; not checked here). It sinks flat, dries dark and fades over
@@ -94,6 +97,10 @@ export class SlainSource implements LiveSource {
   /** The bodies the source holds (the picture tool reads and sets them). */
   kept: Body[] = [];
   private waiting: Waiting[] = [];
+  /** The strokes whose bodies are to make, in the order their frames came, and the one being made (`stage`). */
+  private jobs: { stroke: number; steps: Steps }[] = [];
+  private stroke = 0;
+  private readonly stage = new Stage();
   /** The bodies tools laid (`lay`) that no record has confirmed yet, by the group of the member each stands for. */
   private laid: Laid[] = [];
   private impacts: Impact[] = [];
@@ -116,7 +123,8 @@ export class SlainSource implements LiveSource {
     this.kept.splice(0, this.kept.length - BODIES_KEPT);
   }
 
-  /** The bodies a tool made that no record of the core stands behind (trees a flick threw): drawn at once, and let go with the stroke's undo. */
+  /** Hold `bodies`, each under an id of its own: those no record of the core stands behind (trees a flick threw), drawn at once and let go with
+   * the stroke's undo, and those made of the records. */
   place(bodies: Body[]): void {
     for (const b of bodies) { b.id = ++this.ids; this.kept.push(b); }
     this.kept.splice(0, this.kept.length - BODIES_KEPT);
@@ -138,10 +146,12 @@ export class SlainSource implements LiveSource {
     this.kept = this.kept.filter(b => b.stroke !== stroke);
     this.laid = this.laid.filter(l => l.body.stroke !== stroke);
     this.waiting = this.waiting.filter(w => w.stroke !== stroke);
+    this.jobs = this.jobs.filter(j => j.stroke !== stroke);
+    if (this.stroke === stroke) this.stage.stop();
   }
 
   /** All bodies are let go (a new world). */
-  clear(): void { this.kept = []; this.waiting = []; this.laid = []; this.impacts = []; }
+  clear(): void { this.kept = []; this.waiting = []; this.laid = []; this.impacts = []; this.jobs = []; this.stage.stop(); }
 
   /** The bodies the source holds (the picture tool reads them). */
   bodies(): readonly Body[] { return this.kept; }
@@ -153,7 +163,6 @@ export class SlainSource implements LiveSource {
   }
 
   get version(): number {
-    this.making();
     const layerView = this.walk.layerView, seen = this.seen;
     if (seen.kept !== this.kept || seen.count !== this.kept.length || seen.layerView !== layerView) {
       seen.kept = this.kept; seen.count = this.kept.length; seen.layerView = layerView;
@@ -185,16 +194,29 @@ export class SlainSource implements LiveSource {
     return bodyKey(b, { now: scene.ms(), rate: scene.rate, nowS, worldS, cellM: meta.cell_m }, this.scratch, out);
   }
 
-  /** Make the bodies of the slain records whose frame of takers came, once, where the last frame's view says what is in sight. */
-  private making(): void {
+  /** Make a share of the bodies of the records whose frame of takers came: whether more is to make. */
+  work(): boolean {
+    this.take();
+    if (!this.stage.running()) {
+      const next = this.jobs.shift();
+      if (next) { this.stroke = next.stroke; this.stage.begin(next.steps); }
+    }
+    if (this.stage.running()) inFrame('slain bodies', () => this.stage.run(SLAIN_MS));
+    return this.stage.running() || this.jobs.length > 0;
+  }
+
+  /** Start a job for each stroke whose records' frame of takers came: it reads that frame's slots now, before the next replaces them,
+   * where the last frame's view says what is in sight. */
+  private take(): void {
     const view = this.walk.last, ready = this.waiting.filter(w => this.walk.frames > w.frames);
     if (!view || !ready.length) return;
     this.waiting = this.waiting.filter(w => !ready.includes(w));
     const m = MARGIN_SQUARES, cell = view.meta.cell_m;
     const sight = [view.box[0] / cell - m, view.box[1] / cell - m, view.box[2] / cell + m, view.box[3] / cell + m];
-    const made = inFrame('slain bodies', () => slainBodies({ walk: this.walk, impacts: this.impacts, fire: this.fire, now: scene.ms(), worldS: view.worldS, sight }, ready.map(w => ({ rec: w.rec, stroke: w.stroke }))));
-    for (const b of made) b.id = ++this.ids;
-    this.kept.push(...made);
-    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+    const ctx = { walk: this.walk, impacts: this.impacts.slice(), fire: this.fire, now: scene.ms(), worldS: view.worldS, sight };
+    for (const stroke of new Set(ready.map(w => w.stroke))) {
+      const records = ready.filter(w => w.stroke === stroke).map(w => w.rec);
+      this.jobs.push({ stroke, steps: slainBodies(ctx, stroke, records, BODIES_KEPT, bodies => this.place(bodies)) });
+    }
   }
 }

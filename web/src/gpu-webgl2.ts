@@ -1,7 +1,7 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { SLOW_FENCE_MS, Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs, textureBytes } from './gpu';
+import { SLOW_FENCE_MS, Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, type Blend, drawHeader, programs, textureBytes } from './gpu';
 import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { ResourceTracker } from './gpu-webgl2-stats';
@@ -221,7 +221,7 @@ class WebGl2 implements Back {
     if (clear) { gl.clearColor(clear[0], clear[1], clear[2], clear[3]); gl.clear(gl.COLOR_BUFFER_BIT); }
     called(began, { context: CONTEXT, op: 'pass', name: t?.label ?? 'canvas' });
     return {
-      draw: (name: string, d: Draw, blend: boolean) => {
+      draw: (name: string, d: Draw, blend: Blend) => {
         if (gl.isContextLost()) return;
         const use = checkDraw(name, target, blend), first = !this.used.has(use), began = calling();
         this.used.add(use);
@@ -236,7 +236,11 @@ class WebGl2 implements Back {
           gl.bindTexture(tex.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, tex.tex);
           gl.bindSampler(u.unit, this.samplers[u.sampler === null ? 'texel' : d.binds[u.sampler] as Sampler]);
         }
-        if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+        if (blend) {
+          gl.enable(gl.BLEND);
+          gl.blendEquation(blend === 'max' ? gl.MAX : gl.FUNC_ADD);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        } else gl.disable(gl.BLEND);
         if (d.instances === undefined) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.instances);
         called(began, { context: CONTEXT, op: 'draw', name: use, first });
       },
