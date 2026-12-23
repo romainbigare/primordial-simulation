@@ -64,6 +64,14 @@ fn blast_shape(P: vec3f, b: Blast) -> f32 {
   return max(cap, max(0.9 * ring, stem));
 }
 
+// The most the cloud reaches from the strike, m: the cap and its rim, or the stem and the flare at its foot, as far as the
+// noise can lift them (`CLOUD_ERODE_REACH`, `FBM3_MOST`), carried as far as the wind takes its cap. Past it nothing is
+// marched, neither by the eye's ray nor by the sun's.
+fn blast_reach(b: Blast) -> f32 {
+  let shape = max(CLOUD_REACH_CAPS * b.rb, CLOUD_ERODE_REACH * (CLOUD_STEM_CAPS * b.rb + b.flare));
+  return shape + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
+}
+
 // The density 0..1 at `P` with `oct` octaves of billows: the shape eroded by noise that is the cap's own (it grows with it)
 // and rolls up through it.
 fn blast_density(P: vec3f, b: Blast, oct: i32) -> f32 { return blast_density_soft(P, b, oct, 0.3); }
@@ -72,6 +80,8 @@ fn blast_density_soft(P: vec3f, b: Blast, oct: i32, soft: f32) -> f32 {
   return blast_density_shaped(P, b, oct, soft, blast_shape(P, b));
 }
 fn blast_density_shaped(P: vec3f, b: Blast, oct: i32, soft: f32, shape: f32) -> f32 {
+  // (Where the noise cannot lift the shape out of nothing, none is made.)
+  if (shape <= -ERODE * FBM3_MOST) { return 0.0; }
   let c = vec3f(drift_at(b, P.z), b.zc);
   let q = (P - c) * (BILLOW_CELLS / b.rb) + vec3f(0.0, 0.0, -BILLOW_RISE * b.clock);
   return ease(0.0, soft, shape + ERODE * fbm3(q, NOISE_K + 200 + b.seed % 16, oct));
@@ -82,9 +92,7 @@ fn blast_density_shaped(P: vec3f, b: Blast, oct: i32, soft: f32, shape: f32) -> 
 // `heat` is how hot its fire still runs (1 at first, 0 when out); `soot` how black it is, 0..1; `exposure` the eye's; `under`
 // how strongly the fire below still lights it.
 fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure: f32, jitter: f32) -> vec4f {
-  // (The cloud is nothing past this: where the noise can no more lift the cap's shape, or the stem's at its widest, to
-  // any density.)
-  let reach = (1.0 + ERODE * FBM3_MOST) * max(b.rb, (STEM_R + STEM_BELLY) * b.rb + b.flare) + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
+  let reach = blast_reach(b);
   if (abs(rel.x) > reach || rel.y > reach || rel.y < -reach - MAP_VIEW.y * b.zt) { return vec4f(0.0); }
   let steps = i32(mix(16.0, f32(MARCH_STEPS), shower.wind.w));
   let sun_steps = i32(mix(1.0, f32(SUN_STEPS), shower.wind.w));
@@ -128,7 +136,7 @@ fn blast_shadow(rel: vec2f, b: Blast) -> f32 {
   // (The nearest the ray comes to the cloud's axis between the ground and the cloud's top, m: the cloud is only marched
   // where it can touch it.)
   let along = clamp(-dot(rel, slant) / max(dot(slant, slant), 1e-6), 0.0, b.zt);
-  if (length(rel + slant * along) > CLOUD_REACH_CAPS * b.rb + b.flare + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND) { return 0.0; }
+  if (length(rel + slant * along) > blast_reach(b)) { return 0.0; }
   let steps = i32(mix(8.0, f32(MARCH_STEPS), shower.wind.w));
   let dz = b.zt / f32(steps);
   let seg = dz / LIGHT.z;

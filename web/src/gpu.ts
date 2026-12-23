@@ -254,12 +254,13 @@ export class HeldGpu implements Gpu {
   private lastMs = 0;
   private drewDone = new Set<string>();
 
-  /** `restored` fills again what the textures held after they were made anew. */
-  constructor(private restored: () => void) {}
+  /** `restored` fills again what the textures held after they were made anew; `drawable` is told when a program made ahead
+   * still waits for its first draw into the canvas (`warmCanvas`), which the page's next composed frame gives it. */
+  constructor(private restored: () => void, private drawable: () => void = () => {}) {}
 
   /** Open WebGL2 on `canvas`; false where the browser has none. */
   open(canvas: HTMLCanvasElement): boolean {
-    const g = openWebGl2(canvas, () => this.use(g!, true));
+    const g = openWebGl2(canvas, () => this.use(g!, true), this.drawable);
     if (g) this.use(g, false);
     return g !== null;
   }
@@ -430,9 +431,9 @@ export class HeldGpu implements Gpu {
   }
 }
 
-/** The page's GPU (`HeldGpu`) on `canvas`, or null where the browser has no WebGL2; `restored` fills again what the
- * textures held after a lost context was given back. */
-export function openGpu(canvas: HTMLCanvasElement, restored: () => void): HeldGpu | null {
-  const g = new HeldGpu(restored);
+/** The page's GPU (`HeldGpu`) on `canvas`, or null where the browser has no WebGL2; `restored` and `drawable` as
+ * `HeldGpu`'s. */
+export function openGpu(canvas: HTMLCanvasElement, restored: () => void, drawable?: () => void): HeldGpu | null {
+  const g = new HeldGpu(restored, drawable);
   return g.open(canvas) ? g : null;
 }

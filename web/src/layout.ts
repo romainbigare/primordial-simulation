@@ -105,8 +105,12 @@ export const CLOUD_CAP_OVER = 0.1;
 export const CLOUD_FLARE = 1.1;
 /** How many times as fast as the ground's wind the cap is carried (lib/blast.wgsl, air-meteor.ts). */
 export const CLOUD_HIGH_WIND = 3.0;
-/** How far from its middle a cloud and its shadow are looked for, cap radii (cloud.wgsl, lib/blast.wgsl, air-meteor.ts). */
-export const CLOUD_REACH_CAPS = 2.2;
+/** The most the cap and its rolled rim reach from the cloud's middle with the noise, cap radii (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_REACH_CAPS = 1.62;
+/** How much farther than its own shape the noise can lift a part of the cloud, as a factor (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_ERODE_REACH = 1.6;
+/** The stem's widest radius without its foot's flare, cap radii (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_STEM_CAPS = 0.3;
 /** A falling body shows this many of its head's radii beside its trail (meteor.wgsl, air-meteor.ts). */
 export const TRAIL_SIDE_HEADS = 30.0;
 /** And this share of the way along the trail beside it (meteor.wgsl, air-meteor.ts). */

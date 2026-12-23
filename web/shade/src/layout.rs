@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 126] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 128] = [
     ("LIGHT_SIDE", "The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts).", Number::Real(0.683)),
     ("LIGHT_UP", "The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`).", Number::Real(0.259)),
     ("CLOUD_CAP_FIRST", "A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.8)),
@@ -25,7 +25,9 @@ const PAGE_NUMBERS: [(&str, &str, Number); 126] = [
     ("CLOUD_CAP_OVER", "How much of the cap's radius its top stands over its own height (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.1)),
     ("CLOUD_FLARE", "The flare of dust at the foot of the stem, crater radii (lib/blast.wgsl, air-meteor.ts).", Number::Real(1.1)),
     ("CLOUD_HIGH_WIND", "How many times as fast as the ground's wind the cap is carried (lib/blast.wgsl, air-meteor.ts).", Number::Real(3.0)),
-    ("CLOUD_REACH_CAPS", "How far from its middle a cloud and its shadow are looked for, cap radii (cloud.wgsl, lib/blast.wgsl, air-meteor.ts).", Number::Real(2.2)),
+    ("CLOUD_REACH_CAPS", "The most the cap and its rolled rim reach from the cloud's middle with the noise, cap radii (lib/blast.wgsl, air-meteor.ts).", Number::Real(1.62)),
+    ("CLOUD_ERODE_REACH", "How much farther than its own shape the noise can lift a part of the cloud, as a factor (lib/blast.wgsl, air-meteor.ts).", Number::Real(1.6)),
+    ("CLOUD_STEM_CAPS", "The stem's widest radius without its foot's flare, cap radii (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.3)),
     ("TRAIL_SIDE_HEADS", "A falling body shows this many of its head's radii beside its trail (meteor.wgsl, air-meteor.ts).", Number::Real(30.0)),
     ("TRAIL_SIDE_SHARE", "And this share of the way along the trail beside it (meteor.wgsl, air-meteor.ts).", Number::Real(0.5)),
     ("WAVE_WIDTH_FAR", "A wave is wider far out by this share of its front's distance (wave.wgsl, air-wave.ts).", Number::Real(0.35)),

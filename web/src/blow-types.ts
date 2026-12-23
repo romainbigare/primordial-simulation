@@ -33,8 +33,6 @@ export interface BlowPorts {
   reach(shape: Shape, tS: number): Victim[];
   /** The trees that stand inside `shape` (none where the page cannot say). */
   trees(shape: Shape): TreeStand[];
-  /** Make ready what `trees` asks with (its first question takes a card seconds to make a program), when a tool that asks it is picked. */
-  warm(): void;
   /** Name the mark of the blow of stroke `stroke` at its moment (blow-book.ts): the plates show it at once, the core confirms it. */
   name(stroke: number, ask: BlowAsk): void;
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day, but the `spared` (those named dead). */

@@ -34,7 +34,8 @@ import { Flames } from './flames';
 import { Fire } from './fire';
 import { God } from './god';
 import { WorldEvents } from './events';
-import type { GodPage } from './god-types';
+import type { GodPage, Run } from './god-types';
+import type { Gpu } from './gpu';
 import { AirGround } from './air-frame';
 import { MeteorLayer } from './air-meteor';
 import { StormLayer } from './air-storm';
@@ -161,16 +162,31 @@ export const front = new FireFront(fire, () => page.world);
 /** The sea's squares of the world open now (the waves' shore). */
 const seaMasks = new SeaMasks();
 const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page.frame) : null);
+/** The effects' layers a tool of run `run` may call on: what its programs are made from. A meteor in liquid raises waves, waves
+ * come ashore in a flood's course, and a course carries logs; a fire held on the ground is the brush's too. */
+function layersOf(run: Run): { warm(gpu: Gpu): void }[] {
+  switch (run.kind) {
+    case 'shower': return [meteors, waves, logLive];
+    case 'waves': return [waves, logLive];
+    case 'blow': return [blows];
+    case 'held': return run.storm ? [storms, logLive] : run.settlesLit ? [brushFire] : [];
+    default: return [];
+  }
+}
 const godPage: GodPage = {
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
   waveReply: (stroke, ms, status) => debug.event('wave-reply', { stroke, ms: Math.round(ms), status }),
-  warmEffect: kind => { if (page.drawing) for (const l of kind === 'shower' ? [meteors] : [waves]) l.warm(page.drawing); },
+  warmTool: run => {
+    if (page.drawing) for (const l of layersOf(run)) l.warm(page.drawing);
+    // (A swipe asks which trees it takes: the card takes seconds to make that program.)
+    if (run.kind === 'blow' && run.gesture === 'swipe') map.warmTrees();
+  },
   wake: () => map.wake(), told: line => showResult($('result'), line), hush: () => sound.hush(),
   heard: cue => { const m = page.world?.meta, at = heardAt(cue.at, map.shown(), m?.cell_m ?? 1, m?.globe ? m.w : 0); sound.strike(cue.kind, cue.strength * at.level, at.pan); },
   wind: at => windAt(page.world, page.frame, at),
-  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
+  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },

@@ -11,7 +11,7 @@ import type { WalkSource } from './walk-source';
 const FLIGHT_LEAD_S = 0.8;
 
 /** The ports over `walk` and `slain`; `trees` says which trees stand in a shape (trees-query.ts); `name` names the mark of a blow at its moment (blow-book.ts). Each tree thrown is a body of the stroke, kept with no record to bear it out. */
-export function blowPorts(walk: WalkSource, slain: SlainSource, trees: (shape: Shape) => TreeStand[], warm: () => void, name: (stroke: number, ask: BlowAsk) => void): BlowPorts {
+export function blowPorts(walk: WalkSource, slain: SlainSource, trees: (shape: Shape) => TreeStand[], name: (stroke: number, ask: BlowAsk) => void): BlowPorts {
   const bodyOf = (b: BlowBody): Body => {
     const f = b.flight, launched = f ? scene.of(1000 * f.t0) : scene.ms();
     return {
@@ -22,7 +22,6 @@ export function blowPorts(walk: WalkSource, slain: SlainSource, trees: (shape: S
   return {
     reach: (shape, tS) => walk.reach(shape, tS),
     trees,
-    warm,
     name,
     flee: (at, radiusM, tS, spared) => walk.flee(at, radiusM, tS, spared),
     slay: (victims, tS, stroke) => walk.slay(victims, tS, stroke),
