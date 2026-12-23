@@ -17,11 +17,15 @@ export class SoftTarget {
   /** The screen's pixels a side of one of the target's. */
   px = SOFT_SIDE_PX;
 
-  /** A frame begins, a pixel of its target `px` of the screen's a side: nothing is drawn into it yet. */
-  clear(px = this.px): void { this.px = px; this.asked.length = 0; this.laid = null; }
+  /** The most the whole picture may cover a pixel of the screen this frame. */
+  private most = 1;
 
-  /** Draw program `name` over `rect` (screen px x, y, w, h) into the target; `v.uv` of it is the screen's pixel. */
-  add(name: string, rect: number[], binds: Draw['binds']): void { this.asked.push({ name, rect, binds }); }
+  /** A frame begins, a pixel of its target `px` of the screen's a side: nothing is drawn into it yet. */
+  clear(px = this.px): void { this.px = px; this.asked.length = 0; this.laid = null; this.most = 1; }
+
+  /** Draw program `name` over `rect` (screen px x, y, w, h) into the target; `v.uv` of it is the screen's pixel. The
+   * whole picture then covers no pixel more than `most`. */
+  add(name: string, rect: number[], binds: Draw['binds'], most = 1): void { this.asked.push({ name, rect, binds }); this.most = Math.min(this.most, most); }
 
   /** Draw what was asked, over one another in the order asked, into the target of a `w` x `h` px screen. A program that
    * is not made draws nothing (its name told in `waiting`). */
@@ -47,7 +51,7 @@ export class SoftTarget {
     p.end();
     const rect = [x0, y0, x1 - x0, y1 - y0].map(v => v * this.px);
     const src = [x0 / tw, y0 / th, x1 / tw, y1 / th];
-    this.laid = { rect, src, binds: { [BIND.softTex]: this.tex, [BIND.softSampler]: 'smooth' } };
+    this.laid = { rect, src, alpha: this.most, binds: { [BIND.softTex]: this.tex, [BIND.softSampler]: 'smooth' } };
   }
 
   /** Lay the picture drawn last over the screen in `p`. */

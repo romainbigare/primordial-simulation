@@ -14,7 +14,7 @@
 // - Where it strikes standing liquid: a crown of spray thrown up and out that falls back, a jet from the middle, a
 //   column of steam (lib/splash.wgsl; its rings of waves are the Tsunami's, wave.wgsl).
 // The map's angled view draws a point z m above the ground `MAP_VIEW.y` z north of it: a cloud rises up the screen.
-// Nothing here covers the whole view: the ground always shows through (`COVER_MOST`).
+// Nothing here covers the whole view: the ground always shows through (`METEOR_COVER_MOST`).
 
 // The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `shower.fine`
 // (lib/ground_window.wgsl), where the shock's band reads the land it runs over (`terrain_of`).
@@ -25,7 +25,6 @@ struct Pick { k: vec4f }
 
 // Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
 // shows through.
-const COVER_MOST = 0.93; const NEAR_MOST = 0.45;
 // What the clouds reflect, linear: the soot of a fireball, dust, a body's fresh smoke, its old smoke, white spray and steam.
 const SOOT_RGB = vec3f(0.035, 0.03, 0.027); const DUST_RGB = vec3f(0.2, 0.16, 0.12); const TRAIL_RGB = vec3f(0.26, 0.24, 0.21);
 const TRAIL_OLD_RGB = vec3f(0.36, 0.36, 0.37); const SPRAY_RGB = vec3f(0.8, 0.82, 0.84); const STEAM_RGB = vec3f(0.72, 0.74, 0.77);
@@ -138,11 +137,14 @@ const FLASH_S = 0.06; const FLASH_RADII = 1.2;
 // `GLOW_CRACK_RADII` wide, from white-yellow cooling in e^-(t / `GLOW_COOL_S`) s to a dull red it keeps till the stroke
 // settles (the fire and burnt ground of the map then stand there), and fades with what the landing left.
 const GLOW_COOL_S = 4.0; const GLOW_LEAST = 0.35; const GLOW_GAIN = 0.9; const GLOW_CRACK_RADII = 0.12;
-fn crater_glow(rel: vec2f, l: Landing, strong: f32) -> vec3f {
+fn ground_glow(p: vec2f, k: i32) -> vec3f {
+  let l = landing_of(k);
+  let rel = p - shower.hit[k].xy;
+  if (l.wet || length(rel) >= CRATER_GLOW_RADII * l.rc) { return vec3f(0.0); }
   let crack = 1.0 - abs(noise3(vec3f(rel / (GLOW_CRACK_RADII * l.rc), 0.0), l.seed));
   let edge = 1.0 - ease(0.6 * CRATER_GLOW_RADII, CRATER_GLOW_RADII, length(rel) / l.rc);
   let heat = (GLOW_LEAST + (1.0 - GLOW_LEAST) * exp(-l.age / GLOW_COOL_S)) * edge;
-  return flame_rgb(0.2 + 0.5 * heat) * GLOW_GAIN * heat * (0.3 + 0.7 * crack * crack * crack) * strong;
+  return flame_rgb(0.2 + 0.5 * heat) * GLOW_GAIN * heat * (0.3 + 0.7 * crack * crack * crack) * shower.state[k].y * l.exposure;
 }
 
 fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
@@ -159,7 +161,6 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     out.cover = w.cover;
     return out;
   }
-  if (d < CRATER_GLOW_RADII) { out.light += crater_glow(rel, l, shower.state[k].y) * l.exposure; }
   // On the ground, under the cloud: the shock's band of dust (while it is seen).
   if (l.clock < SHOCK_SEEN_S) {
     let front = shock(rel, l.rc, l.clock, l.seed, e);
@@ -192,18 +193,21 @@ fn terrain_of(rel: vec2f, rc: f32, e: f32) -> Terrain {
   let time = shower.frame.w;
   let k = i32(pick.k.x);
   // In the screen's shares: what covers (its colour over its cover), then the light added on it; held under
-  // `COVER_MOST`, light included, so the ground always shows through; under `NEAR_MOST` where the view stands inside
+  // `METEOR_COVER_MOST`, light included, so the ground always shows through; under `METEOR_NEAR_MOST` where the view stands inside
   // a blast (a view no taller than `NEAR_RADII` of a crater's radius).
   var inside = 1.0;
   for (var j = 0; j < rolled(i32(shower.corner.w)); j++) { inside = min(inside, shower.wind.z / (NEAR_RADII * shower.hit[j].z)); }
-  var most = mix(NEAR_MOST, COVER_MOST, clamp(inside, 0.0, 1.0));
+  var most = mix(METEOR_NEAR_MOST, METEOR_COVER_MOST, clamp(inside, 0.0, 1.0));
   var seen: Seen;
+  // The struck ground's own light: under the clouds, and no cover, so no cap takes it away.
+  var hot = vec3f(0.0);
   if (pick.k.y > 0.5) {
     seen = falling(pix_local, k, e, time);
   } else {
     seen = landing(pix_local, k, e, time);
     let open = 1.0 - trees_hide(trees_at(v.px), 0.0);
     seen = Seen(seen.light * open, seen.cover * open);
+    hot = ground_glow(pix_local, k) * open;
     most = room_under(v.px, most);
   }
   let a = min(seen.cover.a, most);
@@ -211,7 +215,7 @@ fn terrain_of(rel: vec2f, rc: f32, e: f32) -> Terrain {
   let glow = min(srgb(seen.light), vec3f(most));
   let shine = min(max(glow.r, max(glow.g, glow.b)), 1.0);
   let alpha = min(a + (1.0 - a) * shine * 0.9, most);
-  let rgb = min(base * (1.0 - shine) + glow, vec3f(1.0));
+  let rgb = min(base * (1.0 - shine) + glow + srgb(hot), vec3f(1.0));
   if (alpha <= 0.0 && dot(rgb, rgb) <= 0.0) { return vec4f(0.0); }
   return vec4f(rgb, alpha);
 }

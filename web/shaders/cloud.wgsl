@@ -2,15 +2,12 @@
 // The cloud of one landing of the Meteor shower and its shadow on the ground (web/src/air-meteor.ts, lib/blast.wgsl), drawn
 // into the soft picture (soft-target.ts) with the other clouds and the smoke: a cloud is soft, so it needs no finer pixel,
 // and its march is the dearest work of the shower. One draw for each landing, over the landings drawn before it,
-// premultiplied, in the screen's shares; a landing in liquid, and one whose cloud has faded, draw nothing.
+// premultiplied, in the screen's shares (how much the clouds together may cover is the soft picture's: air-meteor.ts); a landing in liquid, and one whose cloud has faded, draw nothing.
 
 // Which landing this draw is of (its first member).
 struct Pick { k: vec4f }
 @group(0) @binding(3) var<uniform> pick: Pick;
 
-// Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast (meteor.wgsl holds
-// the same).
-const COVER_MOST = 0.93; const NEAR_MOST = 0.45;
 // The cloud's shadow on the ground is this dark at its densest.
 const SHADOW_DARK = 0.5;
 // The fireball's heat cools by e^-(t / `BALL_COOL_S`), s; soot fills it over `SOOT_S` s; the fire on the ground lights
@@ -66,7 +63,5 @@ struct CloudVertex {
   let under = exp(-b.clock / UNDER_LIT_S) * ease(0.5, 1.5, b.clock);
   let cloud = blast_march(rel, b, hot, soot, under, v.light.y, jitter) * share;
   let cover = over(cloud, vec4f(0.0, 0.0, 0.0, shade));
-  let most = mix(NEAR_MOST, COVER_MOST, clamp(shower.wind.z / (NEAR_RADII * b.rc), 0.0, 1.0));
-  let a = min(cover.a, most);
-  return vec4f(srgb(cover.rgb / max(cover.a, 1e-4)) * a, a);
+  return vec4f(srgb(cover.rgb / max(cover.a, 1e-4)) * cover.a, cover.a);
 }

@@ -103,6 +103,10 @@ const CLOUD_NEAR_RATE = 2.5;
 const CRATER_GLOW_RADII = 1.1;
 // A meteor cloud lasts this many seconds (lib/shower.wgsl).
 const CLOUD_S = 40.0;
+// Of all the meteor shower draws, no pixel is covered more than this: the ground shows through (cloud.wgsl through air-meteor.ts, meteor.wgsl).
+const METEOR_COVER_MOST = 0.93;
+// The same in a view inside a blast, no taller than `NEAR_RADII` of a crater's radius.
+const METEOR_NEAR_MOST = 0.45;
 // View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl).
 const NEAR_RADII = 10.0;
 // Longest resolved wavelength of a channel's running water, m (lib/running.wgsl, land.ts).

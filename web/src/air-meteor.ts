@@ -6,7 +6,7 @@ import { spend } from './cost';
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import {
   BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_FLARE,
-  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
+  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, METEOR_COVER_MOST, METEOR_NEAR_MOST, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
   TRAIL_SIDE_SHARE,
 } from './layout';
 import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
@@ -108,9 +108,12 @@ export class MeteorLayer implements LiveLayer {
     if (clouds.length) {
       // (A pixel of the soft picture takes this many times the screen's metres.)
       const shower = this.uniforms(a, falls, hits, spec.wind, a.mpp * f.soft.px, ground.rect, f.budget.march);
+      // (Together they cover less where the view stands inside a blast.)
+      const inside = Math.min(1, ...hits.map(h => a.viewM / (NEAR_RADII * h.craterM)));
+      const most = METEOR_NEAR_MOST + (METEOR_COVER_MOST - METEOR_NEAR_MOST) * inside;
       for (const { rect, k } of clouds) {
         spend('cloud draws', 1);
-        f.soft.add('cloud', rect, { [BIND.shower]: shower, [BIND.pick]: new Uniforms(1).vec4(k).buffer });
+        f.soft.add('cloud', rect, { [BIND.shower]: shower, [BIND.pick]: new Uniforms(1).vec4(k).buffer }, most);
       }
     }
     return clouds.length;
