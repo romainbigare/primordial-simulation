@@ -7,8 +7,8 @@
 // hand that presses, moves and lets go.
 import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
 import { litSites } from './god-fire';
-import { heatOf, paintWhy, settledNote } from './god-answers';
-import { noToll, resultLine, tally } from './event-result';
+import { heatOf, paintWhy, tellSettled } from './god-answers';
+import { noToll, tally } from './event-result';
 import { Effects } from './god-effects';
 import { Brushwork } from './god-brushwork';
 import { EventMarks } from './event-marks';
@@ -322,22 +322,11 @@ export class WorldEvents implements RunHost {
     const last = list.at(-1);
     if (this.marks.lake) this.marks.lake.settled = performance.now();
     if (list.some(st => st.tool.trails)) { this.marks.trails = []; this.page.redraw(); }
-    if (last) this.tell(list, last, r, undone);
+    if (last) tellSettled(this.page, why => this.hand.said(why), list, r, !undone && !this.busy());
     this.hand.show();
     if (!this.busy()) this.over();
     // (Each kind of the event's tools once, its newest stroke.)
     for (const st of new Map(list.map(st => [st.tool.run.kind, st])).values()) driverOf(st.tool).settled(this, st, r);
-  }
-
-  /** What the settled event of the strokes `list` (`last` the newest) says, and the bodies it killed. Its result line is
-   * told where it stands (not `undone`) and no newer event goes on. */
-  private tell(list: Stroke[], last: Stroke, r: Settled, undone: boolean): void {
-    const newest = [...list].reverse(), planting = newest.find(st => st.tool.trails) ?? last;
-    if (r.unplanted) this.hand.said(planting.tool.reason(r.unplanted));
-    if (r.unrained) this.hand.said((newest.find(st => heldOf(st.tool)?.storm) ?? last).tool.reason(r.unrained));
-    if (r.slain.length) this.page.slain(r.slain, last.id);
-    tally(last.toll, r);
-    if (!undone && !this.busy()) this.page.told(resultLine(list.map(st => st.toll), settledNote(planting, r), this.page.squareM()));
   }
 
   /** The flames a settling burnt (`Settled.burnt`), to the map's fire from where stroke `st` is, and the fire of the

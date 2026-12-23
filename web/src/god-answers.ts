@@ -1,6 +1,7 @@
 // What the core's answers to a stroke mean for the player (events.ts holds when they come): the reason a paint edited no
-// cell, the heat under the brush, and what a settled stroke says it did.
-import { UNCHANGED, type Brushed, type GodTool, type Settled } from './god-types';
+// cell, the heat under the brush, and what a settled event says it did.
+import { UNCHANGED, heldOf, type Brushed, type GodPage, type GodTool, type Settled } from './god-types';
+import { resultLine, tally } from './event-result';
 import { mostWhy, planted } from './god-controls';
 import type { Stroke } from './god-paint';
 
@@ -24,7 +25,18 @@ export function heatOf(tool: GodTool, cells: Brushed['cells']): { progress: numb
 }
 
 /** What the last stroke `st` did besides the counts of the result line (event-result.ts) that the player should know, as it settled with `r` ('': nothing). */
-export function settledNote(st: Stroke, r: Settled): string {
+function settledNote(st: Stroke, r: Settled): string {
   if (st.tool.trails && r.planted > 0) return planted(st.tool, r.planted, r.roots);
   return r.filled >= FILLED_LEAST_M2 ? FILLED : '';
+}
+
+/** What the settled event of the strokes `list` (oldest first) says, and the bodies it killed. Its result line is told
+ * where `lined`: the event stands (it is not undone) and no newer one goes on. */
+export function tellSettled(page: GodPage, said: (why: string) => void, list: Stroke[], r: Settled, lined: boolean): void {
+  const newest = [...list].reverse(), last = newest[0], planting = newest.find(st => st.tool.trails) ?? last;
+  if (r.unplanted) said(planting.tool.reason(r.unplanted));
+  if (r.unrained) said((newest.find(st => heldOf(st.tool)?.storm) ?? last).tool.reason(r.unrained));
+  if (r.slain.length) page.slain(r.slain, last.id);
+  tally(last.toll, r);
+  if (lined) page.told(resultLine(list.map(st => st.toll), settledNote(planting, r), page.squareM()));
 }
