@@ -254,13 +254,12 @@ export class MapView {
   }
 
   /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (fire's
-   * marks, a trail, a tool's edit): they show till the new are whole, and then at once, with no fade. `now` draws those first:
-   * the player's own change, which he sees at once. */
-  stale(under: Squares | null, now: boolean): void {
+   * marks, a trail): each shows till its new one is whole, and then at once, with no fade. A change that must come in all
+   * together is told to `swept`. */
+  stale(under: Squares | null): void {
     const st = this.st;
     if (!st.grid) return;
     st.store.stale(st.grid, under);
-    st.hurry = now ? under ?? [0, 0, st.w, st.h] : null;
     st.planDue = true;
     st.invalidate();
   }
@@ -278,7 +277,7 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** An event changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
+  /** An event or an edit changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
   swept(under: Squares): void {
     this.st.catchup.swept(under);
     this.st.invalidate();

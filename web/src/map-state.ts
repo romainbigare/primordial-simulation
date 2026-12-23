@@ -13,7 +13,7 @@ import type { BlowBook } from './blow-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
-import { type Grid, type Room, type Squares } from './plate-grid';
+import { type Grid, type Room } from './plate-grid';
 import { PlateStore } from './plate-store';
 import { Focus } from './plate-focus';
 import { JobBudget } from './job-budget';
@@ -145,8 +145,6 @@ export class MapState {
   readonly season = new Season();
   /** Whether the person requested reduced motion for the Earth atmosphere. */
   reducedMotion = false;
-  /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
-  hurry: Squares | null = null;
   /** The one batch in flight (map-frame.ts). */
   sent: Batch | null = null;
   /** Invalidates asynchronous readbacks when the context or world is replaced. */

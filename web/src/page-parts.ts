@@ -98,11 +98,11 @@ export const trailBook = new TrailBook(), chases = new Chases(), animalView = ne
 export const fire = new Fire();
 map.fire = fire;
 map.trails = trailBook;
-trailBook.changed = squares => map.stale(squares, false);
+trailBook.changed = squares => map.stale(squares);
 /** The marks of the small god tools on the ground (blow-book.ts): a mark that is new, gone or older draws the plates it touches again. */
 export const blowBook = new BlowBook();
 map.blows = blowBook;
-blowBook.changed = squares => map.stale(squares, false);
+blowBook.changed = squares => map.stale(squares);
 fire.swept = squares => map.swept(squares);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
