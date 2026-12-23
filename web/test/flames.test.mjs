@@ -8,7 +8,7 @@ const { Flames, SoftTarget, SMOKE_NEAR_M } = new Function('between', 'notMade', 
 test('fire requests tree depth only for visible light or smoke, using display pixels', () => {
   const box = b => ({ ground: b, flames: b, smoke: b });
   const local = { prepare() {}, binds: () => ({}), boxes: (_share, _view, far) => box(far ? [0, 0, 32, 32] : null) };
-  const layer = new Flames(local);
+  const layer = new Flames(local, () => ({}));
   layer.land = { lawBinds: () => ({}) };
   const frame = mpp => ({ ox: 0, oy: 0, w: 390, h: 675, s: 2000 / (3 * mpp), d: 3,
     waiting: [], map: { cellM: 2000, w: 32, h: 32 }, moment: { share: 0.5, fireMs: 0 } });

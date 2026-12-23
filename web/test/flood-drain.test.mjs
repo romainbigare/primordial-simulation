@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { plain } from './kit.mjs';
 
 const source = readFileSync(new URL('../shaders/lib/course.wgsl', import.meta.url), 'utf8');
 const number = name => Number(source.match(new RegExp(`const [^\\n]*\\b${name} = ([\\d.]+)`))[1]);
@@ -27,4 +28,11 @@ test('a standing sheet drains between two months with no jump and never rises', 
   }
   // (Under the depth a sample is taken to end at, no water is left to see: the program fades it from `WET_M` down to it.)
   assert.ok(dried < number('WET_M'));
+});
+
+test('in the standing liquid only the samples that hold it have been reached', () => {
+  const { standingOf } = new Function(`${plain('layout')}\n${plain('canopy')}\n${plain('flood-state')}\nreturn { standingOf };`)();
+  const f = standingOf([{ k: 0, stands: 1 }, { k: 11, stands: 2 }], [], 10);
+  assert.deepEqual(Array.from({ length: f.w * f.h }, (_, i) => [f.data[4 * i], f.data[4 * i + 3]]),
+    [[1, -Infinity], [0, NaN], [0, NaN], [2, -Infinity]]);
 });

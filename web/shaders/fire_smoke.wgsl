@@ -1,7 +1,8 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_view.wgsl visibility.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_view.wgsl visibility.wgsl course.wgsl
 // The smoke over the fires (web/src/flames.ts), drawn into the soft target (web/src/soft-target.ts) and laid over the
 // map under the flames: the column rising over each fire line (lib/flame.wgsl `smoke_volume`) and the smoke drifting
-// down the low wind far from the fires (the core's, fire.wgsl `FireAt.wind`). Colours are the screen's shares,
+// down the low wind far from the fires (the core's, fire.wgsl `FireAt.wind`). Where a flood's liquid has come, the
+// column is steam and then none (lib/course.wgsl `quenched`). Colours are the screen's shares,
 // premultiplied. `v.uv` is the screen's pixel of the point.
 
 // The column of smoke over a fire line (lib/flame.wgsl `smoke_volume`) shows where it stands `PLUME_PX.x` to `PLUME_PX.y`
@@ -59,6 +60,7 @@ fn line_plume(at: vec2f, column: Line, len: f32, depth: f32, wind: vec2f, e: f32
   if (f.flame > 0.0) {
     plume += line_plume(at, rank.line, f.length, flame_depth(f.length), f.wind, px, time) * front_share(at, f, e) * ease(0.0, FLAME_FADE, f.flame);
   }
+  plume = quenched(plume, arrived(at));
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
   let smoke_fade = ease(SMOKE_NEAR_E.x, SMOKE_NEAR_E.y, px);
   var a = 0.0;

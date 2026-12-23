@@ -17,7 +17,7 @@ const drawn = (layer, f) => {
 };
 
 test('a layer with nothing to show costs no frame, no upload and no draw', () => {
-  const storm = new StormLayer(() => null, () => false, new AirGround(() => assert.fail('the ground is not read'))), fire = new BrushFireLayer(() => null);
+  const storm = new StormLayer(() => null, () => false, new AirGround(() => assert.fail('the ground is not read'))), fire = new BrushFireLayer(() => null, () => ({}));
   for (const layer of [storm, fire]) {
     const f = { ...frame(), gpu: {} };
     assert.deepEqual(layer.frame(f), { moves: false, nextMs: Infinity, trees: false });
@@ -26,7 +26,7 @@ test('a layer with nothing to show costs no frame, no upload and no draw', () =>
 });
 
 test('a layer draws over the box of what it shows, and keeps the map drawing while more is to come', () => {
-  const fire = new BrushFireLayer(() => ({ at: [1000, 1000], radiusM: 100, progress: 0.5, burstMs: -1 })), f = frame();
+  const fire = new BrushFireLayer(() => ({ at: [1000, 1000], radiusM: 100, progress: 0.5, burstMs: -1 }), () => ({})), f = frame();
   assert.equal(fire.frame(f).moves, true);
   assert.deepEqual(drawn(fire, f), [['brushfire', [74, 58, 52, 68]]]);
   const waiting = new StormLayer(() => null, () => true, new AirGround(() => null));

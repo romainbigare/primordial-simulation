@@ -73,8 +73,6 @@ fn shadow_run() -> f32 { return land.sun.x; }
 // its loose ground, and in the last numbers of the layer's plane the land's ground temperature, K, and its mean height,
 // m; and its cell's shares of coarse and fine grain over those of its samples as drawn (rock.wgsl `grain_at`). (The
 // bed's colour comes with the ground: rock.wgsl `bed_make_at`.)
-// Where no liquid stands near a point, its surface is taken this far below the ground, m.
-const NO_LIQUID_M = 1000.0;
 // Between texels of one channel its signed distance changes by at most the distance between them (√2 texels across a
 // diagonal; a little more for the 16-bit floats): a texel whose signed distance differs from the nearest texel's by more
 // holds another channel, and is left out of the blend (`same_line_of`).

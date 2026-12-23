@@ -128,7 +128,7 @@ trailBook.resting = () => !map.handBusy();
 trailBook.put = paths => lines.put('paths', paths);
 export const herdSet = new HerdSet(signs, lines, () => animalView.fast, nowS => walkSource.walk(nowS));
 signs.poll = () => herdSet.check();
-export const flames = new Flames(fire);
+export const flames = new Flames(fire, gpu => floodLive.arrivals(gpu));
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
 export const floodLive = new FloodLive(course, () => vegetation.cover());
@@ -152,7 +152,7 @@ const storms = new StormLayer(shown(s => stormSpec(events.seen, s, squareM())), 
 const waves = new WaveLayer(shown(s => waveSpec(events.seen, s, squareM())), coming('front'), () => seaMask(), airGround);
 /** The shadow of a blow not yet struck is god mode's aim, while its panel is open. */
 const blows = new BlowLayer(nowMs => shown(s => blowSpec(events.seen, s, squareM(), godOn() ? god.aim(nowMs) : null))(nowMs), coming('boot', 'gust', 'clods'));
-const brushFire = new BrushFireLayer(nowMs => (page.live !== null && godOn() ? god.fire(nowMs) : null));
+const brushFire = new BrushFireLayer(nowMs => (page.live !== null && godOn() ? god.fire(nowMs) : null), gpu => floodLive.arrivals(gpu));
 map.live.layers = [floodLive, logLive, sprites, interactions, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.paintLayers = [floodLive, logLive, interactions, sprites, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.phone = () => PHONE.matches;

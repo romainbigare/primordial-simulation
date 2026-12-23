@@ -1985,8 +1985,10 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   top (`World::near_ground`) to, at the bottom, between that and saturation by s, the share of what the drier land
   holds for roots that it holds (Manabe 1969). The saturated share (`inside::saturated_share`) carries no flame, nor
   does the land under a flood's sheet (`bed::shelter`: the samples of `Aftermath::flood` under more than 1 cm, while the
-  cell holds some of its sheet, 0 "The flood path"); the two cannot be told apart, so the larger share stands. Snow
-  (`contract::Place::snow`) hides the remains.
+  cell holds some of its sheet, 0 "The flood path"); the two cannot be told apart, so the larger share stands. A
+  flood's course still under way is not in the world yet: in one event a flame burns what is dry when it strikes, ahead
+  of the liquid still on its way (the page shows no flame where the liquid has come). Snow (`contract::Place::snow`)
+  hides the remains.
 - Liquid held: the sorption curve `sorb_scale` (−ln(1 − h))^`sorb_power` per kg dry (Nelson 2000; h ≤ `SORB_HIGHEST`),
   plus as duff `duff_hold` × s × the share of its depth.
 - A burning kg frees h_c; lighting one takes Q = c (`t_light` − T) + M (c_l (T_boil − T) + L_v, + L_f below melting), M

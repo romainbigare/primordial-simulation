@@ -1,8 +1,9 @@
-// uses: draw.wgsl water.wgsl flame.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl
+// uses: draw.wgsl water.wgsl flame.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl course.wgsl
 // The fire in the Fire tool's brush (web/src/air-fire.ts), a layer of the live layer while the brush holds heat: a bed of burning ground that lights from the brush's middle out
 // as the heat fills its ring (charred ground, glowing cracks, embers, a warm light that flickers with the flames), the
 // flames of lib/flame.wgsl on it (the same as the map's fire), sparks and rolling smoke over them, and, as the ground
-// lights, a fireball that rolls up into smoke. Colours are the screen's shares, 0..1, premultiplied.
+// lights, a fireball that rolls up into smoke. Where a flood's liquid has come it gives no light and its smoke is steam
+// (lib/course.wgsl). Colours are the screen's shares, 0..1, premultiplied.
 
 struct Brush {
   // The origin of the draw, m from the map's corner (a whole multiple of 1024), and the metres a pixel takes.
@@ -127,10 +128,12 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     ball_smoke = vec4f(mix(vec3f(0.07, 0.065, 0.06), 0.6 * LIGHT_RGB, 0.6 * (1.0 - ease(0.2, 0.7, u)) * ease(0.0, 0.8, 1.0 - r)) * smoke_a, smoke_a);
     light += FLASH * LIGHT_RGB * exp(-3.0 * u) * exp(-1.2 * d * d);
   }
-  let smoke = ball_smoke + (1.0 - ball_smoke.a) * plume;
+  let reached = arrived(pix_origin + pix_local);
+  light *= 1.0 - reached.x;
+  let smoke = quenched(ball_smoke + (1.0 - ball_smoke.a) * plume, reached);
   // (The trees stand over the charred ground; the flames over burning trees stay.)
   let ground = vec4f(0.0, 0.0, 0.0, charred * (1.0 - trees_hide(trees_at(v.px), 0.0)));
   let under = smoke + (1.0 - smoke.a) * ground;
   let shine = min(COVER * max(light.r, max(light.g, light.b)), 1.0);
-  return vec4f(glow + light + (1.0 - shine) * under.rgb, shine + (1.0 - shine) * under.a);
+  return vec4f((1.0 - reached.x) * glow + light + (1.0 - shine) * under.rgb, shine + (1.0 - shine) * under.a);
 }
