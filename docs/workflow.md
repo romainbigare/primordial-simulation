@@ -104,6 +104,7 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 - To judge the look of the ground (things, detail, crags, colours): `npm run look -- ground OUT --watch yes` keeps one page open and draws a set again about 35 s after a shader changes (`web/look/README.md`, "The ground bench").
 - To judge the look of a program of the live layer (an animal's pose and gait, a sign, a line), use the bench (`npm run look -- bench`, `web/look/README.md`): it draws the page's own program over a still background with no world, in seconds.
 - Frames per second in this browser mean nothing. The measure of a pixel's cost is the count (`look cost`).
+- To judge a god tool's blows (how long till the mark shows, what was drawn for it): `npm run look -- hits OUT --world FILE` plays Stomp, Flick and the shower on a pretend phone in about 1.5 min (`web/look/README.md`, "The blows").
 - To judge the map's streaming: `npm run look -- gesture OUT --phone yes` plays the scripted gestures on the page and fails if any
   screen pixel has no plate under it (the sea painted magenta shows where) or the map does not settle; `npm run look -- ladder OUT`
   says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
@@ -252,7 +253,7 @@ The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no fra
 (`screen-stuck`), a running world (not held) whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
 a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread, how busy the world's worker is and its longest stage of a job, `world_stage_ms` and `world_stage`, memory, the ground's tiles, the ground's detail sent and the GPU's programs
 made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures).
-Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
+Each Stomp and Flick adds a `mark` event once its mark is seen (`web/src/mark-seen.ts`): the tool, `contact_to_seen_ms` and the plates drawn meanwhile; `perf` says in `drawn` how many thrown trees and takers' bodies the live layer lists. Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
 in a composed frame (mean and most) and the draw calls in it, the screen pixels with no plate under them (`uncovered_px`: always 0) and the
 share of the screen 0, 1, 2 and 3 or more levels softer than asked, the batches that held work by kind and how many frames they took to land, under
 `batches` how many went a second, the plate pixels of each, the room (the most the next may hold), the ms a plate batch took to

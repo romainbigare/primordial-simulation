@@ -1,10 +1,12 @@
 // What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
 // its thread and the GPU spend, the world's worker, the memory, the ground's tiles and its detail), and the moments it flags by
 // itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
-import { BOOK, accounting, longest, spent } from './cost';
+import { BOOK, accounting, longest, spent, total } from './cost';
 import { detailSent } from './detail';
 import type { DebugPage } from './debug';
 import { PlateWatch } from './debug-plates';
+import type { NamedMark } from './mark-seen';
+import { PLATE_SIDE } from './plate-grid';
 
 /** A sample of the page's pace is taken this often, ms. */
 const SAMPLE_MS = 1000;
@@ -21,6 +23,8 @@ const STUCK_MS = 2500;
 const SIM_STALL_MS = 4000, SIM_STALL_MONTHS = 3;
 /** The page's own log lines (console.error, console.warn) are cut to this many characters. */
 const CONSOLE_CHARS = 600;
+/** A mark not seen this long after its blow's contact is logged as never seen, ms. */
+const MARK_WAIT_MS = 60000;
 
 type Log = (kind: string, data: Record<string, unknown>) => void;
 
@@ -39,6 +43,9 @@ export class DebugWatch {
   /** When the world's date last moved (or it began to play), whether it plays, and whether it was flagged stuck. */
   private dateAt = 0; private wasPlaying = false; private simStuck = false;
   private plates: PlateWatch;
+  /** The blows' marks not yet seen, with the plate pixels drawn when each was named, and the composed frames at the last look. */
+  private marks: { mark: NamedMark; px: number }[] = [];
+  private marksComposed = 0;
   private observer: PerformanceObserver | null = null;
   private consoleWas: { error: typeof console.error; warn: typeof console.warn } | null = null;
 
@@ -61,6 +68,7 @@ export class DebugWatch {
     this.gaps = [];
     this.lastRaf = this.shownAt = this.dateAt = now;
     this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
+    this.marks = [];
     this.plates.start(now);
     this.page.screens.record(true);
     accounting(true);
@@ -88,6 +96,22 @@ export class DebugWatch {
     if (this.consoleWas) { console.error = this.consoleWas.error; console.warn = this.consoleWas.warn; this.consoleWas = null; }
   }
 
+  /** A blow named its mark `mark`: it is looked for at each composed frame from now. */
+  struck(mark: NamedMark): void { this.marks.push({ mark, px: total(BOOK.plateMp) }); }
+
+  /** Log each mark waiting that the screen now shows: the ms since its contact and the plates drawn meanwhile (their pixels in whole plates). */
+  private lookForMarks(now: number): void {
+    const composed = this.page.composed();
+    if (composed === this.marksComposed) return;
+    this.marksComposed = composed;
+    this.marks = this.marks.filter(({ mark, px }) => {
+      const seen = this.page.markSeen(mark);
+      if (!seen && now - mark.atMs < MARK_WAIT_MS) return true;
+      this.log('mark', { tool: mark.tool, contact_to_seen_ms: seen ? Math.round(now - mark.atMs) : null, plates: Math.round((total(BOOK.plateMp) - px) / PLATE_SIDE ** 2) });
+      return false;
+    });
+  }
+
   /** A finger went down on the map (`down`) or up. */
   touched(down: boolean): void { this.plates.touched(down, performance.now()); }
 
@@ -110,6 +134,7 @@ export class DebugWatch {
     const gap = now - this.lastRaf;
     this.lastRaf = now; this.frames++;
     this.plates.frame(now);
+    if (this.marks.length) this.lookForMarks(now);
     const resumed = this.stuck;
     if (resumed) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); }
     // (A page just shown again had no frames while hidden: no freeze.)
@@ -169,6 +194,7 @@ export class DebugWatch {
       sign_bytes: Math.round(spent('sign bytes')), line_bytes: Math.round(spent('line bytes')),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
       js_heap_mb: heap ? round(heap / 2 ** 20) : null,
+      drawn: this.page.drawnBodies(),
       ...(plates ? { plates } : {}),
       year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), probe_wait_ms: round(this.page.probeMs()), hidden: document.hidden,
     });

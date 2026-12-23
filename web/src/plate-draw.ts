@@ -120,6 +120,8 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   if (st.land) d.reads ??= groundReads(g, d.at, st.land.tiles.map.cell_m);
   d.covers.length = 0;
   const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
+  const slot = st.store.slot(d.slot);
+  if (slot) slot.marks = st.blows?.stamp ?? 0;
   arrays.release(d.slot);
   gpu.begin();
   const waiting: string[] = [];

@@ -27,9 +27,12 @@ const secs = ms => `${(ms / 1000).toFixed(1)} s`;
 /** The page's programs as web/shade writes them from web/shaders now, with all but those of `keep` made stubs: the JSON text. */
 export function programs(keep, file) {
   execFileSync('cargo', ['run', '-q', '--profile', 'fast', '-p', 'ew-shade', '--', 'shaders', file], { cwd: join(ROOT, 'web'), stdio: ['ignore', 'ignore', 'inherit'] });
-  const all = JSON.parse(readFileSync(file, 'utf8'));
-  for (const [name, p] of Object.entries(all)) if (!keep.includes(name)) all[name] = { ...p, vertex: STUB_VERTEX, fragment: stubFragment(p.targets ?? 1) };
-  return all;
+  return stubbed(JSON.parse(readFileSync(file, 'utf8')), keep);
+}
+
+/** The programs `all` with all but those of `keep` made stubs. */
+export function stubbed(all, keep) {
+  return Object.fromEntries(Object.entries(all).map(([name, p]) => [name, keep.includes(name) ? p : { ...p, vertex: STUB_VERTEX, fragment: stubFragment(p.targets ?? 1) }]));
 }
 
 /** In the running page, the programs `changed` (name: program) put in place of those it holds, so the next draw makes them. */

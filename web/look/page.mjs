@@ -31,7 +31,10 @@ const unlaid = () => signs.unlaid();
 /** The programs of the card as they were made, with when (ms of the page's clock): the debug log's program moments, kept from the page's start. */
 const programMade = [];
 const slowFrames = [];
-traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); if (kind === 'slow-frame') slowFrames.push(d); });
+/** The blows' marks as they were named, each with the plate pixels drawn by then (hits.mjs). */
+const struck = [];
+const platesDrawn = () => ({ px: total(BOOK.units.plate), plateMp: total(BOOK.plateMp) / 1e6, plates: total(BOOK.plateMp) / PLATE_SIDE ** 2 });
+traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); if (kind === 'slow-frame') slowFrames.push({ ...d, at: performance.now() }); if (kind === 'mark') struck.push({ ...d, drawn: platesDrawn() }); });
 /** The most levels soft of any cell with a source on the screen, of the version shown: a cell shown from a plate 5 levels coarser is flat. */
 const softMost = () => {
   const st = map.st, g = st.grid, shown = st.versions.shown;
@@ -56,7 +59,7 @@ const groundWhy = () => {
   const demanded = new Set(tiles.demanded.map(key));
   return { lacking, indexes: at, depths, fine: levelsAt(g, sc.cam.s * sc.dpr).fine, groundStep: g.groundStep, ofView: view.size, making: [...tiles.making].length, makingNotDemanded: [...tiles.making].filter(k => !demanded.has(k)).length };
 };
-window.__ew = { slowFrames: () => { if (!slowFrames.kept) { slowFrames.kept = true; accounting(true); } return slowFrames; }, groundWhy, rankNow: () => { const st = map.st; return st.grid ? plateRank(st.grid, screenOf(st, st.grid), p => st.store.best(p) !== null) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, events, between, scene, slainSource, laid, course, setGod, effects: () => { const s = performance.now() / 1000, m = pageState.world?.meta.cell_m ?? 1; return { wave: waveSpec(events.seen, s, m), storm: stormSpec(events.seen, s, m) }; }, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { struck: () => struck, platesDrawn, markSeen: m => map.markSeen(m), slowFrames: () => { if (!slowFrames.kept) { slowFrames.kept = true; accounting(true); } return slowFrames; }, groundWhy, rankNow: () => { const st = map.st; return st.grid ? plateRank(st.grid, screenOf(st, st.grid), p => st.store.best(p) !== null) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, events, between, scene, slainSource, laid, course, setGod, effects: () => { const s = performance.now() / 1000, m = pageState.world?.meta.cell_m ?? 1; return { wave: waveSpec(events.seen, s, m), storm: stormSpec(events.seen, s, m) }; }, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -89,6 +92,13 @@ window.__ew.check = (${frameCheck})(map, ${JSON.stringify(CHECK)});
 export const EARLY_LIFT = 'boot.end(true);\n';
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
 export const SCRIPT_END = '})();\n</script>';
+
+/** The programs of the built page, as web/shade wrote them into it: name -> program. */
+export function builtShaders() {
+  const html = readFileSync(join(process.env.LOOK_DIST ?? join(ROOT, 'web/dist'), 'index.html'), 'utf8');
+  const i = html.indexOf('const SHADERS = ') + 16;
+  return JSON.parse(html.slice(i, html.indexOf(';\n', i)));
+}
 
 /** Copy the built page into `out/look/<name>` with the hooks, its programs replaced by `shaders` (the JSON of
  * web/shade) where given. Extra test hooks run before the page first draws. Returns the folder. */
@@ -153,19 +163,21 @@ export async function launch() {
   return browser;
 }
 /** In `browser`, the page of `site` on the saved world `world` (both paths under `out/look`, served at `base`), its map
- * `px` css pixels a side with the controls that float over it hidden, once it stands on the world, played `months` months
+ * `px` css pixels a side (`whole`: [w, h] css px, a phone's screen that the map fills, touched with a finger) with the controls that float over it hidden, once it stands on the world, played `months` months
  * and held (`step`; what the takers do in a month, how often they drink and how long they forage, is counted only as
  * the core steps and is not saved, so a world just opened shows them all at rest); `init` is a script run in the page
  * before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
-export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1 } = {}) {
-  const page = await (await browser.newContext({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale, hasTouch: PHONE, screen: PHONE ? PHONE_SCREEN : undefined })).newPage();
+export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1, whole = null } = {}) {
+  const phone = PHONE || whole !== null, [w, h] = whole ?? [px, px];
+  const viewport = whole ? { width: w, height: h } : { width: px + 340, height: px + 200 };
+  const page = await (await browser.newContext({ viewport, deviceScaleFactor: scale, hasTouch: phone, screen: whole ? viewport : phone ? PHONE_SCREEN : undefined })).newPage();
   if (init) await page.addInitScript(init);
   page.errors = [];
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });
   // (the page's own note that a card has not finished a frame in 30 s: llvmpipe making its programs, not an error of the page)
   page.on('pageerror', e => { if (!/^gpu: the card .* has not finished a frame of the map/.test(e.message)) page.errors.push('pageerror: ' + e.message); });
   await page.goto(`${base}/${site}/index.html?world=${base}/${world}`, { timeout: LOAD_MOST_MS });
-  await page.evaluate(px => { Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); document.getElementById('ui').hidden = true; }, px);
+  await page.evaluate(([w, h]) => { Object.assign(document.getElementById('map').style, { width: `${w}px`, height: `${h}px` }); document.getElementById('ui').hidden = true; }, [w, h]);
   await opened(page);
   if (months > 0) await step(page, months);
   return page;
