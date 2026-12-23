@@ -7,11 +7,15 @@ import { plain } from './kit.mjs';
 
 const { coverLine, meltLine, snowShare, lineOf, SNOW_LINE_MOST, SNOW_BARES_MOST, SNOW_PATCHY, COVER_ICE_M } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between', 'canopy', 'season-mix', 'atmosphere', 'season'].map(plain).join('\n')}\nreturn { coverLine, meltLine, snowShare, lineOf, SNOW_LINE_MOST, SNOW_BARES_MOST, SNOW_PATCHY, COVER_ICE_M };`)({ hidden: false, addEventListener() {} });
 
+test('a share is none and all at the ends of the line, and its line is its inverse', () => {
+  assert.ok(Math.abs(snowShare(-SNOW_LINE_MOST)) < 1e-12 && Math.abs(snowShare(SNOW_LINE_MOST) - 1) < 1e-12);
+  for (const share of [0, 1e-4, 0.3, 0.5, 0.99, 1]) assert.ok(Math.abs(snowShare(lineOf(share)) - share) < 1e-12, `${share}`);
+});
+
 test('a line is the log-odds of the share the cover and the melt leave', () => {
   assert.ok(Math.abs(snowShare(coverLine(COVER_ICE_M)) - Math.tanh(1)) < 1e-9);
-  assert.equal(coverLine(0), -SNOW_LINE_MOST);
-  assert.equal(coverLine(10), SNOW_LINE_MOST);
-  assert.equal(snowShare(meltLine(273, 273)), 0.5);
+  assert.ok(Math.abs(coverLine(0) + SNOW_LINE_MOST) < 1e-9 && Math.abs(coverLine(10) - SNOW_LINE_MOST) < 1e-4);
+  assert.ok(Math.abs(snowShare(meltLine(273, 273)) - 0.5) < 1e-12);
   assert.equal(meltLine(400, 0), SNOW_LINE_MOST, 'no known melting point: the cover alone');
   assert.ok(Math.abs(lineOf(snowShare(2.5)) - 2.5) < 1e-9);
 });

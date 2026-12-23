@@ -4,8 +4,8 @@
 //  - the line: the ground's own place in the order in which the cells' snow covers it, as 0..1: 1 where snow lies at the first flake, 0 where it never lies;
 //  - the light: the light snow takes there (`snow_seen`), over `SNOW_LIGHT_RANGE`, from a slope the sky alone lights to the top lit one.
 
-// A square's or a point's snow is its **line**: the log-odds of the share of its ground under snow, held within
-// `SNOW_LINE_MOST` either way (none or all). Inside a cell its snow lies first where the ground holds it (land_state.wgsl
+// A square's or a point's snow is its **line**: the log-odds of the share of its ground under snow, within
+// `SNOW_LINE_MOST` either way (none or all; `snow_share`). Inside a cell its snow lies first where the ground holds it (land_state.wgsl
 // `snow_bares`), where that index lies under the line. The ground's index is held softly within `SNOW_BARES_MOST` either
 // way, and a snow line is ragged by `SNOW_PATCHY` of the index either way, in patches from `SNOW_PATCH_M` down
 // (land_state.wgsl `snow_line_at`), the snow thinning to none over `SNOW_THIN` of that swing at a patch's edge (a drift
@@ -14,20 +14,25 @@
 // line. The page's copy of the rule is web/src/season.ts.
 const SNOW_PATCH_M = 320.0; const SNOW_THIN = 0.25;
 
+// The share of the ground under snow where its line is `line`, and the line of a share, one the other's inverse: the
+// logistic of the line, stretched so that it is none at -`SNOW_LINE_MOST` and all at +`SNOW_LINE_MOST` (`SNOW_NONE`:
+// the plain logistic at the least line).
+const SNOW_NONE = 1.0 / (1.0 + exp(SNOW_LINE_MOST));
+fn snow_share(line: f32) -> f32 { return (1.0 / (1.0 + exp(-line)) - SNOW_NONE) / (1.0 - 2.0 * SNOW_NONE); }
+fn snow_line(share: f32) -> f32 {
+  let p = SNOW_NONE + (1.0 - 2.0 * SNOW_NONE) * share;
+  return log(p / (1.0 - p));
+}
 // The line the frozen cover draws on ground of `ice_m` m of it on average: as much as that depth covers (tanh of it over
 // `COVER_ICE_M`, about 3 cm of snow, the depth at which snow hides the ground's roughness: Yang and others 1997,
-// cover = tanh(depth / 2.5 z0), z0 = 1 cm), whose log-odds is ln((e^2x - 1) / 2).
-fn cover_line(ice_m: f32) -> f32 {
-  let x = clamp(ice_m / COVER_ICE_M, 0.0, 10.0);
-  return clamp(log(max(0.5 * (exp(2.0 * x) - 1.0), 1e-6)), -SNOW_LINE_MOST, SNOW_LINE_MOST);
-}
+// cover = tanh(depth / 2.5 z0), z0 = 1 cm). (tanh of a large number overflows in some shaders: past 10 it is 1 to the
+// last bit of a 32-bit float.)
+fn cover_line(ice_m: f32) -> f32 { return snow_line(tanh(clamp(ice_m / COVER_ICE_M, 0.0, 10.0))); }
 // The most the warmth leaves at `t` K where the frozen cover melts at `melt` K (0: not known, all of it): a logistic melt,
-// half the ground at the melting point.
+// half the ground at the melting point. It is the one melting rule, of the share covered and of the snow's depth.
 fn melt_line(t: f32, melt: f32) -> f32 {
   return select(SNOW_LINE_MOST, clamp((melt - t) * SNOW_MELT_LINE, -SNOW_LINE_MOST, SNOW_LINE_MOST), melt > 0.0);
 }
-// The share of the ground under snow where its line is `line`.
-fn snow_share(line: f32) -> f32 { return 1.0 / (1.0 + exp(-line)); }
 
 // A ground point's snow line is kept over `SNOW_LINE_HELD` either way (a point's line is the cells' line at their mean height less its own line, its
 // index and its patches: past `SNOW_LINE_MOST` and a patch's swing it is never or always under snow).

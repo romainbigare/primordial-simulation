@@ -73,17 +73,16 @@ const SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(Math.max((x - a) / (b === a ? 1 : b - a), 0), 1); return t * t * (3 - 2 * t); };
 /** Leaf area eases through the whole month. A little colour shows before much leaf area changes. */
 const leavesAt = (u: number): number => ease(0, 1, u);
-// The snow's line: the page's copy of web/shaders/lib/season.wgsl `cover_line`, `melt_line` and `snow_share`.
-const held = (line: number): number => Math.min(Math.max(line, -SNOW_LINE_MOST), SNOW_LINE_MOST);
-const coverLine = (ice: number): number => held(Math.log(Math.max(0.5 * Math.expm1(2 * Math.min(Math.max(ice / COVER_ICE_M, 0), 10)), 1e-6)));
-const meltLine = (t: number, melt: number): number => (melt > 0 ? held((melt - t) * SNOW_MELT_LINE) : SNOW_LINE_MOST);
-const snowShare = (line: number): number => 1 / (1 + Math.exp(-line));
-/** The line of a share of the ground under snow (in 0..1, both ends out). */
-const lineOf = (share: number): number => held(Math.log(share / (1 - share)));
+// The snow's line: the page's copy of web/shaders/lib/season.wgsl `snow_share`, `snow_line`, `cover_line` and `melt_line`.
+const SNOW_NONE = 1 / (1 + Math.exp(SNOW_LINE_MOST));
+const snowShare = (line: number): number => (1 / (1 + Math.exp(-line)) - SNOW_NONE) / (1 - 2 * SNOW_NONE);
+const lineOf = (share: number): number => { const p = SNOW_NONE + (1 - 2 * SNOW_NONE) * share; return Math.log(p / (1 - p)); };
+const coverLine = (ice: number): number => lineOf(Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)));
+const meltLine = (t: number, melt: number): number => (melt > 0 ? Math.min(Math.max((melt - t) * SNOW_MELT_LINE, -SNOW_LINE_MOST), SNOW_LINE_MOST) : SNOW_LINE_MOST);
 /** The share of ground of `ice` m of frozen cover at `t` K under snow and ice. */
 const snowOf = (ice: number, t: number, melt: number): number => snowShare(Math.min(coverLine(ice), meltLine(t, melt)));
-/** The depth of the snow there, m: none where it is a kelvin over its melting point. */
-const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
+/** The depth of the snow there, m: what the melt leaves of it. */
+const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * snowShare(meltLine(t, melt));
 /** Depth of snow, m, over which the branches fill. The stock follows the same two-month melt as the floor.
  * A snowy square supplies snow to neighbouring crowns even where it has no trees of its own. */
 const CROWN_DEPTH_M = 0.03;

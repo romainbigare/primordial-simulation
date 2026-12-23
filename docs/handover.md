@@ -1018,9 +1018,11 @@ from yellow to orange and red according to pigment (`style.ts` `kindLook`). The 
 six months apart in the two hemispheres, fading to zero at the equator. A woody plant keeps its remaining leaves green
 through winter, spring and summer. Its colour and leaf cover blend for the full month, the leaf area easing at both ends.
 **The snow's line** (`season.wgsl`; the page's copy in `season.ts`) is the log-odds of the share of ground under snow,
-held within `SNOW_LINE_MOST` either way (none or all). It is the lower of the line the frozen cover draws (a cover of
+held within `SNOW_LINE_MOST` either way; the logistic that turns it back into a share is stretched to give none and all
+at those ends. It is the lower of the line the frozen cover draws (a cover of
 `COVER_ICE_M` m of ice covers all but e^-1: the share is its tanh) and the line the warmth leaves, a logistic melt that
-falls `SNOW_MELT_LINE` a kelvin over the melting point. What is blended between squares is the line, never the share: a
+falls `SNOW_MELT_LINE` a kelvin over the melting point. That melt is the one melting rule: the share of it left is
+also what is left of the snow's depth (crowns loaded and buried). What is blended between squares is the line, never the share: a
 share blended toward a bare square reaches none only at its centre, where its log-odds falls off a cliff along the whole
 row of centres, while a blended line passes every level on the way. A share is worked out from a line only at the end.
 On the drawn ground a point's line is the lower of the cover's line, blended between the squares' centres, and the melt
