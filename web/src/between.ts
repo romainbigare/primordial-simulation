@@ -60,7 +60,7 @@ export class Between {
   /** Whether the latest frame is a month's that comes in over the last: the water on the ground drains from the frame before
    * to it (land-flows.ts `turn`); an edit's frame, a laid course's and one shown at once are not. */
   stepped = false;
-  /** Whether the latest frame is an edit's (`edit`). */
+  /** Whether the latest frame is an edit's (`edit`). The version shown is then allowed to lag the rows the edit left alone: the month's start it ran moved them everywhere, and they come with the next season. */
   edited = false;
   /** How many times a version of the whole map is due again: the season shown turned, or a frame of a new or opened world or of a tape arrived. */
   epoch = 0;

@@ -87,6 +87,9 @@ export class Vegetation implements GpuLayer {
   /** The latest generation of the cover on `gpu`, made once a month's publish came (a version begins on it): its number (`CoverMarks.adopt`). */
   adopt(gpu: Gpu): number { return this.marks.adopt(gpu); }
 
+  /** Whether `patch` can lay the latest publish into the generation `from` (`CoverMarks.patchable`). */
+  patchable(from: number): boolean { return this.marks.patchable(from); }
+
   /** A generation made from `from` with the squares `squares` as the latest publish has them (`CoverMarks.patch`). */
   patch(gpu: Gpu, from: number, squares: Uint32Array): number { return this.marks.patch(gpu, from, squares); }
 

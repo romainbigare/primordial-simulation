@@ -128,6 +128,7 @@ export class MapView {
     const st = this.st;
     st.w = w; st.h = h; st.cellM = cellM; st.globe = globe;
     st.pick = st.hover = -1;
+    st.catchup.reset();
     resize(st); fit(st);
     gridFor(st);
   }
@@ -280,9 +281,18 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** What an edit or an event changed on the squares `under` (with new rows in the cells' table: the squares `rows`): they are drawn again by a version of those places (ground-catchup.ts), fading in over `fadeMs`. */
-  swept(under: Squares, rows?: ArrayLike<number>, fadeMs?: number): void {
-    this.st.catchup.swept(under, rows, fadeMs);
+  /** An event or an edit changed the ground on the squares `under`: they are drawn again by a version of those places (ground-catchup.ts). */
+  swept(under: Squares): void {
+    this.st.catchup.swept(under);
+    this.st.invalidate();
+  }
+
+  /** An edit changed the squares `squares` (they fade in over `fadeMs`; none: a place's own fade): drawn again once their numbers are published (`published`). */
+  noted(squares: ArrayLike<number>, fadeMs?: number): void { this.st.catchup.note(squares, fadeMs); }
+
+  /** The tables of the latest frame are published, with its cover where `covered`. */
+  published(covered: boolean): void {
+    this.st.catchup.publish(this.st.w, this.st.h, covered);
     this.st.invalidate();
   }
 

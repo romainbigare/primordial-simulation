@@ -110,12 +110,12 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
-    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; page.edits.clear(); slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = logLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = logLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
-    frame: (stats, changed, edited) => {
+    frame: (stats, changed, edited, touched) => {
       if (page.live !== l) return;
       // A month's frame blends in over the last in the time to the next (one month at real time, else the time since the last
-      // frame), after the blend under way is done (between.ts); an edit's frame is shown at once, and the places it changed are told to the map when the frame is published (edited.ts). Those of a flood's course laid fade in over
+      // frame), after the blend under way is done (between.ts); an edit's frame is shown at once, and the places it changed (`touched`) are drawn again once the frame is published (ground-catchup.ts). Those of a flood's course laid fade in over
       // `LAID_FADE_MS` (the plants its sheet drowned die in; its water, on the live layer, does not fade).
       const apply = () => {
         const w = page.world;
@@ -124,8 +124,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
         if (changed && !edited && !holds.has()) events.forgetUndo();
         debug.worldFrame(changed && !edited);
+        if (touched.length) map.noted(touched, course.laid() ? LAID_FADE_MS / scene.rate : undefined);
         if (changed && edited) {
-          if (l.cells) page.edits.note(l.cells.changed, course.laid() ? LAID_FADE_MS / scene.rate : undefined);
           between.edit(worldSeconds(w, 0), seasonOf(w, 0));
         } else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !page.growing && !document.hidden, seasonOf(w, 0));
         if (changed) setFrame(0);

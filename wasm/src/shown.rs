@@ -38,6 +38,13 @@ impl Area {
             Area([x0.saturating_sub(by), y0.saturating_sub(by), (x1 + by).min(across), (y1 + by).min(down)])
         }
     }
+    /// The squares (column, row) it lies over, each of `per` samples a side.
+    pub(crate) fn squares(self, per: usize) -> impl Iterator<Item = [usize; 2]> {
+        let [x0, y0, x1, y1] = self.0;
+        let held = x0 < x1 && y0 < y1;
+        let (xs, ys) = if held { (x0 / per..x1.div_ceil(per), y0 / per..y1.div_ceil(per)) } else { (0..0, 0..0) };
+        ys.flat_map(move |y| xs.clone().map(move |x| [x, y]))
+    }
     /// Its samples, row by row, as indices of a grid `across` wide.
     pub(crate) fn samples(self, across: usize) -> impl Iterator<Item = usize> {
         let [x0, y0, x1, y1] = self.0;

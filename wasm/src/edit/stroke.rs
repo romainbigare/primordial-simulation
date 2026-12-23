@@ -1,5 +1,6 @@
 //! The brush stroke under way and how it settles: what it plants, rains and wrecks.
 
+use super::touched::{touch_area, touch_edit};
 use crate::shown::Area;
 use crate::Live;
 use pcore::edit::{Anew, Brush, Course, CourseEnd};
@@ -105,7 +106,7 @@ impl Ending {
         let mut e = self.0.into_state();
         if let Some(st) = e.stroke.take() {
             if st.changed {
-                l.before = Some((st.before, st.moved));
+                l.before = Some((st.before, st.moved, std::mem::take(&mut l.stroked)));
             }
             e.changed = st.changed;
         }
@@ -122,6 +123,7 @@ fn laying(l: &mut Live, c: Course) -> Entry<Strokes, Live> {
     let area = crate::course::laid_area(l, &c);
     Entry::job(CourseEnd::new(&mut l.world, c), world, move |s: &mut Strokes, end: CourseEnd, l: &mut Live| {
         let laid = end.tell(&mut l.world);
+        touch_area(l, area);
         l.unframed |= laid;
         let st = s.stroke.as_mut().expect(STROKE);
         st.changed |= laid;
@@ -153,7 +155,13 @@ fn raining(l: &mut Live, raining: &[(Brush, f64)]) -> Vec<Entry<Strokes, Live>> 
             }
         }));
         entries.push(Entry::later(
-            |s: &mut Strokes, l: &mut Live| s.course.take().map(|c| CourseEnd::new(&mut l.world, c)),
+            |s: &mut Strokes, l: &mut Live| {
+                s.course.take().map(|c| {
+                    let area = crate::course::laid_area(l, &c);
+                    touch_area(l, area);
+                    CourseEnd::new(&mut l.world, c)
+                })
+            },
             move |s: &Strokes| if s.begun <= i || s.course.is_some() { end } else { 0 },
             world,
             |s: &mut Strokes, end: CourseEnd, l: &mut Live| {
@@ -177,7 +185,7 @@ impl Strokes {
     /// samples built again, `work::follow`).
     pub(crate) fn ended(self, l: &mut Live, done: pcore::edit::Settled) -> Ended {
         let filled = match (&l.before, self.changed && done.ground) {
-            (Some((before, _)), true) => filled(before, &l.world),
+            (Some((before, ..)), true) => filled(before, &l.world),
             _ => 0.0,
         };
         let p = self.planted;
@@ -196,6 +204,9 @@ impl Live {
     pub(super) fn plant(&mut self, planting: &[Brush], row: usize) -> Planted {
         let (under, edits) = self.world.plant_edits(planting, worldgen::schedule::grown(row));
         let done = self.world.edit(&edits);
+        for (e, _) in edits.iter().zip(&done).filter(|p| *p.1) {
+            touch_edit(self, e);
+        }
         let made = done.iter().any(|&d| d);
         self.unframed |= made;
         let w = &self.world;
@@ -220,7 +231,11 @@ impl Live {
     /// any was made.
     pub(super) fn wreck(&mut self, buried: &[Brush], blasted: &[Brush]) -> bool {
         let edits = self.world.wreck_edits(buried, blasted);
-        let made = self.world.edit(&edits).iter().any(|&d| d);
+        let done = self.world.edit(&edits);
+        for (e, _) in edits.iter().zip(&done).filter(|p| *p.1) {
+            touch_edit(self, e);
+        }
+        let made = done.iter().any(|&d| d);
         self.unframed |= made;
         made
     }

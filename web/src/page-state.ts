@@ -3,7 +3,6 @@
 import type { World } from './data';
 import type { Live } from './live';
 import type { Land } from './land';
-import { Edited } from './edited';
 import type { HeldGpu } from './gpu';
 import type { WorldAsked } from './world-form';
 
@@ -17,8 +16,6 @@ export class PageState {
   live: Live | null = null;
   /** The live map: the ground's tiles and the cells' table (live world only). */
   land: Land | null = null;
-  /** Where edits' frames changed the cells' table, till a publish tells the map (edited.ts). */
-  readonly edits = new Edited();
   /** The frame of the world shown, and whether it plays. */
   frame = 0;
   playing = false;

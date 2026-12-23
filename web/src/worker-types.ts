@@ -30,6 +30,8 @@ export interface Core {
   river_fork(): number;
   discharge(): number;
   plumes(): number;
+  /** The squares edits changed since the last frame (wasm/src/edit/touched.rs), after `discharge`. */
+  touched(): number;
   flood(): number;
   takers(): number;
   takers_version(): number;

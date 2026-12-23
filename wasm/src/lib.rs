@@ -12,6 +12,7 @@
 use pcore::space::terrain::Shape;
 use pcore::{Config, World};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use worldgen::schedule::Schedule;
 
 mod course;
@@ -49,7 +50,8 @@ const LOAD_SHOWS: f64 = 0.25;
 /// the brush's stroke under way (`Stroke`; none between strokes: a stroke ends at `settle`) and the strokes begun;
 /// whether an edit changed the world since the last frame (`frame`), so a stroke's end sends one only then (`settle`);
 /// the world as it was before the last stroke that changed it began, a lean copy (`Scratch::clone`), till the world steps on
-/// (`undo`), with the samples that stroke moved (`shown::Area`); of the version of the ground the page shows
+/// (`undo`), with the samples that stroke moved (`shown::Area`) and the squares it changed; the squares edits changed
+/// since the page was last handed them and those of the stroke under way (`edit::touched`), and whether the ground was read anew since the discharge was last sent; of the version of the ground the page shows
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
 /// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
 /// last paint moved and those beside them (`shown::preview` of a part); the count of the changes the shell made to the
@@ -68,7 +70,10 @@ struct Live {
     stroke: Option<Stroke>,
     strokes: u64,
     unframed: bool,
-    before: Option<(World, shown::Area)>,
+    before: Option<(World, shown::Area, BTreeSet<u32>)>,
+    touched: BTreeSet<u32>,
+    stroked: BTreeSet<u32>,
+    reread: bool,
     since: Vec<Built>,
     painted: shown::Area,
     edits: u64,
@@ -117,6 +122,9 @@ impl Live {
             strokes: 0,
             unframed: false,
             before: None,
+            touched: BTreeSet::new(),
+            stroked: BTreeSet::new(),
+            reread: false,
             since,
             painted: shown::Area::NONE,
             edits: 0,

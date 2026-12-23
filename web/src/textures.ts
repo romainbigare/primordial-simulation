@@ -131,11 +131,20 @@ export class CoverMarks {
     });
   }
 
-  /** A generation made from the generation `from`, which reads the squares `squares` as the cover of the latest publish has them (the rest as `from` has them): what a version of places draws. Only the texels that differ from a
-   * retired texture are sent. Its number; the latest generation where the two cannot be laid as one (another map, or as many kinds no more). */
-  patch(gpu: Gpu, from: number, squares: Uint32Array): number {
+  /** Whether the latest publish can be laid into the generation `from`: the same kinds on the same map, or no cover in either. Throws where that generation is not alive. */
+  patchable(from: number): boolean {
+    if (!from) return false;
     const gen = this.gens.get(from), k = this.kinds;
-    if (!gen || !k || !gen.facts || !gen.shot || !this.halves || gen.facts.kinds !== k.planes.kinds || gen.table.w !== 2 * k.cols * k.w || gen.field.w !== k.w || gen.field.h !== k.h) return this.adopt(gpu);
+    if (!gen) throw new Error(`no generation ${from} of the cover`);
+    if (!k || !gen.facts) return !k && !gen.facts;
+    return gen.facts.kinds === k.planes.kinds && gen.table.w === 2 * k.cols * k.w && gen.field.w === k.w && gen.field.h === k.h;
+  }
+
+  /** A generation made from the generation `from` (`patchable`), which reads the squares `squares` as the cover of the latest publish has them (the rest as `from` has them): what a version of places draws. Only the
+   * texels that differ from a retired texture are sent. Its number. */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number {
+    const gen = this.gens.get(from)!, k = this.kinds;
+    if (!k) return from;
     return this.gens.derive(id => {
       const { w, h } = k, tw = gen.table.w, th = gen.table.h, was = gen.field.layers / 2, layers = Math.max(was, k.field.layers), n = 4 * w * h;
       const made = timed(BOOK.month.coverWrite, () => {

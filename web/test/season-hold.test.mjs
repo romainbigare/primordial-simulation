@@ -85,3 +85,14 @@ test('a real-time blend runs for 95% of the twenty-second month', () => {
   b.retime(20000);
   assert.ok(Math.abs(b.length() - 19000) < 1e-6);
 });
+
+test('an edit\'s frame makes no version of the whole map due; only a season it turns does', () => {
+  const b = new Between();
+  play(b, 0, 2);
+  const before = b.epoch;
+  b.edit(1e6, 1);
+  assert.equal(b.epoch, before);
+  assert.equal(b.edited, true);
+  b.edit(2e6, 2);
+  assert.equal(b.epoch, before + 1);
+});

@@ -3,6 +3,7 @@
 //! the answer of the call that began it.
 
 use super::stroke::{Ended, Ending, Strokes};
+use super::touched::touch_cells;
 use crate::work::follow;
 use crate::Live;
 use pcore::edit::{Settle, Settled};
@@ -80,6 +81,15 @@ impl Answering {
     /// The answer of the call that began it, from what the settling did (`done`).
     fn answer(&mut self, l: &mut Live, done: Settled) -> Option<String> {
         let ended = self.ending.take().map(|e| e.ended(l, done.clone()));
+        touch_cells(l, done.burnt.iter().map(|b| b.0 as usize));
+        // (The squares of what the stroke's settling changed go with the stroke's, for its undo.)
+        if ended.as_ref().is_some_and(|e| e.undo) {
+            let after = std::mem::take(&mut l.stroked);
+            if let Some(before) = l.before.as_mut() {
+                before.2.extend(after);
+            }
+        }
+        l.reread |= done.ground && !matches!(self.answer, Answer::Month);
         let squares = |l: &Live, burnt: &[(u32, f64)]| {
             let reached: std::collections::BTreeSet<usize> = burnt.iter().map(|b| b.0 as usize).collect();
             l.cells.squares_in(|i| reached.contains(&i))

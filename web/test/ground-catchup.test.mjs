@@ -26,8 +26,8 @@ test('a card slow to draw a screenful of plates is asked no oftener than twice t
   assert.equal(c.tick(1500, 400), null, 'less than twice 400 ms after the last');
   assert.equal(c.wait(1500, 400), 300);
   assert.deepEqual(c.tick(1800, 400).boxes, [[1, 1, 3, 3]]);
-  c.swept([0, 0, 1, 1]); c.clear();
-  assert.equal(c.tick(5000, 0), null, 'a version of the whole map takes what waited');
+  c.swept([0, 0, 1, 1]); c.reset();
+  assert.equal(c.tick(5000, 0), null, 'another world has nothing waiting');
 });
 
 test('two places far apart are two boxes, each row is told once and the longest fade asked for holds', () => {
@@ -39,4 +39,30 @@ test('two places far apart are two boxes, each row is told once and the longest 
   assert.equal(got.fadeMs, 3000);
   for (let i = 0; i < 9; i++) c.swept([i * 20, 0, i * 20 + 1, 1]);
   assert.ok(c.tick(1000, 0).boxes.length <= 4, 'the list holds a few boxes');
+});
+
+test('what an edit changed waits for the publish of its tables, and again for one with the cover', () => {
+  const c = new Catchup();
+  c.note([9], 3000);
+  assert.equal(c.tick(0, 0), null, 'the tables still hold the old rows');
+  assert.equal(c.owesRows(), true);
+  c.publish(8, 8, false);
+  const first = c.tick(1000, 0);
+  assert.deepEqual([first.boxes, [...first.rows], first.fadeMs], [[[0, 0, 3, 3]], [9], 3000], 'the square and those its numbers are blended into');
+  c.publish(8, 8, true);
+  assert.deepEqual([...c.tick(2000, 0).rows], [9], 'told again with the cover');
+  c.publish(8, 8, true);
+  assert.equal(c.tick(3000, 0), null);
+});
+
+test('a version of the whole map takes over what waits, and it comes back if that version is let go', () => {
+  const c = new Catchup();
+  c.swept([0, 0, 2, 2], [1]);
+  c.whole();
+  assert.equal(c.tick(0, 0), null);
+  c.swept([20, 20, 22, 22], [7]);
+  c.giveBack();
+  const got = c.tick(0, 0);
+  assert.deepEqual(got.boxes, [[20, 20, 22, 22], [0, 0, 2, 2]]);
+  assert.deepEqual([...got.rows], [1, 7]);
 });

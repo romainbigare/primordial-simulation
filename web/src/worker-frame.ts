@@ -61,6 +61,8 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   const forkPlace = runoff ? JSON.parse(text(c.river_fork())) : undefined;
   const forks = runoff ? bytes(c.ground_links(), c.out_len()) : null;
   runoffOf = date;
+  // (Read after the discharge, which adds the rivers that turned.)
+  const touched = new Uint32Array(bytes(c.touched(), c.out_len()).buffer);
   const plumes = bytes(c.plumes(), c.out_len());
   const flood = bytes(c.flood(), c.out_len());
   // A new world's ground is the seed's, a saved one's as last built: the relief goes to the ground once the world builds
@@ -86,7 +88,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
     meterFrom(now);
   }
   const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, stageMs: meter.stageMs, stageName: meter.stageName, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, marks.buffer, ...(forks ? [forks.buffer] : []), table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takers ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, forks, forkPlace, discharge, plumes, flood, marks, takers, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, marks.buffer, ...(forks ? [forks.buffer] : []), table.buffer, touched.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takers ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, touched, squares, ground, forks, forkPlace, discharge, plumes, flood, marks, takers, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;
 }

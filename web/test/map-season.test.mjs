@@ -157,10 +157,10 @@ function clock() {
   const view = { sharp: true, moving: false }, month = { epoch: 0 }, time = { ms: 0 };
   const { refresh, Versions, MONTH_WAIT_MS } = new Function('between', 'scene', 'screenOf', 'viewSharp', 'performance',
     `${['map-version', 'map-season', 'map-clock'].map(plain).join('\n')}\nreturn { refresh, Versions, MONTH_WAIT_MS };`)(month, { ms: () => 0 }, () => ({}), () => view.sharp, { now: () => time.ms });
-  let aside = 0, swept = null;
+  let aside = 0, swept = null, tookOver = 0, gaveBack = 0;
   const st = { grid: {}, cv: { clientWidth: 1, clientHeight: 1 }, drawnDpr: () => 1, month: { running: () => false }, versions: new Versions(), epochFor: -1, look: 'day', lookKey() { return this.look; }, sharp: { moving: () => view.moving },
-    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box && { boxes: [box], rows: new Uint32Array(0), fadeMs: 220 }; }, clear() {} }, budget: { screenMs: () => 1 }, releaseSquares() {} };
-  return { st, view, month, time, MONTH_WAIT_MS, sweep: box => { swept = box; }, dropped: () => aside, run: () => { refresh(st); return st.versions.pending; } };
+    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box && { boxes: [box], rows: new Uint32Array(0), fadeMs: 220 }; }, whole() { tookOver++; }, giveBack() { gaveBack++; } }, budget: { screenMs: () => 1 }, releaseSquares() {} };
+  return { st, view, month, time, MONTH_WAIT_MS, sweep: box => { swept = box; }, dropped: () => aside, waiting: () => ({ tookOver, gaveBack }), run: () => { refresh(st); return st.versions.pending; } };
 }
 
 test('a month begins only on a sharp screen: every cell in view at the depth asked and the focus at rest; the first, a look and a change of a place do not wait', () => {
@@ -189,11 +189,13 @@ test('a month drawn aside is let go when the view goes soft and begins again, of
   m.run(); m.st.versions.commit(0);
   m.month.epoch = 1;
   const first = m.run(), before = m.dropped();
+  assert.equal(m.waiting().tookOver, 2, 'a version of the whole map takes over the places that wait');
   m.view.moving = true;
   assert.equal(m.run(), first, 'a moving focus over a sharp view lets nothing go');
   m.view.moving = false; m.view.sharp = false;
   assert.equal(m.run(), null);
   assert.equal(m.dropped(), before + 1, 'its plates aside are given up');
+  assert.equal(m.waiting().gaveBack, 1, 'and the places it took over wait again');
   m.month.epoch = 2;
   assert.equal(m.run(), null);
   m.view.sharp = true;

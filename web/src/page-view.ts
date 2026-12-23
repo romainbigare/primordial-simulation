@@ -84,8 +84,8 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
   if (land && live) timed(BOOK.month.tiles, () => { land.tiles.forks(live.forks); land.tiles.rebuild(live.takeRelief(), groundNow()); });
   blowBook.set(!layer && live ? readMarks(live.marks) : [], w.meta.cell_m);
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
-  // (What an edit changed, told now that the tables are read: the map draws those places again.)
-  if (land && live?.cells) page.edits.tell(live.cells, w.meta.w, w.meta.h, cover !== undefined, (box, rows, fadeMs) => map.swept(box, rows, fadeMs));
+  // (What an edit changed waits for these tables: the map draws those places again.)
+  map.published(cover !== undefined);
   timed(BOOK.month.creatures, () => walkSource.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS, slots));
   timed(BOOK.month.herds, () => { const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet); if (herdCells) animalsPanel.set(w, herdCells); });
   timed(BOOK.month.treks, () => {

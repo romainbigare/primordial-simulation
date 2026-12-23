@@ -101,6 +101,7 @@ pub extern "C" fn discharge() -> *const u8 {
     let halves = with(|l| {
         let q = l.cells.discharge(&l.world);
         let load = l.cells.load(&l.world, &q);
+        crate::edit::touch_rivers(l, &q);
         let off = |a: f32, b: f32, share: f64| (a > 0.0) != (b > 0.0) || (a as f64 - b as f64).abs() > share * b.max(a) as f64;
         let moved = |(&q, &c): (&f32, &f32), [sent_q, sent_c]: &[f32; 2]| off(q, *sent_q, DISCHARGE_SHOWS) || off(c, *sent_c, LOAD_SHOWS);
         if l.sent.len() == q.len() && !q.iter().zip(&load).zip(&l.sent).any(|(now, was)| moved(now, was)) {

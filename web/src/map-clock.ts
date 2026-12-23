@@ -85,23 +85,25 @@ export function refresh(st: MapState): void {
 /** Let the month drawn aside go, with its plates, trees' tiles and generations: it is due again, and begins anew, of the latest month published. */
 function letGoMonth(st: MapState): void {
   st.versions.drop();
+  st.catchup.giveBack();
   st.store.dropAside(); st.layer?.tiles.store.dropAside();
   st.epochFor = -1;
   releaseGenerations(st);
 }
 
 /** Begin a version in the look now, its fire at the scene time now, fading in over the one shown in `fadeMs`: of the whole map (`places` null), reading the latest generations published (a month's publish and the version that shows it
- * are one step: every plate of the version reads those generations), or of `places`, reading the generations of the version shown, with the rows of the changed squares taken from the world now (so the version keeps the
- * season shown and only the changed squares differ). The plates drawn aside before are let go. */
+ * are one step: every plate of the version reads those generations), or of `places`, reading the generations of the version shown, with the rows of the changed squares taken from the latest (so the version keeps the
+ * season shown and only the changed squares differ). Where those cannot be laid as one (the latest tables have another shape) it is of the whole map. The plates drawn aside before are let go. */
 function beginVersion(st: MapState, places: Places | null, fadeMs: number): void {
-  const shown = st.versions.shown, same = places !== null && shown !== null;
+  const shown = st.versions.shown;
   const { gpu, layer, land: map } = st;
-  const cover = same ? (places.rows.length && gpu && layer ? layer.patch(gpu, shown.cover, places.rows) : shown.cover) : gpu && layer ? layer.adopt(gpu) : 0;
-  const land = same ? (places.rows.length && gpu && map ? map.patch(gpu, shown.land, places.rows) : shown.land) : gpu && map ? map.adopt(gpu) : 0;
+  const same = places !== null && shown !== null && (!places.rows.length || !gpu || ((!layer || layer.patchable(shown.cover)) && (!map || shown.land !== 0)));
+  const patched = same && places.rows.length > 0;
+  const cover = same ? (patched && gpu && layer ? layer.patch(gpu, shown.cover, places.rows) : shown.cover) : gpu && layer ? layer.adopt(gpu) : 0;
+  const land = same ? (patched && gpu && map ? map.patch(gpu, shown.land, places.rows) : shown.land) : gpu && map ? map.adopt(gpu) : 0;
   st.store.dropAside(); st.layer?.tiles.store.dropAside();
-  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, same ? shown.fields : st.mapOf, places?.boxes ?? null, fadeMs);
-  if (!same) st.epochFor = between.epoch;
-  if (!places) st.catchup.clear();
+  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, same ? shown.fields : st.mapOf, same ? places.boxes : null, fadeMs);
+  if (!same) { st.epochFor = between.epoch; st.catchup.whole(); }
   releaseGenerations(st);
 }
 
