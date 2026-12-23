@@ -175,6 +175,10 @@ const GUST_LEAVES = 40;
 const LUMPS_SHAPED = 64;
 // The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl).
 const LUMPS_FALL = 10;
+// The bunches of leaves a thrown tree sheds (tree_leaves.wgsl, sprite-trees.ts).
+const TRAIL_LEAVES = 128;
+// The most thrown trees drawn at once, the bodies' table of a phone (lib/thrown.wgsl, sprite-trees.ts).
+const TREE_ROWS_MOST = 4096;
 // The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).
 const CLOD_VARIANTS = 10;
 // The crumbs of soil among the clods' shapes (blow_soil.wgsl, air-blow.ts).

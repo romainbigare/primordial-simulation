@@ -349,6 +349,6 @@ export class MapView {
   /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
   treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }
 
-  /** Make the program `treesIn` asks with, before the first question (a card may take seconds for it). */
-  warmTrees(): void { this.st.gpu?.warm('trees_query'); }
+  /** Make the programs a flick needs, the one `treesIn` asks with and those that draw the thrown trees, before the first question (a card may take seconds for them). */
+  warmTrees(): void { ['trees_query', 'thrown', 'tree_leaves'].forEach(name => this.st.gpu?.warm(name)); }
 }

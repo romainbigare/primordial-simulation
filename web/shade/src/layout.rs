@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 124] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 126] = [
     ("LIGHT_SIDE", "The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts).", Number::Real(0.683)),
     ("LIGHT_UP", "The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`).", Number::Real(0.259)),
     ("CLOUD_CAP_FIRST", "A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.8)),
@@ -90,6 +90,8 @@ const PAGE_NUMBERS: [(&str, &str, Number); 124] = [
     ("GUST_LEAVES", "The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts).", Number::Whole(40)),
     ("LUMPS_SHAPED", "The lumps of a rain of soil thrown from a shape (blow_soil.wgsl, air-blow.ts).", Number::Whole(64)),
     ("LUMPS_FALL", "The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl).", Number::Whole(10)),
+    ("TRAIL_LEAVES", "The bunches of leaves a thrown tree sheds (tree_leaves.wgsl, sprite-trees.ts).", Number::Whole(128)),
+    ("TREE_ROWS_MOST", "The most thrown trees drawn at once, the bodies' table of a phone (lib/thrown.wgsl, sprite-trees.ts).", Number::Whole(4096)),
     ("CLOD_VARIANTS", "The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).", Number::Whole(10)),
     ("CLOD_CRUMBS", "The crumbs of soil among the clods' shapes (blow_soil.wgsl, air-blow.ts).", Number::Whole(2)),
     ("CLOD_TUMBLES", "The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow_soil.wgsl, air-blow.ts).", Number::Whole(8)),
