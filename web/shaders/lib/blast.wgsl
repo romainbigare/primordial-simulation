@@ -82,7 +82,9 @@ fn blast_density_shaped(P: vec3f, b: Blast, oct: i32, soft: f32, shape: f32) -> 
 // `heat` is how hot its fire still runs (1 at first, 0 when out); `soot` how black it is, 0..1; `exposure` the eye's; `under`
 // how strongly the fire below still lights it.
 fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure: f32, jitter: f32) -> vec4f {
-  let reach = 1.35 * b.rb + 0.5 * b.flare + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
+  // (The cloud is nothing past this: where the noise can no more lift the cap's shape, or the stem's at its widest, to
+  // any density.)
+  let reach = (1.0 + ERODE * FBM3_MOST) * max(b.rb, (STEM_R + STEM_BELLY) * b.rb + b.flare) + length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
   if (abs(rel.x) > reach || rel.y > reach || rel.y < -reach - MAP_VIEW.y * b.zt) { return vec4f(0.0); }
   let steps = i32(mix(16.0, f32(MARCH_STEPS), shower.wind.w));
   let sun_steps = i32(mix(1.0, f32(SUN_STEPS), shower.wind.w));
