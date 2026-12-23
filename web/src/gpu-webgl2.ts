@@ -71,7 +71,7 @@ class WebGl2 implements Back {
   /** Of each format: its internal format, the format of its data and the type of its data's numbers. */
   private formats: Record<Format, [number, number, number]>;
 
-  constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void) {
+  constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void, private drawable: () => void) {
     this.formats = { rgba8unorm: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rg8unorm: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], 'rgba8unorm-srgb': [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba32float: [gl.RGBA32F, gl.RGBA, gl.FLOAT], rgba16float: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], rg16float: [gl.RG16F, gl.RG, gl.HALF_FLOAT], r16float: [gl.R16F, gl.RED, gl.HALF_FLOAT] };
     this.setUp();
     // A lost context draws nothing and throws nothing: say so, so a page that stops drawing (a program too large for
@@ -458,6 +458,7 @@ class WebGl2 implements Back {
       pass.end();
     }
     spend('programs', performance.now() - began);
+    if (usesOf(name).some(u => u.to === 'canvas')) this.drawable();
   }
 
   /** Draw each program made and not yet drawn into the canvas once as each of its uses that draws there (`USES`), a pixel big (the canvas is another target of the card:
@@ -515,8 +516,9 @@ const CONTEXT = 'map';
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */
 const NS_A_MS = 1e6;
 
-/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back. */
-export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void): Back | null {
+/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back, and
+ * `drawable` is told of a program made ahead that draws into the canvas. */
+export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void, drawable: () => void): Back | null {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, premultipliedAlpha: true });
-  return gl ? new WebGl2(gl, canvas, restored) : null;
+  return gl ? new WebGl2(gl, canvas, restored, drawable) : null;
 }

@@ -34,6 +34,8 @@ export class LogLive implements LiveLayer {
 
   constructor(private course: FloodCourse) {}
 
+  warm(gpu: Gpu): void { notMade(gpu, ['logs']); }
+
   frame(f: LiveFrame): LiveNeed {
     this.prepare(f);
     this.need.moves = this.drawn !== null && this.moving;

@@ -53,9 +53,9 @@ function world() {
   const course = new FloodCourse(() => link, () => {});
   const page = {
     holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, burnt() {}, wind: () => [1, 0], aim: () => null,
-    waveReply() {}, warmEffect() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => answer.burning ?? false, landAt: () => true,
+    waveReply() {}, warmTool() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => answer.burning ?? false, landAt: () => true,
     slain() {}, struck() {}, undid(id) { edit('undid', id); }, stroked() {}, held: on => held.push(on),
-    blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => [], warm() {} },
+    blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => [] },
   };
   const editor = {
     probe: (_x, _y, answer) => later(() => answer({ cell: 0, bounds: [0, 0, 1, 1], land: 1e6, patches: 1, fire: 'yes', low: null })),

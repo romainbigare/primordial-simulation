@@ -179,9 +179,10 @@ export interface GodPage {
   redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   wind(at: [number, number]): [number, number];
   aim(): [number, number] | null;
-  /** Prepare the selected tool and record how long the world takes to locate a wave. */
+  /** Record how long the world takes to locate a wave. */
   waveReply(stroke: number, ms: number, status: 'launched' | 'unreachable' | 'cancelled'): void;
-  warmEffect(kind: 'shower' | 'waves'): void;
+  /** Make the programs a tool of run `run` may draw with, when it is picked: none waits for one at its first use. */
+  warmTool(run: Run): void;
   /** What the map's layers over it show changed (the aim, the brush): the map is composed again. */
   wake(): void;
   /** The core's course of the flood the waves and the storm bring (flood-course.ts). */

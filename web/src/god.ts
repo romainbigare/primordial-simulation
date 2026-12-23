@@ -97,8 +97,7 @@ export class God {
     this.tool = t; this.says.why = ''; this.says.note = '';
     if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
     this.page.toolOn(t !== null);
-    if (t?.run.kind === 'shower' || t?.run.kind === 'waves') this.page.warmEffect(t.run.kind);
-    if (t && blowOf(t)?.gesture === 'swipe') this.page.blow.warm();
+    if (t) this.page.warmTool(t.run);
     this.show(); this.page.wake();
   }
 

@@ -84,7 +84,7 @@ export class MapView {
       if (st.gpu) warmLive(st.gpu);
       st.invalidate();
     };
-    this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
+    this.ready = Promise.resolve(openGpu(c, restored, () => st.invalidate())).then(g => {
       st.gpu = g;
       if (g) {
         st.openArrays(g);
