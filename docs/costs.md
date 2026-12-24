@@ -56,8 +56,8 @@ on every machine: seed 1, size 32, band 20,65, takers from year 10, one thread, 
 
 | Instructions | From year 12 | From year 40 |
 |---|---|---|
-| Month | 1.85 billion | 0.60 billion |
-| Month and view | 2.11 billion | 0.81 billion |
+| Month | 1.79 billion | 0.58 billion |
+| Month and view | 2.06 billion | 0.80 billion |
 
 Make the snapshots with `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 41 --snapshots-at 12,40`.
 Build with `CARGO_PROFILE_FAST_DEBUG=1 cargo build --profile fast -p cli --no-default-features` (no threads: the view runs

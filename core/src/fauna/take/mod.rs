@@ -61,18 +61,19 @@ pub(super) struct Found {
 
 impl Found {
     /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for a gut
-    /// `gut`: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
-    pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, gut: &Gut) -> Fodder {
+    /// `gut`, under `snow` m of soft solid: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
+    pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, gut: &Gut, snow: f64) -> Fodder {
         let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
         let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
         let energy = per_kg(FUEL) * gut.fuel(chem) + per_kg(MATTER) * gut.matter(chem);
-        Fodder { frame, prey, energy, walls: per_kg(WALL), kg: self.shown.kg, width: self.shown.width, span: self.span }
+        let (walls, over) = (per_kg(WALL), contract::above(snow, self.span));
+        Fodder { frame, prey, energy, walls, kg: self.shown.kg, width: self.shown.width, span: self.span, snow, over }
     }
 }
 
 /// A layer as far as what a mouth of a given band, floor, jaw and grip reaches of it: whether it is a frame, whether it is
-/// prey, the energy a kg holds besides its walls and the walls in it, what it shows, kg, the width of a frame's main stem, m, and the span of heights it stands over, m. It is all a
+/// prey, the energy a kg holds besides its walls and the walls in it, what it shows, kg, the width of a frame's main stem, m, the span of heights it stands over, m, the soft solid on its ground, m, and the share of the span over that. It is all a
 /// cell's takers need to find the forage it offers (`Fodder::reached`), so a table of cells keeps no more of a layer.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fodder {
@@ -84,19 +85,24 @@ pub(super) struct Fodder {
     pub(super) kg: f64,
     width: f64,
     span: (f64, f64),
+    snow: f64,
+    over: f64,
 }
 
 impl Fodder {
-    /// The share of what the layer shows above `snow` m of soft solid that a member `b` reaches: its band, over its bite's
-    /// floor above that snow (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`, `Body::widest`).
+    /// The share of what the layer shows above the soft solid that a member `b` reaches: its band, over its bite's
+    /// floor above that solid (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`, `Body::widest`).
     /// Of prey it reaches all, where a member of it is no heavier than the member subdues (`Body::grip`) and is not of its
     /// own starting kind, else none.
-    pub(super) fn reached(&self, w: &World, b: &Body, snow: f64) -> f64 {
+    pub(super) fn reached(&self, w: &World, b: &Body) -> f64 {
         if let Some(p) = self.prey {
             return (b.n > 0.0 && p.kin != b.kin && p.mass <= b.grip) as u8 as f64;
         }
-        let shown = contract::above(snow, self.span);
-        let reach = if b.n <= 0.0 || shown <= 0.0 { 0.0 } else { (contract::reached(b.band, b.floor + snow, self.span) / shown).min(1.0) };
+        let reach = if b.n <= 0.0 || self.over <= 0.0 {
+            0.0
+        } else {
+            (contract::reached(b.band, b.floor + self.snow, self.span) / self.over).min(1.0)
+        };
         reach * if self.frame { contract::cut(w, self.width, b.widest) } else { 1.0 }
     }
     /// The energy a member `b` digests of a kg of the layer, J (`gut::digested_per_kg`, its gut's share of the layer's walls `gut::split_share` over the
@@ -193,8 +199,8 @@ impl Reach {
 /// fuel (`Reach`; how many of them it can, `scheme`).
 pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
-    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(&w.chem, gut)).collect();
-    let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b, snow)).collect()).collect();
+    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(&w.chem, gut, snow)).collect();
+    let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b)).collect()).collect();
     let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
     let breaking = layers.iter().map(|f| f.shown.breaking / f.shown.kg).collect();

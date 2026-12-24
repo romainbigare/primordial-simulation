@@ -95,7 +95,8 @@ pub fn sense(w: &mut World) {
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
         let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
         let fodder = if land > 0.0 && reach[i] {
-            take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, &gut)).collect()
+            let snow = contract::place(w, i).snow;
+            take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, &gut, snow)).collect()
         } else {
             Vec::new()
         };
