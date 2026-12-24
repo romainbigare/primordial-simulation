@@ -214,7 +214,7 @@ mod tests {
         w.forks.push(pcore::flow::Fork { from: from as u32, via: via as u32, join, share: 0.35, mol_s: 1.0e9 });
         let linked = table.discharge(&w);
         assert!(linked[via] > original[via]);
-        assert_eq!(linked[via], crate::held_flow(s.up[from] + s.up[via], w.cfg.phys.channel_width_exp) as f32);
+        assert_eq!(linked[via], crate::held_flow(w.cfg.phys.channel_width_exp)(s.up[from] + s.up[via]) as f32);
         assert_eq!(linked[join as usize], original[join as usize]);
     }
 

@@ -19,6 +19,7 @@
 // (`shown`), and steps on meanwhile. It begins no month in two cases: the page holds it (`hold`: a stroke of a tool, a flood's
 // course, the picture tool), and the page is out of sight (`sight`); a month under way runs to its end, a held world posts
 // the frame it stands at, and runs on when freed.
+import { startPooled } from './pool';
 import { SHAPE_CODE } from './shape';
 import { WEATHERS } from './weather';
 import { edit } from './worker-edits';
@@ -143,11 +144,16 @@ function command(m: WorldCommand): void {
   edit(m);
 }
 
+/** A core with no world, and its pool, started. */
+function begun({ compiled, room, helper }: NonNullable<typeof run.start>): Core {
+  run.stopped = ''; run.world = false;
+  return run.core = startPooled<Core>(compiled, room, helper);
+}
+
 /** A new world (a job), or the saved one handed in, on a new instance of the core where it stopped. */
 function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
-  if (!run.compiled) return;
-  if (!run.core) { run.core = new WebAssembly.Instance(run.compiled, {}).exports as unknown as Core; run.stopped = ''; run.world = false; }
-  const c = run.core;
+  if (!run.start) return;
+  const c = run.core ?? begun(run.start);
   if (m.cmd === 'open') {
     const refused = handIn(m.saved, () => c.open_world());
     if (refused) throw new Error(refused);
@@ -180,8 +186,7 @@ host.onmessage = async e => {
   const m = e.data;
   try {
     if (m.cmd === 'init') {
-      run.compiled = await WebAssembly.compile(m.wasm);
-      run.core = (await WebAssembly.instantiate(run.compiled, {})).exports as unknown as Core;
+      begun(run.start = { compiled: await WebAssembly.compile(m.wasm), room: m.room, helper: m.helper });
       host.postMessage({ kind: 'ready' }, []);
     }
     else if (m.cmd === 'gear') { pacer.set({ rate: m.rate, fast: m.fast }, performance.now()); resume(); }

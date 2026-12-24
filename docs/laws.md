@@ -9,7 +9,7 @@ crate is named.
 cell's means lie over its own ground in `inside/`; shared maths in `solve/` (`sweep`, `line`); nodes and books in
 `store/`, `world.rs`, `check.rs`; ground heat in `ground.rs`; settings in `params/`, constants in `units.rs`; the
 cover in `cover/`; the life of each cell and its chunks in `life/`; what lies between the natural world and its takers
-in `contract/`; keyed random numbers in `rng.rs`; the tape's events in `event.rs`; threads in `par.rs` (the same
+in `contract/`; keyed random numbers in `rng.rs`; the tape's events in `event.rs`; threads in `par/` (the same
 results on any count of threads).
 
 **Words.** A **cell** is a square of the map (2 km on the island, latitude-longitude on a globe) or a block of 2 x 2

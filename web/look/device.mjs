@@ -548,6 +548,8 @@ async function main() {
   try {
     // 1. the live page with no world to make (it would grow one of its own on the phone), to replace by the page to run
     await be.navigate(`${base}index.html?f=none`);
+    // (On its first load it loads itself once more, to be isolated: web/src/isolated.ts. It says it has no world once it stays.)
+    await waitFor(be, 'the live page stays', `const m = document.getElementById('msg'); return m && !m.hidden && m.textContent`, v => /^Drop a/.test(v || ''), OPEN_MOST_MS);
     const ua = await be.exec('return navigator.userAgent');
     summary.ua = ua; log(`page open on ${ua}`);
     if (o.local !== 'yes' && !/iPhone/.test(ua)) throw new Error(`not an iPhone: ${ua}`);

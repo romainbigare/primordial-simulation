@@ -30,7 +30,7 @@ try {
       const capture = old.captures.find(x => x.seed === c.seed && x.size === c.size && x.version === 'before' && JSON.stringify(x.args) === JSON.stringify(args));
       if (!capture || hash(join(prior, capture.file)) !== capture.sha256) throw new Error(`No matching verified before capture: ${file}`);
       raw = readFileSync(join(prior, capture.file), 'utf8');
-    } else raw = execFileSync(v.binary, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, RAYON_NUM_THREADS: '1' } });
+    } else raw = execFileSync(v.binary, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
     const data = JSON.parse(raw);
     writeFileSync(join(out, file), raw);
     manifest.captures.push({ ...c, version: v.name, args, file, reused: !!old && v.name === 'before', sha256: hash(join(out, file)), dimensions: data.relief ? [data.relief.across, data.relief.down] : null });

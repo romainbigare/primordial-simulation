@@ -1,6 +1,8 @@
 //! What ran through each sample and each cell's main channel in the pass.
 
+use super::forks::{choose, reserve};
 use super::*;
+use crate::space::samples::Samples;
 
 /// What runs through each sample in the pass, mol and kg: what the cells and the bodies sent into the samples' ways
 /// (`flux`), summed down them in one pass over the samples in no pond from the last the flood reached to the first
@@ -8,35 +10,39 @@ use super::*;
 /// it. A sample nothing runs through adds nothing.
 pub(super) fn discharge(w: &mut World, b: &Bodies, flux: &mut [[f64; 2]], dt: f64) {
     let s = w.terrain_samples();
-    let mut forks = Vec::new();
-    let mut occupied = std::collections::HashSet::new();
-    let carriage = b.carriage(w);
-    for &k in &b.down {
-        let k = k as usize;
-        let (f, j) = (flux[k], s.to[k] as usize);
-        if f == [0.0; 2] {
-            continue;
-        }
-        if carriage.sources.binary_search(&(k as u32)).is_err() {
-            flux[j][0] += f[0];
-            flux[j][1] += f[1];
-            continue;
-        }
-        if let Some((via, join, share)) = super::forks::choose(w, &s, b, &occupied, k, f[0] / dt, false) {
+    let (mut forks, mut occupied) = (Vec::new(), std::collections::HashSet::new());
+    let mut from = 0;
+    for &source in &b.carriage(w).sources {
+        let source = source as usize;
+        run_on(&s, &b.down[from..source], flux);
+        let k = b.down[source] as usize;
+        let f = flux[k];
+        let fork = if f == [0.0; 2] { None } else { choose(w, &s, b, &occupied, k, f[0] / dt, false) };
+        if let Some((via, join, share)) = fork {
             let share = share as f32;
-            let other = [f[0] * f64::from(share), f[1] * f64::from(share)];
-            super::forks::reserve(&s, &mut occupied, k, via, join);
-            flux[via][0] += other[0];
-            flux[via][1] += other[1];
-            flux[j][0] += f[0] - other[0];
-            flux[j][1] += f[1] - other[1];
+            let other = f.map(|x| x * f64::from(share));
+            reserve(&s, &mut occupied, k, via, join);
+            for (to, part) in [(via, other), (s.to[k] as usize, [f[0] - other[0], f[1] - other[1]])] {
+                (0..2).for_each(|c| flux[to][c] += part[c]);
+            }
             forks.push(crate::flow::Fork { from: k as u32, via: via as u32, join: join as u32, share, mol_s: (other[0] / dt) as f32 });
-        } else {
-            flux[j][0] += f[0];
-            flux[j][1] += f[1];
+        }
+        // (The sums start again at the source where its liquid does not fork.)
+        from = source + usize::from(fork.is_some());
+    }
+    run_on(&s, &b.down[from..], flux);
+    w.forks = forks;
+}
+
+/// What runs through each of the samples `down`, in their order, runs on whole to the sample its liquid runs to.
+fn run_on(s: &Samples, down: &[u32], flux: &mut [[f64; 2]]) {
+    for &k in down {
+        let f = flux[k as usize];
+        if f != [0.0; 2] {
+            let to = &mut flux[s.to[k as usize] as usize];
+            (to[0], to[1]) = (to[0] + f[0], to[1] + f[1]);
         }
     }
-    w.forks = forks;
 }
 
 /// What ran through each cell's main channel in the month (`World::liquid_month`), and the moving averages over about a

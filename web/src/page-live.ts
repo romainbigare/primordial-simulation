@@ -99,7 +99,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   fillForm(new URLSearchParams(location.search));
   page.live?.stop();
   page.world = null; page.savesAsked = [];
-  const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
+  const l = page.live = new Live($('worker-src').textContent ?? '', $('pool-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
     referenceArrived: (id, cancelled) => {
       if (page.live !== l || id !== referenceSerial || page.referenceYear === null) return;

@@ -42,7 +42,7 @@ pub(super) fn find(w: &World, s: &mut Scratch) {
         s.state.held = first_held(s);
     }
     let (n, b) = (w.mesh.cells().n(), &s.bodies);
-    let level: Vec<f64> = b.list.iter().map(|x| body_level(s, x)).collect();
+    let level: Vec<f64> = b.list.iter().enumerate().map(|(k, x)| body_level(s, x, s.basin.level.get(k).copied())).collect();
     let is = (0..n).map(|i| b.of[i] != NO_BODY && s.z[i] < level[b.of[i] as usize]).collect();
     let cells = (0..n as u32).filter(|&i| b.of[i as usize] != NO_BODY).collect();
     s.basin = Basin { body: b.of.iter().map(|&x| x != NO_BODY).collect(), cells, is, of: b.of.clone(), level };
@@ -154,11 +154,11 @@ pub struct Pool {
 }
 
 /// The level of body `b`: what its parts held at the last pass (`State::held`) at one level over their samples
-/// (`level::level_over`), m, no higher than its pass.
-fn body_level(s: &Scratch, b: &Body) -> f64 {
+/// (`level::level_over`, looked for about `near`), m, no higher than its pass.
+fn body_level(s: &Scratch, b: &Body, near: Option<f64>) -> f64 {
     let parts: Vec<(&Part, f64)> = b.cells.iter().zip(&b.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], s.z[i as usize])).collect();
     let held: f64 = b.cells.iter().zip(&b.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
-    level_over(&parts, held).min(b.level)
+    level_over(&parts, held, near).min(b.level)
 }
 
 /// What may move of the liquids `liq` in each cell of `cells` (`[c * (liq.len() + 1) + q]`): all of one that boils below

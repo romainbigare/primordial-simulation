@@ -1,5 +1,6 @@
 // What the world's worker (worker.ts) shares between its files: the core it runs, the job in progress, how it reads the
 // core's memory, and how it answers the page.
+import { copied } from './core-memory';
 import type { Command, Core } from './worker-types';
 
 /** The numbers before the heights of a preview (wasm/src/shown.rs `preview`): its window, its version and whether it
@@ -12,10 +13,11 @@ export const host = self as unknown as { postMessage(m: unknown, transfer: Trans
  * (`work_answer`) and the time its stages took, ms; and that time so far. */
 export interface Job { ended: (answer: string, ms: number) => void; ms: number }
 
-/** The core now (null: none yet, or it stopped), the core compiled (`init`), why it stopped, whether the core holds a world
+/** The core now (null: none yet, or it stopped), what a core is started from (`init`: the core compiled, the most memory it
+ * may take and the script of its pool's helpers), why it stopped, whether the core holds a world
  * (a new one's job ended, or a saved one opened), whether the world stands on a saved one (`open`: the tiles' workers are
  * handed the parts its ground is made of), and the job in progress (null: none). */
-export const run: { core: Core | null; compiled: WebAssembly.Module | null; stopped: string; world: boolean; fromSaved: boolean; job: Job | null } = { core: null, compiled: null, stopped: '', world: false, fromSaved: false, job: null };
+export const run: { core: Core | null; start: { compiled: WebAssembly.Module; room: number; helper: string } | null; stopped: string; world: boolean; fromSaved: boolean; job: Job | null } = { core: null, start: null, stopped: '', world: false, fromSaved: false, job: null };
 
 /** The core began a job (`month`, `new_world`, or a call that answered `{"work":true}`): `ended` runs once its last stage ran. */
 export function begin(ended: Job['ended']): void { run.job = { ended, ms: 0 }; }
@@ -28,9 +30,7 @@ export function answered(answer: string, then: (answer: string) => void): void {
 }
 
 /** A copy of `n` bytes of the core's memory from `at`, which the page can take over. */
-export function bytes(at: number, n: number): Uint8Array {
-  return new Uint8Array(run.core!.memory.buffer, at, n).slice();
-}
+export const bytes = (at: number, n: number): Uint8Array<ArrayBuffer> => copied(run.core!.memory, at, n);
 
 /** Hand `data` to the core (`input`) and run `use`, which reads it: nothing back, or why it refused it, as text. */
 export function handIn(data: ArrayBuffer, use: () => number): string {

@@ -55,10 +55,12 @@ pub const USAGE: &str = "usage:
                           than once
     --chunks N            a speed setting: the cells cut into N runs for the cover's parallel passes (64; any count
                           gives one world)
+    --threads N           a speed setting: the threads that share each pass (the machine's cores; any count gives one
+                          world)
   ew resume   go on from a snapshot, into the tape in --out, placing what its run's plan still has due
     --from FILE           the snapshot (snap_NNNNN.bin.gz)
     --years N, --every N, --out DIR, --frames-every N, --snapshots-every N, --snapshots-at Y,Y, --pictures-every N,
-    --monthly-years N, --chunks N
+    --monthly-years N, --chunks N, --threads N
                           as for run
   ew view     draw a window of a snapshot's map as a PNG, each pixel the colour of the cell that holds its centre
     --from FILE           the snapshot (snap_NNNNN.bin.gz)
@@ -204,6 +206,11 @@ impl Args {
                 .ok_or(format!("--snapshots-at {text}: {y} is not a date after the start in whole months"))
         };
         text.split(',').map(month).collect()
+    }
+
+    /// The threads that share the loops of a run (`--threads`): as many as the machine has cores, where it is not there.
+    pub fn threads(&self) -> usize {
+        self.get("--threads", std::thread::available_parallelism().map_or(1, usize::from))
     }
 
     /// The command (the first word after the program's name).

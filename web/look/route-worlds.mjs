@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startCore } from '../src/core-memory.ts';
 
 const [directory, ...wanted] = process.argv.slice(2);
 if (!directory) throw Error('usage: node look/route-worlds.mjs NEW_OUT [alpine-lake south-shore ...]');
@@ -32,8 +33,7 @@ for (const route of routes) {
   const shapeCode = Object.entries(SHAPE_CODE).find(([k]) => k.toLowerCase() === shape.toLowerCase())?.[1];
   const weatherCode = WEATHERS.find(w => w.value === weather)?.code;
   if (shapeCode === undefined || weatherCode === undefined || !Number.isInteger(at * 12)) throw Error('invalid route ' + key);
-  const { instance } = await WebAssembly.instantiate(wasm, {});
-  const w = instance.exports;
+  const w = startCore(new WebAssembly.Module(wasm), 2 ** 32);
   const run = code => {
     if (code !== 0) throw Error('core rejected job for ' + key);
     while (w.work_step() !== 1) { /* drain this job before starting the next */ }

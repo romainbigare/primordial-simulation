@@ -20,7 +20,7 @@ use writer::Writer;
 /// Years between writes of the tape so far, so that a stopped run keeps its series and frames.
 const TAPE_EVERY: u64 = 10;
 
-/// The allocator: mimalloc (Leijen, Zorn and de Moura 2019). Bodies and their rows are made on one thread of the pool
+/// The allocator: mimalloc (Leijen, Zorn and de Moura 2019). Rows are made on one thread of the pool
 /// and freed on another after a move, a merge or a death. The system's allocator (glibc) frees such a block into the
 /// arena of the thread that made it, under that arena's lock, once the freeing thread's small cache is full, and the
 /// arena's lines move between cores; mimalloc gives it back to its page's own list without a lock.
@@ -37,7 +37,11 @@ fn main() {
         eprintln!("{e}\n\n{USAGE}");
         std::process::exit(2);
     }
-    pcore::par::adopt_thread();
+    pcore::par::on_threads(args.threads(), || command(&args));
+}
+
+/// Run the command of `args`.
+fn command(args: &Args) {
     match args.command() {
         "run" => {
             let (size, seed) = (args.get("--size", 128usize), args.get("--seed", 1u64));
@@ -65,7 +69,7 @@ fn main() {
                 eprintln!("ew: {e}");
                 std::process::exit(2);
             });
-            drive(w, &args, plan, None);
+            drive(w, args, plan, None);
         }
         "resume" => {
             // The snapshot carries the plan of its run (what is still due is placed when it is due) and what its
@@ -77,12 +81,12 @@ fn main() {
                 eprintln!("ew: {from} is taken {into} months into a year (--snapshots-at); ew resume goes on from a year's start");
                 std::process::exit(2);
             }
-            drive(w, &args, plan, Some(kept));
+            drive(w, args, plan, Some(kept));
         }
-        "view" => view(&args),
-        "cells" => cells(&args),
-        "card" => card(&args),
-        "planet" => planet(&args),
+        "view" => view(args),
+        "cells" => cells(args),
+        "card" => card(args),
+        "planet" => planet(args),
         "chem" => chem::run(),
         "numbers" => numbers::run(&args.0),
         _ => unreachable!("`Args::check` passes only the commands of the usage"),

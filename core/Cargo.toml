@@ -5,18 +5,9 @@ version.workspace = true
 
 [dependencies]
 serde.workspace = true
-rayon = { version = "1", optional = true }
-
-[features]
-# Work that is independent per cell, line or domain runs on threads, with the same results (`par`); the tape's
-# walks use the same pool. Not for wasm.
-threads = ["dep:rayon"]
 
 [dev-dependencies]
-# The tests run with threads, so that the tests of the parallel passes compare threads with one even run alone
-pcore = { path = ".", features = ["threads"] }
 worldgen = { path = "../worldgen", features = ["testkit"] }
 serde_json = "1"
-rayon = "1"
 # The tests that read a state back as a snapshot holds it (`core/tests/edit/`)
 bincode = "1.3"

@@ -10,6 +10,7 @@ use super::basin::{movable, share_out};
 use super::bodies::Bodies;
 
 mod carriage;
+mod down;
 mod edge;
 mod flux;
 pub(super) mod forks;
@@ -19,6 +20,7 @@ mod pass;
 mod pick;
 mod send;
 mod stand;
+mod trees;
 use super::{
     curve::Part,
     level::{level_with, Level},
@@ -42,7 +44,6 @@ pub(super) use carriage::CLASS_COUNT;
 use edge::come_in;
 use flux::{discharge, follow_flux};
 pub(super) use load::mix;
-pub(super) use load::Pools;
 pub(super) use moves::book_solids;
 use moves::{book_all, gains, Crossings, Held};
 use pass::sheet_kept;

@@ -9,6 +9,7 @@ import type { MapPicture, View } from './map';
 import type { Stats } from './live';
 import type { WorldAsked } from './world-form';
 import { iconSvg } from './icons';
+import { whyNotIsolated } from './isolated';
 import { shotOf } from './debug-shot';
 import { DebugJournal } from './debug-journal';
 import { offerRecovery } from './debug-recovery';
@@ -224,7 +225,7 @@ export class DebugLog {
     const g = this.page.gpu(), nav = navigator as Navigator & { deviceMemory?: number }, now = new Date();
     const session = {
       started: now.toISOString(), page: location.href.split('#')[0], agent: navigator.userAgent, screen_css: [innerWidth, innerHeight],
-      device_pixel_ratio: devicePixelRatio, cores: navigator.hardwareConcurrency, device_memory_gb: nav.deviceMemory ?? null,
+      device_pixel_ratio: devicePixelRatio, cores: navigator.hardwareConcurrency, isolated: self.crossOriginIsolated, why_not_isolated: whyNotIsolated() || null, device_memory_gb: nav.deviceMemory ?? null,
       gpu: g?.name ?? null, build: PAGE_BUILD,
     };
     this.rec = { t0: performance.now(), wall0: now, events: [], files: [], pending: [], flags: 0, shots: 0, snapshots: 0, dropped: 0 };

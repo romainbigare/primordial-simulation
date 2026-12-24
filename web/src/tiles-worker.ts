@@ -6,6 +6,7 @@
 // once ready, and after each build the band of rows of it the build may have changed (`rock_rows`). It runs as a separate
 // script, built into the page as text (build.mjs), started from a Blob by ground.ts, and makes one tile at a time, as
 // the page asks, in the order it asks.
+import { copied, startCore } from './core-memory';
 import { SHAPE_CODE } from './shape';
 import type { GroundOf } from './ground';
 
@@ -24,7 +25,7 @@ interface Core {
   out_len(): number;
 }
 type Command =
-  | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; answer: boolean }
+  | { cmd: 'init'; wasm: ArrayBuffer; room: number; ground: GroundOf; answer: boolean }
   | { cmd: 'course'; id: number; at: [number, number] }
   | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
   | { cmd: 'built'; forks: ArrayBuffer | null; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
@@ -49,7 +50,7 @@ async function handle(m: Command): Promise<void> {
   if (stopped) return host.postMessage({ kind: 'error', text: stopped }, []);
   try {
     if (m.cmd === 'init') {
-      core = (await WebAssembly.instantiate(m.wasm, {})).instance.exports as unknown as Core;
+      core = startCore<Core>(await WebAssembly.compile(m.wasm), m.room);
       const g = m.ground;
       // The parts of a saved world's ground handed in (`input`), or the seed's: the core answers nothing, or why it refused it.
       let at: number;
@@ -59,22 +60,22 @@ async function handle(m: Command): Promise<void> {
         new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.parts));
         at = core.ground_of_parts();
       } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], SHAPE_CODE[g.shape]);
-      const refused = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
+      const refused = new TextDecoder().decode(copied(core.memory, at, core.out_len()));
       if (refused) throw new Error(refused);
       // The rock of each of the terrain's samples, with the word that the worker is ready (of the worker that answers;
       // the others say they are ready).
       if (!m.answer) { host.postMessage({ kind: 'ready' }, []); return; }
       const r = core.rock();
-      const rock = new Uint16Array(core.memory.buffer.slice(r, r + core.out_len()));
+      const rock = new Uint16Array(copied(core.memory, r, core.out_len()).buffer);
       host.postMessage({ kind: 'ready', rock }, [rock.buffer]);
     } else if (m.cmd === 'course' && core) {
       const at = core.ground_course(...m.at);
-      const text = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
+      const text = new TextDecoder().decode(copied(core.memory, at, core.out_len()));
       host.postMessage({ kind: 'course', id: m.id, text }, []);
     } else if (m.cmd === 'tile' && core) {
       const t0 = performance.now(), at = core.tile(m.depth, m.x, m.y);
       if (core.out_len() === 0) throw new Error(`The ground has no tiles of depth ${m.depth}.`);
-      const data = new Uint16Array(core.memory.buffer.slice(at, at + core.out_len()));
+      const data = new Uint16Array(copied(core.memory, at, core.out_len()).buffer);
       // With the time it took, ms, and the bytes of the core's memory, for the page's cost line.
       host.postMessage({ kind: 'tile', nav: m.nav, depth: m.depth, x: m.x, y: m.y, data, gen: m.gen, ms: performance.now() - t0, memory: core.memory.buffer.byteLength }, [data.buffer]);
     } else if (m.cmd === 'built' && core) {
@@ -88,7 +89,7 @@ async function handle(m: Command): Promise<void> {
         const n = bytes.byteLength, into = c.input(n);
         new Uint8Array(c.memory.buffer, into, n).set(new Uint8Array(bytes));
         const at = f();
-        return new Uint8Array(c.memory.buffer.slice(at, at + c.out_len()));
+        return copied(c.memory, at, c.out_len());
       };
       const built = m.relief ? call(m.relief, () => c.ground_built()) : null;
       if (built?.some(v => v > 1)) throw new Error(new TextDecoder().decode(built));
@@ -104,7 +105,7 @@ async function handle(m: Command): Promise<void> {
       if (built) {
         const r = c.rock_rows(), band = new Uint32Array(c.memory.buffer, r, ROWS_HEAD);
         rows = [band[0], band[1]];
-        rock = new Uint16Array(c.memory.buffer.slice(r + 4 * ROWS_HEAD, r + c.out_len()));
+        rock = new Uint16Array(copied(c.memory, r + 4 * ROWS_HEAD, c.out_len() - 4 * ROWS_HEAD).buffer);
       }
       host.postMessage({ kind: 'rebuilt', gen: m.gen, squares: out, rock, rows }, [out.buffer, rock.buffer]);
     }

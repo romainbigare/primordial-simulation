@@ -24,7 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rust with the WebAssembly target
         run: |
-          rustup toolchain install 1.97.0 --profile minimal --target wasm32-unknown-unknown
+          # (rust-src: the core's `std` is built with it, web/wasm.mjs)
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src --target wasm32-unknown-unknown
           rustup default 1.97.0
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4

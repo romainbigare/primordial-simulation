@@ -92,7 +92,7 @@ pub(crate) fn book_by_array(
         })
         .collect();
     // Substances per task.
-    let per = if cfg!(feature = "threads") && work >= crate::par::SERIAL_BELOW { PER_TASK } else { ns };
+    let per = if work >= crate::par::SERIAL_BELOW { PER_TASK } else { ns };
     let mut tasks = Vec::new();
     for (((c, a), h), node) in amounts.iter_mut().enumerate().zip(heat.iter_mut()).zip(&nodes) {
         let class = Class::ALL[c];

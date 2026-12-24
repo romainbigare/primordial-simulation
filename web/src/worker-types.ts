@@ -43,6 +43,8 @@ export interface Core {
   relief(): number;
   things(x: number, y: number, w: number, h: number): number;
   cells(): number;
+  /** The threads that share the world's loops now (wasm/src/pool.rs). */
+  pool_threads(): number;
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   aim_wave(x: number, y: number, radius: number, height: number, tool: number): number;
@@ -81,7 +83,7 @@ export interface Stage { job: 'world' | 'month' | 'settle' | 'edit'; stage: stri
 
 /** What the page tells the worker. */
 export type Command =
-  | { cmd: 'init'; wasm: ArrayBuffer }
+  | { cmd: 'init'; wasm: ArrayBuffer; room: number; helper: string }
   | { cmd: 'new'; seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean; held: boolean; referenceYear: number | null; referenceId: number }
   | { cmd: 'open'; saved: ArrayBuffer; held: boolean }
   | ({ cmd: 'gear' } & Pacing)

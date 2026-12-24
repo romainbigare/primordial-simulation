@@ -19,7 +19,6 @@ const cases = [
   { id:'mild', seed:1, size:32, shape:'highlands', band:'30,55', years:10 },
   { id:'dry-strong', seed:5, size:24, shape:'dunes', band:'18,35', years:10 },
 ];
-const env = { ...process.env, RAYON_NUM_THREADS:'1' };
 const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex');
 const ewHash = hash(ew), surveyHash = hash(survey);
 mkdirSync(out, { recursive: true });
@@ -38,7 +37,7 @@ const report = ['# Growth snapshot measurements', '', 'These are actual yearly s
 for (const c of cases) {
   console.error(`Measuring ${c.id}`);
   const dir = join(out,c.id); mkdirSync(dir,{recursive:true});
-  const args = ['run','--seed',String(c.seed),'--size',String(c.size),'--shape',c.shape,'--band',c.band,...(c.weather ? ['--weather',c.weather] : []),'--roster','--fauna-year','10','--years',String(c.years),'--snapshots-every','1','--pictures-every','0','--frames-every','1000','--out',dir];
+  const args = ['run','--seed',String(c.seed),'--size',String(c.size),'--shape',c.shape,'--band',c.band,...(c.weather ? ['--weather',c.weather] : []),'--roster','--fauna-year','10','--years',String(c.years),'--threads','1','--snapshots-every','1','--pictures-every','0','--frames-every','1000','--out',dir];
   const snapshots = Array.from({length:c.years}, (_, i) => {
     const year = String(i + 1).padStart(5,'0');
     return { snap: join(dir, `snap_${year}.bin.gz`), json: join(dir, `survey_${year}.json`) };
@@ -47,18 +46,18 @@ for (const c of cases) {
   const stamp = join(dir, 'run-key.json');
   const reusable = snapshots.every(({snap}) => existsSync(snap)) && existsSync(stamp) && readFileSync(stamp,'utf8') === cacheKey;
   if (!reusable) {
-    const run = spawnSync(pinnedEw,args,{cwd:root,env,encoding:'utf8',maxBuffer:50_000_000});
+    const run = spawnSync(pinnedEw,args,{cwd:root,encoding:'utf8',maxBuffer:50_000_000});
     writeFileSync(join(dir,'run.log'),run.stdout+run.stderr);
     if (run.status !== 0) throw new Error(`${c.id} failed: ${run.stderr}`);
     writeFileSync(stamp,cacheKey);
   }
-  writeFileSync(join(dir,'command.json'),JSON.stringify({command:[ew,...args], rayonThreads:1},null,2));
+  writeFileSync(join(dir,'command.json'),JSON.stringify({command:[ew,...args]},null,2));
   const years=[];
   for (const {snap, json} of snapshots) {
     const derivedKey = JSON.stringify({ surveyHash, snapshotHash: hash(snap) });
     const derivedStamp = `${json}.key`;
     if (!existsSync(json) || !existsSync(derivedStamp) || readFileSync(derivedStamp,'utf8') !== derivedKey) {
-      const run=spawnSync(pinnedSurvey,['snapshot',snap],{cwd:root,env,encoding:'utf8',maxBuffer:100_000_000});
+      const run=spawnSync(pinnedSurvey,['snapshot',snap],{cwd:root,encoding:'utf8',maxBuffer:100_000_000});
       if(run.status!==0) throw new Error(`${snap}: ${run.stderr}`);
       JSON.parse(run.stdout); writeFileSync(json,run.stdout); writeFileSync(derivedStamp,derivedKey);
     }

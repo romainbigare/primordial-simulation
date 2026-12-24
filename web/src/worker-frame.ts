@@ -87,7 +87,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
     meter.frameMs = meter.framed ? meter.framingMs / meter.framed : 0; meter.framing = meter.framingMs / (now - meter.since);
     meterFrom(now);
   }
-  const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, stageMs: meter.stageMs, stageName: meter.stageName, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
+  const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, stageMs: meter.stageMs, stageName: meter.stageName, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength, threads: c.pool_threads() };
   const moved = [frame.buffer, marks.buffer, ...(forks ? [forks.buffer] : []), table.buffer, touched.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takers ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
   host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, touched, squares, ground, forks, forkPlace, discharge, plumes, flood, marks, takers, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;

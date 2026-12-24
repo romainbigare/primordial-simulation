@@ -25,7 +25,7 @@ pub(super) struct Part {
 
 impl Part {
     /// The part of `floors`, sorted here, of pond `pond`.
-    fn new(pond: u32, mut floors: Vec<(f64, f64)>) -> Part {
+    pub(super) fn new(pond: u32, mut floors: Vec<(f64, f64)>) -> Part {
         floors.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let mut sums = vec![[0.0; 3]];
         for &(d, a) in &floors {

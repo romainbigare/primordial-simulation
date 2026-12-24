@@ -6,6 +6,7 @@ import { IconName, iconSvg } from './icons';
 import type { Land } from './land';
 import type { Stats } from './live';
 import { spent } from './cost';
+import { whyNotIsolated } from './isolated';
 import { detailFailure, detailSent } from './detail';
 
 /** What the numbers are of: the world's header and the date shown, whether it runs, what it says of that (`state`) and the name of
@@ -54,7 +55,7 @@ export class Numbers {
     const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
     const cards = drawing?.memory() ?? [], cardAll = cards.reduce((n, [, b]) => n + b, 0);
     el.innerHTML = [
-      ['world', `${fmt(s.pace)} months/s, ${ms(s.monthMs)} ms a month, worker busy ${Math.round(100 * s.busy)}%, ${ms(s.frameMs)} ms a frame, making frames ${Math.round(100 * s.framing)}%`],
+      ['world', `${fmt(s.pace)} months/s, ${ms(s.monthMs)} ms a month on ${s.threads > 1 ? `${s.threads} threads` : `1 thread${whyNotIsolated() ? ` (${whyNotIsolated()})` : ''}`}, worker busy ${Math.round(100 * s.busy)}%, ${ms(s.frameMs)} ms a frame, making frames ${Math.round(100 * s.framing)}%`],
       ['page /s', `world frames ${per('world frames')}, draws ${per('draw')}`],
       ['gpu', `programs: ${drawing?.making() ?? '-'}`],
       ['tiles /s', `${ms(spent('tile ms'))} ms in the worker, ${per('tiles')} on the page`],

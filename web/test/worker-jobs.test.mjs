@@ -30,7 +30,7 @@ function fakeCore(stages, stageMs) {
 /** The worker's modules run on `core`: what it posts, its state (`run`) and how the page tells it. */
 function workerOn(core) {
   const self = { posts: [], postMessage(m) { this.posts.push(m); } };
-  const w = new Function('self', `${['worker-core', 'worker-frame', 'worker-pace', 'worker-edits', 'worker'].map(plain).join('\n')}\nreturn { run };`)(self);
+  const w = new Function('self', `${['core-memory', 'worker-core', 'worker-frame', 'worker-pace', 'worker-edits', 'pool', 'worker'].map(plain).join('\n')}\nreturn { run };`)(self);
   w.run.core = core;
   return { self, run: w.run, send: cmd => self.onmessage({ data: cmd }) };
 }
@@ -53,7 +53,7 @@ test('the world commands wait for the job in progress and run in the order asked
 
 test('a core with no world begins no month: a refused saved world is answered with its refusal alone', async () => {
   const { self, run, send } = workerOn(fakeCore(5, 1));
-  run.compiled = {};
+  run.start = {};
   await send({ cmd: 'gear', rate: 0.1, fast: true });
   await send({ cmd: 'open', saved: new ArrayBuffer(4), held: false });
   await new Promise(r => setTimeout(r, 50));

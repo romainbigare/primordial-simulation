@@ -60,8 +60,8 @@ pub(in crate::flow) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, boo
     s.spare.state = rows;
     for ((i, _), solved) in mixed.into_iter().zip(solved) {
         match solved {
-            Some((p, m, row)) => {
-                take_row(s, i, &row);
+            Some((p, m)) => {
+                take_row(s, i, &m.row);
                 s.mixed[i] = Some(Box::new(m));
                 // A build of the caches alone keeps the saved parts as they are: the next solve that moves them starts
                 // from them, as an unbroken world's does.
@@ -169,9 +169,9 @@ pub(super) fn liquid(f: &[Found; PARTS], por: f64) -> f64 {
 /// (`moves::reconcile`), each is found (`Found`); with `moving`, the liquid over the land's pores runs to the liquid
 /// (`moves::settle`), then the share of the cell under the liquid follows what stands on it (`Curve::wet`), with the
 /// ground it gains or gives (`moves::strip`), and the deep holds what stands deeper than `h_mix` (`deep::layer`). The
-/// parts, as the air's step reads them, and the node's row (`row`). With `moving`, none where nothing stands, or it
+/// parts, as the air's step reads them with the node's row (`row`). With `moving`, none where nothing stands, or it
 /// covers the whole cell no deeper than `h_mix`: the cell is one; without it the parts stay as they are.
-pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, moving: bool) -> Option<(Parts, Mixed, Vec<f64>)> {
+pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, moving: bool) -> Option<(Parts, Mixed)> {
     let por = w.pores(i).porosity;
     let mut p = kept.clone();
     moves::reconcile(w, s, i, &mut p);
@@ -202,5 +202,5 @@ pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, mov
     let link = conductance(w, s, i, &p, &f);
     let row = row(w, s, i, &p, &f);
     p.dry = (-f[LAND].over(por)).max(0.0);
-    Some((p.clone(), Mixed { piece, link, solved: p, row: row.clone() }, row))
+    Some((p.clone(), Mixed { piece, link, solved: p, row }))
 }

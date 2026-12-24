@@ -14,14 +14,13 @@ const SEEDS = trainingSeeds.slice(0, 3);
 const BANDS = { wide: [20, 65], warm: [5, 50], mild: [30, 55], tropical: [0, 22], broad: [5, 65] };
 const DATES = [10, 10.5]; // January and July in one simulated year.
 const COLD = 283.15, WARM = 293.15, LAT_BIN = 5;
-const ENV = { ...process.env, RAYON_NUM_THREADS: '1' };
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const sha = { ew: hash(EW), survey: hash(SURVEY) };
 mkdirSync(OUT, { recursive: true });
 const pin = (file, digest, name) => { const target = join(OUT, `${name}-${digest}`); if (!existsSync(target)) writeFileSync(target, readFileSync(file), { mode: 0o755 }); return target; };
 const ew = pin(EW, sha.ew, 'ew'), survey = pin(SURVEY, sha.survey, 'landscape');
 function command(bin, args, label) {
-  const r = spawnSync(bin, args, { cwd: ROOT, env: ENV, encoding: 'utf8', maxBuffer: 100_000_000 });
+  const r = spawnSync(bin, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 100_000_000 });
   if (r.status !== 0) throw new Error(`${label}: ${r.error ?? r.stderr}`);
   return r;
 }
@@ -61,7 +60,7 @@ function seasonal(jan, jul) {
 }
 function runCase(seed, band, limits) {
   const id = `${band}-${seed}`, dir = join(OUT, id); mkdirSync(dir, { recursive: true });
-  const args = ['run','--seed',String(seed),'--size','32','--shape','highlands','--band',limits.join(','),'--weather','strong','--roster','--fauna-year','10','--years','11','--snapshots-at',DATES.join(','),'--pictures-every','0','--frames-every','1000','--out',dir];
+  const args = ['run','--seed',String(seed),'--size','32','--shape','highlands','--band',limits.join(','),'--weather','strong','--roster','--fauna-year','10','--years','11','--threads','1','--snapshots-at',DATES.join(','),'--pictures-every','0','--frames-every','1000','--out',dir];
   const key = JSON.stringify({ sha, args });
   const stamp = join(dir,'key.json'), snaps = DATES.map(d => join(dir,snapName(d)));
   if (!(existsSync(stamp) && readFileSync(stamp,'utf8') === key && snaps.every(existsSync))) {
