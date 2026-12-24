@@ -54,7 +54,7 @@ export class Timetable {
   readonly cellM: number;
 
   /** `cells`: the takers' frame of cells; `arrivedS`: the real time it was taken up. */
-  constructor(public cells: TakerCells, readonly nav: Nav, private arrivedS: number, planMs: number) {
+  constructor(public cells: TakerCells, readonly nav: Nav, private arrivedS: number, planMs: () => number) {
     this.budget = new Budget(planMs);
     this.w = cells.map.w;
     this.cellM = cells.map.cellM;
@@ -312,9 +312,9 @@ export class Timetables {
   /** How many groups exist (the debug log's). */
   get held(): number { return this.kept?.held ?? 0; }
 
-  /** The timetable over the ground `nav` for the frame of cells `cells`, asked at real time `nowS`, its plans each frame taking `planMs`
+  /** The timetable over the ground `nav` for the frame of cells `cells`, asked at real time `nowS`, its work each frame taking `planMs()`
    * ms at most (`Timetable.budget`). */
-  of(cells: TakerCells, nav: Nav, nowS: number, planMs = Infinity): Timetable {
+  of(cells: TakerCells, nav: Nav, nowS: number, planMs: () => number = () => Infinity): Timetable {
     if (this.kept?.nav !== nav) this.kept = new Timetable(cells, nav, nowS, planMs);
     this.kept.follow(cells, nowS);
     return this.kept;

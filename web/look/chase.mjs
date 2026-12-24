@@ -36,6 +36,8 @@ const FRAMED = 0.7;
  * pose]), whether it is a prey (`early`), the square it stands in, and the walking speed and top sprint of its slot. */
 const tracksOf = page => page.evaluate(() => {
   const e = window.__ew, c = e.walkSource, t = e.between.now().ms / 1000, table = c.walk(t);
+  // (The ways home are laid here at once, so a track is whole and has its end.)
+  while (e.chases.homes.length) e.chases.serve({ open: () => true, charge: work => work() }, e.chases.homes[0].dueS);
   return [...e.chases.tracks.values()].map(tr => {
     const slot = table.cells.square(tr.group.square).find(s => s.row === tr.group.slot);
     return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, sprintMs: slot?.sprintMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
@@ -66,7 +68,7 @@ const canopyOf = (page, spots) => page.evaluate(spots => { const e = window.__ew
  * one a person sees). The scenes of a month without one are forgotten. */
 async function findScene(page, say) {
   for (let m = 0; m < MONTHS_MOST; m++) {
-    await page.evaluate(() => { const c = window.__ew.chases; c.tracks.clear(); c.scenes.length = 0; c.tried.clear(); });
+    await page.evaluate(() => { const c = window.__ew.chases; c.tracks.clear(); c.scenes.length = 0; c.homes.length = 0; c.tried.clear(); });
     await P.between(page, 1);
     await P.look(page, { x: MIDDLE, y: MIDDLE, mpp: FIND_MPP, share: 1, real: FIND_S });
     const kills = await page.evaluate(() => {

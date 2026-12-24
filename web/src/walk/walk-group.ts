@@ -84,6 +84,9 @@ export class WalkGroup {
   /** The numbers of the kind now (its warmth changes with the season), and the budget of the frames of the timetable that holds the group now. */
   refresh(kind: KindOf, budget: Budget): void { this.kind = kind; this.budget = budget; }
 
+  /** Whether the group has been planned before (its plan may be at its end; a group new to the view has none). */
+  get walked(): boolean { return this.boutsMade !== null; }
+
   /** Plan the bout that holds `t` (if the frame's budget allows) and the one after it, so a bout's plan is there before its start: whether the
    * bout that holds `t` is planned. A group not planned is not asked for places: it keeps what it has and plans in a later frame. */
   settle(t: number): boolean {
@@ -181,7 +184,7 @@ export class WalkGroup {
    * (without keeping clear of anyone). */
   private neighbours(plan: Plan, i: number, place: V2, reachM: number): Neighbour[] {
     const m = plan.main, rest = m.activity === Activity.Rest, layout = rest || !m.drink ? m.layout : m.drink.after, out: Neighbour[] = [];
-    for (let j = 0; j < this.spec.size; j++) {
+    for (const j of layout.near(place[0] - m.enter[0], place[1] - m.enter[1], reachM)) {
       if (j !== i && dist(add(m.enter, layout.at(j)), place) <= reachM) out.push({ at: t => this.placeOf(this.rawPiece(plan, t, j, false), t), stays: rest && this.lies(j, m.key) });
     }
     return out;

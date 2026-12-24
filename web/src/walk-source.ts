@@ -27,7 +27,8 @@ import { WalkNav } from './walk/walk-nav';
 import { navOf } from './walk/walk-nav-of';
 import { Timetable, Timetables } from './walk/walk-timetable';
 import type { Box } from './walk/walk-homes';
-import { placeOf } from './walk/walk-chase';
+import { placeOf } from './walk/walk-track';
+import { planShare } from './walk/walk-budget';
 import type { TrailBook } from './trail-book';
 import type { WayIndex } from './way-index';
 import type { Way } from './ways';
@@ -49,9 +50,8 @@ const WAKE_GROUND_COVER = 0.08;
 
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
-/** A frame plans groups' bouts (walk-group.ts `settle`) for no more than this long, ms: the groups that have no plan wait for the frames after,
- * the draw tried again this soon, ms. */
-const PLAN_MS = 8, PLAN_RETRY_MS = 20;
+/** Where the frame's budget left groups unplanned (walk-budget.ts) the draw is tried again this soon, ms. */
+const PLAN_RETRY_MS = 20;
 /** The animals' sprites are asked for (animal-store.ts `seen`) while an animal stands within this many widths and heights of the view past its edges. */
 export const ANIMALS_NEAR_VIEWS = 1;
 /** The bodies of one group have ids this far apart at least: a group's id times this, plus the body's place in the group. */
@@ -62,10 +62,11 @@ const NO_GROUPS: WalkGroup[] = [];
 
 export class WalkSource implements LiveSource, SpriteHost {
   /** Made with what it reads of the page: the kills' scenes, the trails' book and the animal view the animals are drawn by (other layers read them too), the ways between squares, the
-   * animals' sprites, the live map whose ground the animals stand on (none: a tape's map, no animal drawn) and its cover's field (none: no cover read yet), what the groups' ways read the trees' cover by. */
+   * animals' sprites, the live map whose ground the animals stand on (none: a tape's map, no animal drawn) and its cover's field (none: no cover read yet), what the groups' ways read the trees' cover by,
+   * and whether a stroke of a tool is under way (the frame's walk work is less then). */
   constructor(
     readonly chases: Chases, private readonly trails: TrailBook, private readonly look: AnimalView, private readonly ways: WayIndex, private readonly animals: AnimalStore,
-    readonly landOf: () => Land | null, private readonly fieldOf: () => CoverField | null,
+    readonly landOf: () => Land | null, private readonly fieldOf: () => CoverField | null, private readonly stroke: () => boolean,
   ) {}
 
   /** Short-lived interactions of visible bodies; no world state is changed. */
@@ -90,7 +91,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   private listed: WalkGroup[] | null = null;
   private readonly byId = new Map<number, WalkGroup>();
   private signature = NaN;
-  private scenes = '';
+  private scenes = 0;
   /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
   private reading = false;
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares to hold all the walk's tiles (`NAV_TILES`): the picture is not whole then. */
@@ -135,7 +136,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   walk(nowS: number): Timetable | null {
     const land = this.landOf(), cells = this.cells.latest;
     if (!this.world || !land || !cells) return null;
-    const table = inFrame('walk table', () => this.tables.of(cells, this.nav(land), nowS, PLAN_MS));
+    const table = inFrame('walk table', () => this.tables.of(cells, this.nav(land), nowS, () => planShare(this.stroke())));
     this.trails.use(table);
     return table;
   }
@@ -197,7 +198,8 @@ export class WalkSource implements LiveSource, SpriteHost {
       this.reading = true;
       if (sx >= span[0] && sx <= span[1] && sy >= span[2] && sy <= span[3] && (span[1] - span[0] + 1) * (span[3] - span[2] + 1) <= NAV_TILES) this.holding = true;
     }
-    for (const g of candidates) {
+    // The groups that walk already are planned before those new to the view (walk-budget.ts).
+    for (const g of [...candidates.filter(g => g.walked), ...candidates.filter(g => !g.walked)]) {
       if (g.spec.adultM < lod.bodyLeastM) continue;
       const roam = g.roamM, [hx, hy] = g.home;
       if (hx + roam < view[0] || hx - roam > view[2] || hy + roam < view[1] || hy - roam > view[3]) continue;
@@ -243,6 +245,8 @@ export class WalkSource implements LiveSource, SpriteHost {
     const { ox, oy, s, w: W, h: H } = f, box = this.sight.box;
     box[0] = (-ox / s) * m.cell_m; box[1] = (-oy / s) * m.cell_m; box[2] = ((W - ox) / s) * m.cell_m; box[3] = ((H - oy) / s) * m.cell_m;
     this.wakes.begin(t, box, f.lod.mpp <= WAKE_FAR_M && !f.layerView && !this.look.fast && (typeof document === 'undefined' || !document.hidden));
+    // The frame's walk work in its order (walk-budget.ts): the ways home of the scenes, the groups' plans, a new scene.
+    inFrame('walk home', () => this.chases.serve(table.budget, t));
     const groups = this.groupsIn(table, v.span, box, f.lod, t);
     this.listWorld(this.taken);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
@@ -274,7 +278,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   private track(groups: WalkGroup[], t: number): void {
     let word = groups.length;
     for (const g of groups) word = Math.imul(word, 31) + (g.id % 2147483647) + Math.imul(g.census.revision, 7) + (g.fading(t) ? 1 : 0) | 0;
-    const scenes = this.chases.any() ? this.chases.layout() : '';
+    const scenes = this.chases.revision;
     if (word === this.signature && scenes === this.scenes) return;
     this.signature = word;
     this.scenes = scenes;

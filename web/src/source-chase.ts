@@ -8,17 +8,11 @@ import type { BodyRef } from './walk/walk-types';
 
 export class ChaseSource implements LiveSource {
   private refs: BodyRef[] = [];
-  private layout = '';
-  private moved = 0;
 
   constructor(private readonly walk: WalkSource) {}
 
   /** Grows when the scenes change. */
-  get version(): number {
-    const layout = this.walk.chases.layout();
-    if (layout !== this.layout) { this.layout = layout; this.moved++; }
-    return this.moved;
-  }
+  get version(): number { return this.walk.chases.revision; }
 
   list(_box: LiveBox, lod: Lod, nowS: number, out: LiveItem[]): void {
     this.refs = this.walk.chases.bodies();
