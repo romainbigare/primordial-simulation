@@ -425,3 +425,61 @@ fn the_lobes_keep_the_load_the_mouths_bring() {
     assert!(laid > 0.0 && parts.iter().all(|p| p.1 > 0.0 && (p.2 as usize) < mouths.len()), "each part laid by a mouth");
     assert!(parts.iter().all(|&(k, _, m)| s.pond[k] == s.pond[mouths[m as usize].0]), "a lobe laid out of its mouth's body");
 }
+
+/// The members of each cell of `cells` after `n` hops of spreading `d` m² from `members` (`Level::spread`).
+fn hops(cells: &Level, d: f64, mut members: Vec<f64>, n: usize) -> Vec<f64> {
+    for _ in 0..n {
+        let mut next = vec![0.0; cells.n()];
+        for a in (0..cells.n()).filter(|&a| members[a] > 0.0) {
+            cells.spread(a, d, |c, _, share| next[c as usize] += members[a] * share);
+        }
+        members = next;
+    }
+    members
+}
+
+/// Hops in a month, and the spreading of each for a month's spread of `month` m each way across the map (its variance is
+/// that of the hops together, 2 `d` each).
+const HOPS: usize = 4;
+fn spreading(month: f64) -> f64 {
+    month * month / (2 * HOPS) as f64
+}
+
+/// What stands on a cell and spreads goes as far on cells of any size: a month of four hops spreads it by the spread
+/// asked for, each way, less what one border a hop cannot reach: of a hop's variance σ² the share (1 − e^(−R)) / R is
+/// kept, R = 2 σ² / side² the rate of leaving. So it is the spread asked for where a cell is wide against a hop.
+#[test]
+fn a_month_spreads_as_far_on_cells_of_two_sizes() {
+    for (side, month) in [(SIDE, 100.0_f64), (SIDE, 1000.0), (SIDE, 2884.0), (0.5 * SIDE, 100.0), (0.5 * SIDE, 1000.0)] {
+        let wide = 32;
+        let mesh = Square::new(wide, wide, side, false, SCALE).mesh(-30.0, 30.0);
+        let cells = mesh.cells();
+        let start = wide * wide / 2 + wide / 2;
+        let mut members = vec![0.0; cells.n()];
+        members[start] = 1.0;
+        let after = hops(cells, spreading(month), members, HOPS);
+        let from = cells.centre()[start];
+        let variance: f64 = (0..cells.n()).map(|i| after[i] * (cells.centre()[i][0] - from[0]).powi(2)).sum();
+        let r = 4.0 * spreading(month) / (side * side);
+        let kept = -(-r).exp_m1() / r;
+        println!("side {side} m: a spread of {:.0} m for {month:.0} m asked", variance.sqrt());
+        assert!((variance - month * month * kept).abs() < 1e-3 * month * month, "{variance} m² for {month} m at side {side}");
+        assert!((after.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    }
+}
+
+/// As much crosses a border one way as the other from an even crowd, so an even crowd stays even on cells of any sizes,
+/// at any spreading, the map's edges among them.
+#[test]
+fn an_even_crowd_stays_even_on_cells_of_mixed_sizes() {
+    for (sq, south, north) in mixed() {
+        let mesh = sq.mesh(south, north);
+        let cells = mesh.cells();
+        for month in [100.0, 2884.0, 30_000.0] {
+            let after = hops(cells, spreading(month), cells.area().to_vec(), 12 * HOPS);
+            let off = (0..cells.n()).map(|i| (after[i] / cells.area()[i] - 1.0).abs()).fold(0.0, f64::max);
+            println!("a spread of {month} m: {off:.1e} from even");
+            assert!(off < 1e-12, "{off} from even at a spread of {month} m");
+        }
+    }
+}

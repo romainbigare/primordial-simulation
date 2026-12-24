@@ -309,8 +309,7 @@ slow work are left out.
 | `BAND` (`core/src/fauna/body.rs`) | 0.5 decades | band of heights a taker searches each side of its `REACH` gene | a browser's reach from knees to over its head (from memory) | anchored |
 | `contract::GROUND_M` | 0.01 m | height what lies on the ground stands to a mouth | about a seed's size | anchored |
 | `LEVELS` (`core/src/contract/liquid.rs`) | 13 | decades of the ways to open liquid, 10^0 to 10^12 mol | a rule of the model | anchored |
-| `HOPS` (`core/src/fauna/hop.rs`) | 4 | hops a month in the walk of the takers | a rule of the model: the month's spread is 10^`ROAM` m whatever it is, since a hop's spread is that over √`HOPS` | anchored |
-| `STEP_CUT` (`core/src/fauna/hop.rs`) | 1e-6 | a step whose weight for its length is under this is not tried | a rule of the model: a millionth of a hop's choice is under what a count resolves; it lets small kinds skip the walk | tuned, first guess |
+| `HOPS` (`core/src/fauna/hop.rs`) | 4 | hops a month in the walk of the takers | a rule of the model: a hop's spread is 10^`ROAM` m over √`HOPS`, so the month's spread is 10^`ROAM` m where a cell is wide against a hop; where it is not, more hops come closer to it | anchored |
 | `FORAGE_LEAST` (`core/src/fauna/hop.rs`) | 1e-3 kg/m² of fuel | the forage under which a taker senses no difference between cells; counted in energy as this times the energy of a kg of fuel burnt (`Sense::fuel_kg`) | about a gram of forage a m², the thinnest sward a mouth finds a bite in (from memory) | tuned, first guess |
 | `WARM_STEP` (`core/src/fauna/hop.rs`) | 10 K | the unit the warmth weight counts a cell's ground temperature in | a rule of the model: a weight of 1 a 10 K step | anchored |
 | `SHARE_LEAST`, `LOT_LEAST` (`core/src/fauna/hop.rs`, `land.rs`) | 1e-3, 1 member | a share of a slot's members under this, or a lot of real count under a member, does not leave | a rule of the model: it keeps lots few and whole | tuned, first guess |
