@@ -145,10 +145,11 @@ pub extern "C" fn plumes() -> *const u8 {
 pub(crate) fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel, f32)], b: &mut Vec<u8>) {
     let s = w.terrain_samples();
     let ph = &w.cfg.phys;
+    let held = view::held_flow(ph.channel_width_exp);
     b.extend((swollen.len() as u32).to_le_bytes());
     for &(k, c, load) in swollen {
         // (No wider than the channel the page's tiles hold its line for: `view::held_flow`.)
-        let width = c.width.min(ph.channel(view::FLOOD * view::held_flow(s.up[k as usize], ph.channel_width_exp)).width);
+        let width = c.width.min(ph.channel(view::FLOOD * held(s.up[k as usize])).width);
         b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain(load.to_le_bytes()));
     }
 }
