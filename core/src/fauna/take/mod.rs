@@ -103,7 +103,12 @@ impl Fodder {
         } else {
             (contract::reached(b.band, b.floor + self.snow, self.span) / self.over).min(1.0)
         };
-        reach * if self.frame { contract::cut(w, self.width, b.widest) } else { 1.0 }
+        // (The share a jaw cuts is a power: worked out only of a frame it reaches.)
+        if self.frame && reach > 0.0 {
+            reach * contract::cut(w, self.width, b.widest)
+        } else {
+            reach
+        }
     }
     /// The energy a member `b` digests of a kg of the layer, J (`gut::digested_per_kg`, its gut's share of the layer's walls `gut::split_share` over the
     /// energy its body needs, `Body::rest` and `Body::field`), for a gut whose walls make `per_wall` J a mol: what it would eat the
