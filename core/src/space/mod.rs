@@ -40,6 +40,7 @@ mod wearing;
 pub use mantle::REST;
 pub use tree::{Leaf, Tree};
 
+use crate::math::one_minus_exp;
 use std::f64::consts::TAU;
 
 /// Read-only views of array fields of the same names, `name: element type` (the shape is built once and then only read).
@@ -210,6 +211,34 @@ impl Level {
     pub fn around(&self, i: usize) -> (&[u32], &[u32]) {
         let r = self.start[i] as usize..self.start[i + 1] as usize;
         (&self.adj_link[r.clone()], &self.adj_cell[r])
+    }
+    /// The rate at which a spreading of 1 m² leaves cell `a` across its borders: the sum over its links of width /
+    /// distance between the centres, over its area, 1/m².
+    fn open_borders(&self, a: usize) -> f64 {
+        let (links, _) = self.around(a);
+        links.iter().map(|&l| self.width[l as usize] / self.dist[l as usize]).sum::<f64>() / self.area[a]
+    }
+    /// Where what stands all over cell `a` and spreads by `d` m² (its diffusivity times the time) ends, crossing one
+    /// border at most: `to` is told each neighbour, the way between the centres, m, and the share that ends there (none
+    /// across a corner), then `a` itself, the way 0 and the share that stays.
+    ///
+    /// The share that crosses to k is r f: r = `d` × width / (distance × area of `a`) the rate across that border, f =
+    /// (1 − e^(−R)) / R with R = `d` × `open_borders` of the one of the two cells that has the greater. r × area and R
+    /// are the same seen from both cells, so as much crosses a border one way as the other from an even spread, on cells
+    /// of any size. f falls as R grows, so no more than 1 − e^(−R) of the cell's own R leaves it in all.
+    pub fn spread(&self, a: usize, d: f64, mut to: impl FnMut(u32, f64, f64)) {
+        let f = |r: f64| if r > 0.0 { one_minus_exp(r) / r } else { 1.0 };
+        let own = d * self.open_borders(a);
+        let (links, around) = self.around(a);
+        let mut stays = (-own).exp();
+        for (&l, &k) in links.iter().zip(around) {
+            let (width, way) = (self.width[l as usize], self.dist[l as usize]);
+            let rate = d * width / (way * self.area[a]);
+            let kept = if rate > 0.0 { f(own.max(d * self.open_borders(k as usize))) } else { 0.0 };
+            stays += rate * (f(own) - kept);
+            to(k, way, rate * kept);
+        }
+        to(a as u32, 0.0, stays);
     }
     /// The link between cells `i` and `j`, if they are neighbours.
     pub fn link(&self, i: usize, j: usize) -> Option<usize> {

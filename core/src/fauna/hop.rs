@@ -1,6 +1,6 @@
 //! Where the members of a slot walk to in a month (laws.md 3b), by integrated step selection (Fortin et al. 2005; Avgar
-//! et al. 2016): `HOPS` times a member steps to one of its cell's neighbours or stays, each choice weighted by how far
-//! the step reaches against the spread of its wandering, and by what it can sense of the cell it would stand in. Nothing
+//! et al. 2016): `HOPS` times a member steps to one of its cell's neighbours or stays, each choice weighted by the share
+//! of members its wandering alone would take there (`Level::spread`), and by what it can sense of the cell it would stand in. Nothing
 //! is written for one behaviour: a kind sees only the forage it reaches, the takers crowding the cell and its warmth, in
 //! the weights its genes give (`FORAGE`, `CROWD`, `WARM`), keeps to the cell it began the month in by the weight `FAITH`
 //! (its memory of its range, held as far as its store is full), and pays for the walk (`Hops::walked`).
@@ -16,10 +16,6 @@ use crate::World;
 /// The hops of a member in a month: its wandering of 10^`ROAM` m a month is `HOPS` steps of a spread 1 / √`HOPS` of it,
 /// so the month's spread does not depend on how many (a rule of the model).
 pub const HOPS: usize = 4;
-/// A step whose weight for its length, a Gaussian of the step over the spread of a hop, is under this is not tried: a
-/// millionth of a hop's choice is under what a count resolves (a rule of the model). A slot none of whose first steps
-/// is tried stays, which is the saving for small kinds.
-const STEP_CUT: f64 = 1e-6;
 /// The forage, kg of fuel per m², under which a taker senses no difference in the cell's forage (the forage is counted in the
 /// energy a member digests, J per m²: this times the energy a kg of fuel burnt frees, `Sense::fuel_kg`): about a gram, the
 /// thinnest sward a mouth can find a bite in (a rule of the model).
@@ -117,43 +113,38 @@ impl Taste<'_> {
     }
 }
 
-/// The spread of a hop: 2 σ², m², σ = 10^`ROAM` / √`HOPS`.
-#[derive(Clone, Copy)]
-pub(super) struct Spread(pub(super) f64);
-
-impl Spread {
-    pub(super) fn of(genes: &[f32; NG]) -> Spread {
-        Spread(2.0 * (10f64.powf(genes[ROAM] as f64) / (HOPS as f64).sqrt()).powi(2))
-    }
-    /// The log of the weight of a step of `d` m for its length: its Gaussian, under 0.
-    fn cost(&self, d: f64) -> f64 {
-        d * d / self.0
-    }
-    /// Whether a step of `d` m is tried (`STEP_CUT`).
-    pub(super) fn tried(&self, d: f64) -> bool {
-        self.cost(d) <= -STEP_CUT.ln()
-    }
+/// The spreading of a hop, D = σ² / 2, m², of a wandering whose spread σ, each way across the map, is
+/// 10^`ROAM` / √`HOPS` m.
+pub(super) fn spreading(genes: &[f32; NG]) -> f64 {
+    10f64.powf(2.0 * genes[ROAM] as f64) / (2 * HOPS) as f64
 }
 
-/// Whether the members of a slot of genes `genes` in cell `i` try a step to any of its neighbours (`STEP_CUT`): a slot
-/// that does not stays, at no cost.
+/// Whether the members of a slot of genes `genes` in cell `i` can cross to any cell (`Level::spread`).
 pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
-    let (cells, spread) = (w.mesh.cells(), Spread::of(genes));
-    cells.around(i).0.iter().any(|&l| spread.tried(cells.dist()[l as usize]))
+    let mut any = false;
+    w.mesh.cells().spread(i, spreading(genes), |c, _, share| any |= c as usize != i && share > 0.0);
+    any
 }
 
-/// What a member of cell `a` may do, in a hop, into `may`: stay (a step of no length), or step to a neighbour that is
-/// tried and has a weight: the cell, the step, m, and the log of its weight (its worth less the cost of the step).
-fn options(taste: &mut Taste, a: u32, spread: &Spread, may: &mut Vec<(u32, f64, f64)>) {
-    let cells = taste.w.mesh.cells();
-    let (links, around) = cells.around(a as usize);
+/// What a member of cell `a` may do, in a hop of spreading `d`, into `may`: end in a cell that has a share
+/// (`Level::spread`, its own among them) and a weight: the cell, the way to it, m, and the log of its weight (its worth
+/// and the log of its share). The share of a cell of no weight stays, as at a border that cannot be crossed.
+fn options(taste: &mut Taste, a: u32, d: f64, may: &mut Vec<(u32, f64, f64)>) {
+    let w = taste.w;
     may.clear();
-    may.extend(taste.worth(a).map(|s| (a, 0.0, s)));
-    for (&l, &c) in links.iter().zip(around) {
-        let d = cells.dist()[l as usize];
-        if let Some(s) = spread.tried(d).then(|| taste.worth(c)).flatten() {
-            may.push((c, d, s - spread.cost(d)));
+    let mut stays = 0.0;
+    w.mesh.cells().spread(a as usize, d, |c, way, share| {
+        if c == a {
+            stays += share;
+        } else if share > 0.0 {
+            match taste.worth(c) {
+                Some(s) => may.push((c, way, s + share.ln())),
+                None => stays += share,
+            }
         }
+    });
+    if let Some(s) = (stays > 0.0).then(|| taste.worth(a)).flatten() {
+        may.push((a, 0.0, s + stays.ln()));
     }
 }
 
@@ -171,11 +162,11 @@ struct Steps {
 impl Steps {
     /// Where the steps from cell `a` lie in `steps` and the sum of their weights, weighed from its options (`options`,
     /// into the scratch `may`) the first time the walk stands in it.
-    fn of(&mut self, (taste, spread): (&mut Taste, &Spread), a: u32, may: &mut Vec<(u32, f64, f64)>) -> (usize, usize, f64) {
+    fn of(&mut self, (taste, d): (&mut Taste, f64), a: u32, may: &mut Vec<(u32, f64, f64)>) -> (usize, usize, f64) {
         match self.from.binary_search_by_key(&a, |x| x.0) {
             Ok(k) => (self.from[k].1, self.from[k].2, self.from[k].3),
             Err(k) => {
-                options(taste, a, spread, may);
+                options(taste, a, d, may);
                 self.weigh(k, a, may)
             }
         }
@@ -192,26 +183,27 @@ impl Steps {
 }
 
 /// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body` and store fullness `full` (0 to 1), walk in a month:
-/// from cell a, in each hop, to the cell k the share A_k e^s_k and stays the share e^s_a, over the sum of what it may do
-/// (s the worth of a cell, `Taste::worth`; A_k = exp(−d²/(2 σ²)) for the distance d between the centres of the cells and
-/// σ the spread of a hop, `Spread`). The share of members in each cell is iterated `HOPS` times on the cells they reach;
-/// the distance walked is the share that moves times the step, summed over the hops. A share under `SHARE_LEAST` of the
-/// members stays in its cell. So does the whole slot when the share that can leave is under it at the first hop: at most
-/// Σ_k A_k e^(s_k − s_a) of the members leave their cell in a hop, and `HOPS` hops at most `HOPS` times that (a bound
-/// that saves the chain: with `FAITH` most slots do not walk). None of the first steps tried (`STEP_CUT`) means all
-/// stay, and so does a life with no table of the cells' view. A floater (`floater`: a hunter with no range,
-/// `range`) has no `FAITH` and no worth in a cell where its kind's ranges are all held, its own cell among them, so it
-/// leaves for a cell with room; with none it stays. The steps from a cell are weighed once in a walk (`Steps`).
+/// from cell a, in each hop, to the cell k the share A_k e^s_k and stays the share A_a e^s_a, over the sum of what it may
+/// do (s the worth of a cell, `Taste::worth`; A the shares of a hop with no taste, `Level::spread`, of a spreading
+/// `spreading`; the share of a cell of no weight counts in A_a).
+/// The share of members in each cell is iterated `HOPS` times on the cells they reach; the distance walked is the share
+/// that moves times the way, summed over the hops. A share under `SHARE_LEAST` of the members stays in its cell. So does
+/// the whole slot when the share that can leave is under it at the first hop: at most Σ_k A_k e^s_k / (A_a e^s_a) of the
+/// members leave their cell in a hop, and `HOPS` hops at most `HOPS` times that (a bound that saves the chain: with
+/// `FAITH` most slots do not walk). A slot with no cell to cross to stays (`wanders`), and so does a life with no table
+/// of the cells' view. A floater (`floater`: a hunter with no range, `range`) has no `FAITH` and no worth in a cell where
+/// its kind's ranges are all held, its own cell among them, so it leaves for a cell with room; with none it stays. The
+/// steps from a cell are weighed once in a walk (`Steps`).
 pub(super) fn walks(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
     if !w.life.sense.sees(i) || !wanders(w, i, genes) {
         return Hops::default();
     }
-    let spread = Spread::of(genes);
+    let spread = spreading(genes);
     let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: Vec::new() };
     let (mut steps, mut may) = (Steps::default(), Vec::new());
-    options(&mut taste, i as u32, &spread, &mut may);
-    if let Some(here) = taste.worth(i as u32) {
-        let leaving: f64 = may.iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
+    options(&mut taste, i as u32, spread, &mut may);
+    if let Some(here) = may.iter().find(|m| m.0 == i as u32).map(|m| m.2) {
+        let leaving: f64 = may.iter().filter(|m| m.0 != i as u32).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {
             return Hops::default();
         }
@@ -221,7 +213,7 @@ pub(super) fn walks(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body
     for _ in 0..HOPS {
         next.clear();
         for &(a, share) in &at {
-            let (start, end, total) = steps.of((&mut taste, &spread), a, &mut may);
+            let (start, end, total) = steps.of((&mut taste, spread), a, &mut may);
             if start == end {
                 share_in(&mut next, a, share);
             }
