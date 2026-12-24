@@ -84,11 +84,10 @@ pub(super) fn through(w: &World, ends: &[End], links: &Links, border: &[usize], 
     sum
 }
 
-/// Time a physical flow needs to cross a place, capped by the rain conversion time.
-pub(super) fn crossing(area: f64, wind: [f64; 2], rain_time: f64) -> f64 {
-    let speed = wind[0].hypot(wind[1]);
+/// Time a flow of `speed` m/s needs to cross a place `width` m wide, s, capped by the rain conversion time.
+pub(super) fn crossing(width: f64, speed: f64, rain_time: f64) -> f64 {
     if speed > 0.0 {
-        rain_time.min(area.sqrt() / speed)
+        rain_time.min(width / speed)
     } else {
         rain_time
     }
@@ -119,10 +118,9 @@ mod tests {
     /// Crossing limits the exposure time, without changing it in still air.
     #[test]
     fn exposure_cannot_exceed_crossing_or_rain_time() {
-        assert_eq!(crossing(1_000_000.0, [0.0, 0.0], 500.0), 500.0);
-        assert_eq!(crossing(1_000_000.0, [4.0, 0.0], 500.0), 250.0);
-        assert_eq!(crossing(1_000_000.0, [-4.0, 0.0], 500.0), 250.0);
-        assert_eq!(crossing(1_000_000.0, [1.0, 0.0], 500.0), 500.0);
+        assert_eq!(crossing(1000.0, 0.0, 500.0), 500.0);
+        assert_eq!(crossing(1000.0, 4.0, 500.0), 250.0);
+        assert_eq!(crossing(1000.0, 1.0, 500.0), 500.0);
     }
 
     /// Air that neither rises nor sinks saturates at what saturates it at its mean ground; rising air saturates sooner

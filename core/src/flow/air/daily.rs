@@ -23,6 +23,8 @@ use crate::{math::mean_passed, store::Class, units::DAY, World, AIR};
 
 /// Instructions of a node's heat radiation to space (`Skies::glow`, `par::pays`).
 const GLOW_WORK: usize = 480;
+/// Instructions of the clouds over a place of the nodes' rain (`Seen::clouded`, `par::pays`).
+const CLOUD_WORK: usize = 60;
 
 /// What the air level does over a step: per node its mean temperature, K, and the heat it sends to space, J; per gas
 /// of the air and node (`[gi * na + j]`) its mean amount, mol; per active gas and node what rains, mol, the fusion
@@ -112,7 +114,6 @@ pub(super) fn run(
     let mut ground_slopes = None;
     let rains: Vec<bool> = act.iter().map(|ac| ac.cond).collect();
     let mut adjusted = None;
-    let mut order = Vec::new();
     let plain_wind = matches!(winds, Winds::Plain(_)).then(|| through(w, ends, links, border, blocks, &push));
     for d in 0..days as usize {
         if s.air_observation.is_some() {
@@ -141,7 +142,7 @@ pub(super) fn run(
         let wet = if changed {
             let wet = adjusted.get_or_insert_with(|| ground.wet().clone());
             let ground_slopes = ground_slopes.get_or_insert_with(|| ground.wet().slopes(w, &slope));
-            wet.along((w, s), (ground.wet(), ground_slopes), (act, &rains), moving, &x, &mut order);
+            wet.along((w, s), (ground.wet(), ground_slopes), (act, &rains), moving, &x);
             &*wet
         } else {
             ground.wet()
@@ -207,7 +208,7 @@ fn exchange(
     one.shared(got, dx);
     (0..s.state.gas.len() * na).for_each(|at| out.x[at] += mean[at] * share);
     // The share of each node's sky its clouds cover at the day's mean vapour (`Seen::clouded`), the most of its gases'.
-    for (j, c) in out.cloud.iter_mut().enumerate() {
+    let clouds = crate::par::map_n(na, wet.cells() * CLOUD_WORK, |j| {
         let of = |(y, ac): (usize, &Active)| {
             let full = saturating(w, s, ac, j, ts[j]);
             if full > 0.0 {
@@ -216,8 +217,9 @@ fn exchange(
                 0.0
             }
         };
-        *c += act.iter().enumerate().filter(|p| p.1.cond).map(of).fold(0.0, f64::max) * share;
-    }
+        act.iter().enumerate().filter(|p| p.1.cond).map(of).fold(0.0, f64::max)
+    });
+    out.cloud.iter_mut().zip(&clouds).for_each(|(c, of)| *c += of * share);
     // Where each node's rain lands and the air it meets there, per active gas and node (`[y * na + j]`), and what it
     // adds to what its cells evaporate (`soak::land`).
     let touched = wet.touched(s, t, rain);
