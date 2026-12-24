@@ -130,8 +130,8 @@ fn what_leaves_a_body_over_its_pass_arrives_in_the_body_below() {
     assert!(below > 0.5 * mol, "{below:e} of {mol:e} mol went on over the pass");
 }
 
-/// What runs through a sample is what the samples above it pass on (those whose liquid runs to it, but those of a body,
-/// which keeps what reaches it) and its own share of its cell's runoff, by its share of the cell's area: on the
+/// What runs through a sample is what the samples above it pass on (those whose liquid runs to it, over their way or a
+/// fork's secondary link, but those of a body, which keeps what reaches it) and its own share of its cell's runoff, by its share of the cell's area: on the
 /// island's equal samples, every sample of a cell in no body that lies in no body and is no body's pass runs what runs
 /// through those of its samples that nothing runs into (all alike) and what runs into it, to the rounding of the
 /// moving averages' 32-bit numbers.
@@ -148,6 +148,11 @@ fn the_discharge_at_a_sample_is_what_the_samples_above_it_pass_on() {
     let mut from = vec![0.0f64; s.h.len()];
     for (k, &j) in s.to.iter().enumerate().filter(|p| *p.1 != NONE && !in_body(p.0)) {
         from[j as usize] += w.discharge[k] as f64;
+    }
+    // A fork's secondary link takes its part (`World::fork_means`) from the sample's primary link.
+    for (&(k, via), &mean) in &w.fork_means {
+        from[via as usize] += mean as f64;
+        from[s.to[k as usize] as usize] -= mean as f64;
     }
     let mut checked = 0;
     for (i, l) in w.map.leaves().iter().enumerate().filter(|p| !w.in_body(p.0)) {
