@@ -1809,9 +1809,14 @@ its own mass):
   the soft solid for its aside node with its latent heat (`contract::vapour`). Fetched liquid is taken from the far cell
   after every chunk ran and given to the cell it was carried to (`contract::fetched`); the potential energy of the world's
   matter changes by what each stack gains or loses, booked once for each cell from its net mol (`flow::gain`).
-- **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, with the ground's key liquid) up to
+- **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, which takes the key liquid) up to
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
-  `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
+  `Reaction::inhibited`, per kg of what it took). The burnings of the month give the key liquid as they go, so the
+  splitting uses what the ground holds molten and what that burning gives, and the ground is lessened by the rest
+  alone. The splitting makes the fuel the burning needs and the burning gives the liquid the splitting takes: where the
+  ground is short of it, the gut splits the most walls whose liquid, less what is then really burnt (of the fuel there
+  is, with the gas the air offers), the ground holds (`gut::wet_split`). So a gut on frozen ground splits walls, and the
+  ground is never overdrawn. It burns first the fuel it took and split, then body matter it took
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
   walls and other solids to the ground; unburnt matter to growth. The fuel and body matter that sat inside cells with walls
   (`take::bite`: a layer that holds walls; carried with the gut contents of prey a kill takes) are the gut's only as far as
@@ -1820,7 +1825,8 @@ its own mass):
   before the wall is digested (cell solubles are nearly fully digestible where the walls are 40 to 60% digested in grazers,
   `split_open` 0.5; Van Soest 1994; Lucas 2004). The rest goes to the ground with the
   walls it did not split. A short gut with no splitting gets little of a leaf; a prey's body has no walls and is open to
-  every gut. `Gut::digestible` reads the same, so the heat of digesting follows.
+  every gut. `Gut::digestible` reads the same, with the walls split up to the gut's capacity, so the heat of digesting
+  follows.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point

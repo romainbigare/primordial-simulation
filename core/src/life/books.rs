@@ -11,6 +11,7 @@ use crate::{World, AIR};
 /// heat its reactions release, J, and per substance its remains, mol; per gas what the cell's share of its air node
 /// offers, mol (infinite for what is not a gas: the ground's inputs are limited where they are read); and the `N`
 /// flows of its budget, J.
+#[derive(Clone)]
 pub struct Books<const N: usize> {
     pub ext: Mols,
     pub heat: f64,

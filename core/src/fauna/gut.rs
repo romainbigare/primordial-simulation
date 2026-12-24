@@ -1,5 +1,6 @@
 //! What a slot of takers does with what it took (laws.md 3b), by the chemistry's own reactions: its gut splits walls
-//! into fuel up to its capacity (the reaction that makes fuel of the walls alone, taking the key liquid), it burns the
+//! into fuel up to its capacity (the reaction that makes fuel of the walls alone, taking the key liquid, which the
+//! month's burning gives back and more), it burns the
 //! fuel it took and split for its upkeep first, then the body matter it took (the burning of body matter, which gives
 //! back its mineral at once), then its store; the fuel it took beyond its need goes to its store and the body matter
 //! to its growth (`grow`); the walls it did not split pass to the ground. The fuel and body matter inside the cells of
@@ -8,6 +9,9 @@
 use super::{Fauna, BODY, NF, STORE};
 use crate::chem::{Chemistry, Reaction};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL};
+
+/// Halvings of the search for the walls a short ground lets a gut split: to a billionth of those it could.
+const HALVINGS: u32 = 30;
 
 /// The reactions a gut runs, found from the chemistry: the splitting of walls into fuel (if any) and the fuel it makes
 /// a unit, the burning of the fuel and the fuel a unit takes, the burning of body matter (if any) and the matter a
@@ -84,20 +88,17 @@ impl Gut {
     pub(super) fn matter(&self) -> f64 {
         self.matter_j
     }
-    /// The walls a gut of capacity `most` mol (a month's) splits of `took` (mol of life's parts), mol, no more than the
-    /// key liquid `liquid` mol lets it split: no more than it took, slowed by what it took that slows the splitting
+    /// The walls a gut of capacity `most` mol (a month's) splits of `took` (mol of life's parts) where the key liquid
+    /// does not limit it, mol: no more than it took, slowed by what it took that slows the splitting
     /// (`Reaction::inhibited`, by its mol per kg of what it took).
-    fn splits(&self, chem: &Chemistry, p: &Parts, took: &[f64; NP], (most, liquid): (f64, f64)) -> f64 {
+    fn splits(&self, chem: &Chemistry, p: &Parts, took: &[f64; NP], most: f64) -> f64 {
         let Some((k, _)) = self.split else { return 0.0 };
         let rx = &chem.reactions[k];
-        let per_liquid = rx.inputs.iter().find(|q| q.0 as usize == p.liquid).map_or(0.0, |q| q.1 as f64);
         let per_wall = rx.inputs.iter().find(|q| q.0 as usize == p.sub[WALL]).map_or(1.0, |q| q.1 as f64);
         let mm = p.mm(chem);
         let kg: f64 = (0..NP).map(|q| took[q].max(0.0) * mm[q]).sum();
         let slowed = rx.inhibited(|k| p.sub.iter().position(|&s| s == k).map_or(0.0, |q| took[q].max(0.0) / kg.max(1e-300)));
-        let units =
-            (took[WALL].min(most * slowed) / per_wall).min(if per_liquid > 0.0 { liquid / per_liquid } else { f64::INFINITY }).max(0.0);
-        units * per_wall
+        (took[WALL].min(most * slowed) / per_wall).max(0.0) * per_wall
     }
     /// The fuel and body matter of `walled` (mol of life's parts: what `took` holds of them inside cells with walls) that
     /// stay shut in their cells, mol: the share of the cells that chewing did not break and whose walls the gut did not split
@@ -108,10 +109,11 @@ impl Gut {
     }
     /// The energy a gut of capacity `most` mol digests of `took` (mol of life's parts; `walled` of its fuel and body matter
     /// inside cells with walls), J: the fuel and body matter it took, but what stays shut in its cells (`shut`), and the
-    /// fuel its splitting of walls makes, as burning them would free it (the key liquid of the splitting is not read: the
-    /// ground holds it but in a drought).
+    /// fuel its splitting of walls makes, as burning them would free it. It reads no key liquid: the burning gives what
+    /// the splitting takes (`digest`); where the gas or the energy to burn and the ground give too little of it, it
+    /// counts more walls than are split.
     pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
-        let split = self.splits(chem, p, took, (most, f64::INFINITY));
+        let split = self.splits(chem, p, took, most);
         let shut = self.shut(took, split, walled);
         (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel() + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter() + split * self.per_wall()
     }
@@ -132,44 +134,106 @@ pub(super) struct Digested {
     pub(super) balance: f64,
 }
 
-/// Group `x` of `f` digests `took` (mol of life's parts) over the month: its gut splits up to `most` mol of walls,
-/// slowed by what it took that slows the splitting (`Reaction::inhibited`, by its mol per kg of what it took), each
-/// unit taking the key liquid the cell's ground still holds (`liquid`, mol, lessened by it); it burns for `energy` J the
-/// fuel it took and split, then the body matter it took, then its store, each no more than the gas the cell's share of
-/// its air node offers; the fuel it took and did not burn goes to its store; the walls it did not split and the other
-/// solids it took go to the remains (`Books::dead`), with the fuel and body matter that stayed shut in their cells
-/// (`Gut::shut`: `walled` of what it took was inside cells with walls). The body matter left is for growth (`grow`).
-pub(super) fn digest(
+/// A group's amounts as its gut works on them: what it took (mol of life's parts) and what it holds (`Fauna::mol`).
+#[derive(Clone, Copy)]
+struct Held {
+    took: [f64; NP],
+    own: [f64; NF],
+}
+
+/// The gut splits `split` mol of the walls it took, which opens the cells of what it took as far (`Gut::shut`; `walled`
+/// of it was inside cells with walls; what stays shut goes to the remains), then burns for `energy` J the fuel it took
+/// and split, then the body matter it took, then its store, each no more than the gas offers; the fuel it took and did
+/// not burn goes to its store. Returns the energy unpaid, J.
+fn work_through(
     chem: &Chemistry,
     (p, gut): (&Parts, &Gut),
-    (f, x): (&mut Fauna, usize),
-    (mut took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64),
-    energy: f64,
+    held: &mut Held,
+    (walled, split, energy): (&[f64; NP], f64, f64),
     b: &mut Books<0>,
-) -> Digested {
-    let split = gut.splits(chem, p, &took, (most, *liquid));
-    let shut = gut.shut(&took, split, walled);
+) -> f64 {
+    let shut = gut.shut(&held.took, split, walled);
     for q in [FUEL, MATTER] {
-        took[q] -= shut[q];
+        held.took[q] -= shut[q];
         b.dead[p.sub[q]] += shut[q];
     }
     if let Some((k, _)) = gut.split {
         let rx = &chem.reactions[k];
-        let per_liquid = rx.inputs.iter().find(|q| q.0 as usize == p.liquid).map_or(0.0, |q| q.1 as f64);
         let per_wall = rx.inputs.iter().find(|q| q.0 as usize == p.sub[WALL]).map_or(1.0, |q| q.1 as f64);
-        let units = split / per_wall;
-        b.run(chem, &p.sub, &mut took, rx, units);
-        *liquid -= units * per_liquid;
+        b.run(chem, &p.sub, &mut held.took, rx, split / per_wall);
     }
     let sub = super::sub(p);
-    let mut eaten = [took[FUEL].max(0.0), 0.0];
-    let mut left = burn(chem, gut, (&sub, &mut eaten), energy, b);
-    left = gut.burn_matter(chem, (&p.sub, &mut took), left, b);
-    let before = f.mol[x][STORE];
-    f.mol[x][STORE] += eaten[STORE];
-    let unpaid = burn(chem, gut, (&sub, &mut f.mol[x]), left, b);
-    (0..NP).filter(|&q| q != FUEL && q != MATTER).for_each(|q| b.dead[p.sub[q]] += took[q].max(0.0));
-    let (change, matter) = (f.mol[x][STORE] - before, took[MATTER].max(0.0));
+    let mut eaten = [held.took[FUEL].max(0.0), 0.0];
+    let left = burn(chem, gut, (&sub, &mut eaten), energy, b);
+    let left = gut.burn_matter(chem, (&p.sub, &mut held.took), left, b);
+    held.own[STORE] += eaten[STORE];
+    burn(chem, gut, (&sub, &mut held.own), left, b)
+}
+
+/// The walls the gut splits in the month, mol, of the `most` mol it could (`Gut::splits`), where the cell's ground holds
+/// `liquid` mol of the key liquid: all of them if the splitting takes no more of it, less what the burning gives, than
+/// that. The splitting makes the fuel the burning needs and the burning gives the liquid the splitting takes, so each
+/// splitting is tried on copies (`work_through`) for what it takes of the ground in all. Splitting none takes nothing,
+/// as burning only gives; the search between none and all takes only a splitting that was found to pass, so the ground
+/// is never overdrawn.
+fn wet_split(
+    chem: &Chemistry,
+    (p, gut): (&Parts, &Gut),
+    held: &Held,
+    (walled, most, energy): (&[f64; NP], f64, f64),
+    (liquid, b): (f64, &Books<0>),
+) -> f64 {
+    let Some((k, _)) = gut.split else { return 0.0 };
+    let rx = &chem.reactions[k];
+    let per = |s: usize| rx.inputs.iter().find(|q| q.0 as usize == s).map_or(0.0, |q| q.1 as f64);
+    if most * per(p.liquid) <= liquid * per(p.sub[WALL]) {
+        return most;
+    }
+    let passes = |split: f64| {
+        let (mut held, mut tried) = (*held, b.clone());
+        work_through(chem, (p, gut), &mut held, (walled, split, energy), &mut tried);
+        tried.ext[p.liquid] - b.ext[p.liquid] <= liquid
+    };
+    if passes(most) {
+        return most;
+    }
+    let (mut lo, mut hi) = (0.0, most);
+    for _ in 0..HALVINGS {
+        let mid = 0.5 * (lo + hi);
+        if passes(mid) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+/// Group `x` of `f` digests `took` (mol of life's parts) over the month: its gut splits up to `most` mol of walls,
+/// slowed by what it took that slows the splitting (`Reaction::inhibited`, by its mol per kg of what it took), as far as
+/// the key liquid allows (`wet_split`: what the cell's ground still holds, `liquid` mol, and what the burning gives; the
+/// ground is lessened by the rest alone); it burns for `energy` J the fuel it took and split, then the body matter it
+/// took, then its store, each no more than the gas the cell's share of its air node offers (`work_through`); the walls
+/// it did not split and the other solids it took go to the remains (`Books::dead`), with the fuel and body matter that
+/// stayed shut in their cells (`Gut::shut`: `walled` of what it took was inside cells with walls). The body matter left
+/// is for growth (`grow`).
+pub(super) fn digest(
+    chem: &Chemistry,
+    (p, gut): (&Parts, &Gut),
+    (f, x): (&mut Fauna, usize),
+    (took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64),
+    energy: f64,
+    b: &mut Books<0>,
+) -> Digested {
+    let mut held = Held { took, own: f.mol[x] };
+    let could = gut.splits(chem, p, &took, most);
+    let split = wet_split(chem, (p, gut), &held, (walled, could, energy), (*liquid, b));
+    let (before, asked) = (held.own[STORE], b.ext[p.liquid]);
+    let unpaid = work_through(chem, (p, gut), &mut held, (walled, split, energy), b);
+    *liquid -= (b.ext[p.liquid] - asked).max(0.0);
+    f.mol[x] = held.own;
+    (0..NP).filter(|&q| q != FUEL && q != MATTER).for_each(|q| b.dead[p.sub[q]] += held.took[q].max(0.0));
+    let (change, matter) = (held.own[STORE] - before, held.took[MATTER].max(0.0));
     let balance = change * gut.fuel() + matter * gut.matter() - unpaid;
     Digested { unpaid: if energy > 0.0 { unpaid / energy } else { 0.0 }, matter, gained: change.max(0.0), balance }
 }
