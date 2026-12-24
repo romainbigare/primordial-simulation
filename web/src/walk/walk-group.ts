@@ -184,7 +184,7 @@ export class WalkGroup {
    * (without keeping clear of anyone). */
   private neighbours(plan: Plan, i: number, place: V2, reachM: number): Neighbour[] {
     const m = plan.main, rest = m.activity === Activity.Rest, layout = rest || !m.drink ? m.layout : m.drink.after, out: Neighbour[] = [];
-    for (let j = 0; j < this.spec.size; j++) {
+    for (const j of layout.near(place[0] - m.enter[0], place[1] - m.enter[1], reachM)) {
       if (j !== i && dist(add(m.enter, layout.at(j)), place) <= reachM) out.push({ at: t => this.placeOf(this.rawPiece(plan, t, j, false), t), stays: rest && this.lies(j, m.key) });
     }
     return out;

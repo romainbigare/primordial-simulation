@@ -215,3 +215,20 @@ test('after a census only the members in a change are told their keys again by t
   assert.ok(changing.length > 0 && changing.length <= g.census.most - g.census.shown, `${changing.length} of ${g.census.most} members are in a change`);
   assert.ok(changing.every(rank => rank >= g.ranks[0] + g.census.shown), 'those that went');
 });
+
+test('a member keeps clear of the same neighbours, in the same order, as a look at its whole group finds: herds of 5, 50 and 300', () => {
+  for (const size of [5, 50, 300]) {
+    for (const seed of [[3, 4], [90, 7]]) {
+      const { about, rest } = walk.layoutsOf(1, size, 1.5, seed, 0.4), shore = walk.bank(size, 1.5, 0.3, [100, 100], (x, y) => x + y > 210);
+      for (const layout of [about, rest, shore]) {
+        for (const reach of [4.5, 7.5]) {
+          for (let i = 0; i < size; i += 3) {
+            const [x, y] = layout.at(i), within = j => Math.hypot(layout.at(j)[0] - x, layout.at(j)[1] - y) <= reach;
+            const all = Array.from({ length: size }, (_, j) => j).filter(within);
+            assert.deepEqual(layout.near(x, y, reach).filter(within), all);
+          }
+        }
+      }
+    }
+  }
+});

@@ -7,7 +7,12 @@ import { Company } from './walk-kinds';
 import type { V2 } from './walk-types';
 
 /** The offsets of a group's members about its middle, and how far the farthest stands, m. */
-export interface Layout { radius: number; at(i: number): V2 }
+export interface Layout {
+  radius: number;
+  at(i: number): V2;
+  /** The members whose places are within `reach` m of (`x`, `y`), and maybe a few a little farther, in the order of their ranks. */
+  near(x: number, y: number, reach: number): number[];
+}
 
 /** The lengths between neighbours as a herd grazes (least, most: a group draws between them), as a herd rests, as a pack goes about
  * and as a pack rests; and the lengths a follower stands from the member it follows. */
@@ -19,6 +24,37 @@ const UNIT_DISC_RADIUS = 0.5641896, GOLDEN_ANGLE = 2.399963;
 /** The lengths between members standing along the bank, the most lanes a row holds, and the most steps a member takes back from the water. */
 const BANK_SPACING_LENGTHS = 1.4, BANK_LANES_MOST = 40, BANK_BACK_STEPS = 30;
 
+/** A cell of the grid of places is this much wider than the reach asked about, so rounding loses no member at its edge. */
+const CELL_SLACK = 1.01;
+/** The cells of a grid are numbered by their place across times this, plus their place down. */
+const GRID_ACROSS = 65536;
+
+/** The layout of `size` members whose places `place` gives: each is worked out once, and those near a point are found by a grid of
+ * cells as wide as the reach asked about, so a member looks at the 9 cells about it and not at the whole group. */
+function placed(radius: number, size: number, place: (i: number) => V2): Layout {
+  const places: V2[] = [], grids = new Map<number, Map<number, number[]>>();
+  const at = (i: number): V2 => (places[i] ??= place(i));
+  const gridOf = (cell: number): Map<number, number[]> => {
+    let grid = grids.get(cell);
+    if (grid) return grid;
+    grids.set(cell, (grid = new Map()));
+    for (let i = 0; i < size; i++) {
+      const [x, y] = at(i), k = Math.floor(x / cell) * GRID_ACROSS + Math.floor(y / cell), of = grid.get(k);
+      if (of) of.push(i); else grid.set(k, [i]);
+    }
+    return grid;
+  };
+  return {
+    radius,
+    at,
+    near(x, y, reach) {
+      const cell = reach * CELL_SLACK, grid = gridOf(cell), cx = Math.floor(x / cell), cy = Math.floor(y / cell), out: number[] = [];
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const m of grid.get(i * GRID_ACROSS + j) ?? []) out.push(m);
+      return out.sort((a, b) => a - b);
+    },
+  };
+}
+
 /** Whether member `i` follows another (and does not lead). */
 export const follows = (i: number, size: number): boolean => size > 1 && i % FOLLOW_BY !== 0;
 
@@ -26,16 +62,13 @@ export const follows = (i: number, size: number): boolean => size > 1 && i % FOL
 function cluster(spacingM: number, lengthM: number, size: number, seed: [number, number]): Layout {
   const turn = 2 * Math.PI * unit(seed[0], seed[1], 3), radiusOf = (k: number) => spacingM * UNIT_DISC_RADIUS * Math.sqrt(FOLLOW_BY * k + 0.5);
   const leader = (k: number): V2 => { const a = GOLDEN_ANGLE * k + turn, r = radiusOf(k); return [r * Math.cos(a), r * Math.sin(a)]; };
-  return {
-    radius: radiusOf(Math.ceil(size / FOLLOW_BY)) + FOLLOW_LENGTHS * lengthM,
-    at(i) {
-      if (size === 1) return [0, 0];
-      const k = Math.floor(i / FOLLOW_BY), base = leader(k);
-      if (!follows(i, size)) return base;
-      const a = 2 * Math.PI * unit(seed[0], i, 4);
-      return [base[0] + FOLLOW_LENGTHS * lengthM * Math.cos(a), base[1] + FOLLOW_LENGTHS * lengthM * Math.sin(a)];
-    },
-  };
+  return placed(radiusOf(Math.ceil(size / FOLLOW_BY)) + FOLLOW_LENGTHS * lengthM, size, i => {
+    if (size === 1) return [0, 0];
+    const k = Math.floor(i / FOLLOW_BY), base = leader(k);
+    if (!follows(i, size)) return base;
+    const a = 2 * Math.PI * unit(seed[0], i, 4);
+    return [base[0] + FOLLOW_LENGTHS * lengthM * Math.cos(a), base[1] + FOLLOW_LENGTHS * lengthM * Math.sin(a)];
+  });
 }
 
 /** The layout of a group of company `company` and `size` members of length `lengthM` as it grazes (or goes about) and as it rests,
@@ -54,15 +87,12 @@ export function layoutsOf(company: Company, size: number, lengthM: number, seed:
  * from the water, a length at a time, till it is dry. */
 export function bank(size: number, lengthM: number, heading: number, at: V2, wet: (x: number, y: number) => boolean): Layout {
   const lanes = Math.min(size, BANK_LANES_MOST), gap = BANK_SPACING_LENGTHS * lengthM, along: V2 = [-Math.sin(heading), Math.cos(heading)], back: V2 = [-Math.cos(heading), -Math.sin(heading)];
-  return {
-    radius: gap * (Math.max(lanes, Math.ceil(size / lanes)) + BANK_BACK_STEPS),
-    at(i) {
-      const lane = (i % lanes) - (lanes - 1) / 2, row = Math.floor(i / lanes);
-      let back_ = row * gap;
-      for (let k = 0; k < BANK_BACK_STEPS && wet(at[0] + along[0] * lane * gap + back[0] * back_, at[1] + along[1] * lane * gap + back[1] * back_); k++) back_ += lengthM;
-      return [along[0] * lane * gap + back[0] * back_, along[1] * lane * gap + back[1] * back_];
-    },
-  };
+  return placed(gap * (Math.max(lanes, Math.ceil(size / lanes)) + BANK_BACK_STEPS), size, i => {
+    const lane = (i % lanes) - (lanes - 1) / 2, row = Math.floor(i / lanes);
+    let back_ = row * gap;
+    for (let k = 0; k < BANK_BACK_STEPS && wet(at[0] + along[0] * lane * gap + back[0] * back_, at[1] + along[1] * lane * gap + back[1] * back_); k++) back_ += lengthM;
+    return [along[0] * lane * gap + back[0] * back_, along[1] * lane * gap + back[1] * back_];
+  });
 }
 
 /** The farthest two layouts' members stand from each other's places, m (for the time a regroup takes). */

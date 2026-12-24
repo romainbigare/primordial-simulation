@@ -32,6 +32,10 @@ export class Chases {
   private tracks = new Map<string, Track>();
   private scenes: Live[] = [];
   private tried = new Map<string, number>();
+  /** The census whose kills have all been looked at, its real time. */
+  private looked = -Infinity;
+  /** Grows when a scene starts or ends, or gives up a body: the bodies held are told by it. */
+  revision = 0;
   /** The ways home still to lay (walk-return.ts). */
   private homes: Return[] = [];
 
@@ -53,6 +57,7 @@ export class Chases {
     if (!tracks.length) return;
     for (const tr of tracks) this.tracks.set(tr.place, tr);
     this.scenes.push({ id, tracks });
+    this.revision++;
     this.homes.push(...homes);
     this.homes.sort((a, b) => a.dueS - b.dueS);
   }
@@ -67,10 +72,7 @@ export class Chases {
   }
 
   /** Member `rank` of `group` is in no scene any more (it died). */
-  release(group: WalkGroup, rank: number): void { this.tracks.delete(placeOf(group, rank)); }
-
-  /** The scenes held (a name of them, to tell a new layout of the bodies by). */
-  layout(): string { return this.scenes.map(s => s.id).join(','); }
+  release(group: WalkGroup, rank: number): void { if (this.tracks.delete(placeOf(group, rank))) this.revision++; }
 
   /** Whether the body at `place` is held by a scene (not by its group): the scene gives its key from when it starts to when it is dropped. */
   holds(place: string): boolean { return this.tracks.has(place); }
@@ -89,13 +91,12 @@ export class Chases {
 
   /** The scenes of the kills of `table`'s frame whose prey stand in the groups in view `groups` (the hunters come from the groups
    * near the prey, in view or not) that start at the next census after real time `t`: at most one is made at a time (it costs the ways it
-   * searches), and at most `SCENES_MOST` run. */
+   * searches), and at most `SCENES_MOST` run. A census's kills are read until all have been looked at, then no more till the next. */
   consider(table: Timetable, groups: WalkGroup[], nav: Nav, t: number): void {
-    for (const s of this.scenes) if (t > endOf(s) + DROP_AFTER_S) s.tracks.forEach(tr => { if (this.tracks.get(tr.place) === tr) this.tracks.delete(tr.place); });
-    this.scenes = this.scenes.filter(s => t <= endOf(s) + DROP_AFTER_S);
-    for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
-    if (this.scenes.filter(s => endOf(s) > t).length >= SCENES_MOST || !table.budget.open()) return;
     const start = Math.ceil(t / CENSUS_S) * CENSUS_S;
+    if (start === this.looked) return;
+    this.drop(t);
+    if (this.scenes.filter(s => endOf(s) > t).length >= SCENES_MOST || !table.budget.open()) return;
     for (const k of table.kills(groups)) {
       const square = k.sy * table.w + k.sx, prey = groups.find(g => g.square === square && g.slot === k.preyRow && k.preyRank >= g.ranks[0] && k.preyRank < g.ranks[1]);
       if (!prey) continue;
@@ -123,6 +124,17 @@ export class Chases {
       this.add(id, plan.tracks, plan.homes);
       return;
     }
+    this.looked = start;
+  }
+
+  /** Let go the scenes that ended a while before real time `t`, and the kills tried long ago. */
+  private drop(t: number): void {
+    const past = (s: Live) => t > endOf(s) + DROP_AFTER_S;
+    for (const s of this.scenes) if (past(s)) s.tracks.forEach(tr => { if (this.tracks.get(tr.place) === tr) this.tracks.delete(tr.place); });
+    const kept = this.scenes.filter(s => !past(s));
+    if (kept.length < this.scenes.length) this.revision++;
+    this.scenes = kept;
+    for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
   }
 
   /** Whether the body at `place` is in a scene still under way at `t`. */

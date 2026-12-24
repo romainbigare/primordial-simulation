@@ -91,7 +91,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   private listed: WalkGroup[] | null = null;
   private readonly byId = new Map<number, WalkGroup>();
   private signature = NaN;
-  private scenes = '';
+  private scenes = 0;
   /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
   private reading = false;
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares to hold all the walk's tiles (`NAV_TILES`): the picture is not whole then. */
@@ -278,7 +278,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   private track(groups: WalkGroup[], t: number): void {
     let word = groups.length;
     for (const g of groups) word = Math.imul(word, 31) + (g.id % 2147483647) + Math.imul(g.census.revision, 7) + (g.fading(t) ? 1 : 0) | 0;
-    const scenes = this.chases.any() ? this.chases.layout() : '';
+    const scenes = this.chases.revision;
     if (word === this.signature && scenes === this.scenes) return;
     this.signature = word;
     this.scenes = scenes;
