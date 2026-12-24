@@ -19,9 +19,9 @@ const FIRST_GROUPS = 64;
  * bodies their homes are judged by, and how far from its home a body of any of them may go (`roamM`, m). */
 export interface Lot { s: SquareSlot; company: Company; size: number; members: number; count: number; sq: number; bodies: [Body, Body]; roamM: number }
 
-/** The groups of slot `s`, among `slots` of its square, on land `open` (0 closed to 1 open). */
-export function lotOf(s: SquareSlot, slots: SquareSlot[], open: number): Lot {
-  const { company, size } = groupOf(s, open, preyOf(s, slots)), members = Math.max(s.top.was, s.top.is);
+/** The groups of slot `s` on land `open` (0 closed to 1 open). */
+export function lotOf(s: SquareSlot, open: number): Lot {
+  const { company, size } = groupOf(s, open, s.preyKg), members = Math.max(s.top.was, s.top.is);
   const body = (shape: number): Body => ({ kg: s.adultKg, lengthM: s.adultM * shape, standM: 0, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW });
   const roamM = s.range * HOME_ROAM_REACH + reachMostM(company, size, s.adultM * Math.max(...s.shapes));
   return { s, company, size, members, count: Math.ceil(members / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff, bodies: [body(s.shapes[0]), body(s.shapes[1])], roamM };
@@ -30,12 +30,6 @@ export function lotOf(s: SquareSlot, slots: SquareSlot[], open: number): Lot {
 /** The body an adult of group `k` of `lot` has where its home is judged: that of its animal, standing no height (no liquid at all
  * may lie over a home). */
 export const homeBody = (lot: Lot, k: number): Body => lot.bodies[drawsFirst(lot.s, lot.sq, k) ? 0 : 1];
-
-/** The heaviest prey, kg, that a taker of `s` can take among `slots` of its square: members of a slot that takes none, no heavier than
- * its strength times its own mass (none: 0). */
-function preyOf(s: SquareSlot, slots: SquareSlot[]): number {
-  return slots.reduce((most, o) => (o !== s && o.is > 0 && o.strength <= 0 && o.adultKg <= s.strength * s.adultKg ? Math.max(most, o.adultKg) : most), 0);
-}
 
 /** Whether group `k` of a slot whose draws are those of `sq` is drawn as the slot's first animal. */
 const drawsFirst = (s: Pick<SquareSlot, 'share'>, sq: number, k: number): boolean => (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share;

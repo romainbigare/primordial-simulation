@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, BAKED, ANIMALS } from './kit.mjs';
 
-const code = ['layout', 'data', 'fields', 'earth', 'animal-form', 'walk/walk-kinds'].map(plain).join('\n');
-const { pickOf, herdSize } = new Function('ANIMALS', `${code}\nreturn { pickOf, herdSize };`)(ANIMALS);
+const code = ['layout', 'data', 'fields', 'earth', 'map-camera', 'live-lod', 'animal-form', 'walk/walk-kinds'].map(plain).join('\n');
+const { pickOf, herdSize, drawnKind, lengthOf, seenAtClosest, MOST_PX_PER_M, SEEN_FROM_CSS_PX, LIBRARY } = new Function('ANIMALS', `${code}\nreturn { pickOf, herdSize, drawnKind, lengthOf, seenAtClosest, MOST_PX_PER_M, SEEN_FROM_CSS_PX, LIBRARY };`)(ANIMALS);
 /** The animals a kind is drawn as, by the herd its genes keep (walk-kinds.ts `herdSize`). */
 const pick = k => pickOf(k, herdSize({ adultKg: k.kg, ...k }));
 const name = k => BAKED[k][0];
@@ -81,7 +81,8 @@ test('a kind that takes no prey is never drawn as a hunter, and one that takes p
   for (let kg = 0.03; kg < 5000; kg *= 1.1) {
     const plant = pick(kind(kg, -0.5, 311, 0.5, -7.0)), prey = pick(kind(kg, -0.5, 311, 0.5, -9.0, 0.5));
     assert.ok([plant.first, plant.second].every(a => !HUNTERS.includes(name(a))), `${kg} kg of no strength: ${name(plant.first)}, ${name(plant.second)}`);
-    assert.ok([prey.first, prey.second].every(a => HUNTERS.includes(name(a))), `${kg} kg of strength: ${name(prey.first)}, ${name(prey.second)}`);
+    // (A hunter too small to be seen is drawn as one of the icons of its size, none of which hunts.)
+    if (drawnKind(kg)) assert.ok([prey.first, prey.second].every(a => HUNTERS.includes(name(a))), `${kg} kg of strength: ${name(prey.first)}, ${name(prey.second)}`);
   }
   for (const k of [kind(5, -0.5, 311, 0.4, -7.0), kind(60, -0.5, 311, 0.4, -7.0)]) assert.ok(!HUNTERS.includes(name(pick(k).first)));
   assert.ok(!HUNTERS.includes(name(pick(kind(5, -0.5, 311, 0.4, -9.0, 0)).first)), 'a strength of 0 takes no prey');
@@ -102,4 +103,21 @@ test('a kind that keeps a herd is drawn as an animal that feeds in herds, never 
   assert.ok(herdSize({ adultKg: 285, ...grazer }) > 100);
   assert.ok([herd.first, herd.second].every(a => name(a) !== 'grizzly'), `${name(herd.first)}, ${name(herd.second)}`);
   assert.equal(name(pickOf(grazer, 1).first), 'grizzly');
+});
+
+test('a kind is shown on the map from the size the eye sees at the closest zoom, by its size alone', () => {
+  const least = SEEN_FROM_CSS_PX / MOST_PX_PER_M, atLimit = (least / lengthOf(1)) ** 3;
+  assert.ok(seenAtClosest(least) && !seenAtClosest(least * 0.999));
+  assert.ok(drawnKind(atLimit * 1.001) && !drawnKind(atLimit * 0.999), `${atLimit} kg`);
+  // Just above the limit a kind is a small animal with sprites, just below it an animal of its icon alone.
+  for (const [kg, drawn] of [[atLimit * 1.01, true], [atLimit * 0.99, false], [0.3, true], [0.01, false]]) {
+    for (const k of [kind(kg, -1.0, 311, 0.4, -6.3), kind(kg, -1.0, 250, 0.0, -6.0), kind(kg, -0.5, 311, 0.4, -9, 1)]) {
+      const p = pick(k);
+      for (const a of [p.first, p.second]) assert.equal(ANIMALS.entries[a].cells > 0, drawn, `${kg} kg drawn as ${name(a)}`);
+    }
+  }
+});
+
+test('the animals that have sprites are those of a size that is shown, the others have an icon alone', () => {
+  for (const e of ANIMALS.entries) assert.equal(e.cells > 0, drawnKind(LIBRARY.find(a => a.name === e.name).kg), e.name);
 });

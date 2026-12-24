@@ -1293,6 +1293,7 @@
   },
   {
    "name": "lizard",
+   "sprites": false,
    "title": "Lizard",
    "author": "LostModels2025",
    "licence": "CC BY 4.0",
@@ -1334,6 +1335,7 @@
   },
   {
    "name": "mouse",
+   "sprites": false,
    "title": "Field Mouse",
    "author": "meewn",
    "licence": "CC BY 4.0",

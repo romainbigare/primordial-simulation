@@ -176,6 +176,7 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .akind small { color: var(--muted); font-size: 12px; }
 .akind button { height: 34px; margin-top: 10px; border: 0; border-radius: var(--r-sm); background: var(--hover); font-weight: 600; }
 .akind.on button { background: var(--accent); color: var(--on-accent); }
+.akind .unseen { min-height: 34px; margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 17px; }
 
 /* The Layers panel: the layer shown stays at the top; the layers are tiles, each a small picture of the layer. */
 .layergroup h3 { display: flex; align-items: center; gap: 6px; }

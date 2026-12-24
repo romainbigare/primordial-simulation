@@ -27,8 +27,9 @@ test('every animal stands and lies dead, its poses follow one another cell by ce
       assert.equal(frames[k * POSES.length + q], pose.frames, `${e.name} ${p}: frames`);
       if (pose.frames) { assert.equal(pose.first, next, `${e.name} ${p} begins where the one before ends`); next += pose.frames; }
     });
-    assert.equal(e.poses.stand.frames, 1, `${e.name} stands`);
-    assert.equal(e.poses.dead.frames, 1, `${e.name} lies dead`);
+    // (An animal with no sprites, an icon alone, has no pose.)
+    assert.equal(e.poses.stand.frames, e.cells ? 1 : 0, `${e.name} stands`);
+    assert.equal(e.poses.dead.frames, e.cells ? 1 : 0, `${e.name} lies dead`);
   });
 });
 

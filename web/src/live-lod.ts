@@ -1,10 +1,15 @@
 // The one level-of-detail table of the live layer: for the pixels a metre takes (and whether the page is a phone's), what the layers show.
 // The numbers that said it in each layer stand here, so the zoom at which a body shows, its legs step or its head sways is read in one place.
+import { MOST_PX_PER_M } from './map-camera';
 
 /** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's patch is under a thousandth of the ground). */
 const SHOWN_FAR_M = 40;
 /** A body is drawn where it is this many pixels long at least; under that it is not drawn. */
 export const SINGLE_FROM_PX = 0.6;
+/** A kind of animal has bodies on the map only where an adult is this many css px long at the closest zoom, at least. */
+export const SEEN_FROM_CSS_PX = 15;
+/** Whether a body `lengthM` m long can be seen on the map at all: at the closest zoom (map-camera.ts) it is `SEEN_FROM_CSS_PX` long at least. */
+export const seenAtClosest = (lengthM: number): boolean => lengthM * MOST_PX_PER_M >= SEEN_FROM_CSS_PX;
 /** While a body that steps is this many pixels long at least, its legs show. */
 const GAIT_FROM_PX = 12;
 /** A head end that sways, or the head that lifts through the frames of a grazing round, moves a pixel or more only where its body is this many pixels long at

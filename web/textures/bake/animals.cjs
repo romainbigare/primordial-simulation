@@ -17,6 +17,9 @@
 // so a texel at the edge is the cover's share of the colour, not a dark mix), its edge texels' straight colour first that of the solid texels beside them
 // (`premultiplied`), so a thin cover does not leave dark specks. A walk's cycle starts at the pose nearest the standing one (sprite.html `nearestStanding`).
 //
+// An entry with `sprites` false is a kind too small to be seen on the map (web/src/animal-form.ts `drawnKind`): only its standing pose is rendered, into OUT/icons/ for
+// `icons.py`, and it has no cells: it is in the library and the icons' sheet, not among the sprites.
+//
 // animals.json: { "entries": [ ... ] }, in the order of the cells; each entry: `name` (the library's,
 // web/src/animal-form.ts), `title`, `author`, `licence` (CC0 or CC BY 4.0), `source` (the URL), `file` (a glTF or GLB
 // model in MODELS), `length_m` (the real length, nose to rump, of the animal as it stands, m), `forward` (the way its
@@ -157,7 +160,7 @@ async function bakeAnimal(p, a) {
 }
 
 // Write animal `a`'s pack files (`bakeAnimal`'s `made`); the cost of each pack at each size: the texels of its cells' boxes, the sum of their widths and heights, and their number.
-function writePacks(a, made, poses) {
+function writePacks(a, made, poses, folder) {
   const cost = {};
   for (const pack of Object.keys(PACKS)) {
     const ranges = rangesOf(poses, pack), ks = ranges.flatMap(([first, n]) => Array.from({ length: n }, (_, j) => first + j));
@@ -167,7 +170,7 @@ function writePacks(a, made, poses) {
       const height = shelved(items), image = Buffer.alloc(4 * PACK_WIDTH * height);
       for (const it of items) for (let y = 0; y < it.size[1]; y++) made.pixels[it.k][s].copy(image, 4 * ((it.at[1] + y) * PACK_WIDTH + it.at[0]), 4 * y * it.size[0], 4 * (y + 1) * it.size[0]);
       const file = `${a.e.name}-${pack}-${s}.png`;
-      fs.writeFileSync(path.join(OUT, 'animals', file), png(PACK_WIDTH, height, image, tableChunk(made.frameOf(s), items)));
+      fs.writeFileSync(path.join(OUT, folder, file), png(PACK_WIDTH, height, image, tableChunk(made.frameOf(s), items)));
       // (The page adds the clear texels it leaves about a cell: texels + gap * edge + gap^2 * cells.)
       return [items.reduce((n, it) => n + it.size[0] * it.size[1], 0), items.reduce((n, it) => n + it.size[0] + it.size[1], 0), items.length];
     });
@@ -179,7 +182,7 @@ function writePacks(a, made, poses) {
   const list = JSON.parse(fs.readFileSync(listFile)).entries;
   const wanted = list.filter(e => (!only.length || only.includes(e.name)) && (fs.existsSync(path.join(MODELS, e.file)) || (console.log('missing', e.name, e.file), false)));
   if (!wanted.length) throw new Error('no animal to bake');
-  for (const d of ['animals', 'done']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
+  for (const d of ['animals', 'icons', 'done']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
   const server = await serve();
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1100, height: 1100 } });
@@ -210,7 +213,9 @@ function writePacks(a, made, poses) {
     // (Where `graze` has a `cycle`, the frames of the head-down pose: the grazing pose with each entry's own `t` (a clip's time) and `by` (the share of the turns of its bones and of its bend that is kept)
     // laid over it, the head in the grass first and each frame after it lifted more; the head right up is the standing pose.)
     const downs = down?.cycle ? down.cycle.map(({ t, by }) => ofStand({ ...down, cycle: undefined, ...(t === undefined ? {} : { t }), ...(by === undefined ? {} : { by }) })) : down ? [ofStand(down)] : [];
-    const sets = [[e.stand ?? null], downs, cycle(e.walk, near), cycle(e.run, 0), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
+    const iconOnly = e.sprites === false;
+    const sets = iconOnly ? POSES.map(n => (n === 'stand' ? [e.stand ?? null] : []))
+      : [[e.stand ?? null], downs, cycle(e.walk, near), cycle(e.run, 0), e.lie ? [{ ...ofStand(e.lie), lying: true, ...(e.lie.clip ? { inplace: true } : {}) }] : [], [{ ...(e.stand ?? {}), dead: true }]];
     const poses = sets.flat();
     const frame = known ? known.frame : await p.evaluate(([s, ps]) => window.animalFrame(s, ps), [base, poses]);
     const unit = e.length_m / frame.length, side_m = frame.side * unit;
@@ -223,10 +228,10 @@ function writePacks(a, made, poses) {
     fs.writeFileSync(kept, JSON.stringify(probes));
     const a = { e, frame, side_m, unit, cells, probeSide: PROBE };
     const made = await bakeAnimal(p, a), pose = posesOf(sets);
-    const cost = writePacks(a, made, pose);
+    const cost = writePacks(a, made, pose, iconOnly ? 'icons' : 'animals');
     const summary = {
-      name: e.name, length_m: e.length_m, graze: !!e.graze, sizes: made.sizes, cells: cells.length, poses: Object.fromEntries(POSES.map((n, k) => [n, pose[k]])),
-      packs: Object.fromEntries(Object.keys(PACKS).filter(k => cost[k]).map(k => [k, rangesOf(pose, k)])), cost,
+      name: e.name, length_m: e.length_m, graze: !!e.graze, sizes: made.sizes, cells: iconOnly ? 0 : cells.length, poses: Object.fromEntries(POSES.map((n, k) => [n, iconOnly ? { first: 0, frames: 0 } : pose[k]])),
+      packs: iconOnly ? {} : Object.fromEntries(Object.keys(PACKS).filter(k => cost[k]).map(k => [k, rangesOf(pose, k)])), cost: iconOnly ? {} : cost,
       side_m, foot: frame.foot, high: frame.height * unit, lie: (frame.lie * unit) || (frame.height * unit), dead: frame.dead * unit,
     };
     fs.writeFileSync(doneFile, JSON.stringify(summary));

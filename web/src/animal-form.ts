@@ -5,6 +5,9 @@
 // kind's animals are drawn as the best, each by its own draw, the rest as the next, so a kind that evolves from one animal
 // to the other passes through both animal by animal and never jumps. Only the animals whose sprites are baked
 // (`ANIMALS`, web/textures/animals.json, written by web/textures/bake/animals.cjs) can be drawn: with none, no single animal is.
+// A kind whose adults are too short to be seen at the closest zoom (`drawnKind`) has no bodies, signs or treks; the library's
+// animals of that size have no sprites, only an icon for the Animals panel (`cells` 0), and each side of that line is drawn
+// among the animals of its own side.
 // The animal's mass comes first: the departure of the kind's mass from an animal's has no cap, so a kind is drawn as an animal
 // near its mass, and its other genes only tell among the animals near it. A kind that keeps no heat of its own (its `keep`
 // under `COLD_BELOW_K`) is drawn among the animals that keep none (the reptiles), never as a mammal or a bird; one that takes
@@ -14,6 +17,7 @@
 // A drawn animal's size is its own mass's (`lengthOf`), never its library animal's: the library's length only gives the
 // shape's proportion (`shapeOf`).
 import { clamp, smooth } from './earth';
+import { seenAtClosest } from './live-lod';
 
 /** What the page reads of a slot of takers to tell its animal by: the living mass of an adult, kg, and its kind's genes: the
  * middle of the band of heights it searches, log10 m (`fauna::REACH`), the body temperature it keeps, K (`KEEP`), the
@@ -65,13 +69,13 @@ export const LIBRARY: Anchor[] = [
   { name: 'elephant', kg: 3500, feed_m: 2.0, keep: 311, coat: 0.0, fibre: 0.3, group: 15, cold: false, hunts: false },
 ];
 
-/** The animals whose sprites are baked (web/textures/animals.json, in the order of their cells, the shader's `animal_*`): the
- * library's name, the real length of the sprite's long axis, m, and, for each pose (`Pose` of walk-types.ts, by its name), the
+/** The animals the page holds (web/textures/animals.json, in the order of their cells, the shader's `animal_*`): the
+ * library's name, the real length of the sprite's long axis, m, the cells of its sprites (0: an icon only), and, for each pose (`Pose` of walk-types.ts, by its name), the
  * first frame of it and the frames it has (none: the model has no such pose, and the page draws the nearest it has). */
-declare const ANIMALS: { entries: { name: string; length_m: number; poses: Record<string, { first: number; frames: number }> }[] };
+declare const ANIMALS: { entries: { name: string; length_m: number; cells: number; poses: Record<string, { first: number; frames: number }> }[] };
 /** The head-down frames of animal `animal` (an index of the baked animals): a grazer's round plays them (members.wgsl); with one or none it sways instead. */
 export const headDownFrames = (animal: number) => ANIMALS.entries[animal].poses.head_down.frames;
-/** How many animals are baked (none: no single animal is drawn). */
+/** How many animals the page holds (none: no single animal is drawn). */
 export const baked = () => ANIMALS.entries.length;
 
 /** The body length of an animal of 1 kg, m: a body's length is this times its mass in kg to the power 1/3 (an animal
@@ -79,6 +83,8 @@ export const baked = () => ANIMALS.entries.length;
 export const BODY_LENGTH_M = 0.4;
 /** The body length of an animal of `kg` kg, m. */
 export const lengthOf = (kg: number) => BODY_LENGTH_M * Math.cbrt(kg);
+/** Whether a kind whose adults weigh `adultKg` kg is shown on the map: by its size alone (live-lod.ts `seenAtClosest`). */
+export const drawnKind = (adultKg: number): boolean => seenAtClosest(lengthOf(adultKg));
 
 /** The capacity of the gut to split walls of a taker of 1 kg and how fast it falls with the mass, log10 mol per kg living per
  * s and per decade (the starting kinds', worldgen/src/life/takers.rs: each splits the walls its mass takes a day). */
@@ -130,15 +136,16 @@ function shapeOf(k: number): number {
 }
 
 /** The animals of the baked order that `g`, a kind keeping a herd of `herd` members (walk-kinds.ts `herdSize`), is drawn as, none
- * where nothing is baked. A kind that keeps no heat of its own is drawn
- * among the baked animals that keep none, any other among those that keep it; within them, a kind that takes prey (`strength` over 0)
+ * where nothing is baked. The animals are those of the kind's side of the line of sight (`drawnKind`). A kind that keeps no heat
+ * of its own is drawn among the baked animals that keep none, any other among those that keep it; within them, a kind that takes prey (`strength` over 0)
  * among those that hunt, any other among those that do not. Where no baked animal is of the kind's whole sort, the sort loses its
  * hunting first, then its warmth (no cold animal baked), so a kind is drawn as some animal. */
 export function pickOf(g: Genes, herd: number): Pick | null {
   const baked = ANIMALS.entries.map(e => LIBRARY.find(l => l.name === e.name)!);
   if (!baked.length) return null;
-  const cold = coldBodied(g.keep), hunts = g.strength > 0;
-  const sorts = [baked.map(a => a.cold === cold && a.hunts === hunts), baked.map(a => a.cold === cold), baked.map(() => true)];
+  const cold = coldBodied(g.keep), hunts = g.strength > 0, seen = drawnKind(g.kg);
+  const side = baked.map(a => drawnKind(a.kg) === seen);
+  const sorts = [baked.map((a, k) => side[k] && a.cold === cold && a.hunts === hunts), baked.map((a, k) => side[k] && a.cold === cold), side, baked.map(() => true)];
   const of = sorts.find(sort => sort.some(Boolean))!;
   const scores = baked.map((a, k) => (of[k] ? scoreOf(a, g, herd) : -Infinity));
   const first = scores.indexOf(Math.max(...scores));

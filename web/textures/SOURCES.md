@@ -138,9 +138,11 @@ its model's file, title, author, licence and source, and its real length.
 `node bake/animals.cjs bake/animals.json MODELS OUT` writes `animals/*.png`, `strips.json`, `animals.json` (`textures/`) and
 `animals.wgsl` (`shaders/lib/`) to OUT; `python3 -I bake/icons.py OUT` the icons. An entry of the list is a
 glTF or GLB model (`file`, `forward`, the clips and `stride`, `fold`, `bones` and `bend` of its poses) with `name`, `title`, `author`, `licence`, `source`
-and `length_m`, the animal's real length from nose to rump.
+and `length_m`, the animal's real length from nose to rump. An entry with `sprites` false (a kind too small to be seen on
+the map, `web/src/animal-form.ts` `drawnKind`: the mouse and the lizard) has its standing pose rendered for its icon alone,
+into OUT/icons/, and no packs: it has no sprites on the page.
 
-`python3 -I bake/icons.py .` cuts `animal-icons.png` from these sprites: each animal standing, seen from the side, one
+`python3 -I bake/icons.py OUT` cuts `animal-icons.png` from these packs: each animal standing, seen from the side, one
 cell of 96 texels a side in a row, which the page draws on the herds' badges and the Animals panel's cards.
 
 | animal | model | author | licence | length |

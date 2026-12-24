@@ -9,7 +9,7 @@ const CELL_M = 2000, W = 8, MOST = 4096;
 /** One square of small animals that live alone, `n` of them. */
 const small = n => {
   const takers = takersOf([0, 0, 1, 1], [[0, n]], 0.4);
-  Object.assign(takers.cells[0].slots[0], { adultKg: 0.03, roamM: 18 });
+  Object.assign(takers.cells[0].slots[0], { adultKg: 0.2, roamM: 18 });
   return takers;
 };
 const table = (takers, nav = walk.OPEN_NAV, source = new Uint8Array(8), before = null) => walk.timetableFor(source, before, takers, W, 8, 0, CELL_M, nav, 100);
