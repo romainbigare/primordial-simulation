@@ -6,7 +6,7 @@
 // the uniforms of the marks of a list that reach it (`binds`, like the trails' book, trail-book.ts), and says which squares' marks were added or are gone (`changed`).
 import { BIND, BLOW_SEGS, MARK, MARK_PRINT, MARK_SCRAPE, MARK_WORDS } from './layout';
 import { type Draw, Uniforms } from './gpu';
-import { ORIGIN_STEP_M } from './field-window';
+import { ORIGIN_STEP_M, framedRect } from './field-window';
 import { overlaps, type Squares } from './plate-grid';
 import { plantRect } from './lattices';
 import type { MarkAsk } from './blow-types';
@@ -117,12 +117,11 @@ export class BlowBook {
     for (const b of was) if (!has.has(blowKey(b))) this.changed(blowSquares(b, cellM), false);
   }
 
-  /** The bindings of the marks `marks` of a version (lib/blows.wgsl): the uniforms' vec4s of those that reach the rectangle a draw covers, the count, then each mark's
-   * `BLOW_VEC4S`; the rectangle is of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`; null: none), so a plate's marks are those of its
-   * own place, whatever view it is drawn for. */
-  binds(marks: readonly Blow[], frame: number[] | null, px: [number, number]): Draw['binds'] {
+  /** The bindings of the marks `marks` of a version (lib/blows.wgsl): the uniforms' vec4s of those that reach the pixels `rect` (x, y, w, h) of the draw, the count, then each mark's
+   * `BLOW_VEC4S` (`frame`: field-window.ts `frameOf`; null: none), so a part of a plate has the marks of its own place, whatever view it is drawn for. */
+  binds(marks: readonly Blow[], frame: number[] | null, rect: readonly number[]): Draw['binds'] {
     const u = new Uniforms(1 + BLOW_VEC4S * BLOW_SEGS);
-    const reach = frame ? this.reaching(marks, [frame[0] + frame[4], frame[1] + frame[5], frame[0] + frame[4] + px[0] * frame[2], frame[1] + frame[5] + px[1] * frame[2]]) : [];
+    const reach = frame ? this.reaching(marks, framedRect(frame, rect)) : [];
     u.vec4(reach.length);
     for (const b of reach) {
       const x = b.at[0] * this.cellM, y = b.at[1] * this.cellM, hx = Math.floor(x / ORIGIN_STEP_M) * ORIGIN_STEP_M, hy = Math.floor(y / ORIGIN_STEP_M) * ORIGIN_STEP_M;

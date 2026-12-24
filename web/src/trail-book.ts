@@ -12,6 +12,7 @@ import { type Draw, Uniforms } from './gpu';
 import type { Line } from './line-list';
 import { pathLines } from './path-lines';
 import { addBox, type Squares } from './plate-grid';
+import { framedRect } from './field-window';
 import { plantRect } from './lattices';
 import { Priority, schedule } from './schedule';
 import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
@@ -78,7 +79,6 @@ export class TrailBook {
   /** What the lines of a built square would be built from now, and since when (ms) that has stood: a square is built again once it has stood `REBUILD_REST_S`. */
   private pending = new Map<number, { inputs: string; since: number }>();
   private task = 0;
-  private version = 0;
   private readonly history = new TrailHistory();
   /** The boxes of squares that legs changed since the last telling (`addBox`), and what each leg drew when last told (its trodden share to 8 bits and its width). */
   private due: Squares[] = [];
@@ -101,7 +101,7 @@ export class TrailBook {
   }
   /** Forget marks within an edited rectangle in metres, or the whole world. */
   clearHistory(box?: Box): void {
-    this.unwear(box); this.latestObserved = -Infinity; this.version++;
+    this.unwear(box); this.latestObserved = -Infinity;
     this.scheduleDue();
   }
   private unwear(box?: Box): void { for (const leg of this.history.clear(box)) this.tell(leg); }
@@ -119,7 +119,6 @@ export class TrailBook {
     this.dueTask = 0;
     const due = this.due;
     this.due = [];
-    if (due.length) this.version++;
     for (const box of due) this.changed(box);
   }
   /** The view and the size of a pixel now (none: not drawn yet), and whether the player's hand is off the map. */
@@ -143,24 +142,20 @@ export class TrailBook {
     if (table && !this.task) this.task = schedule.next(this.step, Priority.timer);
   }
 
-  /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */
-  contents(_share: number): string { return `${this.version}`; }
-
-  /** The bindings of the trails (lib/trail.wgsl): the uniforms' vec4s of the trails in the rectangle a draw covers, the count, then each segment's two (see `TRAIL_SEG_VEC4S`); the
-   * rectangle is of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`: its origin, the metres a pixel of the target and of the screen take, and where its first
-   * pixel lies; null: none), so a plate's trails are those of its own place, whatever view it is drawn for. */
-  binds(frame: number[] | null, px: [number, number], share: number): Draw['binds'] {
+  /** The bindings of the trails (lib/trail.wgsl): the uniforms' vec4s of the trails in the pixels `rect` (x, y, w, h) of the draw, the count, then each segment's two (see `TRAIL_SEG_VEC4S`;
+   * `frame`: field-window.ts `frameOf`; null: none), so a part of a plate has the trails of its own place, whatever view it is drawn for. */
+  binds(frame: number[] | null, rect: readonly number[]): Draw['binds'] {
     const u = new Uniforms(1 + TRAIL_SEG_VEC4S * TRAIL_SEGS);
     if (frame) {
-      const x0 = frame[0] + frame[4], y0 = frame[1] + frame[5], segs = this.segmentsIn([x0, y0, x0 + px[0] * frame[2], y0 + px[1] * frame[2]], frame[3], share);
+      const segs = this.segmentsIn(framedRect(frame, rect), frame[3]);
       u.vec4(segs.length / (4 * TRAIL_SEG_VEC4S));
       for (let k = 0; k < segs.length; k += 4) u.vec4(...segs.slice(k, k + 4));
     }
     return { [BIND.trails]: u.buffer };
   }
 
-  /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. (`view` is a plate's own rectangle, so no two views of a plate differ.) */
-  private segmentsIn(view: Box, seen: number, _blend: number): number[] {
+  /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. */
+  private segmentsIn(view: Box, seen: number): number[] {
     const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, found: { d: number; v: number[] }[] = [];
     for (const leg of this.history.near(view)) {
       const half = leg.width / 2;

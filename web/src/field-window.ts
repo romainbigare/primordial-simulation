@@ -34,6 +34,12 @@ export function frameOf(left: number, top: number, mpp: number, seen: number): n
   return [hx, hy, mpp, seen, x - hx, y - hy, 0, 0];
 }
 
+/** The rectangle (west, north, east, south, m) that the pixels `rect` (x, y, w, h) of a draw of `frame` (`frameOf`) lie on. */
+export function framedRect(frame: number[], rect: readonly number[]): [number, number, number, number] {
+  const x = frame[0] + frame[4] + rect[0] * frame[2], y = frame[1] + frame[5] + rect[1] * frame[2];
+  return [x, y, x + rect[2] * frame[2], y + rect[3] * frame[2]];
+}
+
 /** What the map draws: the Earth's colours, or a layer over them (its name, its ramp, and where it is of the
  * soil how it is drawn, `GROUND_LAYERS`; 0 not of the soil). */
 export interface MapLook { mode: 'earth' | 'layer'; layer: string; ramp: RGB[]; ground: number }

@@ -137,10 +137,10 @@ export class Vegetation implements GpuLayer {
     const x0 = Math.max(Math.round(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.round(Math.max(oy, 0) * d), c[1]);
     const x1 = Math.min(Math.round(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.round(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
-    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(v.blows, frame, px) });
+    const live = (frame: number[], rect: readonly number[]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, rect), ...this.blows.binds(v.blows, frame, rect) });
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: land.slopeRead(v.page.depth), land: {} };
     const frame = frameOf(ox * d, oy * d, mpp / d, mpp / seen), size = [marks.rect[2] * marks.mpp, marks.rect[3] * marks.mpp];
-    marks.land = { ...laws, ...live(frame, [W * d, H * d]) };
+    marks.land = { ...laws, ...live(frame, marks.rect) };
     // The tiles each shown lattice reads (at most two across and down), taken from the slots, and the blocks of them the draw reads.
     const reads = LATTICES.map((_, l) => {
       if (rec.shown[l] <= 0) return null;
@@ -176,14 +176,14 @@ export class Vegetation implements GpuLayer {
   }
 
   /** The bindings that decide blocks of tile `t` in `slot`: its own corner, over the ground the plates of its depth read (the page of its ground tiles), the fire and the prints as they stand over it. Null where its ground is not on the card. */
-  private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
+  private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], rect: readonly number[]) => Draw['binds']): Draw['binds'] | null {
     const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
     if (!ground.tiles.every(v.ground)) return null;
     this.tiles.store.slot(slot)!.ground = ground.tiles;
     const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land, slot);
     if (!laws) return null;
     const a = LATTICES[t.depth], cell: [number, number] = [t.x * TILE_CELLS, t.y * TILE_CELLS];
-    return this.marks.tileBinds(v.cover, t.depth, cell, this.tiles.origin(slot), this.tiles.felled(slot), land.slopeRead(page.depth), { ...laws, ...live(frameOf(-(cell[0] - BLOCK_CELLS), -(cell[1] - BLOCK_CELLS), a, a), [TILE_TEXELS, TILE_TEXELS]) }, detail);
+    return this.marks.tileBinds(v.cover, t.depth, cell, this.tiles.origin(slot), this.tiles.felled(slot), land.slopeRead(page.depth), { ...laws, ...live(frameOf(-(cell[0] - BLOCK_CELLS), -(cell[1] - BLOCK_CELLS), a, a), [0, 0, TILE_TEXELS, TILE_TEXELS]) }, detail);
   }
 
   /** Decide up to `limit` cells of `deciding` (deciding.ts `decideSome`). The cells decided. */

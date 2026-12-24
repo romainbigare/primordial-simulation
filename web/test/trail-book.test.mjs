@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 class Uniforms { constructor(n) { this.buffer = new Array(4 * n).fill(0); this.at = 0; } vec4(...v) { this.buffer.splice(4 * this.at++, v.length, ...v); return this; } }
-const { addBox, plantRect, PLANT_ASIDE_M, PLANT_NORTH_M } = new Function(`${['layout', 'ground-types', 'plate-grid', 'field-window', 'earth', 'kind_row', 'lattices'].map(plain).join('\n')}\nreturn { addBox, plantRect, PLANT_ASIDE_M, PLANT_NORTH_M };`)();
+const { addBox, framedRect, plantRect, PLANT_ASIDE_M, PLANT_NORTH_M } = new Function(`${['layout', 'ground-types', 'plate-grid', 'field-window', 'earth', 'kind_row', 'lattices'].map(plain).join('\n')}\nreturn { addBox, framedRect, plantRect, PLANT_ASIDE_M, PLANT_NORTH_M };`)();
 const waiting = [];
-const stubs = { Uniforms, addBox, plantRect, BIND: { trails: 43 }, TRAIL_SEGS: 64, PathClient: class {}, Priority: {}, schedule: { after: (_, f) => waiting.push(f) }, timed: (_, f) => f(), pathLines: () => [], PATH_SQUARES_MOST: 8, TRAIL_SHOWS: 1, beatenShare: v => 1 - Math.exp(-v / 200), bodyWidthM: b => b.lengthM * 0.25, trailInputs: () => '' };
+const stubs = { Uniforms, framedRect, addBox, plantRect, BIND: { trails: 43 }, TRAIL_SEGS: 64, PathClient: class {}, Priority: {}, schedule: { after: (_, f) => waiting.push(f) }, timed: (_, f) => f(), pathLines: () => [], PATH_SQUARES_MOST: 8, TRAIL_SHOWS: 1, beatenShare: v => 1 - Math.exp(-v / 200), bodyWidthM: b => b.lengthM * 0.25, trailInputs: () => '' };
 const { TrailHistory } = new Function('bodyWidthM', `${plain('trail-history')}\nreturn { TrailHistory };`)(stubs.bodyWidthM);
 stubs.TrailHistory = TrailHistory;
 const names = Object.keys(stubs);
@@ -20,13 +20,14 @@ const frameAt = (x, y, mpp) => [x, y, mpp, mpp, 0, 0];
 test('a plate reads the trails that lie in its own rectangle, whatever view it is drawn for', () => {
   const book = bookOf([trail(100, 100), trail(5000, 5000)]);
   book.sight = () => ({ view: [0, 0, 300, 300], mpp: 1 });
-  const one = book.binds(frameAt(0, 0, 1), [256, 256], 1)[43];
+  const one = book.binds(frameAt(0, 0, 1), [0, 0, 256, 256])[43];
   book.sight = () => ({ view: [4000, 4000, 9000, 9000], mpp: 20 });
-  const two = book.binds(frameAt(0, 0, 1), [256, 256], 1)[43];
+  const two = book.binds(frameAt(0, 0, 1), [0, 0, 256, 256])[43];
   assert.deepEqual(two, one, 'one look of a plate, two views, the same bytes');
   assert.equal(one[0], 1, 'the one trail inside');
   assert.equal(one[4], 100);
-  assert.equal(book.binds(null, [256, 256], 1)[43][0], 0, 'a look with no trails reads none');
+  assert.equal(book.binds(frameAt(0, 0, 1), [150, 150, 40, 40])[43][0], 0, 'a part of the plate away from it reads none');
+  assert.equal(book.binds(null, [0, 0, 256, 256])[43][0], 0, 'a look with no trails reads none');
 });
 
 const CELL = 2000;

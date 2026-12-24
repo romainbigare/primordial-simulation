@@ -39,12 +39,12 @@ function fixture({ live = true, ready = true, fields = null, mode = 'map' } = {}
     } : null,
     layer: { under() { return { cover: 'cover' }; } },
     fire: { groundBinds() { gpu.clobber(); return { fire: ++fireCount }; } },
-    trails: { binds(frame, size, share) { gpu.clobber(); return { trail: { frame, size, share } }; } },
+    trails: { binds(frame, rect) { gpu.clobber(); return { trail: { frame, rect } }; } },
     blows: { binds(marks, frame) { gpu.clobber(); return { blow: frame }; } },
     squaresOf() { return { binds() { gpu.clobber(); return { square: ++squareCount }; } }; },
   };
   const target = { into: 'colour', clear: [1, 2, 3, 4], clip: [0, 1, 8, 1], data: ['water', null, 'snow'] };
-  const reading = { cam: { s: 1, ox: -2, oy: -1 }, page: {}, reads: {}, moment: { share: 0.25 }, cover: {}, land: 7, fields };
+  const reading = { cam: { s: 1, ox: -2, oy: -1 }, page: {}, reads: {}, moment: { share: 0.25 }, cover: {}, land: 7, fields, part: [0, 0, 8, 3] };
   return { gpu, st, target, reading, events, draws, passes };
 }
 
@@ -61,7 +61,7 @@ test('one clipped MRT pass draws all visible copies with their own bindings', ()
   assert.deepEqual(lands.map(d => d.draw.least), [6, 6, 6]);
   assert.deepEqual(lands.map(d => d.draw.binds.land), [-2, 2, 6]);
   assert.deepEqual(lands.map(d => d.draw.binds.fire), [1, 2, 3]);
-  assert.deepEqual(lands.map(d => d.draw.binds.trail.size), [[2, 2], [4, 2], [2, 2]]);
+  assert.deepEqual(lands.map(d => d.draw.binds.trail.rect), [f.reading.part, f.reading.part, f.reading.part]);
   assert.deepEqual(lands.map(d => d.draw.binds.trail.frame[0]), [-2, 2, 6]);
   assert.ok(lands.every(d => d.pass === f.passes[0] && !d.blend && d.draw.binds.cover === 'cover'));
   assert.ok(f.passes.every(p => p.ended));

@@ -200,7 +200,7 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, [x, y, width] = d.part, clip = [x, y + d.rows, width, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: d.reads, moment: at, cover: d.cover, land: d.land, fields: d.fields, marks: d.blows }));
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: d.reads, moment: at, cover: d.cover, land: d.land, fields: d.fields, marks: d.blows, part: d.part }));
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   d.rows += count;
   return true;
