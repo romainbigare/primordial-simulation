@@ -7,15 +7,51 @@
 
 use super::transport::Drift;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::BTreeMap;
 use std::ops::Index;
 
+/// Places of a block of a `Layer`: a bit of a word each.
+const BLOCK: usize = 64;
+
 /// `len` numbers of which most are none, kept by the places that hold some (a relief's samples that something laid on or
-/// shaped are few): read as a list of `len` numbers (`get`, `Index`, `iter`), in the order of the places.
+/// shaped are few): read as a list of `len` numbers (`get`, `Index`, `iter`), in the order of the places. A number is
+/// found by the count of the places before it in its block (`Block`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layer {
     len: usize,
-    some: BTreeMap<u32, f64>,
+    blocks: Vec<Block>,
+}
+
+/// `BLOCK` places that follow each other: a bit for each that holds some, and their numbers in the order of the places.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Block {
+    holds: u64,
+    some: Vec<f64>,
+}
+
+impl Block {
+    /// Whether place `at` holds some, and how many of the places before it do.
+    fn find(&self, at: usize) -> (bool, usize) {
+        (self.holds >> at & 1 == 1, (self.holds & ((1 << at) - 1)).count_ones() as usize)
+    }
+    /// Place `at` holds `v` (none is kept as no place).
+    fn set(&mut self, at: usize, v: f64) {
+        match self.find(at) {
+            (true, q) if v == 0.0 => {
+                self.some.remove(q);
+                self.holds &= !(1 << at);
+            }
+            (true, q) => self.some[q] = v,
+            (false, q) if v != 0.0 => {
+                self.some.insert(q, v);
+                self.holds |= 1 << at;
+            }
+            _ => (),
+        }
+    }
+    /// The places that hold some, with what they hold, in order.
+    fn each(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        (0..BLOCK).filter(|&at| self.holds >> at & 1 == 1).zip(self.some.iter().copied())
+    }
 }
 
 impl Layer {
@@ -25,29 +61,38 @@ impl Layer {
     }
     /// It holds `n` numbers: the new ones none, those past `n` gone.
     pub fn resize(&mut self, n: usize) {
-        self.some.retain(|&k, _| (k as usize) < n);
+        self.blocks.resize(n.div_ceil(BLOCK), Block::default());
+        if let Some(last) = self.blocks.last_mut() {
+            let kept = n - (n - 1) / BLOCK * BLOCK;
+            last.some.truncate((0..kept).filter(|&at| last.find(at).0).count());
+            last.holds &= u64::MAX >> (BLOCK - kept);
+        }
         self.len = n;
     }
     /// Number `k`, none past its length.
     pub fn get(&self, k: usize) -> Option<&f64> {
-        (k < self.len).then(|| self.some.get(&(k as u32)).unwrap_or(&0.0))
+        (k < self.len).then(|| {
+            let block = &self.blocks[k / BLOCK];
+            let (holds, q) = block.find(k % BLOCK);
+            if holds {
+                &block.some[q]
+            } else {
+                &0.0
+            }
+        })
     }
     /// Number `k` is `v` (none is kept as no place).
     pub fn set(&mut self, k: usize, v: f64) {
         assert!(k < self.len, "number {k} of {}", self.len);
-        if v == 0.0 {
-            self.some.remove(&(k as u32));
-        } else {
-            self.some.insert(k as u32, v);
-        }
+        self.blocks[k / BLOCK].set(k % BLOCK, v);
     }
     /// Every number, in order.
     pub fn iter(&self) -> impl Iterator<Item = &f64> {
-        (0..self.len).map(|k| self.some.get(&(k as u32)).unwrap_or(&0.0))
+        (0..self.len).map(|k| &self[k])
     }
     /// The places that hold some, with what they hold, in order.
     pub fn some(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
-        self.some.iter().map(|(&k, &v)| (k as usize, v))
+        self.blocks.iter().enumerate().flat_map(|(b, block)| block.each().map(move |(at, v)| (b * BLOCK + at, v)))
     }
 }
 
@@ -216,6 +261,27 @@ impl<'de> Deserialize<'de> for Relief {
 #[cfg(test)]
 mod tests {
     use super::{Layer, Relief};
+
+    /// A layer reads as the plain list of its numbers after any run of numbers set, taken away and cut off, also over the
+    /// ends of its blocks.
+    #[test]
+    fn a_layer_reads_as_its_list() {
+        let (mut layer, mut list) = (Layer::default(), vec![0.0; 300]);
+        layer.resize(300);
+        for step in 0..2000usize {
+            let (k, v) = (step * 7919 % 300, (step % 5) as f64);
+            layer.set(k, v);
+            list[k] = v;
+        }
+        for n in [300, 193, 192, 70, 128] {
+            layer.resize(n);
+            list.resize(n, 0.0);
+            assert!(layer.iter().eq(&list), "{n} numbers");
+            assert!(layer.some().eq(list.iter().copied().enumerate().filter(|x| x.1 != 0.0)), "the places of {n} numbers");
+        }
+        layer.resize(0);
+        assert_eq!(layer, Layer::default());
+    }
 
     /// A relief saved and read again is the same, also where a list holds only none.
     #[test]
