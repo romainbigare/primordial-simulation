@@ -71,7 +71,9 @@ async function findScene(page, say) {
     await P.look(page, { x: MIDDLE, y: MIDDLE, mpp: FIND_MPP, share: 1, real: FIND_S });
     const kills = await page.evaluate(() => {
       const e = window.__ew, table = e.walkSource.walk(e.between.now().ms / 1000);
-      return table ? table.kills(e.walkSource.listed ?? []).map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
+      // (The kills of the whole map's cells: the walk itself takes up only those of the groups in view.)
+      const all = table?.cells.readings.now.takers.cells.flatMap(c => table.cells.cell(c.cell).kills);
+      return all ? all.map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
     });
     for (const k of kills) {
       // (The ground of a square is read when it is looked at; a square's groups stand only then.)
