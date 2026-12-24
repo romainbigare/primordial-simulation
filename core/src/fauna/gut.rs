@@ -17,6 +17,9 @@ pub(super) struct Gut {
     burn: (usize, f64),
     matter: Option<(usize, f64)>,
     unbuild: Option<(Reaction, f64)>,
+    /// What a mol of fuel and a mol of body matter free burnt, J (worked out once: the eating asks them of every layer)
+    fuel_j: f64,
+    matter_j: f64,
     /// The share of the cells of a layer that holds walls that chewing breaks (`Physics::chewed`)
     pub(super) chewed: f64,
     /// The share of its walls a gut splits when all its cells are open (`Physics::split_open`)
@@ -58,10 +61,13 @@ impl Gut {
         });
         let burn = (p.burn, has(&chem.reactions[p.burn].inputs, p.sub[FUEL]).unwrap_or(1.0));
         let matter = chem.matter_roles().map(|r| (r.1, has(&chem.reactions[r.1].inputs, p.sub[MATTER]).unwrap_or(1.0)));
+        let freed_by = |(k, per): (usize, f64)| -chem.dh(k) / per;
         Gut {
             split,
             burn,
             matter,
+            fuel_j: freed_by(burn),
+            matter_j: matter.map_or(0.0, freed_by),
             unbuild: chem.unbuild().map(|rx| {
                 let liquid = has(&rx.inputs, p.liquid).unwrap_or(0.0);
                 (rx, liquid)
@@ -71,12 +77,12 @@ impl Gut {
         }
     }
     /// What a mol of fuel frees burnt, J.
-    pub(super) fn fuel(&self, chem: &Chemistry) -> f64 {
-        -chem.dh(self.burn.0) / self.burn.1
+    pub(super) fn fuel(&self) -> f64 {
+        self.fuel_j
     }
     /// What a mol of body matter freed burnt, J (none without a burning of it).
-    pub(super) fn matter(&self, chem: &Chemistry) -> f64 {
-        self.matter.map_or(0.0, |(k, per)| -chem.dh(k) / per)
+    pub(super) fn matter(&self) -> f64 {
+        self.matter_j
     }
     /// The walls a gut of capacity `most` mol (a month's) splits of `took` (mol of life's parts), mol, no more than the
     /// key liquid `liquid` mol lets it split: no more than it took, slowed by what it took that slows the splitting
@@ -107,13 +113,11 @@ impl Gut {
     pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
         let split = self.splits(chem, p, took, (most, f64::INFINITY));
         let shut = self.shut(took, split, walled);
-        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel(chem)
-            + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter(chem)
-            + split * self.per_wall(chem)
+        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel() + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter() + split * self.per_wall()
     }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
-    pub(super) fn per_wall(&self, chem: &Chemistry) -> f64 {
-        self.split.map_or(0.0, |s| s.1 * self.fuel(chem))
+    pub(super) fn per_wall(&self) -> f64 {
+        self.split.map_or(0.0, |s| s.1 * self.fuel())
     }
 }
 
@@ -166,7 +170,7 @@ pub(super) fn digest(
     let unpaid = burn(chem, gut, (&sub, &mut f.mol[x]), left, b);
     (0..NP).filter(|&q| q != FUEL && q != MATTER).for_each(|q| b.dead[p.sub[q]] += took[q].max(0.0));
     let (change, matter) = (f.mol[x][STORE] - before, took[MATTER].max(0.0));
-    let balance = change * gut.fuel(chem) + matter * gut.matter(chem) - unpaid;
+    let balance = change * gut.fuel() + matter * gut.matter() - unpaid;
     Digested { unpaid: if energy > 0.0 { unpaid / energy } else { 0.0 }, matter, gained: change.max(0.0), balance }
 }
 
@@ -215,7 +219,7 @@ impl Gut {
         let per = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map_or(0.0, |q| q.1 as f64);
         let (matter_in, fuel_out) = (per(&rx.inputs, sub[BODY]), per(&rx.outputs, sub[STORE]));
         let work = c_copy * chem.subs[sub[BODY]].molar_mass * matter_in;
-        let net = fuel_out - work / self.fuel(chem);
+        let net = fuel_out - work / self.fuel();
         let gas = b.room(sub, &chem.reactions[self.burn.0]) * -chem.dh(self.burn.0) / work.max(1e-300);
         let units = (matter / matter_in).min(room / net.max(1e-300)).min(*liquid / per_liquid.max(1e-300)).min(gas);
         if net <= 0.0 || units <= 0.0 {
@@ -240,7 +244,7 @@ mod tests {
     /// amounts with no walls around them (prey) are all open to both.
     #[test]
     fn a_gut_frees_the_contents_of_walled_cells_as_far_as_chewing_and_splitting_open_them() {
-        let gut = Gut { split: None, burn: (0, 1.0), matter: None, unbuild: None, chewed: 0.2, opened: 0.5 };
+        let gut = Gut { split: None, burn: (0, 1.0), matter: None, unbuild: None, fuel_j: 0.0, matter_j: 0.0, chewed: 0.2, opened: 0.5 };
         let (mut took, mut walled) = ([0.0; NP], [0.0; NP]);
         (took[FUEL], took[MATTER], took[WALL]) = (3.0, 2.0, 5.0);
         (walled[FUEL], walled[MATTER]) = (3.0, 2.0);

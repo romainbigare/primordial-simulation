@@ -62,11 +62,11 @@ pub(super) struct Found {
 impl Found {
     /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for a gut
     /// `gut`, under `snow` m of soft solid: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
-    pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, gut: &Gut, snow: f64) -> Fodder {
+    pub(super) fn fodder(&self, gut: &Gut, snow: f64) -> Fodder {
         let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
         let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
-        let energy = per_kg(FUEL) * gut.fuel(chem) + per_kg(MATTER) * gut.matter(chem);
+        let energy = per_kg(FUEL) * gut.fuel() + per_kg(MATTER) * gut.matter();
         let (walls, over) = (per_kg(WALL), contract::above(snow, self.span));
         Fodder { frame, prey, energy, walls, kg: self.shown.kg, width: self.shown.width, span: self.span, snow, over }
     }
@@ -204,7 +204,7 @@ impl Reach {
 /// fuel (`Reach`; how many of them it can, `scheme`).
 pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
-    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(&w.chem, gut, snow)).collect();
+    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(gut, snow)).collect();
     let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b)).collect()).collect();
     let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
@@ -230,19 +230,7 @@ pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies
                     .collect()
             })
             .collect();
-    Reach {
-        stock,
-        breaking,
-        energy,
-        walls,
-        prey,
-        screen,
-        per_wall: gut.per_wall(&w.chem),
-        chewed: gut.chewed,
-        opened: gut.opened,
-        share,
-        kill,
-    }
+    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
 }
 
 /// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a

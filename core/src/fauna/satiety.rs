@@ -27,7 +27,7 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
             return 0.0;
         }
         let child = (g < FS).then(|| dec(f.genes[g][CHILD]));
-        let room = (ph.store_most * f.living_of(&mm, g) / mm[STORE] - f.mol[g][STORE]).max(0.0) * gut.fuel(chem) / days / b.n;
+        let room = (ph.store_most * f.living_of(&mm, g) / mm[STORE] - f.mol[g][STORE]).max(0.0) * gut.fuel() / days / b.n;
         ((b.heat(b.walking * b.busy / DAY, 1.0) + builds(w, b, (cost, adult(&f.genes[g % FS])), child)) * DAY + room)
             / (1.0 - ph.feeding_heat)
     })

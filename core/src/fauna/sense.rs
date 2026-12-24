@@ -96,7 +96,7 @@ pub fn sense(w: &mut World) {
         let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
         let fodder = if land > 0.0 && reach[i] {
             let snow = contract::place(w, i).snow;
-            take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&w.chem, &gut, snow)).collect()
+            take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&gut, snow)).collect()
         } else {
             Vec::new()
         };
@@ -111,9 +111,8 @@ pub fn sense(w: &mut World) {
         fodder: Vec::with_capacity(all.iter().map(|c| c.2.len()).sum()),
         slots: Vec::with_capacity(n),
         ranges: Vec::with_capacity(n),
-        per_wall: gut.per_wall(&w.chem),
-        fuel_kg: gut.fuel(&w.chem) / mm[FUEL],
-        ..Default::default()
+        per_wall: gut.per_wall(),
+        fuel_kg: gut.fuel() / mm[FUEL],
     };
     for (kg, threats, fodder, slots, ranges) in all {
         table.start.push(table.fodder.len() as u32);
