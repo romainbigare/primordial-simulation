@@ -1,6 +1,6 @@
-// The look of a body an edit killed (the cause of its key, web/src/body-types.ts), drawn by members.wgsl as every body is: from the
+// The look of a body an edit killed (the cause of its key, web/src/body-types.ts), drawn by lying.wgsl: from the
 // animals' own sprites in their dead pose (the animal lying on its side, web/textures/bake/animals.cjs), with the sprites' shade,
-// shadow and hiding by the trees' depth (lib/herd_marks.wgsl `animal_seen_in`, `hit_over`). A body that a blast broke lies thrown
+// shadow and hiding by the trees' depth (lib/herd_marks.wgsl, `hit_over`). A body that a blast broke lies thrown
 // down, a little dusty. One that burnt is charred (dark, with soot about it) and glows as embers do for a while after its fire's
 // front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that drowned floats on the flood's sheet (the Flood
 // look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water, its lower part under the
@@ -16,6 +16,12 @@ const AFLOAT_M = vec2f(0.03, 0.30);
 const SUBMERGED_SHARE = 0.55;
 const BOB_M = 0.012;
 const BOB_S = vec2f(3.0, 5.5);
+// The lowest edge of a body partly under liquid (`sunk_sprite`) is looked for with this many reads below a texel; the cover
+// below it (0..1, the share of those reads that are cover) over which the texel goes from hidden (the first) to shown (the
+// second); and how much darker the wet fur just over the cut is.
+const SUNK_TAPS = 4;
+const SUNK_EDGE = vec2f(0.5, 0.95);
+const SUNK_WET = 0.35;
 // Wet fur is darker, and the silt of a flood browner, by these shares of the colour, on a body in or just out of the flood.
 const WET_DARK = 0.30;
 const SILT_STAIN = 0.22;
@@ -124,9 +130,6 @@ fn stain_fill(len: f32, cause: i32) -> Fill {
 // How thick a body of animal `ent` and length `len` lies, m.
 fn dead_thick(ent: i32, len: f32) -> f32 { return animal_dead_high(ent) * len / animal_len(ent); }
 
-// A body in the air: its height over the ground, m, how far its picture is rolled about its middle (radians, 0 when it lands) and the seconds to its landing.
-struct Air { z: f32, roll: f32, left: f32 }
-
 // The body of animal `ent`, `len` m long, lying `angle`, in the air `air`: its box over its foot, m: the rolled picture (a circle about its middle, lifted) and
 // its shadow (the box it fills on the ground, shifted along the sun).
 fn dead_fill_air(ent: i32, len: f32, angle: f32, cause: i32, air: Air) -> Fill {
@@ -138,6 +141,27 @@ fn dead_fill_air(ent: i32, len: f32, angle: f32, cause: i32, air: Air) -> Fill {
   return fill_union(Fill(mid - vec2f(r), mid + vec2f(r)), Fill(rest.lo + shift, rest.hi + shift));
 }
 
+// The sprite of an animal whose lowest `sunk` m lie under liquid, seen at `q` m east and south of its foot: its cover is cut
+// that far up from the lowest edge of its silhouette (the liquid's own colour, already on the screen, shows through), the wet fur
+// above the cut a little darker.
+fn sunk_sprite(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> vec4f {
+  let s = sprite_at(q, len, ent, cell);
+  var seen = sprite_of(s, e);
+  if (sunk > 0.0 && seen.a > 0.0) {
+    // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
+    let down = sunk * MAP_VIEW.y / s.side;
+    var below = 0.0;
+    for (var k = 1; k <= SUNK_TAPS; k++) {
+      let at = vec2f(s.uv.x, min(s.uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
+      below += animal_texel(s.box, at, e / s.side, false).a / f32(SUNK_TAPS);
+    }
+    let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
+    seen.a *= 1.0 - under;
+    seen = vec4f(seen.rgb * (1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below)), seen.a);
+  }
+  return seen;
+}
+
 // The body of animal `ent` as seen at `q` m east and south of its foot, lying `angle`: its colour, cover and shade, the two nearest
 // headings baked blended by how near the angle is to each where `blend` (a body that turns). Its picture is read at `qs` and its shadow at `qh`
 // (the same place where it is on the ground), the shadow's edge at least `soft` m wide.
@@ -146,14 +170,14 @@ fn body_look(qs: vec2f, qh: vec2f, soft: f32, len: f32, e: f32, ent: i32, angle:
   let at = angle / step;
   let near = select(round(at), floor(at), blend);
   let ca = dead_cell(ent, near * step);
-  let sa = animal_sprite_in(qs, len, e, ent, ca, sunk);
-  let ha = animal_shadow_in(qh, len, e, ent, ca, soft);
+  let sa = sunk_sprite(qs, len, e, ent, ca, sunk);
+  let ha = animal_shadow(qh, len, e, ent, ca, soft);
   if (!blend) { return AnimalSeen(sa.rgb, sa.a, ha); }
   let share = at - near;
   if (share <= 0.0) { return AnimalSeen(sa.rgb, sa.a, ha); }
   let cb = dead_cell(ent, (near + 1.0) * step);
-  let sb = animal_sprite_in(qs, len, e, ent, cb, sunk);
-  let hb = animal_shadow_in(qh, len, e, ent, cb, soft);
+  let sb = sunk_sprite(qs, len, e, ent, cb, sunk);
+  let hb = animal_shadow(qh, len, e, ent, cb, soft);
   let wa = sa.a * (1.0 - share);
   let wb = sb.a * share;
   return AnimalSeen((sa.rgb * wa + sb.rgb * wb) / max(wa + wb, 1e-6), mix(sa.a, sb.a, share), mix(ha, hb, share));
@@ -296,7 +320,7 @@ fn crushed_mat(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, decay: f32, dra
   var fur = vec4f(0.0);
   for (var i = 0; i < 3; i++) {
     let at = mid + len * (way * (0.12 * (f32(i) - 1.0) + 0.05 * stain_noise(7.0 * p, draw, 14 + i)) + across * 0.03 * stain_noise(11.0 * p, draw, 17 + i));
-    let tap = animal_sprite_in(at + 0.02 * len * vec2f(stain_noise(23.0 * p, draw, 20 + i), stain_noise(23.0 * p + 9.0, draw, 23 + i)), len, e, ent, cell, 0.0);
+    let tap = animal_sprite(at + 0.02 * len * vec2f(stain_noise(23.0 * p, draw, 20 + i), stain_noise(23.0 * p + 9.0, draw, 23 + i)), len, e, ent, cell);
     fur += vec4f(tap.rgb * tap.a, tap.a);
   }
   let hide = select(TORN_HIDE, fur.rgb / max(fur.a, 1e-6), fur.a > 0.1) * CRUSH_DARK * 4.0;

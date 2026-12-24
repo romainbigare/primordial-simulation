@@ -32,7 +32,7 @@ const MEMBERS_FS = '@fragment fn fs(v: Walking) -> @location(0) vec4f {';
 const MEMBERS_COUNTED = `fn fs_drawn(v: Walking) -> vec4f {`;
 const MEMBERS_COUNT = `@fragment fn fs(v: Walking) -> @location(0) vec4f {\n  _ = fs_drawn(v);\n  return ${COLOUR};\n}\n`;
 
-/** The counted programs: `ground`, the ground's, `marks`, the marks', or `members`, the animals' (`members` has no count of its own in its
+/** The counted programs: `ground`, the ground's, `marks`, the marks', or `members`, the animals' and the lying bodies' (`members` has no count of its own in its
  * ground and marks: they draw black, and the bodies draw where the counts of the first two are). */
 export const PASSES = {
   ground: { land: `  return Out(vec4f((${COLOUR}).rgb, m.colour.a), motion_final.a, motion_final.b, m.snow);`, marks: MARKS_OUT },
@@ -76,11 +76,13 @@ export function costShaders(pass) {
     // The flames and smoke over the map are not counted: they draw nothing over the counts. The animals are counted only by their own
     // build, and draw nothing over the others'.
     for (const [file, out] of Object.entries(FIRE_OUT)) ed(file, out, out.startsWith('@fragment') ? '@fragment fn fs(v: Varying) -> @location(0) vec4f { return vec4f(0.0); }' : '  return vec4f(0.0);');
-    if (pass === 'members') {
-      ed('members.wgsl', MEMBERS_FS, MEMBERS_COUNTED);
-      writeFileSync(join(dir, 'members.wgsl'), readFileSync(join(dir, 'members.wgsl'), 'utf8') + MEMBERS_COUNT);
-    } else {
-      ed('members.wgsl', MEMBERS_IN, '@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking {\n  if (i < 4u) { return walking_none(); }\n  return member_vs(i, n);\n}');
+    for (const file of ['members.wgsl', 'lying.wgsl']) {
+      if (pass === 'members') {
+        ed(file, MEMBERS_FS, MEMBERS_COUNTED);
+        writeFileSync(join(dir, file), readFileSync(join(dir, file), 'utf8') + MEMBERS_COUNT);
+      } else {
+        ed(file, MEMBERS_IN, '@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking {\n  if (i < 4u) { return walking_none(); }\n  return member_vs(i, n);\n}');
+      }
     }
   });
 }

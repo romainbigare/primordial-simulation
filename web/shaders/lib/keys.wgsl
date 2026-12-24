@@ -1,5 +1,5 @@
 // The live rows' keys and where a key puts its body now, read by the programs of the bodies of the live map (members.wgsl,
-// thrown.wgsl, tree_leaves.wgsl).
+// lying.wgsl, thrown.wgsl, tree_leaves.wgsl).
 
 // The live row table: `KEY_TEXELS` texels a key (lib/rows.wgsl).
 @group(0) @binding(39) var keys: texture_2d<f32>;
@@ -19,6 +19,9 @@ fn key_at(row: u32) -> Key {
   let code = i32(d.y + 0.5);
   return Key(a.xy, a.zw, b.xy, b.z, b.w, c.x, c.y, c.z, c.w, d.x, code / ANIMAL_CODE, (code % ANIMAL_CODE) / CAUSE_CODE, code % CAUSE_CODE, d.z, d.w, f.x, f.y, f.z, f.w);
 }
+
+// A body in the air: its height over the ground, m, how far its picture is rolled about its middle (radians, 0 when it lands) and the seconds to its landing.
+struct Air { z: f32, roll: f32, left: f32 }
 
 // Where a key puts its body now: its foot on the ground, m from the screen's corner (the place is a map square and the metres into it, so a place far from the corner of the
 // map keeps its fine detail), its heading (unit vector east, south), the strides it has taken, the seconds into its key, and, a body in flight, the air it is in: its

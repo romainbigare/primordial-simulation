@@ -1,5 +1,6 @@
-// Every body of the live map, drawn by one layer: the living animals of the groups in view, the prey of the kills' scenes and the
-// bodies edits killed in one draw call (shaders/members.wgsl), the thrown trees among them by their own (sprite-trees.ts). Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
+// Every body of the live map, drawn by one layer, in this order: the bodies edits killed, which lie on the ground (shaders/lying.wgsl, drawn only where one is
+// listed), then the living, the animals of the groups in view and the prey of the kills' scenes (shaders/members.wgsl), each program's in the order of their slots,
+// and over them the thrown trees by their own programs (sprite-trees.ts). Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
 // the page's real clock (sprite-keys.ts); where it stands is a function of that clock alone. The layer owns the table and each body's slot in
 // it; what exists comes from `LiveSource`s (live-source.ts), each of which lists its bodies and makes a body's key when asked.
 //  - A list is made when a source says it can differ (`version`) or the zoom moved: the bodies that do not fit in the table (`rowsMost`) are
@@ -20,7 +21,7 @@ import { LiveBox, LiveItem, LiveSource, clearItems } from './live-source';
 import { RowStore, rowStore } from './live-rows';
 import { liveDiff, liveS } from './live-time';
 import { DueQueue } from './sprite-due';
-import { KEY_FLOATS, KeyLooks, keyLooks, nextGrazeS, swayRate } from './sprite-keys';
+import { KEY_FLOATS, KeyLooks, keyLies, keyLooks, nextGrazeS, swayRate } from './sprite-keys';
 import { ThrownTrees } from './sprite-trees';
 import { Pose } from './walk/walk-types';
 
@@ -81,6 +82,9 @@ export class SpriteLayer implements LiveLayer {
   private readonly block = new HerdBlock();
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
+  /** Whether a lying body is listed, and whether the program that draws it is made. */
+  private lies = false;
+  private liesShow = false;
   private readonly trees = new ThrownTrees();
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** What the bodies shown are doing (`scan`): the animals in view with the length of the longest and whether one runs, the fastest speed, m/s, the length of the
@@ -133,6 +137,7 @@ export class SpriteLayer implements LiveLayer {
   draw(p: Pass, _f: LiveFrame, trees: Texture): void {
     if (!this.shows) return;
     this.drawn.binds[BIND.treesTex] = trees;
+    if (this.liesShow) p.draw('lying', this.drawn, true);
     p.draw('members', this.drawn, true);
     this.trees.draw(p, { [BIND.treesTex]: trees });
   }
@@ -152,10 +157,11 @@ export class SpriteLayer implements LiveLayer {
     this.tell(view.nowS);
     this.sent = rows.flush(f.gpu, BYTES_MOST);
     this.scan(view, f.lod);
-    // (The program is made in its turn; the frames go on meanwhile, and it draws once it is.)
-    const missing = notMade(f.gpu, ['members']);
+    // (A program is made in its turn; the frames go on meanwhile, and it draws once it is.)
+    const missing = notMade(f.gpu, this.lies ? ['lying', 'members'] : ['members']);
     f.waiting.push(...missing);
-    this.shows = rows.live > 0 && !missing.length;
+    this.shows = rows.live > 0 && !missing.includes('members');
+    this.liesShow = this.lies && !missing.includes('lying');
     if (!this.shows) return;
     herdDraw(this.drawn, view.herd, view.laws, f.binds, this.block.write(view.herd.animals, view.slope, view.alpha), rows.texture, rows.reach);
     this.trees.prepare(f.gpu, this.drawn, f.waiting);
@@ -250,9 +256,11 @@ export class SpriteLayer implements LiveLayer {
     this.fastestMs = this.steppingM = this.swayMs = this.swayingM = this.grazingM = 0;
     this.nextGraze = Infinity;
     this.animated = false;
+    this.lies = false;
     for (let slot = 0; slot < rows.reach; slot++) {
       if (!this.used[slot]) continue;
       const row = rows.row(slot);
+      if (keyLies(row)) this.lies = true;
       if (row[12] <= 0 || row[11] < lod.bodyLeastM) continue;
       keyLooks(row, look);
       // (A tree's sprite is the plants', not an animal's: only the animals' are asked for. A body in the air moves its picture at every frame.)

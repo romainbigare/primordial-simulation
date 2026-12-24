@@ -96,7 +96,7 @@ export function groupOf(h: HerdScene, nav: Nav, origin: V2, side: number, second
   for (let k = 0; k < SEEDS_TRIED; k++) {
     const spec = specOf(h, kind, (h.seed ?? 1) + k, side);
     const census = new Census({ n: h.members, young: 0, leaving: 0, leavingWay: [0, 0], arriving: 0, arrivingWay: [0, 0] });
-    const g = new WalkGroup(spec, nav, home, 1, census, kind, new Budget(Infinity));
+    const g = new WalkGroup(spec, nav, home, RANGE_M, 1, census, kind, new Budget(Infinity));
     if (g.settle(CLOCK_S) && doesIn(g, h.does, CLOCK_S, CLOCK_S + seconds)) return g;
   }
   throw new Error(`no seed of ${SEEDS_TRIED} makes a herd of ${h.animal} that does \`${h.does}\` for ${seconds} s (give water, or a longer range)`);

@@ -1,8 +1,8 @@
-// The animals of the live map (web/src/sprite-layer.ts), drawn over the slow picture by the live layer (members.wgsl): each a sprite of
+// The animals of the live map (web/src/sprite-layer.ts), drawn over the slow picture by the live layer (members.wgsl the living, lying.wgsl the dead): each a sprite of
 // a real animal (web/src/animal-form.ts picks which, from the kind's genes; web/textures/bake/animals.cjs makes them with the
 // plants' camera and light: the animal as the map sees it, from the south and above, in the heading it goes, standing, grazing and
 // walking in a cycle of frames), standing on its foot as a plant does, in the shadow it casts as a plant's (models.wgsl `cast_of`).
-// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is a key of constant velocity on the page's real clock (web/src/sprite-keys.ts), played by members.wgsl. Where
+// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is a key of constant velocity on the page's real clock (web/src/sprite-keys.ts), played by them. Where
 // a thing stands is a map square and the metres into it (lib/live_view.wgsl), and its draw is worked out in metres from the screen's corner.
 
 struct Herds {
@@ -31,13 +31,6 @@ const SHADOW_TIP = 0.7;
 // The headings baked, around the compass: eight, of which the sprites hold the first five (north, north-east, east,
 // south-east, south), the rest the mirror of them.
 const HEADINGS = 8;
-// An animal partly under liquid (`animal_seen_in`): its lowest edge is looked for with this many reads below a texel; the cover
-// below it (0..1, the share of those reads that are cover) over which the texel goes from hidden (the first) to shown (the
-// second); and how much darker the wet fur just over the cut is.
-const SUNK_TAPS = 4;
-const SUNK_EDGE = vec2f(0.5, 0.95);
-const SUNK_WET = 0.35;
-
 // How dry the tile's ground `g` is: 1 dry, 0 under a pond's liquid an animal hides in (the ponds' level over the ground, as a
 // plant's foot reads it, land_state.wgsl `state_on`; the rivers' and floods' are not read).
 fn dry_of(g: Tiled) -> f32 {
@@ -83,47 +76,32 @@ fn animal_texel(b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
 // view (water.wgsl `MAP_VIEW`); its shadow is the cell's cover cast on the ground away from the sun as a plant's is
 // (models.wgsl `cast_of`, `cast_uv`), from `ANIMAL_STAND` of the animal's height.
 struct AnimalSeen { rgb: vec3f, a: f32, shade: f32 }
-fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen { return animal_seen_in(q, len, e, ent, cell, 0.0); }
-
-// The same of an animal whose lowest `sunk` m lie under liquid: its sprite's cover is cut that far up from the lowest edge of its
-// silhouette (the liquid's own colour, already on the screen, shows through), the wet fur above the cut a little darker. A lying
-// animal casts the shadow of its thickness, not of its standing height.
-fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> AnimalSeen {
-  let t = animal_sprite_in(q, len, e, ent, cell, sunk);
-  return AnimalSeen(t.rgb, t.a, animal_shadow_in(q, len, e, ent, cell, 0.0));
+fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
+  let t = animal_sprite(q, len, e, ent, cell);
+  return AnimalSeen(t.rgb, t.a, animal_shadow(q, len, e, ent, cell, 0.0));
 }
 
-// The sprite of an animal (`animal_seen_in`) seen at `q` m east and south of its foot: its colour and cover.
-fn animal_sprite_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> vec4f {
-  let scale = len / animal_len(ent);
-  let side = animal_side(ent) * scale;
-  let foot = animal_foot(ent);
-  let g = e / side;
+// Where the pixel `q` m east and south of an animal's foot falls in its cell: the cell's box, the place across its frame (0..1,
+// y down) and the metres the frame's side covers.
+struct SpriteAt { box: CellBox, uv: vec2f, side: f32 }
+fn sprite_at(q: vec2f, len: f32, ent: i32, cell: Cell) -> SpriteAt {
+  let side = animal_side(ent) * len / animal_len(ent);
   let flip = select(1.0, -1.0, cell.mirror);
-  let box = cell_box(ent, cell.k);
-  // (A cell whose pack is not loaded shows nothing.)
-  if (box.frame <= 0.0) { return vec4f(0.0); }
-  let uv = vec2f(flip * q.x / side + 0.5, foot + q.y / side);
-  let t = animal_texel(box, uv, g, true);
-  var seen = t;
-  if (sunk > 0.0 && t.a > 0.0) {
-    // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
-    let down = sunk * MAP_VIEW.y / side;
-    var below = 0.0;
-    for (var k = 1; k <= SUNK_TAPS; k++) {
-      let at = vec2f(uv.x, min(uv.y + down * f32(k) / f32(SUNK_TAPS), 1.0));
-      below += animal_texel(box, at, g, false).a / f32(SUNK_TAPS);
-    }
-    let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
-    seen.a *= 1.0 - under;
-    seen = vec4f(seen.rgb * (1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below)), seen.a);
-  }
-  return seen;
+  return SpriteAt(cell_box(ent, cell.k), vec2f(flip * q.x / side + 0.5, animal_foot(ent) + q.y / side), side);
 }
 
-// The shadow of an animal (`animal_seen_in`) on the ground at `q` m east and south of its foot, its edge blurred at least `soft` m wide: the cell's cover at the
+// The sprite's colour and cover at `s`, `e` m a pixel. (A cell whose pack is not loaded shows nothing.)
+fn sprite_of(s: SpriteAt, e: f32) -> vec4f {
+  if (s.box.frame <= 0.0) { return vec4f(0.0); }
+  return animal_texel(s.box, s.uv, e / s.side, true);
+}
+
+// The sprite of an animal seen at `q` m east and south of its foot: its colour and cover.
+fn animal_sprite(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> vec4f { return sprite_of(sprite_at(q, len, ent, cell), e); }
+
+// The shadow of an animal on the ground at `q` m east and south of its foot, its edge blurred at least `soft` m wide: the cell's cover at the
 // height its ground point stands at, laid along the sun's way.
-fn animal_shadow_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, soft_m: f32) -> f32 {
+fn animal_shadow(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, soft_m: f32) -> f32 {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
@@ -177,7 +155,7 @@ fn hit_over(hit: AnimalHit, p: vec2f, px: vec2f) -> vec4f {
 // What an animal's sprite and its shadow fill, m from its foot: the corner west and north, and the corner east and south.
 struct Fill { lo: vec2f, hi: vec2f }
 
-// The box animal `ent`'s cell `k` (mirrored where `mirror`), drawn `len` m long, fills (herd_marks.wgsl `animal_seen_in`): its sprite's own box (`cell_box`: the
+// The box animal `ent`'s cell `k` (mirrored where `mirror`), drawn `len` m long, fills (herd_marks.wgsl `animal_seen`): its sprite's own box (`cell_box`: the
 // texels its cover fills, not its whole frame), standing on its foot, and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's
 // end south, as far east, and half the cast's width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
 fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
