@@ -2,6 +2,7 @@
 import { unhalf, half } from './canopy';
 import { DAY_S } from './between';
 import type { SamplesOf } from './land-laws';
+import type { Box } from './gpu';
 
 /** A plume (drawing only: the core moves no currents in a body of liquid): what a river brings into standing liquid,
  * kg/s, is in the river's own water at its mouth, its discharge (no less than `MUD_Q_LEAST` m³/s): its load there, g/m³,
@@ -13,16 +14,15 @@ import type { SamplesOf } from './land-laws';
  * discharge makes it, and it shows the farther the more load it brings. */
 const MUD_Q_LEAST = 0.01, MUD_PLUME_MOST_G = 2e4, MUD_PLUME_DEEP_M = 1, MUD_PLUME_DAYS = 1, MUD_PLUME_MOST_M = 8000, MUD_CLEAR_G = 1;
 
-/** The window of samples a plume is laid in: rows from, to, columns from, to (all inclusive). */
-export type PlumeWindow = [number, number, number, number];
+/** A plume as it is laid: its mouth's column and row, the load there, g/m³, how far it falls by e, samples, how far it
+ * reaches, samples, and the box of samples it may be laid in. */
+export interface Plume { x: number; y: number; load: number; spread: number; reach: number; box: Box }
 
-/** Into the flows `out` (four half floats a sample, the load in the fourth), each plume's load (`MUD_PLUME_DAYS`) of
- * `plumes` (a sample, u32, and kg/s, f32, each: wasm/src/frames.rs `plumes`) where it is more than another's there; the
- * river's discharge at its mouth is read from `discharge`, `sampleM` is a sample's side, m. The window each is laid in
- * is pushed to `windows`. */
-export function layPlumes(out: Uint16Array, plumes: Uint8Array, discharge: Uint16Array, s: SamplesOf, sampleM: number, windows: PlumeWindow[]): void {
-  const view = new DataView(plumes.buffer, plumes.byteOffset, plumes.byteLength);
-  for (let p = 0; p + 8 <= plumes.byteLength; p += 8) {
+/** The plumes of `bytes` (a sample, u32, and kg/s, f32, each: wasm/src/frames.rs `plumes`); each river's discharge at its
+ * mouth is read from `discharge`, `sampleM` is a sample's side, m. */
+export function plumesOf(bytes: Uint8Array, discharge: Uint16Array, s: SamplesOf, sampleM: number): Plume[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out: Plume[] = [];
+  for (let p = 0; p + 8 <= bytes.byteLength; p += 8) {
     const k = view.getUint32(p, true), kg = view.getFloat32(p + 4, true), x = k % s.across, y = Math.floor(k / s.across);
     if (!(kg > 0) || k >= s.across * s.down) continue;
     // The river's discharge at its mouth: the most of the sample and those about it (under a body none runs).
@@ -32,14 +32,39 @@ export function layPlumes(out: Uint16Array, plumes: Uint8Array, discharge: Uint1
     const fall = Math.min(Math.sqrt((flow * MUD_PLUME_DAYS * DAY_S) / (Math.PI * MUD_PLUME_DEEP_M)), MUD_PLUME_MOST_M) / sampleM;
     // A plume narrower than a sample is its mean over the sample: its e-fold's area, 2π fall², over the sample's.
     // and is drawn falling by e over a sample at least, so no sample's square shows.
-    const mean = at * Math.min(1, 2 * Math.PI * fall * fall), spread = Math.max(fall, 1);
-    const r = Math.ceil(spread * Math.log(Math.max(mean / MUD_CLEAR_G, 1)));
-    const y0 = Math.max(0, y - r), y1 = Math.min(s.down - 1, y + r), x0 = Math.max(0, x - r), x1 = Math.min(s.across - 1, x + r);
-    windows.push([y0, y1, x0, x1]);
-    for (let j = y0; j <= y1; j++) {
-      for (let i = x0; i <= x1; i++) {
-        const d = Math.hypot(i - x, j - y), c = mean * Math.exp(-d / spread), t = 4 * (j * s.across + i) + 3;
-        if (d <= r && c > unhalf(out[t])) out[t] = half(c);
+    const load = at * Math.min(1, 2 * Math.PI * fall * fall), spread = Math.max(fall, 1);
+    const reach = Math.ceil(spread * Math.log(Math.max(load / MUD_CLEAR_G, 1)));
+    const x0 = Math.max(0, x - reach), y0 = Math.max(0, y - reach);
+    out.push({ x, y, load, spread, reach, box: [x0, y0, Math.min(s.across - 1, x + reach) - x0 + 1, Math.min(s.down - 1, y + reach) - y0 + 1] });
+  }
+  return out;
+}
+
+/** The boxes of the plumes of `was` and `now` that are not the same at the same place of the list. */
+export function plumesMoved(was: Plume[], now: Plume[]): Box[] {
+  const out: Box[] = [];
+  for (let i = 0; i < Math.max(was.length, now.length); i++) {
+    const a = was[i], b = now[i];
+    if (a && b && a.x === b.x && a.y === b.y && a.load === b.load && a.spread === b.spread) continue;
+    if (a) out.push(a.box);
+    if (b) out.push(b.box);
+  }
+  return out;
+}
+
+/** Into the box `box` of `out` (a half float a sample of a map `across` wide), each plume's load where it is more than
+ * another's there, and nothing elsewhere. */
+export function layPlumes(out: Uint16Array, plumes: Plume[], box: Box, across: number): void {
+  const [left, top, w, h] = box;
+  for (let j = top; j < top + h; j++) out.fill(0, j * across + left, j * across + left + w);
+  for (const p of plumes) {
+    const [x, y, wide, high] = p.box;
+    const x0 = Math.max(x, left), x1 = Math.min(x + wide, left + w), y1 = Math.min(y + high, top + h);
+    if (x1 <= x0) continue;
+    for (let j = Math.max(y, top); j < y1; j++) {
+      for (let i = x0; i < x1; i++) {
+        const d = Math.hypot(i - p.x, j - p.y), c = p.load * Math.exp(-d / p.spread), t = j * across + i;
+        if (d <= p.reach && c > unhalf(out[t])) out[t] = half(c);
       }
     }
   }
