@@ -1,9 +1,7 @@
 //! The scheme of the take (laws.md 3b): what a cell's eaters take of its layers over a month, by Holling's disk law in
 //! steps, each layer shared by the rates of the eaters and never overdrawn.
 
-use super::visible;
-use crate::fauna::gut::digested_per_kg;
-use crate::units::DAY;
+use super::diet::{Menu, Rate, Rooms};
 
 /// The steps of the month the take is found in: each short enough for the slots to switch to the next layer within days
 /// of one running out (a rule of the model).
@@ -44,54 +42,6 @@ pub struct Forage<'a> {
     pub opened: f64,
 }
 
-/// What an eater's members do at some stocks of the scheme: the fall a day of each layer's stock (k), its searching
-/// time, s a day per member, the walls its members take a s, mol a member (all at the share of the day it eats, `scheme`),
-/// and the share of its working time its members are out (`out`: that share of the day it eats).
-#[derive(Clone, Default)]
-struct Rate {
-    fall: Vec<f64>,
-    searching: f64,
-    walls: f64,
-    out: f64,
-}
-
-/// The rooms `rate` works in, one set for the whole scheme: what each layer meets, costs and holds for one eater, the
-/// diet and the order that ranks it, and the take of each layer a member makes.
-#[derive(Default)]
-struct Rooms {
-    meet: Vec<f64>,
-    handle: Vec<f64>,
-    energy: Vec<f64>,
-    each: Vec<f64>,
-    on: Vec<bool>,
-    order: Vec<usize>,
-}
-
-/// The layers an eater takes: the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976; Stephens and
-/// Krebs 1986). A layer is met `meet` kg a s of search and takes `handle` s a kg to break and holds `energy` J a kg that
-/// its member digests (gross: the heat of digesting it, `Physics::feeding_heat`, is the same share of every layer's, so it
-/// changes no ranking). Layers are ranked by their profit, energy over handling time, and taken from the best down
-/// while a layer's profit is more than the rate of the layers taken before it, Σ meet energy / (1 + Σ meet handle) J a s
-/// (Holling's disk law): a layer that pays less than that costs more of the time than it brings. A layer that holds
-/// nothing to digest is not taken; one that is not met adds nothing to the rate, and is taken as it is found. The
-/// `energy` of a layer is for the eater that ranks it: its walls count as far as its gut splits them (`scheme`).
-fn diet(rooms: &mut Rooms) {
-    let Rooms { meet, handle, energy, on, order, .. } = rooms;
-    let profit = |l: usize| energy[l] / handle[l].max(1e-300);
-    order.clear();
-    order.extend((0..meet.len()).filter(|&l| energy[l] > 0.0));
-    order.sort_by(|&a, &b| profit(b).total_cmp(&profit(a)));
-    let (mut gain, mut time) = (0.0, 1.0);
-    on.clear();
-    on.resize(meet.len(), false);
-    for &l in order.iter() {
-        if profit(l) <= gain / time {
-            break;
-        }
-        (on[l], gain, time) = (true, gain + meet[l] * energy[l], time + meet[l] * handle[l]);
-    }
-}
-
 /// What `scheme` finds: the kg each eater takes of each layer, and each eater's searching time and its time out eating, s a day
 /// per member.
 pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
@@ -99,7 +49,7 @@ pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
 /// What `eaters` take over `days` days of the `layers` on a cell of `area` m²: kg of each layer per eater, and each
 /// eater's searching time and its time out eating, searching and handling (`Rate::out` of its working time), s a day per
 /// member, in the mean over the steps; no law reads the time out eating (it is for the tape, `fauna::TakerDay`). Per
-/// member and day of layer l of its diet (`diet`; D its stock per m², w the share it reaches, h = breaking / chewing
+/// member and day of layer l of its diet (`Menu`; D its stock per m², w the share it reaches, h = breaking / chewing
 /// power its handling time a kg): I_l = T a w_l D_l /
 /// (1 + a Σ_k w_k D_k h_k) (Holling's disk law: a thin layer is slow to find, a thick one slow to chew); a layer out
 /// of the diet is met and chewed by no one, so as the layers that pay run low the diet widens within the month. A gut
@@ -116,80 +66,80 @@ pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
 /// the first), a resting member in its shelter being hard to find as the risk of a prey grows with its activity (Lima
 /// and Dill 1990; Werner and Anholt 1993), the hunters and the prey working in the same part of the day.
 pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved {
-    let (nl, step, stock) = (layers.stock.len(), days / SUBSTEPS as f64, layers.stock);
-    let mut s = stock.to_vec();
+    let (nl, step) = (layers.stock.len(), days / SUBSTEPS as f64);
+    let mut table = Table::new(eaters, layers, area);
+    let mut s = layers.stock.to_vec();
     let (mut taken, mut searching, mut eating) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()], vec![0.0; eaters.len()]);
-    let mut rooms = Rooms::default();
-    // What the members of eater `x` do at stocks `at`, its walls counting by the share `d`. An eater with no working
-    // time (the body of an empty group) takes and searches nothing, and all its members are out.
-    let mut rate = |x: &Eater, at: &[f64], d: f64, out: &[f64], into: &mut Rate| {
-        into.fall.clear();
-        if x.busy <= 0.0 {
-            into.fall.resize(nl, 0.0);
-            (into.searching, into.walls, into.out) = (0.0, 0.0, 1.0);
-            return;
-        }
-        let found = |l: usize| layers.prey[l].map_or(x.search, |e| x.hunt * visible(layers.screen[l], x.sight) * out[e]);
-        rooms.meet.clear();
-        rooms.meet.extend((0..nl).map(|l| found(l) * x.reach[l] * at[l] / area));
-        rooms.handle.clear();
-        rooms.handle.extend((0..nl).map(|l| layers.breaking[l] / x.chew.max(1e-300) + x.kill[l]));
-        rooms.energy.clear();
-        rooms.energy.extend(
-            (0..nl).map(|l| digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)),
-        );
-        diet(&mut rooms);
-        let Rooms { meet, handle, energy, each, on, .. } = &mut rooms;
-        let slow = 1.0 + (0..nl).filter(|&l| on[l]).map(|l| meet[l] * handle[l]).sum::<f64>();
-        each.clear();
-        each.extend((0..nl).map(|l| if on[l] { x.busy * found(l) * x.reach[l] / area / slow } else { 0.0 }));
-        let digested: f64 = (0..nl).map(|l| each[l] * at[l] * energy[l]).sum();
-        let full = if digested > x.most { x.most / digested } else { 1.0 };
-        into.walls = full * (0..nl).map(|l| each[l] * at[l] * layers.walls[l]).sum::<f64>() / DAY;
-        into.fall.extend(each.iter().map(|k| x.n * k * full));
-        (into.searching, into.out) = (full * x.busy / slow, full);
-    };
-    let mut rates = |at: &[f64], out: &[f64], into: &mut Vec<Rate>| {
-        into.resize_with(eaters.len(), Rate::default);
-        for (x, r) in eaters.iter().zip(into.iter_mut()) {
-            rate(x, at, 1.0, out, r);
-            if r.walls > x.gut {
-                rate(x, at, x.gut / r.walls, out, r);
-            }
-        }
-    };
-    let (mut start, mut r) = (Vec::new(), Vec::new());
+    let (mut start, mut r, mut middle) = (Vec::new(), Vec::new(), vec![0.0; nl]);
     let mut out = vec![1.0; eaters.len()];
     if layers.prey.iter().any(Option::is_some) {
-        rates(&s, &out, &mut r);
+        table.rates(&s, &out, &mut r);
         out = r.iter().map(|r| r.out).collect();
     }
-    let fall = |r: &[Rate], l: usize| r.iter().map(|e| e.fall[l]).sum::<f64>();
-    let mut middle = vec![0.0; nl];
     for _ in 0..SUBSTEPS {
-        rates(&s, &out, &mut start);
+        table.rates(&s, &out, &mut start);
         for l in 0..nl {
             middle[l] = s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0);
         }
-        rates(&middle, &out, &mut r);
+        table.rates(&middle, &out, &mut r);
         out.iter_mut().zip(&r).for_each(|(o, x)| *o = x.out);
         r.iter().enumerate().for_each(|(e, x)| searching[e] += x.searching / SUBSTEPS as f64);
         r.iter().zip(eaters).enumerate().for_each(|(e, (x, eater))| eating[e] += x.out * eater.busy / SUBSTEPS as f64);
-        for l in 0..nl {
-            let all = fall(&r, l);
-            if all <= 0.0 || s[l] <= 0.0 {
-                continue;
-            }
-            let got = s[l] * crate::math::one_minus_exp(all * step);
-            let mut left = got;
-            let last = (0..eaters.len()).rev().find(|&e| r[e].fall[l] > 0.0).unwrap_or(0);
-            for (e, x) in r.iter().enumerate().filter(|(e, x)| x.fall[l] > 0.0 && *e != last) {
-                let part = got * x.fall[l] / all;
-                (taken[e][l], left) = (taken[e][l] + part, left - part);
-            }
-            taken[last][l] += left.max(0.0);
-            s[l] -= got;
-        }
+        share_step(&r, step, &mut s, &mut taken);
     }
     (taken, searching, eating)
+}
+
+/// The eaters of the month and what each keeps for it (`Menu`), on their ground.
+struct Table<'a> {
+    eaters: &'a [Eater],
+    layers: &'a Forage<'a>,
+    area: f64,
+    menus: Vec<Menu>,
+    rooms: Rooms,
+}
+
+impl<'a> Table<'a> {
+    fn new(eaters: &'a [Eater], layers: &'a Forage<'a>, area: f64) -> Table<'a> {
+        let menus = eaters.iter().map(|x| Menu::new(x, layers)).collect();
+        Table { eaters, layers, area, menus, rooms: Rooms::default() }
+    }
+
+    /// What each eater does at stocks `at`, the prey out as `out` says, into `into`: first with its walls counted in full,
+    /// and where its members would then take more walls than its gut splits, again with that share of them.
+    fn rates(&mut self, at: &[f64], out: &[f64], into: &mut Vec<Rate>) {
+        into.resize_with(self.eaters.len(), Rate::default);
+        let ground = (self.layers, self.area);
+        for ((x, menu), r) in self.eaters.iter().zip(&mut self.menus).zip(into.iter_mut()) {
+            menu.rate(x, ground, (at, 1.0, out), (&mut self.rooms, r));
+            if r.walls > x.gut {
+                menu.rate(x, ground, (at, x.gut / r.walls, out), (&mut self.rooms, r));
+            }
+        }
+    }
+}
+
+/// The fall a day of layer `l`'s stock by all the eaters' rates `r`.
+fn fall(r: &[Rate], l: usize) -> f64 {
+    r.iter().map(|e| e.fall[l]).sum::<f64>()
+}
+
+/// A step of `step` days at the rates `r`: each layer of stock `s` falls, and its eaters take what it loses by their parts
+/// of its fall, into `taken`.
+fn share_step(r: &[Rate], step: f64, s: &mut [f64], taken: &mut [Vec<f64>]) {
+    for l in 0..s.len() {
+        let all = fall(r, l);
+        if all <= 0.0 || s[l] <= 0.0 {
+            continue;
+        }
+        let got = s[l] * crate::math::one_minus_exp(all * step);
+        let mut left = got;
+        let last = (0..r.len()).rev().find(|&e| r[e].fall[l] > 0.0).unwrap_or(0);
+        for (e, x) in r.iter().enumerate().filter(|(e, x)| x.fall[l] > 0.0 && *e != last) {
+            let part = got * x.fall[l] / all;
+            (taken[e][l], left) = (taken[e][l] + part, left - part);
+        }
+        taken[last][l] += left.max(0.0);
+        s[l] -= got;
+    }
 }

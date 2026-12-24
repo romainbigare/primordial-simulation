@@ -1751,7 +1751,7 @@ its own mass):
   that counts walls in full): a layer rich in walls does not rank high, and does not set a high rate that shuts out the
   soft layers, for a gut that cannot split them. The layers are ranked by profit e / h and taken from the best down while
   a layer's profit is more than the rate of those taken before it, Σ a w D e / (1 + Σ a w D h) J a s (Holling's disk
-  law); a layer out of the diet is met and chewed by no one. The ranking is made at every step, so as the layers that pay
+  law); a layer out of the diet is met and chewed by no one. The diet is chosen at every step, so as the layers that pay
   run low the diet widens within the month: a member leaves the frame (b ≈ 80 kJ a kg, against 3 to 10 for leaves) while
   leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
