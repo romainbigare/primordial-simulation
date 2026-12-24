@@ -54,7 +54,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     };
     // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
     let layers = if area > 0.0 { take::layers(w, i, d.at(i), take::hunts(&d.at(i).fauna)) } else { Vec::new() };
-    let reach = take::reachable(w, i, (p, gut), &layers, &bodies);
+    let reach = take::reachable(w, i, gut, &layers, &bodies);
     let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
     let (mut plan, at_full) = liquids(w, p, (i, &bodies), (&layers, &reach, &most), &found);
@@ -231,7 +231,7 @@ fn liquids(
     let (full, searching) = (&at_full.0, &at_full.1);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> =
-        layers.iter().map(|f| f.shown.mol[p.sub[MATTER]] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
+        layers.iter().map(|f| f.shown.parts[MATTER] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
     let afoot: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
     let thirsts: [Thirst; GROUPS] =
         std::array::from_fn(|x| Thirst::of(&bodies[x], afoot[x], (dt, lv), full[x].iter().zip(&wet).map(|(k, l)| k * l).sum()));

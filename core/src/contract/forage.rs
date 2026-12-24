@@ -15,12 +15,12 @@ pub(crate) struct Crown {
     pub(crate) width: f64,
 }
 
-/// A layer of a cell as a taker sees it: mass, kg, what it holds of each substance, mol,
+/// A layer of a cell as a taker sees it: mass, kg, what it holds of each of life's parts (`Parts::sub`), mol,
 /// the energy to break it, J, and the width of its group's main stems, m (frame only).
 #[derive(Clone, Debug)]
 pub struct Shown {
     pub kg: f64,
-    pub mol: Mols,
+    pub parts: [f64; NP],
     pub breaking: f64,
     pub width: f64,
 }
@@ -62,13 +62,13 @@ pub fn shown(w: &World, i: usize, cell: &Cell, layer: Layer) -> Option<Shown> {
     if layer == Layer::Seeds {
         return Some(cell.cover.shown_lying(&w.chem, &w.cfg.phys, &p, above(snow, (0.0, 0.0))));
     }
-    let mut total = Shown { kg: 0.0, mol: Mols::zero(w.chem.ns()), breaking: 0.0, width: 0.0 };
+    let mut total = Shown { kg: 0.0, parts: [0.0; NP], breaking: 0.0, width: 0.0 };
     for (part, crown) in layers(&crowns(w, i, cell, &p)) {
         if layer == Layer::Cover || layer == part {
             let stock = crown_stock(w, cell, &p, crown, matches!(part, Layer::Frame(..)), snow);
             total.kg += stock.kg;
             total.breaking += stock.breaking;
-            total.mol.iter_mut().zip(&stock.mol).for_each(|(to, from)| *to += from);
+            total.parts.iter_mut().zip(&stock.parts).for_each(|(to, from)| *to += from);
             if layer == part {
                 total.width = stock.width;
             }
@@ -169,7 +169,7 @@ pub(crate) fn take_forage<'a>(w: &World, d: &mut Chunk, i: usize, wants: impl In
         match layer {
             Layer::Soft(x, g) | Layer::Frame(x, g) => {
                 let amounts: [f64; NP] = std::array::from_fn(|q| {
-                    let cut = (share * stock.mol[p.sub[q]]).min(left[x][q].max(0.0));
+                    let cut = (share * stock.parts[q]).min(left[x][q].max(0.0));
                     left[x][q] -= cut;
                     gone[x][g][q] += cut;
                     bite.mol[p.sub[q]] += cut;

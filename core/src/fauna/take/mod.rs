@@ -7,7 +7,7 @@
 
 use super::body::Body;
 use super::gut::{digested_per_kg, split_share, Gut};
-use super::{mm, sub, Fauna, BODY, FS, GROUPS, STRENGTH};
+use super::{mm, sub, Fauna, BODY, FS, GROUPS, STORE, STRENGTH};
 use crate::contract::{self, Layer, Shown};
 use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
 use crate::mols::Mols;
@@ -60,12 +60,12 @@ pub(super) struct Found {
 }
 
 impl Found {
-    /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for life of parts `p` and
-    /// a gut `gut`: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
-    pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, (p, gut): (&Parts, &Gut)) -> Fodder {
+    /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for a gut
+    /// `gut`: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
+    pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, gut: &Gut) -> Fodder {
         let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
-        let per_kg = |q: usize| self.shown.mol[p.sub[q]].max(0.0) / self.shown.kg;
+        let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
         let energy = per_kg(FUEL) * gut.fuel(chem) + per_kg(MATTER) * gut.matter(chem);
         Fodder { frame, prey, energy, walls: per_kg(WALL), kg: self.shown.kg, width: self.shown.width, span: self.span }
     }
@@ -147,7 +147,9 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> V
             let mass = f.living_of(&mm, g) / f.n[g];
             let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
             let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
-            Found { source, shown: Shown { kg, mol, breaking, width: 0.0 }, span: (0.0, 0.0) }
+            let mut parts = [0.0; NP];
+            (parts[FUEL], parts[MATTER]) = (f.mol[g][STORE], f.mol[g][BODY]);
+            Found { source, shown: Shown { kg, parts, breaking, width: 0.0 }, span: (0.0, 0.0) }
         })
         .collect()
 }
@@ -187,12 +189,11 @@ impl Reach {
     }
 }
 
-/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`), for a gut `gut`
-/// of life's parts `p`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into
+/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`), for a gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into
 /// fuel (`Reach`; how many of them it can, `scheme`).
-pub(super) fn reachable(w: &World, i: usize, (p, gut): (&Parts, &Gut), layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
+pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
-    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(&w.chem, (p, gut))).collect();
+    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(&w.chem, gut)).collect();
     let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b, snow)).collect()).collect();
     let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
