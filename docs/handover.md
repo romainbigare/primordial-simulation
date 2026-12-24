@@ -997,6 +997,14 @@ limits the work on every card. A hidden page, a held clock or a dry view needs n
 
 The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
 
+**The flows follow the core's frame** (`web/src/land-flows.ts`, `land-frames.ts`): what a frame says changed is made
+again, the rest stays. The samples are cut into blocks of 16 x 16. A new discharge marks the blocks of the samples that
+differ; a flood, a course under way and the plumes mark where they were and where they are. The marked blocks are made,
+and a month marks them all. When a frame arrives, the frame before takes the latest where the two may differ. What
+edits moved is written into the latest at once. The most discharge about each sample (`land-near.ts`) is kept for each
+of the two frames: made where the latest changed, and brought down with it. It is a running maximum (van Herk 1992;
+Gil and Werman 1993), so its cost does not grow with how far about a sample it looks.
+
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),
 the kinds of cover (`kinds_before.ts`: each kind of the latest laid against its own in the frame before, by its slot in
