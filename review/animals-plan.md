@@ -132,7 +132,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D1b, D2 |
+| Core (Rust) | D2; D1b if the owner says yes |
 | Page | C1, C2, C3, C4 |
 
 ---
@@ -212,16 +212,26 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### D1b. How far the young go (a study, no law changes)
+### D1b. The young leave home (Rust, laws, waits for the owner's choice)
 
-**The question.** Today the young of a mouse and of a hunter both go as far as seeds do. Real mammals go some times the width of their home range. The trial (7 times, all young)
-gave three times more seen land, but the 60 kg hunters became uncertain.
+**What the study found** (six seeds, 60 years; branch `wip/animals-d1b`, never merged). Today 8 % of the young change cell and half of them go under 51 m, the same for every
+kind. The measured rule is a median of 7 times the width of the home range (Bowman, Jaeger and Fahrig 2002, read only in search summaries). Not all young leave: 0.4 (eaters of
+plants) and 0.6 (hunters) are a judgement from a few species, not a measured rule.
 
-**Steps.** On top of D1. (1) What share of the young leaves, and how far, by mass, for eaters of plants and for hunters: measured numbers with their sources; say which were
-read only in a summary. (2) The front of a kind that spreads into empty land, km a year, against measured ones. (3) Runs of the six seeds with the share that leaves, and with the
-distance, each alone. (4) Why far-going young hurt the 60 kg hunters: too few to meet, or young lost on land that cannot feed them? (5) What the 5 kg hunter needs, if it shows.
+| | Today | Distance alone | Distance and share |
+|---|---|---|---|
+| Land with an animal one can see, year 40 | 28 to 31 % | 61 to 62 % | 43 to 46 % |
+| 60 kg hunter alive at year 60, runs | 15 of 18 | 7 of 12 | 10 of 12 |
+| 400 kg kind at year 60, members | 80 to 176 | 38 to 56 | 33 to 37 |
+| 3 kg kind, 1000 or more at year 60, runs | 1 of 18 | 4 of 12 | 6 of 12 |
 
-**Done when.** The owner has a page of numbers and one advice. **Never** a number set so that a run looks nice.
+Far-going young thin the prey: where the hunters live it falls from 11.8 to 6.3 t a km² with the distance alone, so fewer hunters can hold a range, and one without a range has no young.
+
+**If the owner says yes.** Distance and share together, never the distance alone. A maturing young leaves with a chance, jumps by a kernel whose median is 7 times the width of its
+own range, and stays home where the point is not land. One rule for every kind: no branch on hunter or eater, so the share is one number or a gene, and that form needs its own six
+seeds before it is merged. Then the owner's world.
+
+**Open.** The 3 kg kind starves even with no hunters: it covers about 94 % of its need. Why it cannot pay the rest is not known.
 
 ---
 
