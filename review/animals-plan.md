@@ -128,33 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B4 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3 and B1 to B5 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
 | Core (Rust) | D1, D1b, D2 |
-| Page | B5, B6, C1, C2, C3, C4 |
-
----
-
-### B5. A lighter drawing program for living animals (shaders, medium)
-
-**Why.** Living animals, dead bodies, people and huts share one program, `members.wgsl`. It carries about 40 library files. On the iPhone the size of the program sets the speed, so each pixel of a living deer pays for burns, floating and flight.
-
-**The new idea.** *One program for living bodies, one for lying bodies.* The rows, the block of numbers and the order from north to south stay as they are.
-
-**Files.** `web/shaders/members.wgsl`, `web/shaders/lib/{animals,herd_marks,body_marks,swarm}.wgsl`, `web/src/sprite-layer.ts`, the list of programs.
-
-**Steps**
-1. Measure first: `npm run look -- bench web/look/bench/herd-graze.json OUT --cost yes`, and the same for `cows-close`, `dead`, `zoo`, `people`. Write the length of the program and the cost of a pixel.
-2. Split it: living (animals, people) and lying (the dead, thrown trees). Find where huts fit better.
-3. Order: today one draw call sorts all by their row. With two calls a dead body may be over a living one or under it. A lying body is on the ground, so draw the lying first. Look at pictures of a hunter that eats. If one looks wrong, stop and tell the lead.
-4. In the living program, find what a small body does not need (under about 24 real pixels: the soft shadow's extra reads, the sunk legs). Leave it out by the size the vertex stage already knows, only if the pictures stay the same.
-5. The lying program is asked for only when a lying body is listed.
-
-**Do not** add a second canvas, a second table of rows or a second clock.
-
-**Done when.** The living program is at least 25 % shorter, and same picture in all five scenes. If the first split gives under 10 %, stop and report; do not go on with small cuts.
+| Page | B6, C1, C2, C3, C4 |
 
 ---
 
