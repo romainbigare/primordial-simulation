@@ -128,11 +128,11 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B6 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D1, D1b, D2 |
+| Core (Rust) | D1b, D2 |
 | Page | C1, C2, C3, C4 |
 
 ---
@@ -209,36 +209,6 @@ P0, A1, A2, A3 and B1 to B6 are merged; their sections are deleted. Two lanes, o
 **Checks.** `animals-panel` in the picture tool on a phone size. Each button ten times in a row on the year 25 world.
 
 **Done when.** From a press to a visible hunt or drink: under 10 seconds in 9 of 10 tries at year 25.
-
----
-
-### D1. The walk and the gut, repaired (Rust, laws)
-
-**The owner decided:** repairs 1 and 2 now; repair 3 is studied first (D1b). The study of six seeds found the causes; its code and scripts are on the
-branch `wip/animals-d1` (`study/d1/`), which is never merged.
-
-**Repair 1. The walk crosses a border at its true rate.** Today the law weighs a step by the way between the middles of two cells, as if every member
-stood in the middle of its cell. A step of 390 m to a middle 2 km away has almost no weight, so a kind of 60 kg never leaves.
-- *The idea.* The members stand all over their cell. A wandering of spread σ a hop (each way across the map) is a spreading of D = σ² / 2 a hop, so the share of
-  cell a that crosses its border to cell k in a hop is r_k = D · width / (dist · area of a). `Level` holds `width`, `dist` and `area`. In a hop the share 1 − e^(−R)
-  leaves, R = Σ r_k, shared by r_k; the rest stays. These shares are the A_k of the choice (`options`), times e^(worth) as now. It gives the
-  same spread for any size of cells, and with no taste an even crowd stays even.
-- *What goes.* `Spread::cost`, `STEP_CUT`, the Gaussian of the middles. `wanders` and `reached` (`sense.rs`) ask the same rate. One function gives the share.
-- *To look at.* `SHARE_LEAST` keeps a slot home if under a thousandth of it would leave. For a kind of 100 000 members that is 100 members. Measure how often it
-  alone holds a slot, and try the bound by members instead (`LOT_LEAST`). Report it; the lead decides.
-
-**Repair 2. The gut uses the liquid its own burning makes.** Today the splitting of walls takes its liquid from the ground alone, so a full gut starves on frozen ground.
-- *The idea.* The month's burning gives liquid as it goes (`gut.burn`, its outputs). The splitting may use what the ground holds plus what the burning gives; the
-  ground is lessened by the rest alone. Read the numbers from the reactions, never write them.
-- *The proof to give.* The ground's liquid never goes under zero, also where the air offers too little gas to burn, and where the group holds no fuel.
-- The false comment ("the ground holds it but in a drought") goes.
-
-**Checks.** Tests: the spread of a month is 10^`ROAM` m on cells of two sizes and on mixed sizes; an even crowd with no taste stays even; a gut on frozen ground splits walls and
-the books close. Then the six seeds, 60 years, against the base and its noise (the study's scripts): land that holds a seen animal, hunters, plants, drift, time.
-The owner's page world at years 20 and 40, looked at. `tape/tests/ranges.rs` measured again in its own commit if the key numbers move.
-
-**Done when.** In the six seeds the numbers are as good as the study's trial of both (seen land about 26 %, the 60 kg hunters alive at year 60 in at least 4 of 6), drift
-under 1e-9, one law one commit.
 
 ---
 
