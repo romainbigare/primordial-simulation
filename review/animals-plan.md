@@ -128,38 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3, B1 and B2 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
 | Core (Rust) | D1 (Opus), D2 |
-| Page | B2, B3 and B4, B5, C1, C2, C3, C4 |
-
----
-
-### B2. The animals' table: one read, made near the view, only what changed (page, large)
-
-**Why.** Each frame of the world makes the table for the whole island (5 to 9 ms) and throws all groups' lots away. During a stroke this happens for each edited frame, even if the edit only warmed one cell. At the fast gear the
-table is made though no body is drawn.
-
-**The new idea.** *The table belongs to cells.* A cell has a record of bytes. A cell whose bytes did not change keeps its slots and its groups. A cell is made only when the view (or a margin of one cell) needs it.
-
-**Files.** `web/src/herds.ts`, `web/src/walk-source.ts`, `web/src/herd-set.ts`, `web/src/page-view.ts` (`monthSteps`, `publish`), `web/src/walk/walk-timetable.ts`, `web/src/walk/walk-holes.ts`, `web/src/kills.ts`, `web/src/treks.ts`.
-
-**Steps**
-1. Read the list once for a frame of the world, in one place, and give the result to all who need it (the walk, the herds, the treks, the panel).
-2. Index it once: the cell of each square (a typed array), the flows out of and into each cell, the kills of each cell. Then delete the searches: `movedOf` (goes over all flows two times for each slot), `cellAt`, `cellOf`, and the `find` over `bySquare`.
-3. Use numbers as keys, not strings, where a map stays (`rowKey`, `placeOf`, the pair of slot and kind).
-4. Make the slots of a cell from its record before and its record after, on the first ask. Keep them while both records have the same bytes.
-5. An edited frame has the date of the frame before it. The record "before" stays the one of the last month. Only cells with new bytes are made again.
-6. `Timetable` keeps the lots and groups of each square whose slots are the same objects. Delete its remake for each frame.
-7. While no body can be drawn (the fast gear once the bodies have faded, or a zoom too far), no cell is asked, so no slot is made. This must follow from step 4, not from a flag.
-
-**Watch out.** Holes (animals a tool killed) and an undo change what a slot holds with no new bytes. They must mark their cell as changed.
-
-**Checks.** The tests of B1, plus `walk-named`, `blow`, `body-slain`. New test: the table by cells is the same as the old one for all cells of two real frames (keep the old one only while you work, then delete it). New test: after a frame where one cell changed, all other cells hold the same objects.
-
-**Done when.** At the fast gear: about 0 ms. A month in a close view: under 1 ms. An edited frame that changed 5 cells: under 0.5 ms.
+| Page | B3 and B4, B5, C1, C2, C3, C4 |
 
 ---
 
