@@ -1,8 +1,8 @@
 // The kills of a month as the walk plays them (docs/tape.md "Takers", handover 10.4): the core says how many members of each prey
 // slot of a cell each eater slot of the cell killed (`TakerKill`); the walk plays a chase for some of the whole members of them (walk-chases.ts),
-// in the square where the member stood. Which members: the prey are the ranks that vanish from the prey slot in the gap, the first after
-// those that walk away over an edge (`herd-cells.ts`), so a prey member never leaves twice and never comes back; the hunters are
-// the first members of the eater slot that stand in the square both before and after.
+// in a square where both kinds stood. Which member did it is picked here, from the counts alone: the hunters are the members of the
+// eater slot that stand in the square both before and after, each at most once a month. Which member was caught is the walk's to say
+// (the one nearest its hunter): the count after the month is the core's, so a member caught that the count still holds is born again.
 // The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
 import { seedOf, unit } from './seed';
@@ -15,13 +15,13 @@ export interface TakerKill { cell: number; preyGroup: number; eaterGroup: number
  * member r stands in square r mod q. */
 export const split = (n: number, q: number, j: number) => (n > j ? Math.floor((n - 1 - j) / q) + 1 : 0);
 
-/** A slot of a cell as the kills read it: its row in the table, its slot in the core, the members it held before the gap and
- * holds after (whole), and the members of those that vanish that walk away over an edge. */
-export interface KillSlot { row: number; slot: number; was: number; is: number; out: number }
+/** A slot of a cell as the kills read it: its row in the table, its slot in the core, and the members it held before the month
+ * and holds after (whole). */
+export interface KillSlot { row: number; slot: number; was: number; is: number }
 
 /** A kill as the draw holds it: the square of the cell it stands in (the `j` of `split`), the table rows of the prey's slot and of
- * the hunter's, the rank of each in that square. */
-export interface KillPair { square: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
+ * the hunter's, and the hunter's rank in that square. */
+export interface KillPair { square: number; preyRow: number; hunterRow: number; hunterRank: number }
 
 /** The whole members of a record of `members` (a real count): its floor, and one more with the probability of its fraction (a hash
  * of `key`), never rounded up (CLAUDE.md 3.2). */
@@ -32,35 +32,29 @@ export function wholeMembers(members: number, ...key: number[]): number {
 
 /** The kills `records` of cell `cell` of `squares` squares, among its slots `slots` (of `groups` slots each of adults and young), for
  * the month `month`: at most `most` of them.
- * A kill's members are the floor of the record's members and one more with the probability of its fraction. Each is a prey member
- * that vanishes in the gap by no walk (the first of them, in order, in its square) and a hunter of the eater slot that stands in
- * the same square before and after (the first, in order); where a square has no more of either, the next square is tried, and a
- * kill that finds none is not drawn (its prey vanishes as the others do). Records of slots that did not stand before and after
- * (`slots` holds those only) are not drawn. */
+ * A kill's members are the floor of the record's members and one more with the probability of its fraction. Each takes a square where
+ * the prey's slot stood before the month and a hunter of the eater slot stands before and after that has no kill of it yet (the
+ * hunters of a square in an order that starts at a drawn one); where a square has none, the next is tried, and a kill that finds
+ * none is not drawn. Records of slots that are not in `slots` are not drawn. */
 export function assignKills(cell: number, squares: number, records: TakerKill[], slots: KillSlot[], month: number, most: number, groups: number): KillPair[] {
-  const pairs: KillPair[] = [], killed = new Map<number, number[]>(), hunting = new Map<number, number[]>();
+  const pairs: KillPair[] = [], hunting = new Map<number, number[]>();
   const row = (slot: number) => slots.find(s => s.slot === slot);
-  const room = (k: KillSlot, j: number) => ({
-    // The members that vanish in square j by no walk, and those that stand in it before and after.
-    dying: split(k.was, squares, j) - split(k.is + k.out, squares, j),
-    staying: Math.min(split(k.was, squares, j), split(k.is, squares, j)),
-    first: split(k.is + k.out, squares, j),
-  });
-  const count = (map: Map<number, number[]>, r: number) => map.get(r) ?? map.set(r, new Array(squares).fill(0)).get(r)!;
   for (const rec of records) {
     const prey = row(rec.preyGroup % groups), eater = row(rec.eaterGroup % groups);
     if (!prey || !eater) continue;
     let n = wholeMembers(rec.members, cell, rec.preyGroup, rec.eaterGroup, month, 1);
     let j = Math.floor(unit(seedOf(cell, rec.preyGroup, rec.eaterGroup, month), 2) * squares);
-    const preyKilled = count(killed, prey.row), hunters = count(hunting, eater.row);
+    const hunters = hunting.get(eater.row) ?? hunting.set(eater.row, new Array(squares).fill(0)).get(eater.row)!;
+    const stay = (at: number) => Math.min(split(eater.was, squares, at), split(eater.is, squares, at));
     while (n > 0 && pairs.length < most) {
       let found = -1;
       for (let t = 0; t < squares && found < 0; t++) {
         const at = (j + t) % squares;
-        if (preyKilled[at] < room(prey, at).dying && hunters[at] < room(eater, at).staying) found = at;
+        if (split(prey.was, squares, at) > 0 && hunters[at] < stay(at)) found = at;
       }
       if (found < 0) break;
-      pairs.push({ square: found, preyRow: prey.row, hunterRow: eater.row, preyRank: room(prey, found).first + preyKilled[found]++, hunterRank: hunters[found]++ });
+      const first = Math.floor(unit(seedOf(cell, eater.slot, month, found), 3) * stay(found));
+      pairs.push({ square: found, preyRow: prey.row, hunterRow: eater.row, hunterRank: (first + hunters[found]++) % stay(found) });
       j = found + 1;
       n--;
     }

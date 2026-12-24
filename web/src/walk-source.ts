@@ -119,12 +119,13 @@ export class WalkSource implements LiveSource, SpriteHost {
     if (!w || !takers || takers === this.taken) return;
     this.taken = takers;
     const m = w.meta;
-    this.cells.take(takers, Math.round(m.frames[0].year * YEAR_MONTHS), { w: m.w, h: m.h, cellM: m.cell_m, slots: HERD_SLOTS }, this.ways);
+    this.cells.take(takers, Math.round(m.frames[0].year * YEAR_MONTHS), { w: m.w, h: m.h, cellM: m.cell_m, slots: HERD_SLOTS }, this.ways, between.now().ms / 1000);
   }
 
   /** All that was held of the world before is let go. */
   private forget(): void {
     this.wakes.reset();
+    this.chases.clear();
     this.tables.clear();
     this.cells.clear();
     this.taken = null;
@@ -251,7 +252,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.listWorld(this.taken);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     const shown = groups.length > 0 || this.chases.any();
-    if (shown && !this.look.fast) inFrame('walk kills', () => this.chases.consider(table, groups, this.nav(land), t));
+    if (shown && !this.look.fast) inFrame('walk kills', () => this.chases.consider(table, groups, this.nav(land), t, [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]));
     this.track(shown ? groups : NO_GROUPS, t);
     const out = this.sight;
     out.herd = v; out.laws = laws; out.meta = m; out.slope = land.slopeRead(land.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = f.moment.worldS;

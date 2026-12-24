@@ -4,7 +4,7 @@
 // prey's group flees a short way and watches, and then every body walks back to where its group's timetable has it. Every number
 // of a body's place is a function of real time alone (a chase lasts seconds at every play speed), and no body goes faster than the
 // gait its slot's core numbers give (`SlotLife.walkMs`, `sprintMs`). `planChase` makes the legs of every body of one scene; which kills
-// are drawn and when they start is the census's (walk-chases.ts).
+// are played and when they start is walk-chases.ts.
 import { Pose } from './walk-types';
 import type { Body, Nav, V2 } from './walk-types';
 import { Actor, Party, Track, begin, ended, keyPlace, whereIs } from './walk-track';
@@ -12,8 +12,9 @@ import { Return, WAY_BUDGET_MS, returnOf } from './walk-return';
 import { unit } from '../seed';
 import { Ramp, Route, STEADY, advance, apart, arcAt, headingAt, pointAt, routeOf, timeAlong } from './walk-route';
 
-/** A scene: its tracks, the ways home still to lay, when the hunter charges, how long the chase lasts to the prey's fall, s, and how long the meal lasts, s. */
-interface ChasePlan { tracks: Track[]; homes: Return[]; chargeS: number; chaseS: number; eatS: number }
+/** A scene: its tracks, the ways home still to lay, when the hunter charges, how long the chase lasts to the prey's fall, s, and how long the meal lasts, s,
+ * and the real times the hunter is at the body and leaves it. */
+interface ChasePlan { tracks: Track[]; homes: Return[]; chargeS: number; chaseS: number; eatS: number; mealS: number; eatEndS: number }
 /** What a scene is made of: the ground, the real time it starts and the time its prey is held from (the census's), the hunter,
  * the hunters that chase with it, the prey and the members of its group that flee. */
 interface ChaseIn { nav: Nav; from: number; start: number; hunter: Party; pack: Party[]; prey: Party; herd: Party[] }
@@ -35,12 +36,14 @@ const REACT_S = 0.4, PREY_RAMP: Ramp = [[1.5, 0.5], [Infinity, 1]];
 /** A chase lasts at most this long, s (lions and wolves close or give up in seconds: Elliott, McTaggart Cowan and Holling 1977; Hilborn
  * et al. 2012; from memory); the prey the core says is killed falls then where it is, and the hunter runs on to it. The hunter is at
  * the prey when it is within this many of its lengths. */
-const CHASE_MOST_S = 10, CONTACT_LENGTHS = 1;
+export const CHASE_MOST_S = 10;
+const CONTACT_LENGTHS = 1;
 /** The real time between looks at the gap of a chase, s. */
 const CATCH_STEP_S = 0.02;
 /** A member eats this share of its own mass a second (a lion eats a fifth of its mass in half an hour: Schaller 1972, from memory), a meal
  * is at most this share of its mass, and a meal takes between these seconds. */
-const EAT_RATE = 1e-4, FILL_SHARE = 0.2, EAT_LEAST_S = 20, EAT_MOST_S = 900;
+const EAT_RATE = 1e-4, FILL_SHARE = 0.2, EAT_LEAST_S = 20;
+export const EAT_MOST_S = 900;
 /** The members of a group that flee run for this long, s, and then stand and watch for between these seconds. A way home is wanted
  * the least watch before the first of its herd may leave. */
 const FLEE_S = 4, WATCH_S = [10, 30];
@@ -174,5 +177,5 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   const back = [{ p: hunter, a: h }];
   inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const a = chaseWith(inp, p, i, charge, killAt, chargeS, arriveS, eatEnd); if (a) { back.push({ p, a }); tracks.push(a.tr); } });
   for (const p of inp.herd) { const a = fleeTrack(nav, p, charge, chargeS); back.push({ p, a }); tracks.push(a.tr); }
-  return { tracks, homes: homesOf(nav, back), chargeS, chaseS: fallS - chargeS, eatS };
+  return { tracks, homes: homesOf(nav, back), chargeS, chaseS: fallS - chargeS, eatS, mealS: arriveS, eatEndS: eatEnd };
 }

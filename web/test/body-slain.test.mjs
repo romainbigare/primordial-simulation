@@ -15,7 +15,7 @@ test('the bodies are drawn from the vanished members, each once, at a cost that 
   assert.equal(drawn([{ sx: 0, sy: 0, first: 4, count: 3 }], 64, 7, 2, false, new Set()).length, 3, 'all of a small herd');
 });
 
-const slainBodies = new Function('YEAR_MONTHS', 'rowKey', 'indexOf', `${['layout', 'seed', 'kills', 'body-types', 'body-slain'].map(plain).join('\n')}\nreturn slainBodies;`)(12, (...k) => k.join(':'), t => ({ cells: new Map(t.cells.map(c => [c.cell, c])) }));
+const slainBodies = new Function('YEAR_MONTHS', 'rowKey', 'indexOf', `const placeOf = (g, rank) => g.square + ':' + g.slot + ':' + rank;\n${['layout', 'seed', 'kills', 'body-types', 'body-slain'].map(plain).join('\n')}\nreturn slainBodies;`)(12, (...k) => k.join(':'), t => ({ cells: new Map(t.cells.map(c => [c.cell, c])) }));
 
 /** A map of 8 squares in a row, a cell each, whose slot 0 held 40 members in groups of 20 and holds none now; the group of rank r stands at
  * r m east of its square's west edge. `asked` counts the groups made and the times the walk is read. */
@@ -35,7 +35,7 @@ function shower(cells) {
       return { ranks: [from, from + 20], spec: { adultM: 2, youngM: 1 }, keyOf: r => ({ p0: [s.sx * 100 + r, 0], v: [0, 0], t0: 0, t1: 0, animal: 3 }) };
     },
   };
-  const walk = { meta: () => ({ cell_m: 100, frames: [{ year: 1 }] }), walk: () => (asked.walks++, timetable), chases: { keyOf: () => null } };
+  const walk = { meta: () => ({ cell_m: 100, frames: [{ year: 1 }] }), walk: () => (asked.walks++, timetable), chases: { holds: () => false } };
   const ctx = { walk, impacts: [], fire: { arrival: () => null }, now: 5000, worldS: 0, sight: [0, 0, 8, 1] };
   return { ctx, asked, records: cells.map(c => ({ cell: c, group: 0, root: 0, members: 10, cause: 'crushed', lies: null })) };
 }

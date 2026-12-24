@@ -9,10 +9,11 @@ import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import { TakerCell, indexOf, rowKey } from './herds';
-import type { MadeCell, SquareSlot, TakerCells } from './herd-cells';
+import type { SquareSlot, TakerCells } from './herd-cells';
 import type { Steps } from './month-stage';
 import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
+import { placeOf } from './walk/walk-track';
 import { HERD_SLOTS } from './layout';
 import { split, wholeMembers } from './kills';
 import { seedOf, unit } from './seed';
@@ -89,7 +90,7 @@ function plansOf(ctx: Making, timetable: Timetable, cells: TakerCells, month: nu
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, KILL_STREAM[rec.cause], month), BODIES_PER_RECORD);
     // (A broken body is chosen by how near it lay to the blow, so as many as one record may are asked; the others a few more than needed, as a herd with no dry home has no place.)
     const most = rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST);
-    const spans = vanishedOf(cells.map.w, made, cell, row, cells.tops(rec.cell, slot, rec.root));
+    const spans = vanishedOf(cell, cells.tops(rec.cell, slot, rec.root));
     const asked = drawn(spans, most, seedOf(rec.cell, rec.group, rec.root), row, rec.group >= HERD_SLOTS, reserved);
     const held = asked.map(a => ({ ...a, g: heldGroup(timetable, cells, groups, a) }));
     if (need > 0 && asked.length) plans.push({ rec, need, asked: held, away: Math.hypot((cell.west + cell.east) / 2 - midX, (cell.north + cell.south) / 2 - midY) });
@@ -140,17 +141,15 @@ function driftOf(b: Body, to: [number, number], draw: number): Drift {
   return { x: to[0], y: to[1], seconds: Math.min(Math.max(away / DRIFT_M_S, DRIFT_LEAST_S), DRIFT_MOST_S), turn: side * DRIFT_TURN, bend: side * DRIFT_BEND };
 }
 
-/** The members of slot row `row` of cell `cell` (as made: `made`; a map `w` squares across) that vanished in the list the edit brought,
- * by the squares the cell holds: of its ranks in the list before (`tops`), those past the ones that stay and the ones a hunter is
- * seen to kill (the members a tool named dead are not among them: their bodies are the tool's, source-slain.ts `lay`). */
-function vanishedOf(w: number, made: MadeCell, cell: TakerCell, row: number, tops: { was: number; is: number }): Span[] {
+/** The members of a slot of cell `cell` that vanished in the list the edit brought, by the squares the cell holds: of its ranks in the
+ * list before (`tops`), those past the ones that stay (the members a tool named dead are not among them: their bodies are the tool's,
+ * source-slain.ts `lay`). */
+function vanishedOf(cell: TakerCell, tops: { was: number; is: number }): Span[] {
   const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
   const out: Span[] = [];
   for (let j = 0; j < squares; j++) {
-    const sx = west + (j % across), sy = north + Math.floor(j / across), was = split(tops.was, squares, j);
-    const hunted = made.kills.filter(k => k.sy * w + k.sx === sy * w + sx && k.preyRow === row && k.preyRank < was).length;
-    const first = split(tops.is, squares, j) + hunted;
-    if (was > first) out.push({ sx, sy, first, count: was - first });
+    const was = split(tops.was, squares, j), first = split(tops.is, squares, j);
+    if (was > first) out.push({ sx: west + (j % across), sy: north + Math.floor(j / across), first, count: was - first });
   }
   return out;
 }
@@ -190,7 +189,8 @@ function heldGroup(timetable: Timetable, cells: TakerCells, groups: Groups, a: V
 /** Where the member `a` stood when the edit's frame was first seen (null: it has no group, or its animal is not baked). */
 function placeOfVanished(ctx: Making, a: Asked): Place | null {
   const t = ctx.now / 1000, g = a.g;
-  if (!g) return null;
-  const key = ctx.walk.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
+  // (A member a story holds has its own body or none: walk-chases.ts.)
+  if (!g || ctx.walk.chases.holds(placeOf(g, a.rank))) return null;
+  const key = g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
   return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };
 }

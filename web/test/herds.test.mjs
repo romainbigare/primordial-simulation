@@ -38,35 +38,29 @@ test('a list is read once, whoever asks for it', () => {
   assert.notEqual(herds.readTakers(list), herds.readTakers(new Uint8Array(list)));
 });
 
-/** A prey slot and an eater slot of one cell of `q` squares (slot rows 1 and 2), the prey that held `was` and holds `is` members, `out` of those
- * that vanish walking away; the hunters stand throughout. */
-const killers = (q, [was, is, out], hunters) => [{ row: 1, slot: 1, was, is, out }, { row: 2, slot: 2, was: hunters, is: hunters, out: 0 }];
+/** A prey slot and an eater slot of one cell (slot rows 1 and 2), the prey that held `was` and holds `is` members, the hunters that stand throughout. */
+const killers = ([was, is], hunters) => [{ row: 1, slot: 1, was, is }, { row: 2, slot: 2, was: hunters, is: hunters }];
 /** The slots a cell holds and so the group a slot's young start at. */
 const GROUPS = 8;
 const record = (members, preyGroup = 1) => [{ cell: 9, preyGroup, eaterGroup: 2, members }];
 
-test('the members killed are the first that vanish by no walk, each with a hunter of the same square, never rounded up', () => {
-  // 12 prey in 3 squares fell to 4: 8 vanish, 2 of them walked away; 6 hunters (2 in each square) stand.
-  const slots = killers(3, [12, 4, 2], 6);
-  const at = herds.assignKills(9, 3, record(3.0), slots, 0, 99, GROUPS);
-  assert.equal(at.length, 3);
-  // 4 prey stood in each square: ranks 0 and 1 of the first square stay, rank 0 of the others, and rank 1 of the others walked away, so the
-  // killed are ranks 2 and 3 of each square.
-  for (const k of at) {
-    assert.ok(k.preyRank >= 2 && k.preyRank < 4, `prey rank ${k.preyRank} of square ${k.square}`);
-    assert.ok(k.hunterRank < 2, 'a hunter of the square');
+test('each member killed has a hunter of a square of its own, never rounded up, whatever the prey\'s count does', () => {
+  // 6 hunters, 2 in each square of 3.
+  for (const prey of [[12, 4], [12, 12], [4, 12]]) {
+    const at = herds.assignKills(9, 3, record(3.0), killers(prey, 6), 0, 99, GROUPS);
+    assert.equal(at.length, 3, `prey ${prey}`);
+    assert.ok(at.every(k => k.hunterRank < 2), 'a hunter of the square');
+    assert.equal(new Set(at.map(k => `${k.square}:${k.hunterRank}`)).size, at.length, 'no hunter has two');
   }
-  const ranks = new Set(at.map(k => `${k.square}:${k.preyRank}`));
-  assert.equal(ranks.size, at.length, 'no prey is killed twice');
   // Never more than the members of the record, and a fraction is drawn: over many months its mean is the fraction.
   let sum = 0;
-  for (let month = 0; month < 400; month++) sum += herds.assignKills(9, 3, record(0.3), slots, month, 99, GROUPS).length;
+  for (let month = 0; month < 400; month++) sum += herds.assignKills(9, 3, record(0.3), killers([12, 4], 6), month, 99, GROUPS).length;
   assert.ok(Math.abs(sum / 400 - 0.3) < 0.08, `a mean of ${sum / 400} kills for 0.3`);
-  assert.equal(herds.assignKills(9, 3, record(3.0), slots, 0, 2, GROUPS).length, 2, 'no more than the most');
+  assert.equal(herds.assignKills(9, 3, record(3.0), killers([12, 4], 6), 0, 2, GROUPS).length, 2, 'no more than the most');
 });
 
-test('no more kills than prey that vanish or hunters that stand', () => {
-  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 6), 0, 99, GROUPS).length, 6, 'six of the eight that vanish: two walked');
-  assert.equal(herds.assignKills(9, 3, record(50), killers(3, [12, 4, 2], 1), 0, 99, GROUPS).length, 1, 'one hunter');
-  assert.equal(herds.assignKills(9, 3, record(5), killers(3, [4, 12, 0], 6), 0, 99, GROUPS).length, 0, 'the slot grew: none vanish');
+test('no more kills than hunters that stand, and none where no prey stood', () => {
+  assert.equal(herds.assignKills(9, 3, record(50), killers([12, 4], 6), 0, 99, GROUPS).length, 6);
+  assert.equal(herds.assignKills(9, 3, record(50), killers([12, 4], 1), 0, 99, GROUPS).length, 1, 'one hunter');
+  assert.equal(herds.assignKills(9, 3, record(5), killers([0, 12], 6), 0, 99, GROUPS).length, 0, 'all the prey were born in the month');
 });
