@@ -158,6 +158,11 @@ export function joinSquares(a: Squares | null, b: Squares | null): Squares | nul
   return a && b ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : a ?? b;
 }
 
+/** The part of the box `a` inside the box `b` (null: none). */
+export function cutSquares(a: Squares, b: Squares): Squares | null {
+  return overlaps(a, b) ? [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])] : null;
+}
+
 /** The squares about a square that a square's numbers are blended into: what changes a square is drawn again that far round it. */
 export const BLEND_SQUARES = 1;
 

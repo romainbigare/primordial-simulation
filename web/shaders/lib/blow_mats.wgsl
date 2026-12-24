@@ -51,7 +51,7 @@ fn scraps_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: 
   let reach = r_mat + min(SCRAP_REACH * r_mat, SCRAP_FAR_M);
   if (length(d) > reach + SCRAP_M || SCRAP_LEAF_M < 0.25 * e) { return; }
   let cell = floor(d / SCRAP_M);
-  let seed = vec2i(floor(q.at * 8.0));
+  let seed = vec2i(floor(q.r.xy * 4096.0));
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let id = vec2i(cell) + vec2i(i, j);
@@ -119,7 +119,7 @@ fn broken_over(dst: ptr<function, vec4f>, foot: vec2f, h: f32, key: f32, p: vec2
   stump_over(dst, foot, h, key, p, fade * wear, light);
   if (SPLINTER_WIDE_M < 0.25 * e) { return; }
   let cell = floor(d / SPLINTER_M);
-  let seed = vec2i(floor(foot * 8.0));
+  let seed = vec2i(floor(vec2f(key, fract(key * 64.0)) * 4096.0));
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let id = vec2i(cell) + vec2i(i, j);

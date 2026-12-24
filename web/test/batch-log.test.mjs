@@ -7,7 +7,7 @@ const { traceTo, spend, batchNote, slowBatch, TOOL_QUESTIONS } = new Function(`$
 const st = { live: { drawn: new Set(['animals']) }, versions: { pending: { of: 'hand', boxes: [[1.04, 2, 3, 4.96]] } } };
 const told = [];
 traceTo((kind, data) => told.push({ kind, data }));
-const batchOf = note => ({ drawn: 1000, begun: 1, cells: 5, tiles: 2, groundBytes: 2048, screen: true, note });
+const batchOf = note => ({ drawn: 1000, begun: 2, copied: 1, cells: 5, tiles: 2, groundBytes: 2048, screen: true, note });
 
 test('a note holds the tools\' questions since the batch before, and the live layers only with a screen', () => {
   spend(TOOL_QUESTIONS, 1);

@@ -2,7 +2,7 @@
 // lib/season.wgsl), the premultiplied cover in the same slots, the ground's snow of each plate (a layer for each slot), the trees' depth
 // of the plates that have trees (lib/live_depth.wgsl bytes) and the numbers of the moving water of those that have water (lib/motion.wgsl). The two
 // side arrays hold fewer layers than the colour array, so a slot of the colour array names its side layers through a `SideMap`.
-import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
+import { type Format, Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
@@ -10,6 +10,9 @@ import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, plateSlots } from './plate-
 
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
+
+/** The layers a plate holds: its slot's (colour, cover, snow), its trees' (`NO_TREES`: none) and its water's (null: none). */
+export interface Layers { slot: number; trees: number; water: number | null }
 
 /** The side layers taken from a slot that held them. */
 export interface Stolen { trees: number; water: number; inUse: { trees: number; water: number } }
@@ -22,6 +25,8 @@ export class PlateArrays {
   readonly snow: Texture;
   private waterA: Texture | null = null;
   private waterB: Texture | null = null;
+  /** One layer of each format, through which a layer is copied to another of its array: no card call reads and writes one texture. */
+  private readonly scratch = new Map<Format, Texture>();
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
 
@@ -83,9 +88,26 @@ export class PlateArrays {
     return hasTrees ? mapped : null;
   }
 
+  /** Copy the plate of the layers `from` into those of `to`: the colour, the cover and the snow, the trees' depth (the blank layer's zeros where `from` has none) where `to` has trees, and the water where it has
+   * water, cleared to none where `from` has none. */
+  copy(gpu: Gpu, from: Layers, to: Layers): void {
+    for (const t of [this.colour, this.canopy, this.snow]) this.copyLayer(gpu, t, from.slot, to.slot);
+    if (to.trees !== NO_TREES) this.copyLayer(gpu, this.trees, from.trees, to.trees);
+    if (to.water === null) return;
+    if (from.water === null) gpu.pass([{ of: this.motionA, layer: to.water }, { of: this.motionB, layer: to.water }], [0, 0, 0, 0]).end();
+    else for (const t of [this.motionA, this.motionB]) this.copyLayer(gpu, t, from.water, to.water);
+  }
+
+  private copyLayer(gpu: Gpu, of: Texture, from: number, to: number): void {
+    let through = this.scratch.get(of.format);
+    if (!through) this.scratch.set(of.format, through = gpu.texture('plate copy', PLATE_SIDE, PLATE_SIDE, of.format, 1, 1, true));
+    gpu.copy({ of, layer: from }, through);
+    gpu.copy(through, { of, layer: to });
+  }
+
   /** Every side layer is free (a lost context, a new world). */
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.canopy, this.snow, this.trees, this.waterA, this.waterB].forEach(t => { if (t) gpu.drop(t); }); }
+  drop(gpu: Gpu): void { [this.colour, this.canopy, this.snow, this.trees, this.waterA, this.waterB, ...this.scratch.values()].forEach(t => { if (t) gpu.drop(t); }); }
 }

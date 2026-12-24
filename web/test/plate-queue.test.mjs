@@ -14,8 +14,8 @@ const pyramidOf = (cells) => cells.flatMap(at => { const out = []; for (let p = 
 
 test('the queue is in the order: rank, asset, each plate once', () => {
   const held = new Set([key({ depth: d0, x: 0, y: 0 }), key(P.cellsInView(g, sc, lv.fine)[0])]);
-  const stale = [{ depth: lv.fine, x: 0, y: 0 }];
-  const out = P.wants(g, sc, p => held.has(key(p)), ready, stale, ROOM);
+  const due = [{ depth: lv.fine, x: 0, y: 0 }];
+  const out = P.wants(g, sc, p => held.has(key(p)), ready, due, ROOM);
   const order = ['rank', 'asset'], tiers = out.map(w => order.indexOf(w.why));
   assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
   for (const why of order) assert.ok(out.some(w => w.why === why), why);
@@ -53,9 +53,9 @@ test('the list stops at the room, keeping the order', () => {
   assert.deepEqual(cut, full.slice(0, 50));
 });
 
-test('a resident plate that is stale is wanted, not held, so it is drawn again', () => {
-  const view = P.cellsInView(g, sc, lv.fine)[0], stale = [view];
-  const out = P.wants(g, sc, () => true, ready, stale, ROOM), w = out.find(v => key(v.at) === key(view));
+test('a resident plate with a part due is wanted, not held, so it is drawn again', () => {
+  const view = P.cellsInView(g, sc, lv.fine)[0], due = [view];
+  const out = P.wants(g, sc, () => true, ready, due, ROOM), w = out.find(v => key(v.at) === key(view));
   assert.equal(w.held, false);
   assert.ok(out.filter(v => key(v.at) !== key(view)).every(v => v.held));
 });
@@ -70,7 +70,7 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
   assert.equal(P.inHand(null, [want()], [2]), null);
 });
 
-const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, mirror: null, ...over });
+const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, due: [], room: ROOM, mirror: null, ...over });
 const screenPlates = () => { const slotOf = pathsOf(g, sc, lv.fine, () => 1); return P.mirrorOf(g, fieldOf(g, sc, slotOf)); };
 
 test('with no version pending every plate is drawn in place', () => {
@@ -79,7 +79,7 @@ test('with no version pending every plate is drawn in place', () => {
 });
 
 test('with a version pending only its plates are drawn, aside, whether the view moves or rests: its mirror first, then what the screen is to be; the version shown draws nothing new', () => {
-  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ kept: () => true, mirror, stale: [mirror[0]] }));
+  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ kept: () => true, mirror, due: [mirror[0]] }));
   assert.ok(out.every(q => q.aside));
   assert.deepEqual(out.slice(0, mirror.length).map(q => key(q.want.at)).sort(), mirror.map(key).sort(), 'the mirror comes first');
   assert.equal(new Set(out.map(q => key(q.want.at))).size, out.length, 'each plate once');

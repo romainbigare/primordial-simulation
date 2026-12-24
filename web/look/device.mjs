@@ -187,12 +187,12 @@ function lib(findForest) {
     for (let mpp = from; mpp > 0.02; mpp /= 1.005) { const lv = e.levels((st.cellM / mpp) * st.drawnDpr()); if (Math.abs(lv.zoom - (lv.fine - 1) - share) < 0.02) return mpp; }
     return null;
   };
-  /** The state of the plates now, as plain data (one JSON line in the log of a script's end): the plan's queue by reason and readiness, the slots by kind (kept, aside, whole or half, stale) and version,
+  /** The state of the plates now, as plain data (one JSON line in the log of a script's end): the plan's queue by reason and readiness, the slots by kind (kept, aside, whole or half, due) and version,
    * the versions shown and pending, the frames, the jobs, the ground tiles kept and waiting, and the screen's touch mode with the ground step it gives. */
   D.dump = () => {
     const g = st.grid, tiles = st.land?.tiles, by = {}, tally = {};
     for (const w of st.plan?.queue ?? []) { const k = `${w.why}:${w.held ? 'held' : w.ready ? 'ready' : 'wait'}`; by[k] = (by[k] ?? 0) + 1; }
-    for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.stale ? ' stale' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
+    for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.due ? ' due' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
     // The slots by rank (map-plan.ts `plateRank`: -1 the base, then by the levels the screen lacks at the place, none: not wanted, the first to be given up), and those not whole: how many places they stand for, how many are of one place, the rows drawn of the plate in hand, and the rows a plate job holds now.
     const rankOf = e.rankNow(), depthsN = g.top - g.meta.depths[0] + 1, band = r => (r === Infinity ? 'none' : r < 0 ? 'base' : `lack ${depthsN - Math.floor(r / depthsN)}`), bands = {}, half = [], places = new Map();
     for (let i = 0; i < st.store.size; i++) {

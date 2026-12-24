@@ -116,7 +116,7 @@ Kinds:
   every first draw and new texture, uploads and buffers of 1 MB or more, and any call of 10 ms or more.
 - slow-batch: one batch of the map (the work a frame sends behind one fence) that landed more than 50 ms after its
   frame, at most one a frame. ms: from the frame to the frame that saw it landed; submitted_ms: from the frame to its
-  sending; plate_px: pixels drawn into plates; plates_begun; cells: cells of the trees' tiles decided; ground_tiles,
+  sending; plate_px: pixels drawn into plates; plates_begun, and plates_copied of them from the plate before (only their changed part is drawn); cells: cells of the trees' tiles decided; ground_tiles,
   ground_kb: the ground sent; tool_question: a tool asked the card (the flick's trees) since the batch before;
   screen: it composed the screen; live: the live layers that drew on it; pending: the version being drawn then (of
   what, boxes in squares).

@@ -30,7 +30,7 @@ export function slowBatch(batch: Batch, ms: number): void {
   if (ms <= SLOW_BATCH_MS) return;
   const { note } = batch;
   trace('slow-batch', {
-    ms: tenth(ms), submitted_ms: tenth(note.submitted), plate_px: batch.drawn, plates_begun: batch.begun, cells: batch.cells,
+    ms: tenth(ms), submitted_ms: tenth(note.submitted), plate_px: batch.drawn, plates_begun: batch.begun, plates_copied: batch.copied, cells: batch.cells,
     ground_tiles: batch.tiles, ground_kb: tenth(batch.groundBytes / 1024), tool_question: note.questions > 0, screen: batch.screen,
     live: note.live, pending: note.pending,
   });

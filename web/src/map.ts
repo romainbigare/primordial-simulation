@@ -20,7 +20,8 @@ import { detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
-import { type PlateAt, type Squares, levelsAt, texelM } from './plate-grid';
+import { type PlateAt, type Squares, levelsAt, plateRect, texelM } from './plate-grid';
+import { tileSquares } from './tree-tiles';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
@@ -261,13 +262,12 @@ export class MapView {
     draw(this.st);
   }
 
-  /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (a trail
-   * built): each shows till its new one is whole, and then at once, with no fade. A change that must come in all
+  /** What the box `under` of squares shows changed (a trail worn): the plates there are drawn anew in it. Each shows till its new one is whole, and then at once, with no fade. A change that must come in all
    * together is told to `swept`. */
-  stale(under: Squares | null): void {
+  changed(under: Squares): void {
     const st = this.st;
     if (!st.grid) return;
-    st.store.stale(st.grid, under);
+    st.store.change(st.grid, under);
     st.planDue = true;
     st.invalidate();
   }
@@ -276,10 +276,12 @@ export class MapView {
   groundChanged(affected: (tile: PlateAt) => boolean): void {
     const st = this.st, g = st.grid;
     if (!g) return;
-    st.store.staleGround(affected);
-    st.layer?.tiles.store.staleGround(affected);
-    if (st.drawing && st.store.slot(st.drawing.slot)?.stale) {
-      st.store.release(st.drawing.slot);
+    const hit = st.drawing && st.store.slot(st.drawing.slot)?.ground?.some(affected);
+    st.store.changeGround(at => plateRect(g, at), affected);
+    st.layer?.tiles.store.changeGround(at => tileSquares(g, at), affected);
+    // (The plate in hand has drawn of ground that is no more.)
+    if (hit) {
+      st.store.release(st.drawing!.slot);
       st.drawing = null;
     }
     st.planDue = true;
@@ -309,7 +311,7 @@ export class MapView {
   /** What a live layer needs changed (a course began, signs were laid): the map is composed, which asks every layer again, and the one timer looks at what is wanted of it. */
   wake(): void { this.st.invalidate(); }
 
-  /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown and not stale,
+  /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown with no part out of date,
    * no version is pending, no fade runs, no work is in flight or to come (the loading screen
    * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
    * the flames, keeps the map composing, and is no part of it. The one definition: the gauges, the gesture tool

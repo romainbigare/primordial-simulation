@@ -17,9 +17,10 @@ function fixture(coastMode = 'baseline', wet = false) {
     },
   };
   const noop = () => {};
+  let partial = null;
   class PlateDrawing {
-    begun = true; decided = true; rows = 0;
-    constructor(slot, at, version) { Object.assign(this, { slot, at, version }); }
+    begun = true; decided = true; rows = 0; part = [0, 0, 16, 16];
+    constructor(slot, at, version) { Object.assign(this, { slot, at, version }); partial?.(this); }
   }
   const deps = {
     coastMode,
@@ -34,7 +35,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     },
     clearScreen: () => commands.push('clear'), detailWaiting: () => layers > 0,
     detailUpload: () => (layers > 0 ? (layers--, commands.push('detail'), 1000) : 0),
-    pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: () => true, decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
+    pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: (_st, _gpu, d) => (d.begun = true), decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
     readClasses: st => { commands.push('readback'); st.asked.length = 0; return Promise.resolve(); },
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, awaited: () => false,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
@@ -69,7 +70,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     frame(camera) { st.frames++; if (camera !== undefined) { st.camera = camera; st.dirty = true; } plates(st, gpu, st.grid); },
     wants: () => wantsFrame(st), land: () => { for (const s of queue) s.done = true; },
     lose: () => { lost = true; }, restore: () => { lost = false; MapState.prototype.resetWork.call(st, true); },
-    reset: () => MapState.prototype.resetWork.call(st),
+    reset: () => MapState.prototype.resetWork.call(st), partial: f => { partial = f; },
   };
 }
 
@@ -331,4 +332,20 @@ test('failed or obsolete class reads settle every caller', async () => {
   await pending;
   assert.deepEqual(accepted, [null, null]);
   assert.deepEqual(st.asked, []);
+});
+
+test('a plate begun as a copy draws its part alone, and the room counts that part and the copy', () => {
+  const m = fixture('baseline', false), begun = [];
+  const at = { x: 3, visible: true };
+  m.st.drawing = null;
+  m.st.plan.queue = [{ at, version: 1, held: false, ready: true, aside: false }];
+  m.st.store.take = () => 0;
+  m.st.budget.holds = () => 100 * 16;
+  m.st.plan.dependencies = new Map();
+  m.partial(d => { d.begun = false; d.part = [0, 0, 4, 6]; d.copied = true; begun.push(d); });
+  m.frame(1);
+  assert.equal(begun.length, 1);
+  assert.equal(m.queue[0].commands.filter(c => c[0] === 'plate').length, 1);
+  assert.equal(m.st.sent.px, 16 * 16 + 4 * 6, 'the copy and the part');
+  assert.deepEqual(m.st.sent.whole, [{ slot: 0, at, version: 1 }]);
 });

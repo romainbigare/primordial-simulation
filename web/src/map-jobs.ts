@@ -5,7 +5,7 @@
 import { notMade, type Fence, type HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { detailUpload } from './detail';
-import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { PLATE_SIDE, type Grid, type PlateAt, plateRect } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { DECIDED_CELL_PX } from './deciding';
@@ -13,7 +13,7 @@ import { readClasses, readWindow } from './map-readback';
 import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
-import { placeKey } from './plate-store';
+import { type Slot, placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
 import { type Plan, awaited, plateRank, spares } from './map-plan';
 import { type BatchNote, slowBatch } from './batch-log';
@@ -28,13 +28,15 @@ export interface Made { slot: number; at: PlateAt; version: number }
 /** Plate pixels of one plate drawn in a batch: of which version, whether aside (else in place of the plate kept), and whether they made it whole (read by look/hits.mjs). */
 export interface Drew { version: number; aside: boolean; px: number; whole: boolean }
 /** What a batch holds besides the screen: whether its plates are awaited (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
- * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun, the cells of marks decided, and the ground tiles and bytes sent; `draws` says which plates the pixels went to. */
-export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
+ * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun and how many of them as a copy, the cells of marks decided, and the ground tiles and bytes sent; `draws` says which plates the pixels went to. */
+export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
 /** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it, whether it holds a screen, and the log's note of it. */
 export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean; note: BatchNote }
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
 const SLIVER_ROWS = 8;
+/** What a plate begun as a copy adds to a batch besides its part, counted as drawn pixels: the copy of its layers and the passes it starts. So a batch of many small parts stays about as long as one of whole plates. */
+const COPIED_PX = 16 * PLATE_SIDE;
 
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
@@ -47,7 +49,7 @@ export function monthStep(st: MapState): void {
 
 /** Send the work that waits, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
 export function sendWork(st: MapState, gpu: HeldGpu): Work {
-  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
+  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, copied: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
   gpu.begin();
   uploads(st, gpu, work);
   const began = performance.now(), read = readJob(st, gpu);
@@ -147,10 +149,17 @@ function wholePlates(st: MapState, batch: Batch): void {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
     const of = st.versions.of(version);
-    // (A version of places keeps a plate drawn aside though the ground under it was made again since: `freshSlot`.)
-    if ((s.stale && !(s.aside && of?.boxes)) || !of || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
+    // (A plate due whole holds nothing of what it was drawn for. One due in part shows, and is drawn again from itself. A version of places keeps a plate drawn aside either way: `freshSlot`.)
+    if ((dueWhole(g, s) && !(s.aside && of?.boxes)) || !of || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
     else st.store.whole(slot, at, version);
   }
+}
+
+/** Whether all of the plate in slot `s` is out of date. */
+function dueWhole(g: Grid | null, s: Slot): boolean {
+  if (!g || !s.due) return false;
+  const rect = plateRect(g, s.at);
+  return s.due.every((v, i) => v === rect[i]);
 }
 
 /** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back; its promise (null: none was drawn). */
@@ -204,13 +213,14 @@ function drew(st: MapState, work: Work, d: PlateDrawing, px: number, whole: bool
   work.draws.push({ version: d.version, aside: st.store.slot(d.slot)!.aside, px, whole });
 }
 
-/** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun, then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then its rows drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
+/** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun (copied, where it can start from the one before: `COPIED_PX`), then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then the rows of its part drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
 function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
   const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.holds(work.awaited);
   while (room - work.px >= PLATE_SIDE) {
-    if (work.px && performance.now() - began >= target) break;
+    // (The first plate of a batch is drawn past its beginning, however long that took.)
+    if ((work.drawn || work.cells) && performance.now() - began >= target) break;
     if (work.whole.length && !st.drawing && room - work.px < SLIVER_ROWS * PLATE_SIDE) break;
     const d = inHandOf(st, plan, work.whole);
     if (!d) break;
@@ -218,6 +228,7 @@ function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
       const version = st.versions.of(d.version)!;
       if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
       work.begun++;
+      if (d.copied) { work.copied++; drew(st, work, d, COPIED_PX, false); continue; }
     }
     if (!d.decided) {
       const done = decidePlate(ps, gpu, d, (room - work.px) / DECIDED_CELL_PX);
@@ -225,11 +236,11 @@ function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
       if (!d.decided) break;
       continue;
     }
-    const left = PLATE_SIDE - d.rows, fit = Math.floor((room - work.px) / PLATE_SIDE);
+    const [, , width, height] = d.part, left = height - d.rows, fit = Math.floor((room - work.px) / Math.max(width, 1));
     const rows = left - fit <= SLIVER_ROWS ? left : fit;
-    if (!drawPlate(ps, gpu, d, rows)) break;
-    drew(st, work, d, rows * PLATE_SIDE, d.rows === PLATE_SIDE); work.drawn += rows * PLATE_SIDE;
-    if (d.rows === PLATE_SIDE) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
+    if (rows && !drawPlate(ps, gpu, d, rows)) break;
+    drew(st, work, d, rows * width, d.rows === height); work.drawn += rows * width;
+    if (d.rows === height) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
   if (!work.px) return;
   work.kinds.push('plate'); sent('plate', began);

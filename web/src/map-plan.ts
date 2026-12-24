@@ -61,24 +61,24 @@ export function gridFor(st: MapState): void {
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
-/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale,
+/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one with a part out of date,
  * which a version of places keeps: it is of the world of the version shown, and is drawn again after). */
 export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
   const { store } = st, pending = st.versions.pending, aside = store.aside(p);
   const slot = aside ?? (pending ? store.best(p) : null);
   if (slot === null) return null;
   const s = store.slot(slot)!;
-  return (s.stale && !pending?.boxes) || (aside === null && behind(g, s, pending!)) ? null : slot;
+  return (s.due && !pending?.boxes) || (aside === null && behind(g, s, pending!)) ? null : slot;
 }
 
-/** Whether the plate kept at `p` is whole, not stale, and not behind the version shown. */
+/** Whether the plate kept at `p` is whole, with no part out of date, and not behind the version shown. */
 export function current(st: MapState, g: Grid, p: PlateAt): boolean {
   const slot = st.store.best(p), shown = st.versions.shown;
   return slot !== null && st.store.fresh(p) && (!shown || !behind(g, st.store.slot(slot)!, shown));
 }
 
-/** Whether every cell of the screen `sc` has a plate at the depth asked: what the player looks at is sharp. A stale plate is as sharp as a fresh one (the trails the animals wear stale
- * the plates under them all the time they walk, and the next version draws them again), so this is not `current`. */
+/** Whether every cell of the screen `sc` has a plate at the depth asked: what the player looks at is sharp. A plate with a part out of date is as sharp as a fresh one (the trails the animals wear change
+ * the plates under them all the time they walk, and they are drawn again), so this is not `current`. */
 export function viewSharp(st: MapState, g: Grid, sc: Screen): boolean {
   return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(p => st.store.best(p) !== null);
 }
@@ -88,10 +88,10 @@ export function awaited(st: MapState): boolean {
   return st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc);
 }
 
-/** The places of the plates kept that a change of the ground made stale: they are drawn again. */
-function staleOf(st: MapState): PlateAt[] {
+/** The places of the plates kept that have a part out of date: they are drawn again. */
+function dueOf(st: MapState): PlateAt[] {
   const out: PlateAt[] = [];
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && s.stale) out.push(s.at); }
+  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && s.due) out.push(s.at); }
   return out;
 }
 
@@ -127,7 +127,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   if (into) {
     const mirror = pending && shown ? pendingMirror(st, g) : null;
     mirror?.forEach(at => held.add(placeKey(at)));
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror, places: !!pending?.boxes });
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, due: dueOf(st), room, mirror, places: !!pending?.boxes });
     for (const { want, aside } of list) {
       if (want.held || (!moving && !immediatePlate(g, sc, want.at, held.has(placeKey(want.at))))) continue;
       queue.push({ ...want, version: (aside ? pending! : into).id, aside });

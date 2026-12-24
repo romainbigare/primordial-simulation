@@ -145,6 +145,8 @@ export interface Gpu {
    * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
    * top-left corner) if given. */
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
+  /** Copy texture or layer `from` whole into `to`: the same size and format, and not the same texture. */
+  copy(from: Target, to: Target): void;
   /** Make program `name` in the background: all asked are sent to compile at once, and set up and drawn once each in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
@@ -358,6 +360,10 @@ export class HeldGpu implements Gpu {
   private inner(t: Target | null): Target | null {
     if (t === null) return null;
     return 'of' in t ? { of: (t.of as HeldTexture).inner, layer: t.layer } : (t as HeldTexture).inner;
+  }
+  copy(from: Target, to: Target): void {
+    for (const t of [from, to]) this.bound.add(('of' in t ? t.of : t) as HeldTexture);
+    this.back.copy(this.inner(from)!, this.inner(to)!);
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
   warmCanvas(): void { this.back.warmCanvas(); }
