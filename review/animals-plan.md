@@ -128,49 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3, B1 and B2 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3 and B1 to B4 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
 | Core (Rust) | D1, D1b, D2 |
-| Page | B3 and B4, B5, C1, C2, C3, C4 |
-
----
-
-### B3. Running from a tool never holds a frame (page, medium)
-
-**Why.** On a stomp, `Chases.flee` searches a way out and a way home for up to 48 animals at once. The way home is the dear part, and it is not needed until some seconds later.
-
-**The new idea.** *A herd goes home as a herd, and a way is searched when it is needed.* All searches go through the one `Budget` of the walk.
-
-**Files.** `web/src/walk/walk-chase.ts` (`fleeTrack`, `homeward`), `walk-chases.ts`, `walk-source.ts` (`reach`, `slay`, `flee`), `walk-budget.ts`, `source-slain.ts`.
-
-**Steps**
-1. `fleeTrack` makes the run and the watch at once (cheap: the run is a straight line checked against the ground).
-2. The way home is one search for each group: from the middle of its runners to the place the group will be. Each member keeps its small distance to the others.
-3. The search is asked for when the run starts, and it runs inside the budget. The watch lasts some seconds, so there is time. If it is not ready, the animals go on watching. They never jump.
-4. The herd of a hunt (`planChase`) uses the same code.
-5. The budget gets an order: first the animals of a scene (they run or go home), then groups in view whose plan ends, then groups that just came into view. While a stroke is under way the budget is 2 ms a frame, not 8. The number is set in one place, by the page's own "a stroke is under way" (the page already tells the worker this, `hold`).
-6. A key asked for a group whose plan is not ready must not make the plan at once. Check `settle` and `keyOf` for this.
-
-**Checks.** `walk-chase`, `blow`, `walk-nav`. Pictures: `npm run look -- chase` and a stomp beside a herd, looked at frame by frame. Animals leave at once, do not cross water that is too deep, and do not jump.
-
-**Done when.** `flee` with 48 animals: under 4 ms in the frame of the stomp (now up to 33 ms for 21). In the `hits` scene, no frame over 16 ms whose largest part is animals.
-
----
-
-### B4. Big herds without the square of their size (page, small)
-
-**Why.** A member looks at all others of its herd to find its neighbours (`walk-group.ts` `neighbours`). For a herd of 300 this is 90 000 looks. `Chases.consider` looks at all kills of the island in each frame.
-
-**Steps**
-1. Put the members' places of a group in a small grid when the places are made. A member looks at the 9 squares around it. The neighbours and their order must be the same as before.
-2. `Chases.consider` reads only the kills of the squares in view (the index of B2), and only when a new census comes, not each frame.
-3. `Chases` makes its text of the scenes (`layout()`) for each list. Use a counter that goes up when a scene starts or ends.
-
-**Checks.** Test: the same neighbours as before for herds of 5, 50 and 300. Same picture.
-
-**Done when.** A key in a herd of 300 costs no more than in a herd of 50.
+| Page | B5, B6, C1, C2, C3, C4 |
 
 ---
 
@@ -192,6 +155,29 @@ P0, A1, A2, A3, B1 and B2 are merged; their sections are deleted. Two lanes, one
 **Do not** add a second canvas, a second table of rows or a second clock.
 
 **Done when.** The living program is at least 25 % shorter, and same picture in all five scenes. If the first split gives under 10 %, stop and report; do not go on with small cuts.
+
+---
+
+### B6. The water's flows are made where they changed (page, small)
+
+**Why.** After each frame of the world, also the one an edit brings, `LandFlows.textures` makes the flows of every sample of the island again (`flowsOf`), and for each the most
+discharge about it (`nearOf`: two sweeps over 11 by 11 samples or so). It is the largest piece of the slowest frame of a stomp (65 to 167 ms on the busy cloud machine). It is paid by
+whoever reads the land first: the animals' step or the plates.
+
+**The new idea.** *The flows follow the core's frame: what the frame says changed is made again, the rest stays.*
+
+**Files.** `web/src/land-flows.ts`, its callers in `web/src/land.ts`, what brings the discharge (`web/src/worker-frame.ts`), the tests of the flows.
+
+**Steps**
+1. Measure each part in node on a 512 x 512 sample map: the copy, the plumes, the channels, `nearOf`, the comparison before the upload.
+2. A frame of an edit changes a box: find what box or rows are already known (the changed cells of the frame), or find them by comparing the discharge once. Only that box is made, and
+   `near` over that box grown by its reach. The frame before and the latest must stay right (`turnDue`): think about a sample that changed in the frame before the last.
+3. `nearOf` for a whole map: a sweep whose cost does not grow with its reach.
+4. One path for a month and for an edit: a month is a box as large as the map. No second way beside the first; what `patch` does for a course under way belongs to the same idea.
+
+**Checks.** Test: after ten mixed frames (months, edits, a flood, a course, plumes) the flows, `near` and the bytes on the card equal those made whole.
+
+**Done when.** The frame of a stomp spends under 2 ms on the flows in node, a month at most half of today, and the pictures are the same.
 
 ---
 
