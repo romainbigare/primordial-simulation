@@ -42,7 +42,7 @@ async function execute(c) {
   } catch { /* missing or incomplete result is recomputed */ }
   const args = ['terrain', String(c.seed), String(c.size), c.shape, String(c.south), String(c.north)];
   const result = await new Promise((done, reject) => {
-    const child = spawn(pinnedBinary, args, { cwd: root, env: { ...process.env, RAYON_NUM_THREADS: '1' } });
+    const child = spawn(pinnedBinary, args, { cwd: root });
     let stdout = '', stderr = '';
     child.stdout.on('data', x => stdout += x); child.stderr.on('data', x => stderr += x);
     child.on('error', reject); child.on('close', code => code === 0 ? done({ stdout, stderr }) : reject(new Error(`exit ${code}: ${stderr}`)));

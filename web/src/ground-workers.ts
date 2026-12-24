@@ -1,5 +1,6 @@
 // The tiles' workers (tiles-worker.ts): started from the page's script as text, each with its own copy of the core and of the
 // terrain's samples; what they answer is handed to the tiles.
+import { roomFor } from './core-memory';
 import { spend } from './cost';
 import type { GroundOf } from './ground-types';
 import type { TileWorker } from './ground-build';
@@ -47,7 +48,7 @@ export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, o
     const copy = k === WORKERS - 1 ? wasm : wasm.slice(0);
     // The last worker takes ownership of the saved terrain. Earlier workers already have their copies.
     const transfer = k === WORKERS - 1 && 'parts' in ground ? [copy, ground.parts] : [copy];
-    w.worker.postMessage({ cmd: 'init', wasm: copy, ground, answer: k === 0 }, transfer);
+    w.worker.postMessage({ cmd: 'init', wasm: copy, room: roomFor('ground'), ground, answer: k === 0 }, transfer);
     workers.push(w);
   }
   return workers;

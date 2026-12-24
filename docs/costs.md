@@ -20,7 +20,7 @@ cell and month. "Plants" has no takers; "takers" places them at the year shown. 
 | 128 | 10621 | 7756 | plants | 119 | 6 | 31 | 0.5 | 157 |
 | 128 | 10621 | 7756 | takers, year 3 | 127 | 6 | 103 | 0.7 | 237 |
 
-One thread (`RAYON_NUM_THREADS=1`), the cost of one core:
+One thread (`--threads 1`), the cost of one core:
 
 | Size | Run | Flow | Change | Cover | Whole |
 |---|---|---|---|---|---|
@@ -60,8 +60,8 @@ on every machine: seed 1, size 32, band 20,65, takers from year 10, one thread, 
 | Month and view | 1.88 billion | 0.70 billion |
 
 Make the snapshots with `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 41 --snapshots-at 12,40`.
-Build with `CARGO_PROFILE_FAST_DEBUG=1 cargo build --profile fast -p cli --no-default-features` (no threads: the view runs
-on the counted thread), with `#[inline(never)]` on `fauna::sense` for the count. Run `ew resume --from SNAPSHOT --years 1`
+Build with `CARGO_PROFILE_FAST_DEBUG=1 cargo build --profile fast -p cli`, with `#[inline(never)]` on `fauna::sense` for the
+count. Run `ew resume --from SNAPSHOT --years 1 --threads 1` (the view then runs on the counted thread)
 under `valgrind --tool=callgrind --collect-atstart=no --toggle-collect='pcore::fauna::month::step'
 --toggle-collect='pcore::fauna::sense::sense'`. Callgrind counts a block copy or zeroing of more than a few kB as one
 instruction a byte: such a count weighs more than its time.
@@ -122,11 +122,11 @@ is already done so (the cells' curves, `curve::update`; the wetness index, `inde
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|
-| `ew.wasm` (MB; gzip MB) | 3.6; 1.2 |
-| Wasm memory of the world (MB) | 91 to 118 |
-| A month in the worker's wasm (ms) | 240 to 410 (1 thread, loaded machine) |
-| `frame` with its table (ms; bytes) | 22 to 27; 52 KB and 3.2 MB |
-| `discharge` (ms; bytes) | 15 to 20; 1 MB (sent only when changed enough) |
+| `ew.wasm` (MB; gzip MB) | 4.36; 1.47 |
+| Wasm memory of the world (MB) | 1 thread: 69 new, 133 at year 20, 172 after a stroke, its undo and a save; some 5 more on 3 threads; size 48: 151, 299, 345 |
+| A month in the worker's wasm (ms) | 74 to 86 on 3 threads ("The page's threads") |
+| `frame` with its table (ms; bytes) | 7; 52 KB and 3.2 MB |
+| `discharge` (ms; bytes) | 7; 1 MB (sent only when changed enough) |
 | `takers`, `plumes`, `flood` (bytes) | 55 KB, 9 KB, 12 bytes |
 | `ways` (bytes), `ways_version` | the list of the takers' ways (`view/src/ways.rs`): see the table below |
 | Bytes of one frame posted | 3.3 MB, 4.3 MB with the discharge; at most 4 a second |
@@ -181,13 +181,35 @@ The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (s
 
 At `WAYS_LEAST` 4 members a year instead of 1 the same worlds hold 299 and 178 ways. The worker posts the list once a year of play.
 
-## GitHub Pages and threads
+## The page's threads
 
-GitHub Pages sends no custom headers (its documentation offers no setting for them), so a page there cannot send
-`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`, and cannot use `SharedArrayBuffer` or wasm threads
-without a service worker that adds the headers (as `coi-serviceworker` does) or another host. The page needs none
-today: the core in wasm has no threads (`docs/handover.md` 7.4), the world runs in one worker. (`docs/workflow.md` 7
-names the owner's live page as an artifact; its headers are not checked.)
+A month of the world in the page's worker, by the threads of its pool (`docs/handover.md` 7.4; `poolSize` in
+`web/src/pool.ts` takes 3 where the browser says 4 cores). Seed 1, size 32, band 20,65, takers from year 10; Chromium on
+4 shared cores, load 2 to 3; ms, the lowest of 4 runs for each month, the mean of 12 months.
+
+| From year | 1 thread | 2 | 3 | 4 |
+|---|---|---|---|---|
+| 12 | 118 | 92 | 81 | 82 |
+| 20 | 110 | 91 | 86 | 83 |
+| 40 | 100 | 77 | 74 | 77 |
+
+| Stage, from year 20 | 1 thread | 3 threads |
+|---|---|---|
+| Life | 43 | 24 |
+| Air | 30 | 28 |
+| Liquid | 22 | 21 |
+| Surroundings, soil | 8.5 | 8.0 |
+| Change, stands | 5.8 | 3.3 |
+
+- The air and the liquid gain little: their loops are many and short (a day's air is some tens of µs), and what lies
+  between them is serial: sums and moves in the order of the data, the samples' liquid down its ways (`runoff::discharge`),
+  the bookings.
+- A call of the pool costs about 10 µs in a browser: the helpers told, and the leader's wait for the last.
+- With a worker of the ground always busy and the page's thread half busy as well, 3 threads are the fastest here too (116 ms on
+  1, 119 on 2, 101 on 3, 108 on 4).
+- Each helper takes 1 MB of the world's memory for its stack, and a few MB for the blocks its thread keeps.
+- A first visit loads the page twice (`docs/workflow.md` 7): the page itself comes from the browser's own copy the
+  second time.
 
 ## How to make each number again
 
@@ -197,7 +219,7 @@ Build once: `cargo build --profile fast -p cli`. Run each world 3 times, take th
     ew=target/fast/ew
     $ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 4 --years 12 --out /tmp/c32f
     $ew run --seed 1 --size 32 --band 20,65 --roster --years 12 --out /tmp/c32p
-    RAYON_NUM_THREADS=1 $ew run ...        # the same worlds on one core
+    $ew run --threads 1 ...                # the same worlds on one core
 
 Cells and land cells come from the output (`N cells, hash` in the last line, `soil on N land cells`). Then, for a
 `series.csv`, the years after year `y` (the takers' year plus 1), the cost in µs a cell and month:
@@ -211,8 +233,8 @@ resource.RUSAGE_CHILDREN).ru_maxrss` after the run, in kB). One world and a copy
 snapshot at the end of a run, with `tape::load_snapshot(path)`, then `pcore::flow::state(&mut w, true)`, then
 `w.clone()`, and reads `VmRSS` of `/proc/self/status` after each. It is not kept in the repository.
 
-**The page's frame.** Build `cd web && npm run wasm && npm run build`. Instantiate `web/dist/ew.wasm` in Node as
-`web/src/worker.ts` does: `new_world(1, size, 20, 65, 1, 8, 0)` run to its end through `work_step()`, then 156 months, each
+**The page's frame.** Build `cd web && npm run wasm && npm run build`. Start `web/dist/ew.wasm` in Node with `startCore`
+(`web/src/core-memory.ts`): `new_world(1, size, 20, 65, 1, 8, 0)` run to its end through `work_step()`, then 156 months, each
 `month()` run to its end through `work_step()`, then time `frame()`,
 `table()`, `discharge()`, `plumes()`, `flood()` and `takers()`, each followed by `out_len()` for its bytes. `frame` makes
 the table, so `table` shows no time.

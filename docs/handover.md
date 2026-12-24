@@ -352,13 +352,21 @@ estimate. A job in progress is never cut short, and an edit waits for the month 
 
 ### 7.4 Threads and chunks
 
-The history is the same with and without threads, on any number of threads (the feature `threads` of `pcore`; none
-in wasm) and for any count of chunks (`core/tests/threads.rs`).
+The history is the same on any number of threads and for any count of chunks (`core/tests/threads.rs`).
+
+- **The pool** (`pcore::par`) is one thread that leads and helpers. The leader opens a loop, works in it, closes it
+  when no item is left, and waits only for the helpers inside. So it never waits for a helper to start, and helpers may
+  join at any time. A loop too small to pay for the pool (`POOL_WORK`) runs on the leader.
+- **Results do not depend on who made them.** A loop puts each result in the place of its item; sums are then added on
+  the leader, in the order of the items.
+- **The page and `ew` run the same pool.** In `ew` the helpers are the system's threads (`--threads`). In the page they
+  are Web Workers on the world's memory (`web/src/pool.ts`, `pool-helper.ts`; how many: `poolSize`). A page that may
+  share no memory (`web/src/isolated.ts`) runs the same module with no helper.
 
 - The cells are cut into `Config::chunks` runs of neighbouring cells. Life's month runs one task per chunk; a chunk
   writes only its own cells and its view of the store. What leaves a chunk (seeds, young) waits and lands after, in
   an order fixed by the data, never by which thread ends first.
-- Flow's air step, Change and the flames use the same pool where a loop is large enough to pay for it (`pcore::par`).
+- Flow's air step, its runoff and the parts of its cells, Change and the flames use the pool too.
 - The tape's recorder uses the same pool, and every sum is added in the order of the data.
 
 ---
@@ -412,7 +420,7 @@ review/      the roadmap: priorities and the owner's decisions
 2. **Random numbers are keyed** by seed, time, node and purpose (`core/src/rng.rs`, counter-based), so parts of the
    world can run in any order.
 3. **Fixed order.** Never iterate a hash map to decide anything.
-4. **No IO, no clocks, no threads required in `core`.** Threads are optional (7.4).
+4. **No IO and no clocks in `core`, and no threads of its own.** The shell gives it a pool, or none (7.4).
 5. **The same `core` compiles to native and to WebAssembly.** Keep the wasm build working.
 6. **Few dependencies.**
 
@@ -441,7 +449,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 ```
 
 - **Headless:** `ew run` steps a world and writes its tape and snapshots; `ew view` and `ew cells` read a snapshot.
-- **Live:** the core runs as WebAssembly in a Web Worker, so the screen never freezes. It posts, a few times a
+- **Live:** the core runs as WebAssembly in a Web Worker, with the helpers of its pool (7.4), so the screen never freezes. It posts, a few times a
   second, a tape frame, the cells' table (`view::Table`), the samples' discharge when it changed, and the cover's
   stands and things where the view is close. Long work on the world (a month, a new world, a stroke settled) is a job of
   the core in stages: the worker runs one job at a time, a stage after another in ticks of 50 ms, and reads the page's

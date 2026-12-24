@@ -189,7 +189,7 @@ export class DebugWatch {
       input_camera_peak_ms: spent('input camera ms n') ? round(longest('input camera ms')) : null,
       page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
       page_detail_ms: round(spent('detail')), page_programs_ms: round(spent('programs')), detail_sent: [sent, layers], detail_side: side,
-      ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_stage_ms: round(s.stageMs), world_stage: s.stageName, world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
+      ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), world_threads: s.threads, worker_busy_pct: Math.round(100 * s.busy), world_stage_ms: round(s.stageMs), world_stage: s.stageName, world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
       path_plan_ms: round(spent('path plan')), path_settle_ms: round(spent('path settle')),
       sign_bytes: Math.round(spent('sign bytes')), line_bytes: Math.round(spent('line bytes')),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,

@@ -31,13 +31,13 @@ const runs = cases.map(c => ({
   ...c,
   args: ['run', '--seed', String(c.seed), '--size', String(c.size), '--shape', c.shape,
     '--band', c.band, '--weather', c.weather, '--roster', '--fauna-year', '10',
-    '--years', '3', '--pictures-every', '0', '--frames-every', '1000',
+    '--years', '3', '--threads', '1', '--pictures-every', '0', '--frames-every', '1000',
     '--monthly-years', '0', '--out', join(output, c.id)],
   snapshot: join(output, c.id, 'snap_00003.bin.gz'),
 }));
 const plan = {
   purpose: 'Fixed terrain and weather controls; diagnostics must select sites without rainfall ranking.',
-  binary, binaryHash, rayonThreads: 1, runs,
+  binary, binaryHash, runs,
   limitations: [
     'Three Highlands seeds are illustrative, not a distribution.',
     'One and Dunes are paired to Highlands at the same seed and weather, but changing shape also changes the generated terrain.',
@@ -55,7 +55,7 @@ if (action === 'prepare') for (const c of runs) {
   if (existsSync(c.snapshot) && existsSync(stamp) && readFileSync(stamp, 'utf8') === key) continue;
   mkdirSync(dir, { recursive: true });
   console.error(`Preparing ${c.id}`);
-  const result = spawnSync(binary, c.args, { cwd: root, env: { ...process.env, RAYON_NUM_THREADS: '1' }, encoding: 'utf8', maxBuffer: 50_000_000 });
+  const result = spawnSync(binary, c.args, { cwd: root, encoding: 'utf8', maxBuffer: 50_000_000 });
   writeFileSync(join(dir, 'run.log'), (result.stdout ?? '') + (result.stderr ?? ''));
   if (result.status !== 0 || !existsSync(c.snapshot)) throw new Error(`${c.id} failed: ${result.error ?? result.status}`);
   writeFileSync(stamp, key);
@@ -74,7 +74,7 @@ if (action === 'measure') {
     const args = ['transect', snapshot, String(years)];
     const target = join(output, `${c.id}.json`);
     console.error(`Measuring ${c.id}`);
-    const result = spawnSync(binary, args, { cwd: root, env: { ...process.env, RAYON_NUM_THREADS: '1' }, encoding: 'utf8', maxBuffer: 100_000_000 });
+    const result = spawnSync(binary, args, { cwd: root, encoding: 'utf8', maxBuffer: 100_000_000 });
     if (result.status !== 0) throw new Error(`${c.id}: ${result.stderr || result.error || result.status}`);
     const data = JSON.parse(result.stdout);
     const record = { case: c.id, binaryHash, snapshotHash: hash(snapshot), args, data };

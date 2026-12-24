@@ -15,15 +15,22 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use worldgen::schedule::Schedule;
 
+#[cfg(target_arch = "wasm32")]
+mod alloc;
 mod course;
 mod edit;
 mod frames;
 mod ground;
+mod pool;
 mod shown;
 mod tool;
 mod work;
 mod world;
 use edit::Stroke;
+
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static ALLOC: alloc::Alloc = alloc::Alloc;
 
 /// The year life starts: the default of `ew run`.
 const LIFE_YEAR: u64 = 2;

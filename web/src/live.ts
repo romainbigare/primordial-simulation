@@ -7,6 +7,7 @@ import type { BlowAsk } from './blow-types';
 import type { Built, Preview } from './ground';
 import type { RunUp, WaveAim } from './god-wave';
 import { CellTable } from './cell-table';
+import { roomFor } from './core-memory';
 import type { Pacing } from './gear-law';
 import { readWays, type Way } from './ways';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
@@ -15,7 +16,7 @@ import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } fro
  * step, ms, the share of the time the worker ran the core's jobs, the longest stage of a job of the last second, ms, and its
  * name (`job stage`, worker.ts), the time a frame took to make, ms, the share of the time the worker made frames, and the
  * bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; stageMs: number; stageName: string; frameMs: number; framing: number; memory: number }
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; stageMs: number; stageName: string; frameMs: number; framing: number; memory: number; threads: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -90,7 +91,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, stageMs: 0, stageName: '', frameMs: 0, framing: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, stageMs: 0, stageName: '', frameMs: 0, framing: 0, memory: 0, threads: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */
@@ -122,7 +123,7 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean, touched: Uint32Array) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview, hand: boolean) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, helper: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean, touched: Uint32Array) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview, hand: boolean) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
@@ -195,7 +196,7 @@ export class Live {
       this.flush();
       this.take(m);
     };
-    this.worker.postMessage({ cmd: 'init', wasm }, [wasm]);
+    this.worker.postMessage({ cmd: 'init', wasm, room: roomFor('world'), helper }, [wasm]);
     if (document.hidden) this.worker.postMessage({ cmd: 'sight', on: true });
     document.addEventListener('visibilitychange', this.onHide);
   }

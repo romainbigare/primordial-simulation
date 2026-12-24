@@ -23,7 +23,7 @@ its wasm). In a container without it, run:
 
 ```
 apt-get install -y --no-install-recommends libegl1 libegl-mesa0   # apt-get update first if it fails
-rustup target add wasm32-unknown-unknown
+rustup target add wasm32-unknown-unknown && rustup component add rust-src
 cargo build --profile fast --workspace --all-targets
 cd web && npm run build && npm run wasm
 ```
@@ -39,6 +39,13 @@ cd web && npm run build && npm run wasm
 The `wasm` build uses no `+simd128`, no fat link-time optimisation and no `wasm-opt`: each gives the same world bit for
 bit, and none makes a month faster (`wasm-opt -O3` makes it slower, about 1.5 times, and takes minutes). The page's
 build on GitHub Pages is the same `npm run wasm`.
+
+**The page's core runs on threads** (`web/wasm.mjs`). Threads of WebAssembly need its atomic instructions and a memory
+that is shared, and the compiler's own `std` for WebAssembly has neither. So the build makes `std` again from the
+compiler's sources (the component `rust-src`), with the flag `-Zbuild-std`, which the released compiler takes only with
+`RUSTC_BOOTSTRAP=1`; the script sets it. There is one module, for a page with threads and for one without
+(`docs/handover.md` 7.4). Who opens `ew.wasm` hands it a shared memory: `startCore` (`web/src/core-memory.ts`), also in
+Node.
 
 `fast` gives the same worlds bit for bit as `release` (same `hash`, same `series.csv`); its code runs about 10 %
 slower. Measured on this machine:
@@ -139,6 +146,15 @@ build. The loading screen shows it under the name (`v245`), and a debug log give
 built anywhere else shows `dev`. The number the next push to `main` gets is the last build's number plus one:
 
     gh api 'repos/romainbigare/primordial-simulation/actions/workflows/pages.yml/runs?per_page=1' --jq '.workflow_runs[0].run_number + 1'
+
+**The page isolates itself** (`web/src/isolated.ts`, `web/src/service-worker.ts`). A browser shares memory between
+workers only where a page is *cross-origin isolated*: it came with two headers, which GitHub Pages does not send. The
+page's service worker adds them, so a first visit loads the page twice before the world starts. The worker answers loads
+of the page alone, each asked of the server again, and keeps nothing: a new version shows at once. Where a page is not
+isolated the world runs on one thread, and the debug log's `session` line says why (`isolated`, `why_not_isolated`); its
+`perf` lines say how many threads the world runs on (`world_threads`), as the cost line of the World panel does. A page
+that is isolated loads nothing from another address that does not allow it: keep every file of the page beside it. The
+picture tool's own server sends the two headers.
 
 `index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). A new world grows until the first frame at or past year 20 (`GROW_YEARS`, `web/src/boot-watch.ts`). To compare
 the default island at that age and in its first summer on screen, use

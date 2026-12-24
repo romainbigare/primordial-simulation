@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 
 const [dest, source, action, x, y, radius, dose, ...ages] = process.argv.slice(2);
 import { BRUSH } from '../src/layout.ts';
+import { startCore } from '../src/core-memory.ts';
 const tool = { fire: BRUSH.burn, flood: BRUSH.rain, impact: BRUSH.impact, surge: BRUSH.surge };
 const months = ages.map(Number);
 if (!source || !Object.hasOwn(tool, action) || ![x,y,radius,dose].every(v => Number.isFinite(+v)) || +radius <= 0 || +dose <= 0 ||
@@ -12,8 +13,7 @@ if (!source || !Object.hasOwn(tool, action) || ![x,y,radius,dose].every(v => Num
   throw new Error('usage: node look/history-save.mjs NEW_DIR SAVE fire|flood|impact|surge X_SQ Y_SQ RADIUS_M DOSE [MONTH ...]');
 }
 const bytes = readFileSync(source), hash = b => createHash('sha256').update(b).digest('hex');
-const { instance } = await WebAssembly.instantiate(readFileSync(new URL('../dist/ew.wasm', import.meta.url)), {});
-const w = instance.exports;
+const w = startCore(new WebAssembly.Module(readFileSync(new URL('../dist/ew.wasm', import.meta.url))), 2 ** 32);
 function input(b) {
   const ptr = w.input(b.byteLength);
   new Uint8Array(w.memory.buffer, ptr, b.byteLength).set(b);
