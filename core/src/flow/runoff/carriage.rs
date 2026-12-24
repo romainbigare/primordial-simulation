@@ -1,7 +1,7 @@
 //! The key samples the load is followed at (`runoff::load`, laws.md 1.3), what passes each, and the links between cells
 //! the load's moves take: found once with the bodies (`Bodies::of`).
 
-use super::Bodies;
+use super::{trees::Trees, Bodies};
 use crate::soil::{flood_shear, passes, threshold_slope};
 use crate::space::{delta::FLOOD_RUNOFF, network::NONE, samples::Samples};
 use crate::World;
@@ -31,9 +31,11 @@ pub(super) struct Pair {
 /// its way (`NONE` for an end); its shares (none pass an end); of each class the product of the passes of the samples
 /// between it and the next (`skip`); and the link to the next's cell (`NONE` where it is its own). Of each land sample
 /// its pair (`NONE` for none), and whether it is a key sample; of each key sample its cell and where its way ends
-/// (`End`); the pairs, in the order of their key samples; the links
-/// between cells, from and to, in the order they first come (the pairs', then the key samples'); of each cell its
-/// main channel's key sample (`NONE` for none); and of each key sample whose way runs on its room (`Carriage::room`).
+/// (`End`); the pairs, in the order of their key samples, and where each key sample's start among them, their count last
+/// (`pairs_at`); the links between cells, from and to, in the order they first come (the pairs', then the key samples'); of each cell its
+/// main channel's key sample (`NONE` for none); of each key sample whose way runs on its room (`Carriage::room`);
+/// the samples whose liquid may fork, by their places in `Bodies::down` (`forks::prospective`); and the key samples by the
+/// trees their ways make (`Trees`).
 #[derive(Clone, Debug, Default)]
 pub(in crate::flow) struct Carriage {
     pub(super) keys: Vec<u32>,
@@ -46,10 +48,12 @@ pub(in crate::flow) struct Carriage {
     pub(super) link: Vec<u32>,
     pub(super) pair_of: Vec<u32>,
     pub(super) pairs: Vec<Pair>,
+    pub(super) pairs_at: Vec<u32>,
     pub(super) links: Vec<(u32, u32)>,
     pub(super) main: Vec<u32>,
     pub(super) room: Vec<f64>,
     pub(super) sources: Vec<u32>,
+    pub(super) trees: Trees,
 }
 
 /// Where a key sample's way ends: on it, in the open low ground (`Open`), in another body (`Body`) or on land (`Land`);
@@ -233,6 +237,8 @@ impl Carriage {
         let cell = |q: u32| b.cell_of[self.keys[q as usize] as usize];
         let to_next = |(q, &n): (u32, &u32)| if n == NONE { NONE } else { link(cell(q), cell(n)) };
         self.link = (0..self.keys.len() as u32).zip(&self.next).map(to_next).collect();
+        self.pairs_at = (0..=self.keys.len() as u32).map(|q| self.pairs.partition_point(|p| p.key < q) as u32).collect();
+        self.trees = Trees::of(&self.next, &self.link);
         self.links = links;
     }
 }
