@@ -51,11 +51,20 @@ mean of years 6 to 12, ms a year of 757 cells: `ms_life` 792, of which `ms_taker
 summed over threads) and `ms_taker_deliver` 6; `ms_air` 372, `ms_liquid` 401, `ms_build` 79, `ms_surroundings` 75,
 `ms_soil` 32, `ms_stands` 4.5, `ms_change` 53, `ms_tape` 4. Flow is 959 and Cover 797.
 
-The takers' month (`fauna::month::step`) in processor instructions, the same on every machine: seed 1, size 32, band
-20,65, takers from year 10, one thread, one year from a snapshot: **1.9 billion from year 12, 0.63 billion from year 40**.
-Make the snapshots with `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 41 --snapshots-at 12,40`,
-then run `valgrind --tool=callgrind --collect-atstart=no --toggle-collect='*fauna*month*step*'` on `ew resume --from
-SNAPSHOT --years 1` with `RAYON_NUM_THREADS=1`, the binary built with `CARGO_PROFILE_FAST_DEBUG=1`.
+The takers' month (`fauna::month::step`) and their view of the cells (`fauna::sense`) in processor instructions, the same
+on every machine: seed 1, size 32, band 20,65, takers from year 10, one thread, one year from a snapshot.
+
+| Instructions | From year 12 | From year 40 |
+|---|---|---|
+| Month | 1.89 billion | 0.62 billion |
+| Month and view | 2.20 billion | 0.86 billion |
+
+Make the snapshots with `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 41 --snapshots-at 12,40`.
+Build with `CARGO_PROFILE_FAST_DEBUG=1 cargo build --profile fast -p cli --no-default-features` (no threads: the view runs
+on the counted thread), with `#[inline(never)]` on `fauna::sense` for the count. Run `ew resume --from SNAPSHOT --years 1`
+under `valgrind --tool=callgrind --collect-atstart=no --toggle-collect='pcore::fauna::month::step'
+--toggle-collect='pcore::fauna::sense::sense'`. Callgrind counts a block copy or zeroing of more than a few kB as one
+instruction a byte: such a count weighs more than its time.
 
 The cost of the takers by difference of Cover between a run with and one without them:
 

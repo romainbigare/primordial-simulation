@@ -82,13 +82,13 @@ pub(crate) fn forage(w: &World, i: usize, cell: &Cell) -> Forage {
     let Some(p) = Parts::of(&w.chem) else { return (Vec::new(), Vec::new()) };
     let crowns = crowns(w, i, cell, &p);
     let snow = place(w, i).snow;
-    let mut stock: Vec<_> = layers(&crowns)
-        .into_iter()
-        .filter_map(|(layer, crown)| {
-            let shown = crown_stock(w, cell, &p, crown, matches!(layer, Layer::Frame(..)), snow);
-            (shown.kg > 0.0).then_some((layer, crown.span, shown))
-        })
-        .collect();
+    let layers = layers(&crowns);
+    // Made at its size (each layer, then the seeds): a layer is wide, and a list that grows copies it each time.
+    let mut stock = Vec::with_capacity(layers.len() + 1);
+    stock.extend(layers.into_iter().filter_map(|(layer, crown)| {
+        let shown = crown_stock(w, cell, &p, crown, matches!(layer, Layer::Frame(..)), snow);
+        (shown.kg > 0.0).then_some((layer, crown.span, shown))
+    }));
     let seeds = cell.cover.shown_lying(&w.chem, &w.cfg.phys, &p, above(snow, (0.0, 0.0)));
     if seeds.kg > 0.0 {
         stock.push((Layer::Seeds, (0.0, 0.0), seeds));
