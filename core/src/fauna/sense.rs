@@ -108,6 +108,8 @@ pub fn sense(w: &mut World) {
         crowd: Vec::with_capacity(n),
         threats: Vec::with_capacity(n),
         start: Vec::with_capacity(n + 1),
+        fodder: Vec::with_capacity(all.iter().map(|c| c.2.len()).sum()),
+        slots: Vec::with_capacity(n),
         ranges: Vec::with_capacity(n),
         per_wall: gut.per_wall(&w.chem),
         fuel_kg: gut.fuel(&w.chem) / mm[FUEL],
