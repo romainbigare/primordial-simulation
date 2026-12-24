@@ -13,6 +13,7 @@ use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
 use crate::mols::Mols;
 use crate::World;
 
+mod diet;
 mod scheme;
 pub use scheme::{scheme, Eater, Forage, Solved, SUBSTEPS};
 
