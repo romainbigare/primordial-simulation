@@ -35,16 +35,16 @@ of a second; a smooth picture has 16 ms for everything. **Css pixel** = the brow
 | Eating carcasses? | Only the hunter eats, and only right after a chase you watched. No carcass stays, no other animal comes. | C2, then D2 |
 | Do animals slow the edit tools? | Yes, in two places (point 4 above). | B2, B3 |
 
-## 3. What the owner must decide
+## 3. What the owner decided
 
-The work can start without these answers. Each one blocks only the package named.
+| | Decision | Package |
+|---|---|---|
+| **Q1** | The animals' day on the page has no night. | C3 |
+| **Q2** | An Opus agent studies why animals live in few places and why hunters die out, then proposes. The owner sees the numbers before a law changes. | D1 |
+| **Q3** | Some animals may eat dead bodies (a new law), after D1. | D2 |
+| **Q4** | The simulation uses several cores of the phone. "This is about time we use it. Let's make it work." An Opus agent builds it. | A3 |
 
-| | Question | Our advice | Blocks |
-|---|---|---|---|
-| **Q1** | The page always shows daylight, but the animals have a 24 hour day with a night. May we take the night out of the animals' day on the page? About 70 % would be awake at a time, not 40 %. | Yes. It changes the drawing only, not the world. | C3 |
-| **Q2** | May an agent study, then propose, a change of the laws so that animals spread over more land and hunters survive? | Yes. This is what gives "a lot more animals". You see the numbers before any law changes. | D1 |
-| **Q3** | May some animals eat dead bodies (a new law, stage F3 of the roadmap)? | Yes, but after D1. | D2 |
-| **Q4** | May an agent test running the simulation on several cores of the phone? It needs a small helper script in the browser (a service worker) and a special build. | Yes, as a test on a branch. It is the largest possible gain and the largest risk. | A3 |
+All other packages go to Sonnet agents. At most two agents work at a time.
 
 ## 4. The measurements
 
@@ -128,16 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-| Wave | Agent 1 (Rust core) | Agent 2 (page, animals) | Agent 3 (page, shaders) |
-|---|---|---|---|
-| 0 | | P0 measure | |
-| 1 | A1 | B1 | B5 |
-| 2 | A2 | B2 | |
-| 3 | D1 (needs Q2) | B3, then B4 | |
-| 4 | A3 (needs Q4) | C1, then C2 | |
-| 5 | D2 (needs Q3, after D1) | C3 (needs Q1), then C4 | |
+Two lanes, one agent in each. In a lane, one package goes after the other.
 
-Agent 2's packages touch the same files, so they go one after the other, never side by side. **A1 and B1 give the most for the least work. Do them first.**
+| Lane | Order |
+|---|---|
+| Core (Rust) | A1, A2, A3 (Opus), D1 (Opus), D2 |
+| Page | P0 and B1, B2, B3 and B4, B5, C1, C2, C3, C4 |
 
 ---
 
@@ -202,20 +198,27 @@ can reach: the food, how well it is found, the time to handle it, its energy. So
 
 ---
 
-### A3. Several cores: a test, not a feature (needs Q4)
+### A3. The world runs on several cores (Opus)
 
-**Why.** The whole world runs on one core of the phone. The core code already works in chunks that can run side by side and always gives the same result (`core/src/par.rs`, rule 3.6). Only
+**Why.** The whole world runs on one core of the phone. The core code already works in chunks that can run side by side and always gives the same result (`core/src/par.rs`, `CLAUDE.md` 3.6). Only
 the browser build cannot use it. This is the one step that also speeds up the air and the water.
 
 **What is in the way.** Threads in a browser need two headers from the server (COOP and COEP). GitHub Pages cannot send them. A small service worker can add them. The wasm must be built with shared memory (a nightly Rust and its own build of `std`).
 
-**Steps.** On a `wip/` branch only:
-1. Show that the page opens with the two headers on the owner's phone, first load and second load, with no broken file. **If this fails, stop here.**
-2. Build the core with shared memory, and a pool of 1, 2, 3 and 4 workers.
-3. Same world with 1 and with 4 workers. Then measure a month, with the ground, path and plate workers of the page running at the same time.
-4. Write: ms a month, memory, load time, and heat and battery after 10 minutes at the fast gear.
+**The design rules**
+- One build and one way to run, as far as the browsers allow. If a browser gives no shared memory, the same code runs with a pool of one. No second copy of any law.
+- The same world for any number of workers, bit for bit.
+- The page's other workers (ground, paths, plates) need cores too. The size of the pool is chosen by measuring with all of them at work, not by the count of cores alone.
+- The phone must not run out of memory and must not get slower in any part of the page.
 
-**Done when.** The owner has a table and one clear word: build it or not. Advice for the limit: build it only if a month is at least 1.6 times faster on the phone and nothing else gets slower.
+**Steps**
+1. The headers: the page opens with them on the first load and on the second load, with no broken file, and shared memory is there. Try it in desktop Chromium and in WebKit first.
+2. Build the core with shared memory and a pool. Same world with 1, 2, 3 and 4 workers.
+3. Measure a month and a year, stage by stage, with the page's other workers at work. Find the stages that still run on one core and say which are worth work.
+4. Change the build on GitHub Pages in the same branch, and `docs/workflow.md`, `docs/costs.md` and `docs/handover.md`.
+5. A build the owner can try on the phone, with a line in the Debug log that says: threads on or off, how many workers, ms a month.
+
+**Done when.** Same world, a month at least 1.6 times faster with the pool than without it in a real browser, and nothing else slower. If it cannot be reached, the report says why, with numbers.
 
 ---
 
@@ -369,7 +372,7 @@ table is made though no body is drawn.
 
 ---
 
-### C3. A day without a night (page, small, needs Q1)
+### C3. A day without a night (page, small)
 
 **Why.** The page always shows daylight. But each group has a secret 24 hour day of its own (`walk-day.ts`, `dayShift`), and is active for 40 % of it. So 6 groups of 10 rest at any time, and it looks like few animals do things.
 
@@ -403,7 +406,7 @@ table is made though no body is drawn.
 
 ---
 
-### D1. Why so little land holds animals, and why hunters vanish (Rust, laws, needs Q2)
+### D1. Why so little land holds animals, and why hunters vanish (Rust, laws, Opus)
 
 **This is a study first.** No law changes until the owner has read the numbers. Roadmap 5.5 lists the known faults.
 
@@ -421,7 +424,7 @@ table is made though no body is drawn.
 
 ---
 
-### D2. Eaters of the dead (Rust, laws, needs Q3, after D1)
+### D2. Eaters of the dead (Rust, laws, after D1)
 
 **The idea.** The core already books dead bodies as remains (`Books::dead`), and an eater takes from layers (`take::layers`). A layer "fresh remains of takers" makes eating the dead a part of the same law: found by search, handled, digested. No new kind of rule.
 
