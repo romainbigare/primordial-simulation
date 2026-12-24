@@ -4,6 +4,7 @@
 import { fetchBytes } from './data';
 import { installSound } from './sound-control';
 import { CLASSES } from './earth';
+import { isolate } from './isolated';
 import { schedule } from './schedule';
 import { PHONE, watchCovered } from './panels';
 import { fillIcons, iconSvg } from './icons';
@@ -55,16 +56,20 @@ listenForm(() => { panels.close(); newWorld(); }, openSaved, load);
 
 // ---- start
 schedule.next(loop);
-const embedded = document.getElementById('world-data')?.textContent?.trim();
-// A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
-const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');
-const waiting = () => fail('Drop a .ewf.gz file here, or use “Open file”.');
-if (embedded) { bootPlan(boot, 'read', 'picture'); load(Uint8Array.from(atob(embedded), c => c.charCodeAt(0)).buffer); }
-else if (url) { bootPlan(boot, 'file', 'read', 'picture'); fetchBytes(url, undefined, bootBytes(boot, 'file')).then(load, waiting); }
-else if (savedUrl) {
-  bootPlan(boot, 'file', 'core', 'start', 'open', 'ground', 'picture');
-  fetchBytes(savedUrl, undefined, bootBytes(boot, 'file')).then(startLive).catch(e => fail(String(e instanceof Error ? e.message : e)));
-} else {
-  bootPlan(boot, 'core', 'start', 'land', 'ground', 'grow', 'picture');
-  startLive(null).catch(e => fail(`${String(e instanceof Error ? e.message : e)}. Drop a .ewf.gz file here, or use “Open file”.`));
+/** Open what the page's address asks for, once the page is isolated or cannot be (isolated.ts). */
+function start(): void {
+  const embedded = document.getElementById('world-data')?.textContent?.trim();
+  // A tape (`?f=URL`), or the live world: on a saved world (`?world=URL`, a snapshot of `ew run`) or a new one.
+  const asked = new URLSearchParams(location.search), url = asked.get('f'), savedUrl = asked.get('world');
+  const waiting = () => fail('Drop a .ewf.gz file here, or use “Open file”.');
+  if (embedded) { bootPlan(boot, 'read', 'picture'); load(Uint8Array.from(atob(embedded), c => c.charCodeAt(0)).buffer); }
+  else if (url) { bootPlan(boot, 'file', 'read', 'picture'); fetchBytes(url, undefined, bootBytes(boot, 'file')).then(load, waiting); }
+  else if (savedUrl) {
+    bootPlan(boot, 'file', 'core', 'start', 'open', 'ground', 'picture');
+    fetchBytes(savedUrl, undefined, bootBytes(boot, 'file')).then(startLive).catch(e => fail(String(e instanceof Error ? e.message : e)));
+  } else {
+    bootPlan(boot, 'core', 'start', 'land', 'ground', 'grow', 'picture');
+    startLive(null).catch(e => fail(`${String(e instanceof Error ? e.message : e)}. Drop a .ewf.gz file here, or use “Open file”.`));
+  }
 }
+void isolate().then(start);

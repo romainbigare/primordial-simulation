@@ -121,13 +121,16 @@ export function site(name, shaders = null, hooks = '') {
 
 const TYPES = { '.html': 'text/html', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.gz': 'application/gzip', '.js': 'text/javascript' };
 
+/** The headers that isolate the page, so that its world runs on its pool from the first load (web/src/isolated.ts). */
+const ISOLATING = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
+
 /** Serve `out/look` on a free port: the sites and the saved worlds (as files, never re-encoded). */
 export function serve() {
   return new Promise(ok => {
     const server = createServer((req, res) => {
       const f = join(OUT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
       if (!f.startsWith(OUT) || !existsSync(f)) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' });
+      res.writeHead(200, { ...ISOLATING, 'content-type': TYPES[extname(f)] || 'application/octet-stream' });
       createReadStream(f).pipe(res);
     });
     server.listen(0, '127.0.0.1', () => ok({ server, url: `http://127.0.0.1:${server.address().port}` }));

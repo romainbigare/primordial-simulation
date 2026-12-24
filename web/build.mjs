@@ -14,7 +14,7 @@ const [bundled, coastal] = await Promise.all(['main', 'coast'].map(bundlePage));
 const modules = Object.keys(coastal.metafile.inputs).filter(f => f.endsWith('.js')).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
 // Workers run from Blobs, each with its own imports and scope.
 const script = async name => (await build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
-const [worker, tiles, detail, paths] = await Promise.all(['worker', 'tiles-worker', 'detail-worker', 'path-worker'].map(script));
+const [worker, tiles, detail, paths, serviceWorker] = await Promise.all(['worker', 'tiles-worker', 'detail-worker', 'path-worker', 'service-worker'].map(script));
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
@@ -71,6 +71,8 @@ const page = (before, bundle = bundled) => readFileSync('index.html', 'utf8')
   .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script type="text/plain" id="path-src">\n${paths}<\/script>\n<script>\n(() => {\n${js(bundle)}\n})();\n</script>`);
 const html = page('');
 writeFileSync('dist/index.html', html);
+// The service worker beside the page: a browser takes it from an address of its own alone.
+writeFileSync('dist/service-worker.js', serviceWorker);
 // Recreate the reference terrain before the world form reads the address. Preserve a supplied saved world.
 const coastDefaults = 'seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong&coldRoster=0';
 writeFileSync('dist/coast.html', page(`<script>{const u=new URL(location.href);for(const [k,v] of new URLSearchParams('${coastDefaults}'))if(!u.searchParams.has(k))u.searchParams.set(k,v);history.replaceState(null,'',u)}</script>`, coastal));
