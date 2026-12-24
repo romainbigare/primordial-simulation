@@ -6,12 +6,12 @@ import { plain, walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf(), { letGo, isLaid } = new Function(`${['layout', 'body-types'].map(plain).join('\n')}\nreturn { letGo, isLaid };`)();
 const CELL_M = 2000, W = 8, T = 100, SQUARE = [2, 2], MEMBERS = 40, CELL = 0;
-const table = (cells, before = null, now = T) => walk.timetableFor(new Uint8Array(8), before, cells, W, 8, 0, CELL_M, walk.OPEN_NAV, now);
+const table = (cells, before = null, now = T) => walk.timetableFor(before, cells, W, 8, 0, CELL_M, walk.OPEN_NAV, now);
 /** The groups of the square the takers stand in, each with its census made at `T`. */
 const groupsOf = tt => { const gs = walk.groupsOf(tt, ...SQUARE); gs.forEach(g => g.census.settle(T, 1, true)); return gs; };
 const placeOf = (g, rank) => { const k = g.keyOf(rank, T), s = Math.min(Math.max(T, k.t0), k.t1) - k.t0; return [k.p0[0] + k.v[0] * s, k.p0[1] + k.v[1] * s]; };
 const ranksOf = gs => gs.flatMap(g => Array.from({ length: g.census.shown }, (_, i) => g.ranks[0] + i));
-const reach = (tt, gs, shape) => walk.victimsIn(shape, gs, tt.table, () => CELL, walk.chases, T);
+const reach = (tt, gs, shape) => walk.victimsIn(shape, gs, tt.cells, walk.chases, T);
 
 test('a rounded rectangle holds the points within half its width of its axis, ends rounded', () => {
   const shape = { x: 100, y: 50, turn: 0, lengthM: 30, widthM: 10 };
@@ -47,7 +47,7 @@ test('a member named dead is gone at once and the others stay; the world\'s new 
   // The frame of the world that carries the count of one member fewer.
   walk.frame.n = 2;
   const after = table(takersOf([2, 2, 3, 3], [[0, MEMBERS - 1]]), takersOf([2, 2, 3, 3], [[0, MEMBERS]]).cells, T + 1), gs2 = groupsOf(after);
-  assert.equal(after.table.bySquare.get(2 * W + 2)[0].is, MEMBERS - 1);
+  assert.equal(after.cells.square(2 * W + 2)[0].is, MEMBERS - 1);
   for (const r of ranksOf(gs2)) assert.equal(gs2.find(o => r >= o.ranks[0] && r < o.ranks[1]).visible(r, T + 1), r !== hit, `rank ${r} after`);
   assert.equal(ranksOf(gs2).length, all.length, 'the ranks are those before: the hole is counted in, not a birth');
   for (const o of gs2) for (let r = o.ranks[0]; r < o.ranks[0] + o.census.shown; r++) {
@@ -125,7 +125,7 @@ test('in a cell of several squares the hole is the cell\'s rank: the square the 
     return { tt, squares };
   };
   const first = madeAt(40, 0, 1, T), g = first.squares[2][0], rank = 1, at = placeOf(g, g.ranks[0] + rank);
-  first.tt.slay(walk.victimsIn({ x: at[0], y: at[1], turn: 0, lengthM: 2, widthM: 1 }, first.squares[2], first.tt.table, () => CELL, walk.chases, T).filter(v => v.rank === rank), T, 1);
+  first.tt.slay(walk.victimsIn({ x: at[0], y: at[1], turn: 0, lengthM: 2, widthM: 1 }, first.squares[2], first.tt.cells, walk.chases, T).filter(v => v.rank === rank), T, 1);
   assert.deepEqual(walk.holes.of(CELL, 0, 0).map(h => h.rank), [4 * rank + 2], 'the rank in the cell\'s own count');
   const second = madeAt(39, 40, 2, 1000);
   const alive = (gs, r) => gs.find(o => r >= o.ranks[0] && r < o.ranks[1]).visible(r, 1050);

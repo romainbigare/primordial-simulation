@@ -7,7 +7,7 @@ import { walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf();
 const CELL_M = 2000, W = 8;
-const table = (takers, now = 100) => walk.timetableFor(new Uint8Array(8), null, takers, W, 8, 0, CELL_M, walk.OPEN_NAV, now);
+const table = (takers, now = 100) => walk.timetableFor(null, takers, W, 8, 0, CELL_M, walk.OPEN_NAV, now);
 
 test('every member stands in some herd, and a herd keeps to its square at any real time', () => {
   const herds = walk.herdsOf(table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]])), W, W);
@@ -85,7 +85,7 @@ test('a square the ground does not read gets its slot marks only where no standi
 test('a slot mark stands at the home of the first group of its animal, and bodiesOf finds that group', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900]])), marks = walk.marksOfSquare(t, 2, 3, 0, () => null, false);
   assert.ok(marks.length > 0);
-  const [slot] = t.table.bySquare.get(3 * W + 2);
+  const [slot] = t.cells.square(3 * W + 2);
   for (const d of marks) {
     const first = t.group(slot, walk.firstGroupOf(slot, d.animal === slot.first));
     assert.deepEqual([d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]], first.home);

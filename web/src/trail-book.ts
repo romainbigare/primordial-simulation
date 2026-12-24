@@ -17,6 +17,7 @@ import { plantRect } from './lattices';
 import { Priority, schedule } from './schedule';
 import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
 import type { Timetable } from './walk/walk-timetable';
+import { NO_SLOTS, type SquareSlot } from './herd-cells';
 import { timed } from './cost';
 import { TrailHistory, type Footfall } from './trail-history';
 import type { MotionKey } from './walk/walk-types';
@@ -65,6 +66,8 @@ interface Held { paths: Line[]; inputs: string; used: number }
 
 export class TrailBook {
   private table: Timetable | null = null;
+  /** The frame of the world the table was last used at (`Timetable.revision`). */
+  private revision = -1;
   private held = new Map<number, Held>();
   /** The square whose ways are being planned on the page's thread, the squares planned and waiting for a worker, and those the workers are settling (`stale`: the table's
    * squares changed since). Each is of a table, and of what its lines are made of then. */
@@ -74,8 +77,8 @@ export class TrailBook {
   private readonly worker = new PathClient();
   /** The count of the book's looks at the view: how lately a square was in view (`Held.used`). */
   private tick = 0;
-  /** What each table's squares' lines are built from (`inputsOf`), and the ground's version it was told for. */
-  private inputs = new WeakMap<Timetable, Map<number, { ground: number; text: string }>>();
+  /** What each square's lines are built from (`inputsOf`), by its slots, and the ground's version it was told for. */
+  private inputs = new WeakMap<readonly SquareSlot[], { ground: number; text: string }>();
   /** What the lines of a built square would be built from now, and since when (ms) that has stood: a square is built again once it has stood `REBUILD_REST_S`. */
   private pending = new Map<number, { inputs: string; since: number }>();
   private task = 0;
@@ -131,9 +134,10 @@ export class TrailBook {
 
   /** The timetable of the groups now (walk-source.ts `walk`): what the trails are built from. */
   use(table: Timetable | null): void {
-    if (table === this.table) return;
+    if (table === this.table && (table?.revision ?? -1) === this.revision) return;
     this.table = table;
-    // (A build under way goes on where the new table has the same slots in its square: its lines would be the same.)
+    this.revision = table?.revision ?? -1;
+    // (A build under way goes on where the new frame has the same slots in its square: its lines would be the same.)
     if (table) {
       if (this.planning && this.inputsOf(table, this.planning.k) !== this.planning.inputs) this.planning = null;
       this.ready = this.ready.filter(r => this.inputsOf(table, r.k) === r.inputs);
@@ -237,9 +241,9 @@ export class TrailBook {
     let best = -1, near = Infinity;
     const [x0, y0, x1, y1] = this.squaresOf(table, view, TRAIL_VIEW_MARGIN_M);
     for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) {
-      const k = sy * table.w + sx, slots = table.table.bySquare.get(k), kept = this.held.get(k);
+      const k = sy * table.w + sx, slots = sx < table.w ? table.cells.square(k) : NO_SLOTS, kept = this.held.get(k);
       if (kept) kept.used = this.tick;
-      if (sx >= table.w || !slots) continue;
+      if (!slots.length) continue;
       const inputs = this.inputsOf(table, k);
       if (kept?.inputs === inputs || this.solving.has(k) || this.ready.some(r => r.k === k) || this.planning?.k === k) { if (kept?.inputs === inputs) this.pending.delete(k); continue; }
       if (kept && !this.rested(k, inputs, now)) continue;
@@ -257,14 +261,12 @@ export class TrailBook {
     return now - was.since >= REBUILD_REST_S * 1000;
   }
 
-  /** What the lines of square `k` of `table` are built from (`trailInputs`), kept for the table while the ground's changes (`Timetable.ground`) are the same. */
+  /** What the lines of square `k` of `table` are built from (`trailInputs`), kept for its slots while the ground's changes (`Timetable.ground`) are the same. */
   private inputsOf(table: Timetable, k: number): string {
-    let of = this.inputs.get(table);
-    if (!of) this.inputs.set(table, (of = new Map()));
-    const ground = table.ground, kept = of.get(k);
+    const slots = table.cells.square(k), ground = table.ground, kept = this.inputs.get(slots);
     if (kept && kept.ground === ground) return kept.text;
-    const text = trailInputs(table.table.bySquare.get(k) ?? [], ground);
-    of.set(k, { ground, text });
+    const text = trailInputs(slots, ground);
+    this.inputs.set(slots, { ground, text });
     return text;
   }
 

@@ -10,17 +10,29 @@ export const ANIMALS = JSON.parse(readFileSync(new URL('../textures/animals.json
 export const BAKED = ANIMALS.entries.map(e => [e.name, e.length_m]);
 /** A map with no ground known: no wall anywhere (the walk's `Nav`, walk-types.ts). */
 const OPEN_NAV = { squares: [64, 64], version: 0, changes: 0, known: () => true, onKept: f => f(), depthAt: () => 0, canopyAt: () => 0, wall: () => false, speedShare: () => 1, path: (_b, from, to) => [from, to], shot: () => null };
-const WALK = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'map-camera', 'live-lod', 'animal-form', 'kills', 'walk/walk-types', 'seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'month-stage', 'herds', 'walk/walk-route', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-idle', 'walk/walk-group', 'walk/walk-chase', 'walk/walk-chases', 'way-index', 'walk/walk-holes', 'walk/walk-reach', 'walk/walk-homes', 'walk/walk-lots', 'walk/walk-sight', 'walk/walk-lattice', 'walk/walk-trail-lines', 'walk/walk-trails', 'walk/walk-timetable', 'herd-places'].map(plain).join('\n')}\nreturn { drawnKind, lotOf, WayIndex, wanderAt, WANDER_SLOT_S, strideM, slowWalkMs, wholeStrideM, forageGait, stepOf, GRAVITY, herdsOfSquare, boutSOf, marksOfSquare, coarseHerds, cellsOfSquares, sameHerds, herdAt, bodiesOf, pickOf, pickOfSlot, herdSize, groupOf, browseShare, drinksADay, forageShare, canMove, keptShare, planChase, Chases, Timetables, firstGroupOf, homeTry, HOME_TRIES, STALK_MOST_S, slotTable, drain, Holes, inShape, standing, victimsIn };`);
+const WALK = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'map-camera', 'live-lod', 'animal-form', 'kills', 'walk/walk-types', 'seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'month-stage', 'herds', 'herd-cells', 'walk/walk-route', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-idle', 'walk/walk-group', 'walk/walk-chase', 'walk/walk-chases', 'way-index', 'walk/walk-holes', 'walk/walk-reach', 'walk/walk-homes', 'walk/walk-lots', 'walk/walk-sight', 'walk/walk-lattice', 'walk/walk-trail-lines', 'walk/walk-trails', 'walk/walk-timetable', 'herd-places'].map(plain).join('\n')}\nreturn { HERD_CELL, HERD_SLOT, HERD_CELL_WORDS, HERD_SLOT_WORDS, drawnKind, lotOf, WayIndex, wanderAt, WANDER_SLOT_S, strideM, slowWalkMs, wholeStrideM, forageGait, stepOf, GRAVITY, herdsOfSquare, boutSOf, marksOfSquare, coarseHerds, cellsOfSquares, CellStore, TakerCells, slotRows, indexOf, readTakers, sameHerds, herdAt, bodiesOf, pickOf, pickOfSlot, herdSize, groupOf, browseShare, drinksADay, forageShare, canMove, keptShare, planChase, Chases, Timetables, firstGroupOf, homeTry, HOME_TRIES, STALK_MOST_S, Holes, inShape, standing, victimsIn };`);
 /** The walk's modules as the page holds them. `herdsOf`: the herds of every square of a map `w` x `h`; `boutAt`: the bout of group `g` that holds `t`, as its walk to its ground (activity -1), then what it is, with when it starts and ends. */
 export const walkOf = () => {
-  const walk = WALK(ANIMALS), tables = new walk.Timetables();
-  /** The members tools named dead, and the number of the frame of takers they are named in (`frame.n`; a test moves it on with each frame it makes). */
-  const frame = { n: 0 }, holes = new walk.Holes(() => frame.n);
+  const walk = WALK(ANIMALS), store = new walk.CellStore(), holes = store.holes;
+  /** The number of the reading of the list the next frame of cells is (a test moves it on with each frame it makes): the clock the holes are told by. */
+  const frame = { get n() { return store.received; }, set n(v) { store.received = v; } };
+  /** The frame of cells of a map of `w` squares each way after the list `after` is read, with the number `frame.n`, in the month `month`;
+   * `before`: the cells the month before had (none: `after` is the world's first list). */
+  const cellsFor = (before, after, w, slots, month, cellM) => {
+    const shape = { w, h: w, cellM, slots }, ways = new walk.WayIndex(() => null), n = store.received;
+    store.latest = null;
+    store.made.clear(); // (A test numbers its own readings: the same number may come again.)
+    store.received = n - 1;
+    if (before) { store.received = n - 2; store.take({ cells: before, flows: [], kills: [] }, month - 1, shape, ways); }
+    return store.take(after, month, shape, ways);
+  };
   /** Every group of the squares (west, north to east, south, whole) of `table`, of bodies `least` m long or more. */
   const groupsOf = (table, west, north, east = west + 1, south = north + 1, least = 0) => table.look([west, north, east, south].map(v => v * table.cellM), least, Infinity, Infinity);
   const herdsOf = (table, w, h) => (groupsOf(table, 0, 0, w, h), Array.from({ length: w * h }, (_, i) => walk.herdsOfSquare(table, i % w, Math.floor(i / w), 0)).flat());
   const boutAt = (g, t) => { const p = g.planAt(t), walking = t < p.start + p.travelS; return { activity: walking ? -1 : p.activity, t0: p.start, t1: p.start + (walking ? p.travelS : walk.boutSOf(g.spec.adultKg)) }; };
-  return { OPEN_NAV, ...walk, groupsOf, herdsOf, boutAt, timetableFor: (source, before, after, w, slots, month, cellM, nav, nowS, planMs) => tables.of(source, month, nav, w, cellM, 0, () => walk.drain(walk.slotTable(before, after, w, slots, month, cellM, new walk.WayIndex(() => null), holes, frame.n)), nowS, holes, planMs), holes, frame, chases: new walk.Chases() };
+  /** A timetable of its own for the frame `cellsFor` makes, asked at `nowS`. */
+  const timetableFor = (before, after, w, slots, month, cellM, nav, nowS, planMs) => new walk.Timetables().of(cellsFor(before, after, w, slots, month, cellM), nav, nowS, planMs);
+  return { OPEN_NAV, ...walk, groupsOf, herdsOf, boutAt, cellsFor, timetableFor, holes, frame, chases: new walk.Chases() };
 };
 /** Takers of one cell of squares (west, north, east, south): its slots (slot number, adults) of a 60 kg kind that walks at `walk` m/s. */
 export const takersOf = ([west, north, east, south], slots, walk = 1.2) => ({ cells: [{ cell: 0, west, north, east, south, slots: slots.map(([slot, adults]) => ({ slot, root: slot, adults, young: 0, adultKg: 60, youngKg: 5, genes: { reach: -0.5, keep: 311, coat: 0.5, enzyme: -6.5, strength: -0.5 }, roamM: 10 ** 2.89, walkMs: walk, forageMs: 0.1 * walk, standM: 1, perMJ: 3, work: 0.08, drinksPerDay: 1, sprintMs: 8 * walk, restW: 50, warmMs: walk })) }], flows: [], kills: [] });

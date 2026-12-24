@@ -93,7 +93,7 @@ test('the animal chosen keeps its badge when the badges are few', () => {
   assert.ok(lay.badges.some(b => b.animal === 2));
 });
 
-// A cell's members are dealt over its squares one by one (herds.ts `slotTable`): a cell of 7 members over 16 squares holds a herd of 1 in each of
+// A cell's members are dealt over its squares one by one (herd-cells.ts): a cell of 7 members over 16 squares holds a herd of 1 in each of
 // its first 7 squares, groups or not, and its sign stands for the 7.
 test('the herds of one animal of one cell, in any squares and groups or not, make one badge of all their members, at the largest share', () => {
   const GROUP2 = {}, cell = 7, of = (animal, members, sx, sy, group = null) => ({ ...herd(animal, members, sx, sy, [1000, 1000], 1, group), cell });

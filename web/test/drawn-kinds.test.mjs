@@ -1,4 +1,4 @@
-// A kind too small to be seen on the map has no bodies (web/src/animal-form.ts `drawnKind`, herds.ts `slotTable`): no slot, no group, no
+// A kind too small to be seen on the map has no bodies (web/src/animal-form.ts `drawnKind`, herd-cells.ts): no slot, no group, no
 // kill's scene, no sign; it changes nothing of the others. Run after `npx tsc -p .`: `node --test test/drawn-kinds.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,11 +11,11 @@ const slot = (n, adults, kg, strength = -0.5) => ({ cell: 0, slot: n, root: n, a
   genes: { reach: -0.5, keep: 311, coat: 0.5, enzyme: -6.5, strength }, roamM: 600, walkMs: 1.2, forageMs: 0.1, standM: 0.5, perMJ: 3, work: 0.08, drinksPerDay: 1, sprintMs: 9, restW: 50, warmMs: 1.2 });
 const takers = (slots, kills = []) => ({ cells: [{ cell: 0, west: 0, north: 0, east: 1, south: 1, slots }], flows: [], kills });
 const MICE = n => slot(0, n, 0.03), DEER = n => slot(1, n, 60), HUNTERS = n => slot(2, n, 60, 1.5);
-const table = (before, after) => walk.drain(walk.slotTable(before && before.cells, after, 1, 8, 0, CELL_M, new walk.WayIndex(() => null), walk.holes, 0));
+const table = (before, after) => walk.cellsFor(before && before.cells, after, 1, 8, 0, CELL_M).cell(0);
 
 /** Every body of the view's groups of takers `t`, by its group's slot and place: its motion key at `NOW`. */
 function bodies(t) {
-  const made = walk.timetableFor(new Uint8Array(1), null, t, 1, 8, 0, CELL_M, walk.OPEN_NAV, NOW);
+  const made = walk.timetableFor(null, t, 1, 8, 0, CELL_M, walk.OPEN_NAV, NOW);
   const out = [];
   for (const g of made.look([0, 0, CELL_M, CELL_M], 0, Infinity, Infinity)) {
     assert.ok(g.settle(NOW));

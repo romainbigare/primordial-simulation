@@ -12,13 +12,14 @@ const small = n => {
   Object.assign(takers.cells[0].slots[0], { adultKg: 0.2, roamM: 18 });
   return takers;
 };
-const table = (takers, nav = walk.OPEN_NAV, source = new Uint8Array(8), before = null) => walk.timetableFor(source, before, takers, W, 8, 0, CELL_M, nav, 100);
+// (Each on a walk of its own, so two tables of the same takers are two.)
+const table = (takers, nav = walk.OPEN_NAV, before = null, of = walkOf()) => of.timetableFor(before, takers, W, 8, 0, CELL_M, nav, 100);
 const view = (x, y, w = 120, h = 200) => [x, y, x + w, y + h];
 const inside = ([w, n, e, s]) => g => g.home[0] >= w && g.home[0] <= e && g.home[1] >= n && g.home[1] <= s;
 const keys = groups => groups.map(g => `${g.spec.index}:${g.home[0]}:${g.home[1]}`).sort();
 
 test('the groups a view looks at have the homes a full enumeration gives them, those that jump from wet ground too', () => {
-  const nav = { ...walk.OPEN_NAV, wall: (_b, x) => x % 100 < 40 }, n = 40000, t = table(small(n), nav), [slot] = t.table.bySquare.get(0);
+  const nav = { ...walk.OPEN_NAV, wall: (_b, x) => x % 100 < 40 }, n = 40000, t = table(small(n), nav), [slot] = t.cells.square(0);
   const box = view(400, 700, 200, 300), found = new Map(t.look(box, 0, Infinity, Infinity).map(g => [g.spec.index, g.home]));
   let all = 0, jumped = 0;
   for (let k = 0; k < n; k++) {
@@ -60,10 +61,10 @@ test('the groups stay the same objects as the view pans, and those found by a pa
 });
 
 test('a group that stays in view goes on as the same object through the world\'s next frame', () => {
-  const tables = walkOf(), of = (source, before, n) => tables.timetableFor(source, before, small(n), W, 8, 0, CELL_M, walk.OPEN_NAV, 100);
-  const box = view(900, 900), one = of(new Uint8Array(8), null, 100000), groups = new Set(one.look(box, 0, MOST, 16));
-  const two = of(new Uint8Array(8), small(100000).cells, 101000), after = two.look(box, 0, MOST, 16);
-  assert.notEqual(two, one);
+  const on = walkOf(), tables = new on.Timetables(), of = (before, n) => tables.of(on.cellsFor(before, small(n), W, 8, 0, CELL_M), walk.OPEN_NAV, 100);
+  const box = view(900, 900), one = of(null, 100000), groups = new Set(one.look(box, 0, MOST, 16));
+  const two = of(small(100000).cells, 101000), after = two.look(box, 0, MOST, 16);
+  assert.equal(two, one, 'one timetable follows the world');
   const kept = after.filter(g => groups.has(g)).length;
   assert.ok(kept > 0.95 * groups.size, `${kept} of ${groups.size}`);
 });

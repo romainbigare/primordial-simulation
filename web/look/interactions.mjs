@@ -30,9 +30,7 @@ copyFileSync(world, join(P.OUT, saved));
 save();
 let server, browser;
 try {
-  P.site(`site-interactions-${process.pid}`, null, `const interactionUnits = map.st.budget.units.bind(map.st.budget);
-map.st.budget.units = (work, pace) => work === 'plate' ? 2 * PLATE_SIDE * PLATE_SIDE : interactionUnits(work, pace);
-scaleBar = () => {};`);
+  P.site(`site-interactions-${process.pid}`, null, `scaleBar = () => {};`);
   ({ server } = await P.serve());
   const url = `http://127.0.0.1:${server.address().port}`;
   browser = await P.launch();
@@ -40,9 +38,9 @@ scaleBar = () => {};`);
   await page.evaluate(() => { window.__ew.herdSet.badges = false; window.__ew.setGear(0); window.__ew.map.invalidate(); });
   report.identity = await page.evaluate(() => { const m = window.__ew.world.meta; return { seed: m.seed, w: m.w, h: m.h, cellM: m.cell_m, year: m.frames[0].year }; });
   // The held world can be open before its first taker table is adopted by the walk.
-  try { await page.waitForFunction(() => { const e = window.__ew; return !!e.live?.takers && e.walkSource.world === e.world && e.walkSource.taken === e.live.takers; }, null, { timeout: 900000, polling: 250 }); } catch { /* record the missing table below */ }
-  report.source = await page.evaluate(() => { const e = window.__ew, s = e.walkSource; return { world: !!s.world, taken: !!s.taken, slots: s.slots?.slots?.length ?? 0, cells: s.after?.cells?.length ?? 0, reads: e.reads() }; });
-  console.log(`walk source: ${JSON.stringify({world:report.source.world, taken:report.source.taken, slots:report.source.slots, cells:report.source.cells})}`); save();
+  try { await page.waitForFunction(() => { const e = window.__ew; return !!e.live?.takers && e.walkSource.world === e.world && e.walkSource.taken !== null; }, null, { timeout: 900000, polling: 250 }); } catch { /* record the missing table below */ }
+  report.source = await page.evaluate(() => { const e = window.__ew, s = e.walkSource; return { world: !!s.world, taken: !!s.taken, cells: s.taken?.cells.length ?? 0, reads: e.reads() }; });
+  console.log(`walk source: ${JSON.stringify({world:report.source.world, taken:report.source.taken, cells:report.source.cells})}`); save();
   const startClock = () => page.evaluate(() => performance.now() / 1000);
   const draw = () => page.evaluate(async () => { window.__ew.map.invalidate(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
   // Only entries actually resident in the sprite table qualify. Read keys without calling
@@ -79,10 +77,10 @@ scaleBar = () => {};`);
     report.captures.push({ name, file, now: w.now, active: w.active, reads, ...extra }); save();
   };
   let centres = at ? [at] : await page.evaluate(limit => {
-    const e = window.__ew, now = e.between.now().ms / 1000, table = e.walkSource.walk(now)?.table;
-    if (!table) return [];
+    const e = window.__ew, now = e.between.now().ms / 1000, frame = e.walkSource.walk(now)?.cells;
+    if (!frame) return [];
     const cells = new Map();
-    for (const s of table.slots) if (s.is > 0 && s.adultM >= 0.5 && s.walkMs > 0) {
+    for (const s of frame.readings.now.takers.cells.flatMap(c => frame.cell(c.cell).slots)) if (s.is > 0 && s.adultM >= 0.5 && s.walkMs > 0) {
       const id = `${s.sx},${s.sy}`, v = cells.get(id) ?? { at: [s.sx + 0.5, s.sy + 0.5], count: 0 };
       v.count += s.is * s.adultM; cells.set(id, v);
     }

@@ -13,7 +13,7 @@ const CELL_M = 2000, W = 8, WALK_MS = 4, HUNTER_RUN = 32, PREY_RUN = 24;
 const month = (box, lost) => {
   const before = takersOf(box, [[0, 50], [1, 40]], WALK_MS).cells, after = takersOf(box, [[0, 50 - lost], [1, 40]], WALK_MS);
   after.kills = [{ cell: 0, preyGroup: 0, eaterGroup: 1, members: lost }];
-  return walk.timetableFor(new Uint8Array(9), before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
+  return walk.timetableFor(before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
 };
 const groupsOf = (table, box) => walk.groupsOf(table, ...box);
 /** The hunters and the prey of the first kill of a month whose hunters start `near`[0] to `near`[1] m from its prey: the scene made from them at real time `start`. */
@@ -22,7 +22,7 @@ const SPOTS = Array.from({ length: 16 }, (_, i) => i + 1).flatMap(lost => Array.
 const scene = (start, near = [20, 400]) => {
   for (const [x, y, lost] of SPOTS) {
     const box = [x, y, x + 3, y + 3], table = month(box, lost), groups = groupsOf(table, box);
-    for (const k of table.table.kills) {
+    for (const k of table.kills(groups)) {
       const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
       const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.keyOf(0, start), preyG.keyOf(k.preyRank, start));
       if (!(apart > near[0] && apart < near[1])) continue;

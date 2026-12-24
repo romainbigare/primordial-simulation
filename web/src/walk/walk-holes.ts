@@ -3,7 +3,7 @@
 // frame that carries the new count counts the holes in (the top rank is the count and the holes, `topOf`), the ranks above them stay as
 // they were, and no birth or death shows for a hole. A hole is the identity of a member in its cell's own count (the cell, the slot, its
 // starting kind, the rank in the cell), never a place in one frame's table. It lasts as long as the count has it below its top: a
-// count that falls past it, or a slot that is gone, lets it go (`prune`, `sweep`), and a stroke that is undone takes its holes (`undo`).
+// count that falls past it, or a slot that is gone, lets it go (`follow`), and a stroke that is undone takes its holes (`undo`).
 import { rowKey } from '../herds';
 
 /** A member named dead: the cell, slot and starting kind of its group, its rank in the cell's own count (from 0), the real time it was named (s), the
@@ -11,7 +11,9 @@ import { rowKey } from '../herds';
 export interface Hole { cell: number; slot: number; root: number; rank: number; at: number; frame: number; stroke: number }
 
 export class Holes {
-  private slots = new Map<string, Hole[]>();
+  private slots = new Map<number, Hole[]>();
+  /** Grows when the holes held change. */
+  version = 0;
 
   /** `received` gives the number of frames of takers the page has received (it grows with each frame the world sends). */
   constructor(private readonly received: () => number) {}
@@ -24,12 +26,13 @@ export class Holes {
     const key = rowKey(cell, slot, root), held = this.slots.get(key) ?? [];
     if (held.some(h => h.rank === rank)) return;
     this.slots.set(key, [...held, { cell, slot, root, rank, at, frame: this.received(), stroke }].sort((a, b) => a.rank - b.rank));
+    this.version++;
   }
 
-  /** The holes of the cell's slot, by rank. */
   /** Whether any member is named. */
   get any(): boolean { return this.slots.size > 0; }
 
+  /** The holes of the cell's slot, by rank. */
   of(cell: number, slot: number, root: number): readonly Hole[] { return this.slots.get(rowKey(cell, slot, root)) ?? NONE; }
 
   /** The top rank of a slot of `n` members at frame `frame`: `n` and the holes of frames before it (the world's count of `frame` has them dead), each of which
@@ -40,20 +43,26 @@ export class Holes {
     return top;
   }
 
-  /** The holes of frames before `frame` that a slot of `n` members leaves above its top are let go: their ranks went with the count. */
-  prune(cell: number, slot: number, root: number, n: number, frame: number): void {
-    const key = rowKey(cell, slot, root), held = this.of(cell, slot, root);
-    let top = n;
-    const kept = held.filter(h => (h.frame >= frame ? true : h.rank <= top && (top++, true)));
-    if (kept.length !== held.length) this.slots.set(key, kept);
+  /** The count has come to frame `frame`, where `membersOf` gives a slot's members (none: the slot is gone from the world): the holes
+   * of frames before it that are left above their slot's top, and all those of a slot that is gone, are let go. */
+  follow(frame: number, membersOf: (cell: number, slot: number, root: number) => number | null): void {
+    for (const [key, held] of this.slots) {
+      const n = membersOf(held[0].cell, held[0].slot, held[0].root);
+      let top = n ?? 0;
+      const kept = held.filter(h => h.frame >= frame || (n !== null && h.rank <= top && (top++, true)));
+      if (kept.length === held.length) continue;
+      if (kept.length) this.slots.set(key, kept); else this.slots.delete(key);
+      this.version++;
+    }
   }
 
-  /** The holes of frames before `frame` of every slot not in `live` (the keys of `rowKey`) are let go: the slot is gone from the world. */
-  sweep(live: ReadonlySet<string>, frame: number): void {
-    for (const [key, held] of this.slots) {
-      const kept = held.filter(h => h.frame >= frame || live.has(key));
-      if (kept.length) this.slots.set(key, kept); else this.slots.delete(key);
+  /** The holes of cell `cell` and whether each is counted in the frames `was` and `is` (a name of them). */
+  counted(cell: number, was: number, is: number): string {
+    let out = '';
+    for (const held of this.slots.values()) {
+      for (const h of held) if (h.cell === cell) out += `${h.slot}:${h.root}:${h.rank}:${h.frame < was}${h.frame < is};`;
     }
+    return out;
   }
 
   /** The holes stroke `stroke` named are let go (it was undone): they are returned. */
@@ -64,11 +73,12 @@ export class Holes {
       const kept = held.filter(h => h.stroke !== stroke);
       if (kept.length) this.slots.set(key, kept); else this.slots.delete(key);
     }
+    if (gone.length) this.version++;
     return gone;
   }
 
   /** All holes are let go (a new world). */
-  clear(): void { this.slots.clear(); }
+  clear(): void { this.slots.clear(); this.version++; }
 }
 
 const NONE: readonly Hole[] = [];
