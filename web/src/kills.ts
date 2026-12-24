@@ -1,7 +1,7 @@
 // The kills of a month as the walk plays them (docs/tape.md "Takers", handover 10.4): the core says how many members of each prey
 // slot of a cell each eater slot of the cell killed (`TakerKill`); the walk plays a chase for some of the whole members of them (walk-chases.ts),
 // in the square where the member stood. Which members: the prey are the ranks that vanish from the prey slot in the gap, the first after
-// those that walk away over an edge (`herds.ts` `slotTable`), so a prey member never leaves twice and never comes back; the hunters are
+// those that walk away over an edge (`herd-cells.ts`), so a prey member never leaves twice and never comes back; the hunters are
 // the first members of the eater slot that stand in the square both before and after.
 // The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).

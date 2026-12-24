@@ -6,7 +6,7 @@ import { walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf();
 const CELL_M = 2000, W = 8, WALK_MS = 1.2;
-const groupsOf = () => walk.herdsOf(walk.timetableFor(new Uint8Array(8), null, takersOf([2, 2, 4, 4], [[0, 50], [1, 7]], WALK_MS), W, 8, 0, CELL_M, walk.OPEN_NAV, 0), W, W);
+const groupsOf = () => walk.herdsOf(walk.timetableFor(null, takersOf([2, 2, 4, 4], [[0, 50], [1, 7]], WALK_MS), W, 8, 0, CELL_M, walk.OPEN_NAV, 0), W, W);
 const sample = (g, rank, from, to, every) => { const out = []; for (let t = from; t <= to; t += every) out.push([t, g.keyOf(rank, t)]); return out; };
 
 test('a body never goes faster than its walk', () => {
@@ -40,7 +40,7 @@ test('the keys of a moment are the same every time, and one key ends where the n
 
 test('a new wall in the ground does not make a body jump', () => {
   const nav = { ...walk.OPEN_NAV, version: 1, wall: () => false };
-  const herds = walk.herdsOf(walk.timetableFor(new Uint8Array(8), null, takersOf([2, 2, 4, 4], [[0, 50], [1, 7]], WALK_MS), W, 8, 0, CELL_M, nav, 0), W, W);
+  const herds = walk.herdsOf(walk.timetableFor(null, takersOf([2, 2, 4, 4], [[0, 50], [1, 7]], WALK_MS), W, 8, 0, CELL_M, nav, 0), W, W);
   const DT = 0.5, FORAGE = 1;
   let eras = 0;
   for (const d of herds) {

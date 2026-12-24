@@ -7,7 +7,7 @@ import { SIGN_PX } from './layout';
 import { Steps, drain } from './month-stage';
 
 /** The herds of one animal of one cell of the takers that are badged are first gathered into one (a sign stands for a cell's members, not for a
- * square's share of them: the cell's members are dealt over its squares one by one, herds.ts `slotTable`); then gatherings of one animal whose
+ * square's share of them: the cell's members are dealt over its squares one by one, herd-cells.ts); then gatherings of one animal whose
  * middles lie closer than `MERGE_PX` css px are gathered into one badge, the largest first; and no two badges of any animals stand closer than
  * `APART_PX`. */
 const MERGE_PX = 96;

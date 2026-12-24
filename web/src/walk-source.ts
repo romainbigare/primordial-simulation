@@ -1,5 +1,5 @@
 // The animals of the live map (handover 10.4), as a source of the sprite layer (live-source.ts) and its host (sprite-layer.ts `SpriteHost`): the takers of each square as the core's frames
-// bring them (herds.ts), the groups of their timetable (walk-timetable.ts) in view, planned a frame at a time, the kills' scenes (walk-chases.ts), and the bodies of the groups (`list`,
+// bring them (herds.ts, herd-cells.ts), the groups of their timetable (walk-timetable.ts) in view, planned a frame at a time, the kills' scenes (walk-chases.ts), and the bodies of the groups (`list`,
 // `keyOf`). Where each body stands is a function of the page's real clock alone: the timetable says where each goes, in motion keys of constant velocity (walk-types.ts) that the GPU plays; the
 // world's time only says who exists (a member that is born or dies fades in or out in place, walk-group.ts). A body a kill's scene holds is listed by the chase source (source-chase.ts). At a
 // gear above real time the bodies fade out (animal-view.ts: lines and signs show the herds instead) and back in at their places of the real clock.
@@ -13,8 +13,8 @@ import type { Draw } from './gpu';
 import { drinkingAt, mouthPoint, wadingAt } from './walk/walk-observe';
 import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
-import { SlotTable, TakerCell, Takers, readTakers, slotTable } from './herds';
-import type { Steps } from './month-stage';
+import { Takers, bodiesPickOf, indexOf, members } from './herds';
+import { CellStore } from './herd-cells';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { HERD_SLOTS, SHADOW_REACH } from './layout';
@@ -35,7 +35,6 @@ import type { Chases } from './walk/walk-chases';
 import type { WalkGroup } from './walk/walk-group';
 import type { AnimalView } from './animal-view';
 import { NAV_TILES } from './ground';
-import { Holes } from './walk/walk-holes';
 import { Shape, Victim, standing, victimsIn } from './walk/walk-reach';
 import type { V2 } from './walk/walk-types';
 
@@ -58,8 +57,8 @@ export const ANIMALS_NEAR_VIEWS = 1;
 /** The bodies of one group have ids this far apart at least: a group's id times this, plus the body's place in the group. */
 const GROUP_IDS = 4096;
 
-/** No takers, no group. */
-const NO_TAKERS: Takers = { cells: [], flows: [], kills: [] }, NO_GROUPS: WalkGroup[] = [];
+/** No group. */
+const NO_GROUPS: WalkGroup[] = [];
 
 export class WalkSource implements LiveSource, SpriteHost {
   /** Made with what it reads of the page: the kills' scenes, the trails' book and the animal view the animals are drawn by (other layers read them too), the ways between squares, the
@@ -76,18 +75,11 @@ export class WalkSource implements LiveSource, SpriteHost {
 
   private world: World | null = null;
   private readonly tables = new Timetables();
-  /** The members tools named dead (`slay`) that the world's count has not caught up with, and those it has (walk-holes.ts). */
-  private readonly holes = new Holes(() => this.received);
-  /** How many frames of takers the page has received (`steps` begins one): the clock the holes are told by, ahead of `frames`, which counts those it holds. */
-  private received = 0;
-  /** The takers of the frame now, as the core sent them, and their buffer, to tell a new one by. */
-  private after = NO_TAKERS;
-  private taken: Uint8Array | null = null;
-  /** The slots of the takers now (`steps`), what the timetable is made from. */
-  private slots: SlotTable | null = null;
+  /** The takers' frames of cells and the cells made of them (herd-cells.ts). */
+  private readonly cells = new CellStore();
+  /** The list of takers last taken, to tell a new one by. */
+  private taken: Takers | null = null;
   private navKept: { land: Land; nav: WalkNav } | null = null;
-  /** How many frames of takers came: what waits for the next frame (source-slain.ts) tells it by this. */
-  frames = 0;
   /** The view of the last frame (none: nothing was drawn). */
   last: SpriteView | null = null;
   /** Whether the last frame is of a view that is a layer's (no bodies of edits). */
@@ -107,43 +99,43 @@ export class WalkSource implements LiveSource, SpriteHost {
   private planning = false;
   /** Whether the bodies are fading out or in (animal-view.ts) at the last frame. */
   private fading = false;
-  /** The metres a pixel of the screen takes at the last frame, and the table of slots the kinds of the world were last listed from (`AnimalStore.world`). */
+  /** The metres a pixel of the screen takes at the last frame, and the list the kinds of the world were last listed from (`AnimalStore.world`). */
   private metres = 1;
-  private tableListed: SlotTable | null = null;
+  private kindsListed: Takers | null = null;
   /** The groups `groupsIn` found. */
   private readonly found: WalkGroup[] = [];
   private readonly sight: SpriteView = { herd: null as unknown as HerdView, laws: {}, meta: { w: 0, h: 0, cell_m: 0 }, slope: 1, alpha: 1, nowS: 0, worldS: 0, box: [0, 0, 0, 0] };
   /** What the page wants of the sprite layer at the last frame (`need`). */
   private readonly wanted: LiveNeed = { moves: false, nextMs: Infinity };
 
-  /** The slots of the takers `takers` of world `w` that the walk stands on (herds.ts `slotTable`), made in steps ahead of the frame, from the
-   * ways `ways` of the frame; none where `set` finds the takers as they were (it takes what this returns). */
-  *steps(w: World | null, takers: Uint8Array | null, ways: Way[]): Steps<SlotTable | null> {
-    if (!w || !takers || (w === this.world && takers === this.taken)) return null;
-    const m = w.meta, before = w === this.world && this.taken ? this.after.cells : null;
-    return yield* slotTable(before, readTakers(takers), m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.ways.apart(ways), this.holes, ++this.received);
-  }
-
-  /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
-   * (another view than the earth's, or a tape); `slots`: what `steps` made of them. */
-  set(w: World | null, takers: Uint8Array | null, ways: Way[], slots: SlotTable | null): void {
+  /** How many frames of takers came: what waits for the next frame (source-slain.ts) tells it by this. */
+  get frames(): number { return this.cells.received; }
+  /** The takers `takers` (view/src/herds.rs; the same while they did not change) of world `w` at its frame, or none (another view
+   * than the earth's, or a tape), and the ways `ways`. No cell is made here: the ones asked for are, when they are asked. */
+  set(w: World | null, takers: Takers | null, ways: Way[]): void {
     this.ways.use(ways);
-    if (!w || !takers) { this.wakes.reset(); this.world = null; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); return; }
-    if (w !== this.world) { this.wakes.reset(); this.world = w; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); }
-    if (takers === this.taken) return;
-    this.after = readTakers(takers);
+    if (w !== this.world || !takers) { this.forget(); this.world = takers ? w : null; }
+    if (!w || !takers || takers === this.taken) return;
     this.taken = takers;
-    this.slots = slots!;
-    this.frames++;
+    const m = w.meta;
+    this.cells.take(takers, Math.round(m.frames[0].year * YEAR_MONTHS), { w: m.w, h: m.h, cellM: m.cell_m, slots: HERD_SLOTS }, this.ways);
   }
 
-  /** The timetable of the groups of the takers now, over the ground the page holds, made at the real time `nowS` (none while no
+  /** All that was held of the world before is let go. */
+  private forget(): void {
+    this.wakes.reset();
+    this.tables.clear();
+    this.cells.clear();
+    this.taken = null;
+    this.kindsListed = null;
+  }
+
+  /** The timetable of the groups of the takers now, over the ground the page holds, asked at the real time `nowS` (none while no
    * takers are held). */
   walk(nowS: number): Timetable | null {
-    const w = this.world, land = this.landOf();
-    if (!w || !land || !this.taken) return null;
-    const m = w.meta;
-    const table = inFrame('walk table', () => this.tables.of(this.taken!, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, this.holes, PLAN_MS));
+    const land = this.landOf(), cells = this.cells.latest;
+    if (!this.world || !land || !cells) return null;
+    const table = inFrame('walk table', () => this.tables.of(cells, this.nav(land), nowS, PLAN_MS));
     this.trails.use(table);
     return table;
   }
@@ -163,7 +155,7 @@ export class WalkSource implements LiveSource, SpriteHost {
    * hits is what the page draws there, whatever the world's counts say. None where no group is in view. */
   reach(shape: Shape, tS: number): Victim[] {
     const table = this.walk(tS);
-    return table ? victimsIn(shape, this.listed ?? [], table.table, (sx, sy) => this.cellAt(sx, sy), this.chases, tS) : [];
+    return table ? victimsIn(shape, this.listed ?? [], table.cells, this.chases, tS) : [];
   }
 
   /** The members `victims` (`reach` gave them) are dead from real time `tS`, at once: each is gone, its rank a hole that stays in its slot's ranks
@@ -178,7 +170,7 @@ export class WalkSource implements LiveSource, SpriteHost {
 
   /** The members stroke `stroke` named dead (`slay`) are alive again (it was undone): their holes go, and the groups forget their names. */
   unslay(stroke: number): void {
-    const gone = this.holes.undo(stroke);
+    const gone = this.cells.holes.undo(stroke);
     if (gone.length) { this.walk(this.last?.nowS ?? 0)?.unname(gone); this.version++; }
   }
 
@@ -187,20 +179,12 @@ export class WalkSource implements LiveSource, SpriteHost {
   flee(at: V2, radiusM: number, tS: number, spared: readonly Victim[]): void {
     const table = this.walk(tS), land = this.landOf();
     if (!table || !land) return;
-    const named = (g: WalkGroup, rank: number) => spared.some(v => v.sx === g.spec.sx && v.sy === g.spec.sy && v.rank === rank && table.table.bySquare.get(g.square)?.some(s => s.row === g.slot && s.cell === v.cell && s.slot === v.group % HERD_SLOTS && s.root === v.root));
+    const named = (g: WalkGroup, rank: number) => spared.some(v => v.sx === g.spec.sx && v.sy === g.spec.sy && v.rank === rank && table.cells.square(g.square).some(s => s.row === g.slot && s.cell === v.cell && s.slot === v.group % HERD_SLOTS && s.root === v.root));
     const runners = [...standing(this.listed ?? [], at, radiusM, this.chases, tS)].filter(r => !named(r.g, r.rank)).sort((a, b) => Math.hypot(a.x - at[0], a.y - at[1]) - Math.hypot(b.x - at[0], b.y - at[1]));
-    const sprint = (g: WalkGroup) => table.table.bySquare.get(g.square)?.find(s => s.row === g.slot)?.sprintMs ?? 0;
+    const sprint = (g: WalkGroup) => table.cells.square(g.square).find(s => s.row === g.slot)?.sprintMs ?? 0;
     this.chases.flee(runners.map(r => ({ group: r.g, rank: r.rank, sprintMs: sprint(r.g) })).filter(p => p.sprintMs > 0), at, tS, this.nav(land));
     this.version++;
   }
-
-  /** The cell of the latest frame of takers that holds square (`sx`, `sy`): its id. */
-  private cellAt(sx: number, sy: number): number | undefined {
-    return this.after.cells.find(c => sx >= Math.round(c.west) && sx < Math.round(c.east) && sy >= Math.round(c.north) && sy < Math.round(c.south))?.cell;
-  }
-
-  /** The cell `id` of the latest frame of takers (none: it holds none). */
-  cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
 
   /** The groups whose bodies are drawn (`least` m long at least) and stand within the rectangle `view` (m from the map's corner: west,
    * north, east, south) or reach it at real time `t`, of the squares `span` of the view (west, east, north, south) and about it. */
@@ -260,7 +244,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     box[0] = (-ox / s) * m.cell_m; box[1] = (-oy / s) * m.cell_m; box[2] = ((W - ox) / s) * m.cell_m; box[3] = ((H - oy) / s) * m.cell_m;
     this.wakes.begin(t, box, f.lod.mpp <= WAKE_FAR_M && !f.layerView && !this.look.fast && (typeof document === 'undefined' || !document.hidden));
     const groups = this.groupsIn(table, v.span, box, f.lod, t);
-    this.listWorld(table.table);
+    this.listWorld(this.taken);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     const shown = groups.length > 0 || this.chases.any();
     if (shown && !this.look.fast) inFrame('walk kills', () => this.chases.consider(table, groups, this.nav(land), t));
@@ -270,12 +254,19 @@ export class WalkSource implements LiveSource, SpriteHost {
     return this.last = out;
   }
 
-  /** The animals the kinds of the world are drawn as, told to the store (animal-store.ts: their smallest size stays loaded) when the table of slots is a new one. */
-  private listWorld(table: SlotTable): void {
-    if (table === this.tableListed) return;
-    this.tableListed = table;
+  /** The animals the kinds of the world are drawn as, told to the store (animal-store.ts: their smallest size stays loaded) when the list of takers is a new one. */
+  private listWorld(takers: Takers): void {
+    if (takers === this.kindsListed) return;
+    this.kindsListed = takers;
     const ents = new Set<number>();
-    for (const s of table.slots) if (s.was + s.is > 0) { ents.add(s.first); if (s.share < 1) ents.add(s.second); }
+    for (const c of indexOf(takers).cells.values()) {
+      for (const s of c.slots) {
+        const pick = members(s) > 0 ? bodiesPickOf(s) : null;
+        if (!pick) continue;
+        ents.add(pick.first);
+        if (pick.share < 1) ents.add(pick.second);
+      }
+    }
     this.animals.world([...ents]);
   }
 

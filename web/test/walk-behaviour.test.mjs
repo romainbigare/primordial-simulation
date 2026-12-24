@@ -9,7 +9,9 @@ const CELL_M = 2000, W = 8, ALONE = 0, HERD = 1, PACK = 2, REST = 0, FORAGE = 1,
 /** A kind as the walk reads a slot: `kg`, the body temperature `keep` K, `REACH` and `STRENGTH` genes. */
 const kind = (kg, { keep = 311, reach = -0.5, strength = -0.5 } = {}) => ({ adultKg: kg, keep, reach, strength, work: 0.08, drinks: 1, walkMs: 1, warmMs: 1 });
 const takers = (slots, cell = [2, 2, 3, 3]) => takersOf(cell, slots, 1.2);
-const table = (t, before = null, now = 0, nav = walk.OPEN_NAV) => walk.timetableFor(new Uint8Array(8), before, t, W, 8, 0, CELL_M, nav, now);
+// (One timetable follows the world, as the page's does.)
+const tables = new walk.Timetables();
+const table = (t, before = null, now = 0, nav = walk.OPEN_NAV) => tables.of(walk.cellsFor(before, t, W, 8, 0, CELL_M), nav, now);
 
 test('a kind\'s own herd is from its genes and mass alone: a large grazer keeps one; a small, cold, hunting or small browsing one none', () => {
   assert.ok(walk.herdSize(kind(285, { reach: -0.523 })) > 100, 'large grazer');
@@ -187,7 +189,7 @@ test('a group with no way to its ground stays where it stands: a body never goes
 
 test('a frame plans only as much as its budget allows, and a group planned in a later frame stands where it would have stood in the first', () => {
   // (Two grounds, so the second table makes its own groups.)
-  const make = planMs => walk.timetableFor(new Uint8Array(8), null, takers([[0, 60]]), W, 8, 0, CELL_M, { ...walk.OPEN_NAV }, 0, planMs);
+  const make = planMs => walk.timetableFor(null, takers([[0, 60]]), W, 8, 0, CELL_M, { ...walk.OPEN_NAV }, 0, planMs);
   const [late, ready] = [make(0), make(Infinity)], T = [100, 40000, 90000];
   const [waiting, groups] = [walk.herdsOf(late, W, W).map(d => d.group), walk.herdsOf(ready, W, W).map(d => d.group)];
   assert.ok(groups.length > 0);

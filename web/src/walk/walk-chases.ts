@@ -71,20 +71,20 @@ export class Chases {
     this.scenes = this.scenes.filter(s => t <= s.end + DROP_AFTER_S);
     for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
     if (this.scenes.filter(s => s.end > t).length >= SCENES_MOST) return;
-    const start = Math.ceil(t / CENSUS_S) * CENSUS_S, slots = table.table.bySquare;
-    for (const k of table.table.kills) {
+    const start = Math.ceil(t / CENSUS_S) * CENSUS_S;
+    for (const k of table.kills(groups)) {
       const square = k.sy * table.w + k.sx, prey = groups.find(g => g.square === square && g.slot === k.preyRow && k.preyRank >= g.ranks[0] && k.preyRank < g.ranks[1]);
       if (!prey) continue;
       const id = `${square}:${k.preyRow}:${k.preyRank}`;
       if (this.tried.has(id)) continue;
-      const runOf = (row: number) => slots.get(square)?.find(s => s.row === row)?.sprintMs ?? 0;
+      const slots = table.cells.square(square), runOf = (row: number) => slots.find(s => s.row === row)?.sprintMs ?? 0;
       const alive = (g: WalkGroup, rank: number) => g.visible(rank, start) && !this.busy(placeOf(g, rank), t);
       const members = (g: WalkGroup, but: number): Party[] => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i).filter(r => r !== but && alive(g, r)).map(rank => ({ group: g, rank, sprintMs: runOf(g.slot) }));
       this.tried.set(id, t);
       const preyParty: Party = { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) };
       if (this.busy(placeOf(prey, k.preyRank), t) || preyParty.sprintMs <= 0) continue;
       const at = prey.keyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.keyOf(p.rank, start).p0[0] - at.p0[0], p.group.keyOf(p.rank, start).p0[1] - at.p0[1]);
-      const hunterSlot = slots.get(square)?.find(s => s.row === k.hunterRow);
+      const hunterSlot = slots.find(s => s.row === k.hunterRow);
       if (!hunterSlot) continue;
       const reach = huntReachM(hunterSlot.walkMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), [x, y] = at.p0;
       const hunters = table.near(hunterSlot, [x - reach, y - reach, x + reach, y + reach], HUNTERS_MOST).flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));

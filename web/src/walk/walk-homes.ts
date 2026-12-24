@@ -3,7 +3,7 @@
 // the first of its tries that is dry. So a group's home does not move as the groups before it come and go, and the groups whose
 // homes lie in a part of the square are found by walking the sequence's points and keeping those that fall in it (`homesIn`).
 import { R2_STEP, r2, unit } from '../seed';
-import type { SquareSlot } from '../herds';
+import type { SquareSlot } from '../herd-cells';
 import type { V2 } from './walk-types';
 
 /** A group's home is tried this many times along its sequence, each this many groups on, before it is left out (no dry home). */

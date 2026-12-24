@@ -29,13 +29,6 @@ export class WayIndex {
     }
   }
 
-  /** An index of the ways `ways` alone, apart from this one (what is built ahead of the frame that uses them reads these). */
-  apart(ways: Way[]): WayIndex {
-    const index = new WayIndex(this.middle);
-    index.use(ways);
-    return index;
-  }
-
   /** The moves of the cell `cell` (its middle `at`, squares) of the herds of starting kind `root`. */
   moves(cell: number, root: number, at: V2): Moves {
     const [out, outWay] = this.side(this.out.get(cell), root, at, w => w.to), [into, intoWay] = this.side(this.into.get(cell), root, at, w => w.from);

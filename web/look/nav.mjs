@@ -22,7 +22,7 @@ const KINDS_KG = [2, 49, 280];
 let BODIES = [];
 async function bodiesOf(page) {
   BODIES = await page.evaluate(kinds => {
-    const slots = window.__ew.walkSource.after.cells.flatMap(c => c.slots).filter(s => s.adults > 0 && s.restW > 0);
+    const slots = window.__ew.walkSource.taken.cells.flatMap(c => c.slots).filter(s => s.adults > 0 && s.restW > 0);
     return kinds.map(kg => {
       const s = slots.reduce((best, t) => (Math.abs(Math.log(t.adultKg / kg)) < Math.abs(Math.log(best.adultKg / kg)) ? t : best));
       return { kg: s.adultKg, lengthM: s.standM / 0.5, standM: s.standM, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW };

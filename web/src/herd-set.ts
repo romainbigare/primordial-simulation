@@ -7,9 +7,9 @@
 // points never move from one frame of the world to the next, and the treks set out from them and come to them (treks.ts).
 import { between } from './between';
 import { World } from './data';
-import { TakerCell, Takers, readTakers } from './herds';
+import { TakerCell, Takers, cellsOfSquares } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
-import { Herd, bodiesOf, cellsOfSquares, coarseHerds, herdAt, marksOfSquare } from './herd-places';
+import { Herd, bodiesOf, coarseHerds, herdAt, marksOfSquare } from './herd-places';
 import { MOVE_REST_MS } from './map-camera';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
@@ -30,7 +30,8 @@ export class HerdSet {
   /** The herds now (herd-places.ts), and the world they are of. */
   herds: Herd[] = [];
   world: World | null = null;
-  private source: Uint8Array | null = null;
+  /** The list of takers the herds are of, to tell a new one by. */
+  private source: Takers | null = null;
   /** The herds of the takers alone, and the herds placed on the groups (the squares' ground read) of the frame before the one now. */
   private coarse: Herd[] = [];
   private fine: Herd[] = [];
@@ -62,10 +63,10 @@ export class HerdSet {
   get chosen(): number { return this.signs.chosen; }
   set chosen(k: number) { this.signs.chosen = k; }
 
-  /** The takers `takers` of world `w` (the same buffer while they did not change), the tiles of its ground `ground` (what the groups walk
+  /** The takers `takers` of world `w` (the same list while they did not change), the tiles of its ground `ground` (what the groups walk
    * over, walk-nav.ts; none: open ground) and its squares that hold standing liquid `wet` (a byte each; none: all dry), or no world (no
    * live map shown). Answers the cells' takers when they are new, else null. */
-  set(w: World | null, takers: Uint8Array | null, ground: GroundTiles | null, wet: Uint8Array | null): TakerCell[] | null {
+  set(w: World | null, takers: Takers | null, ground: GroundTiles | null, wet: Uint8Array | null): TakerCell[] | null {
     if (!w || !takers) {
       this.world = null; this.source = null; this.herds = []; this.coarse = []; this.fine = []; this.stop(); this.after = { cells: [], flows: [], kills: [] }; this.ground = null; this.wet = null;
       this.signs.clear();
@@ -74,7 +75,7 @@ export class HerdSet {
     if (w !== this.world) { this.world = w; this.source = null; this.fine = []; this.stop(); this.after = { cells: [], flows: [], kills: [] }; }
     this.ground = ground; this.wet = wet;
     if (takers === this.source) return null;
-    this.after = readTakers(takers);
+    this.after = takers;
     this.source = takers;
     this.cellAt = cellsOfSquares(this.after.cells, w.meta.w, w.meta.h);
     this.coarse = coarseHerds(this.after.cells, wet, w.meta.w, w.meta.cell_m);

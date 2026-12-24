@@ -4,7 +4,7 @@
 import type { MotionKey, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import { Change } from './walk-census';
-import type { SlotTable } from '../herds';
+import type { TakerCells } from '../herd-cells';
 import { HERD_SLOTS, SHADOW_REACH } from '../layout';
 
 /** An oriented rectangle with rounded ends, m from the map's corner: its middle, the way of its long axis (`turn`, radians, 0 = east,
@@ -47,15 +47,14 @@ export function* standing(groups: readonly WalkGroup[], at: V2, radiusM: number,
   }
 }
 
-/** The members of `groups` (of the slots of `table`) that stand in `shape` at real time `t`, named as the core names them. `cellOf` gives the core's
- * cell of a square. */
-export function victimsIn(shape: Shape, groups: readonly WalkGroup[], table: SlotTable, cellOf: (sx: number, sy: number) => number | undefined, held: Held, t: number): Victim[] {
+/** The members of `groups` (of the slots of `cells`) that stand in `shape` at real time `t`, named as the core names them. */
+export function victimsIn(shape: Shape, groups: readonly WalkGroup[], cells: TakerCells, held: Held, t: number): Victim[] {
   const out: Victim[] = [];
   for (const { g, rank, key, x, y } of standing(groups, [shape.x, shape.y], shape.lengthM / 2, held, t)) {
-    const slot = table.bySquare.get(g.square)?.find(s => s.row === g.slot), cell = cellOf(g.spec.sx, g.spec.sy);
-    if (!slot || cell === undefined || !inShape(shape, x, y)) continue;
+    const slot = cells.square(g.square).find(s => s.row === g.slot);
+    if (!slot || !inShape(shape, x, y)) continue;
     const young = key.lengthM < (g.spec.adultM + g.spec.youngM) / 2;
-    out.push({ cell, group: slot.slot + (young ? HERD_SLOTS : 0), root: slot.root, sx: g.spec.sx, sy: g.spec.sy, rank, x, y, heading: key.heading, ent: key.animal, len: key.lengthM });
+    out.push({ cell: slot.cell, group: slot.slot + (young ? HERD_SLOTS : 0), root: slot.root, sx: g.spec.sx, sy: g.spec.sy, rank, x, y, heading: key.heading, ent: key.animal, len: key.lengthM });
   }
   return out;
 }

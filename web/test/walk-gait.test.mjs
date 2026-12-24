@@ -6,7 +6,7 @@ import { walkOf, takersOf } from './kit.mjs';
 
 const walk = walkOf();
 const CELL_M = 2000, W = 8, WALK_MS = 1.2, FORAGE = 1, LEG_S = 180;
-const groups = () => walk.herdsOf(walk.timetableFor(new Uint8Array(8), null, takersOf([2, 2, 4, 4], [[0, 50]], WALK_MS), W, 8, 0, CELL_M, walk.OPEN_NAV, 0), W, W);
+const groups = () => walk.herdsOf(walk.timetableFor(null, takersOf([2, 2, 4, 4], [[0, 50]], WALK_MS), W, 8, 0, CELL_M, walk.OPEN_NAV, 0), W, W);
 const placeAt = (k, t) => { const s = Math.min(Math.max(t, k.t0), k.t1) - k.t0; return [k.p0[0] + k.v[0] * s, k.p0[1] + k.v[1] * s]; };
 /** The start of the second leg of the first forage the group plans in its first days, and the plan. */
 const forageOf = g => {

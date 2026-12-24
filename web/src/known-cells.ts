@@ -1,7 +1,6 @@
 // The cells the takers' frames showed (herds.ts `TakerCell`): a frame lists only the cells that hold takers now, so the edges of a cell the
 // herds left are kept here, as the map does not change them. The ways' index (way-index.ts) and the treks (treks.ts) read them.
-import type { TakerCell } from './herds';
-import type { CellBox } from './herd-places';
+import type { CellBox, TakerCell } from './herds';
 import type { V2 } from './walk/walk-types';
 
 export class KnownCells {

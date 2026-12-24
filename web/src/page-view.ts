@@ -12,11 +12,11 @@ import { seasonOf, worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
 import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, front, gear, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
 import { readMarks } from './blow-book';
-import { SlotTable, readTakers } from './herds';
+import { Takers, readTakers } from './herds';
 import { GEARS, GEAR_FAST } from './gear-law';
 import { NO_WAYS } from './ways';
 import { effectiveGear, syncGear } from './page-play';
-import { part, type Steps } from './month-stage';
+import type { Steps } from './month-stage';
 import type { FrameCover } from './vegetation';
 
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
@@ -70,12 +70,11 @@ function* monthSteps(): Steps {
   const f = page.frame, look = mapLook(), wet = wetOf(w, f);
   const table = land && live ? yield* land.steps(w, live.cells!, wet, look) : null;
   const cover = (layer || !live || !fire.playing()) ? yield* vegetation.steps(!layer && live ? w : null, live?.cells ?? null) : undefined;
-  const slots = yield* part(BOOK.stepParts.takers, walkSource.steps(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS));
-  return () => publish(f, look, wet, table, cover, slots);
+  return () => publish(f, look, wet, table, cover);
 }
 
-/** Publish the frame `f` seen as `look` over the wet squares `wet`: the map's fields and look, the land (`table`: its table made, where there is a live map), the cover made (`cover`: undefined where fire plays, which leaves the cover as it was), the animals' slots made (`slots`), the things and the inspector; the map's classes come back from the GPU for the inspector. */
-function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16Array | null) => void) | null, cover: FrameCover | undefined, slots: SlotTable | null): void {
+/** Publish the frame `f` seen as `look` over the wet squares `wet`: the map's fields and look, the land (`table`: its table made, where there is a live map), the cover made (`cover`: undefined where fire plays, which leaves the cover as it was), the things and the inspector; the map's classes come back from the GPU for the inspector. */
+function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16Array | null) => void) | null, cover: FrameCover | undefined): void {
   const w = page.world, live = page.live, land = page.land, layer = page.layer;
   if (!w) return;
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
@@ -86,10 +85,12 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
   // (What an edit changed waits for these tables: the map draws those places again.)
   map.published(cover !== undefined);
-  timed(BOOK.month.creatures, () => walkSource.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS, slots));
-  timed(BOOK.month.herds, () => { const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet); if (herdCells) animalsPanel.set(w, herdCells); });
+  // (The takers' list is read once, here: the walk, the herds, the treks and the panel share what is read.)
+  let takers: Takers | null = null;
+  timed(BOOK.month.creatures, () => { takers = !layer && live?.takers ? readTakers(live.takers) : null; walkSource.set(takers ? w : null, takers, live?.ways ?? NO_WAYS); });
+  timed(BOOK.month.herds, () => { const herdCells = herdSet.set(takers ? w : null, takers, land?.tiles ?? null, wet.wet); if (herdCells) animalsPanel.set(w, herdCells); });
   timed(BOOK.month.treks, () => {
-    if (!layer && live?.takers) treks.set(w, { w: w.meta.w, h: w.meta.h, cellM: w.meta.cell_m }, readTakers(live.takers), land?.tiles ?? null, wet.wet, animalView.fast, between.now().ms);
+    if (takers) treks.set(w, { w: w.meta.w, h: w.meta.h, cellM: w.meta.cell_m }, takers, land?.tiles ?? null, wet.wet, animalView.fast, between.now().ms);
     else treks.clear();
   });
   fire.set(land && live ? w : null);

@@ -6,7 +6,7 @@
 // comes to another. While a trek of two cells and an animal walks, the lots that follow between them join it. A frame of the world makes
 // treks for `TREK_BUDGET_MS` at most, the largest lots first, and `TREKS_MOST` walk at a time. When play leaves the faster gear the treks
 // stop: their lines are let go and their riders fade.
-import { bodiesPickOf } from './herds';
+import { bodiesPickOf, indexOf } from './herds';
 import type { TakerFlow, Takers } from './herds';
 import { cellPoint } from './herd-places';
 import { KnownCells } from './known-cells';
@@ -100,7 +100,7 @@ export class Treks {
 
   /** The lots of `takers` set out at `ms`, the largest first: true where a trek was made. */
   private setOut(takers: Takers, map: { w: number; cellM: number }, wet: Uint8Array | null, ms: number): boolean {
-    const until = performance.now() + TREK_BUDGET_MS, m = map.cellM, speed = trekSpeed(m), byCell = new Map(takers.cells.map(c => [c.cell, c]));
+    const until = performance.now() + TREK_BUDGET_MS, m = map.cellM, speed = trekSpeed(m), byCell = indexOf(takers).cells;
     const place = (p: { at: [number, number]; home: [number, number] }): V2 => [p.at[0] * m + p.home[0], p.at[1] * m + p.home[1]];
     const lots = takers.flows.filter(f => f.from !== f.to && f.members > 0).sort((a, b) => b.members - a.members || a.from - b.from || a.to - b.to);
     let made = false;

@@ -5,7 +5,7 @@ import { Company, grazesAt, groupOf } from './walk-kinds';
 import { GroupSpec, stepDutyOf } from './walk-spec';
 import { reachMostM } from './walk-bouts';
 import { lowbias, unit } from '../seed';
-import type { SquareSlot } from '../herds';
+import type { SquareSlot } from '../herd-cells';
 import type { Body } from './walk-types';
 
 /** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which

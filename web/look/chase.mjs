@@ -37,7 +37,7 @@ const FRAMED = 0.7;
 const tracksOf = page => page.evaluate(() => {
   const e = window.__ew, c = e.walkSource, t = e.between.now().ms / 1000, table = c.walk(t);
   return [...e.chases.tracks.values()].map(tr => {
-    const slot = table.table.bySquare.get(tr.group.square)?.find(s => s.row === tr.group.slot);
+    const slot = table.cells.square(tr.group.square).find(s => s.row === tr.group.slot);
     return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, sprintMs: slot?.sprintMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
   });
 });
@@ -71,7 +71,7 @@ async function findScene(page, say) {
     await P.look(page, { x: MIDDLE, y: MIDDLE, mpp: FIND_MPP, share: 1, real: FIND_S });
     const kills = await page.evaluate(() => {
       const e = window.__ew, table = e.walkSource.walk(e.between.now().ms / 1000);
-      return table ? table.table.kills.map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
+      return table ? table.kills(e.walkSource.listed ?? []).map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
     });
     for (const k of kills) {
       // (The ground of a square is read when it is looked at; a square's groups stand only then.)
@@ -79,7 +79,7 @@ async function findScene(page, say) {
       await P.settle(page);
       const at = await page.evaluate(k => {
         const e = window.__ew, t = e.between.now().ms / 1000, table = e.walkSource.walk(t);
-        const slot = table.table.bySquare.get(k.sy * table.w + k.sx)?.find(s => s.row === k.row), prey = slot && table.groupOfRank(slot, k.rank);
+        const slot = table.cells.square(k.sy * table.w + k.sx).find(s => s.row === k.row), prey = slot && table.groupOfRank(slot, k.rank);
         return prey ? prey.keyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
       }, k);
       if (!at) continue;

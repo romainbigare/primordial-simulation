@@ -7,7 +7,7 @@
 // its slots and its ground alone (the draws are `lowbias`' and the order is the slots'), built in slices (trail-book.ts runs them), as the
 // ground's tiles come. The same settled wear gives the trails (worn to the ground's cover) and the paths (lines the page draws over it, at a lower bar).
 import type { Body, Nav, V2 } from './walk-types';
-import type { SquareSlot } from '../herds';
+import type { SquareSlot } from '../herd-cells';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from '../seed';
@@ -41,7 +41,7 @@ const MEMBER_STEPS = 1;
 /** What a square's trails and paths are a function of: the ground's version `ground`, its slots' kinds and bodies, the ways of their walks and the
  * members of each (in `MEMBER_STEPS` steps to a doubling, and the members that cross to and from other cells by the ways of the last years), as
  * text: equal where the trails are. */
-export function trailInputs(slots: SquareSlot[], ground: number): string {
+export function trailInputs(slots: readonly SquareSlot[], ground: number): string {
   const steps = (n: number): number => (n > 0 ? Math.round(MEMBER_STEPS * Math.log2(n)) : -Infinity);
   return `${ground}|` + [...slots].sort((a, b) => a.row - b.row).map(s => [
     s.row, s.first, s.second, s.share, s.shapes, steps(s.is), s.adultKg, s.adultM, s.youngM, s.standM, s.range, s.walkMs, s.forageMs, s.perMJ, s.restW, s.keep, s.reach, s.strength, s.work, s.drinks,
@@ -72,7 +72,7 @@ export class TrailPlan {
   stalled = false;
 
   /** The ways of square (`sx`, `sy`) of `side` m, of its slots and the groups `groupsOf` gives for each (asked once the ground is read). */
-  constructor(private sx: number, private sy: number, private side: number, private nav: Nav, private groupsOf: (s: SquareSlot) => TrailGroups, private slots: SquareSlot[]) {
+  constructor(private sx: number, private sy: number, private side: number, private nav: Nav, private groupsOf: (s: SquareSlot) => TrailGroups, private slots: readonly SquareSlot[]) {
     this.lattice = new Lattice(sx * side, sy * side, side, WEAR_CELL_M);
   }
 
