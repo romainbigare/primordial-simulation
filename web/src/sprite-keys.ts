@@ -80,6 +80,11 @@ export function keyLooks(row: Float32Array, out: KeyLooks): KeyLooks {
   return out;
 }
 
+/** Whether the key in `row` holds a body that lies dead and shows: the lying bodies' program draws it (lying.wgsl). A tree's is not one. */
+export function keyLies(row: Float32Array): boolean {
+  return row[AT.alpha] > 0 && row[AT.look] <= 0 && Math.floor((Math.round(row[AT.code]) % ANIMAL_CODE) / CAUSE_CODE) > 0;
+}
+
 /** The fastest a head end sways, in its lengths a second, for a body in `pose` (members.wgsl `sway_dip`); `grazing`: its head-down frames play, so it
  * does not sway. None for a pose that walks. */
 export function swayRate(pose: Pose, grazing: boolean): number {

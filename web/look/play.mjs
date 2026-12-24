@@ -11,7 +11,7 @@ import { encode } from './encode.mjs';
 import { worlds, dates } from './worlds.mjs';
 
 /** The programs made where the ground is not drawn: the plates' compose and the animals' looks (bodies, signs, lines). */
-const KEEP = ['plates', 'members', 'signs', 'lines'];
+const KEEP = ['plates', 'members', 'lying', 'signs', 'lines'];
 /** A program the page is not asked to make: it compiles at once and draws nothing. */
 const STUB_VERTEX = '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n';
 const stubFragment = targets => `#version 300 es\nprecision highp float;\n${Array.from({ length: targets }, (_, k) => `layout(location = ${k}) out vec4 o${k};`).join('\n')}\nvoid main() { ${Array.from({ length: targets }, (_, k) => `o${k} = vec4(0.0);`).join(' ')} }\n`;

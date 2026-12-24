@@ -1,4 +1,4 @@
-// The bodies' layer of the bench (members.wgsl): the page's own sprite layer (sprite-layer.ts) drawn over flat ground from the scene's bodies, given
+// The bodies' layer of the bench (members.wgsl, lying.wgsl): the page's own sprite layer (sprite-layer.ts) drawn over flat ground from the scene's bodies, given
 // directly (a key each, or a dead body with the way it died) or planned by the page's walk planner (herds.ts). The bench is the page's host and
 // source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
 // by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `seen`).
@@ -113,7 +113,7 @@ export class Members implements BenchLive {
 
 export const members: BenchLayer = {
   name: 'members',
-  programs: ['members', 'thrown', 'tree_leaves'],
+  programs: ['members', 'lying', 'thrown', 'tree_leaves'],
   fill(scene, ctx) {
     if (!scene.bodies?.length && !scene.herds?.length) return null;
     const { given, refs, follow } = bodiesOf(scene, ctx);

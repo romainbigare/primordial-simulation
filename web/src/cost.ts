@@ -39,7 +39,7 @@ export const BOOK = {
   /** The generations of what a month publishes that were made (counts; bytes of their textures; the cover's kinds, K, summed over the generations: divide by the count): `Generations`. */
   generations: { cover: 'cover generations', coverBytes: 'cover generation bytes', coverKinds: 'cover generation kinds', land: 'land generations', landBytes: 'land generation bytes' },
   /** The instances the live layer's programs and the plates drew (counts; HeldGpu.pass). */
-  instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
+  instances: { plates: 'plates instances', members: 'members instances', lying: 'lying instances', signs: 'signs instances' } as Record<string, string>,
   /** What a ground job writes for the first time (counts): a tile, a layer of the atlases not written since they were made, a depth of tile not written before. */
   groundFirst: { tile: 'ground first tile', layer: 'ground first layer', depth: 'ground first depth' },
   /** The work the batches held, by kind that has a size (pixels of plates, with the pixels their marks' decided cells draw, bytes of ground, detail and animals), and the cells of marks decided, a count inside the plate work. */
