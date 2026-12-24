@@ -132,7 +132,7 @@ P0, A1, A2, A3, B1 and B2 are merged; their sections are deleted. Two lanes, one
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D1 (Opus), D2 |
+| Core (Rust) | D1, D1b, D2 |
 | Page | B3 and B4, B5, C1, C2, C3, C4 |
 
 ---
@@ -270,21 +270,46 @@ P0, A1, A2, A3, B1 and B2 are merged; their sections are deleted. Two lanes, one
 
 ---
 
-### D1. Why so little land holds animals, and why hunters vanish (Rust, laws, Opus)
+### D1. The walk and the gut, repaired (Rust, laws)
 
-**This is a study first.** No law changes until the owner has read the numbers. Roadmap 5.5 lists the known faults.
+**The owner decided:** repairs 1 and 2 now; repair 3 is studied first (D1b). The study of six seeds found the causes; its code and scripts are on the
+branch `wip/animals-d1` (`study/d1/`), which is never merged.
 
-**Steps**
-1. Run seeds 1 to 6, size 32, band 20 to 65, for 60 years. For each kind and each 5 years write: cells it lives in, members, mass, births, and deaths by cause.
-2. For the empty cells: could the kind live there (food, water, cold)? Give a map for each kind: can live, does live.
-3. If it can live there but does not: is it the walk (`hop.rs`, only cells that look better), the lodging of the young (`lodge.rs`), or the start places (`worldgen/src/life/takers.rs`)?
-4. For hunters: follow each hunter kind in one seed. Do they die of hunger, of age, or because so few animals are too far apart to breed? Is there enough prey they can take?
-5. Try the start 5 and 10 years earlier for hunters (`PREY_TAKERS_AFTER`), as a run only. Today they are put in at year 20, just as the player arrives.
-6. Write at most three ideas. For each: the physical reason, the law it changes, what it does in all six seeds.
+**Repair 1. The walk crosses a border at its true rate.** Today the law weighs a step by the way between the middles of two cells, as if every member
+stood in the middle of its cell. A step of 390 m to a middle 2 km away has almost no weight, so a kind of 60 kg never leaves.
+- *The idea.* The members stand all over their cell. A wandering of spread σ a hop (each way across the map) is a spreading of D = σ² / 2 a hop, so the share of
+  cell a that crosses its border to cell k in a hop is r_k = D · width / (dist · area of a). `Level` holds `width`, `dist` and `area`. In a hop the share 1 − e^(−R)
+  leaves, R = Σ r_k, shared by r_k; the rest stays. These shares are the A_k of the choice (`options`), times e^(worth) as now. It gives the
+  same spread for any size of cells, and with no taste an even crowd stays even.
+- *What goes.* `Spread::cost`, `STEP_CUT`, the Gaussian of the middles. `wanders` and `reached` (`sense.rs`) ask the same rate. One function gives the share.
+- *To look at.* `SHARE_LEAST` keeps a slot home if under a thousandth of it would leave. For a kind of 100 000 members that is 100 members. Measure how often it
+  alone holds a slot, and try the bound by members instead (`LOT_LEAST`). Report it; the lead decides.
 
-**Never** put animals back by hand, and never set a least number: things must come from the laws.
+**Repair 2. The gut uses the liquid its own burning makes.** Today the splitting of walls takes its liquid from the ground alone, so a full gut starves on frozen ground.
+- *The idea.* The month's burning gives liquid as it goes (`gut.burn`, its outputs). The splitting may use what the ground holds plus what the burning gives; the
+  ground is lessened by the rest alone. Read the numbers from the reactions, never write them.
+- *The proof to give.* The ground's liquid never goes under zero, also where the air offers too little gas to burn, and where the group holds no fuel.
+- The false comment ("the ground holds it but in a drought") goes.
 
-**Done when.** The owner has a page of numbers and one advice. **Aim to test against:** at year 40, in 5 of 6 seeds, 60 % of the land that can feed an animal holds one that is drawn, and both hunter kinds still live.
+**Checks.** Tests: the spread of a month is 10^`ROAM` m on cells of two sizes and on mixed sizes; an even crowd with no taste stays even; a gut on frozen ground splits walls and
+the books close. Then the six seeds, 60 years, against the base and its noise (the study's scripts): land that holds a seen animal, hunters, plants, drift, time.
+The owner's page world at years 20 and 40, looked at. `tape/tests/ranges.rs` measured again in its own commit if the key numbers move.
+
+**Done when.** In the six seeds the numbers are as good as the study's trial of both (seen land about 26 %, the 60 kg hunters alive at year 60 in at least 4 of 6), drift
+under 1e-9, one law one commit.
+
+---
+
+### D1b. How far the young go (a study, no law changes)
+
+**The question.** Today the young of a mouse and of a hunter both go as far as seeds do. Real mammals go some times the width of their home range. The trial (7 times, all young)
+gave three times more seen land, but the 60 kg hunters became uncertain.
+
+**Steps.** On top of D1. (1) What share of the young leaves, and how far, by mass, for eaters of plants and for hunters: measured numbers with their sources; say which were
+read only in a summary. (2) The front of a kind that spreads into empty land, km a year, against measured ones. (3) Runs of the six seeds with the share that leaves, and with the
+distance, each alone. (4) Why far-going young hurt the 60 kg hunters: too few to meet, or young lost on land that cannot feed them? (5) What the 5 kg hunter needs, if it shows.
+
+**Done when.** The owner has a page of numbers and one advice. **Never** a number set so that a run looks nice.
 
 ---
 
