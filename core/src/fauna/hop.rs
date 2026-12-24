@@ -94,7 +94,15 @@ impl Taste<'_> {
             let forage: f64 = sense
                 .fodder(i)
                 .iter()
-                .map(|f: &Fodder| f.kg * f.reached(w, self.body) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall()))
+                .map(|f: &Fodder| {
+                    // What it does not reach adds nothing: what it would digest of it is not worked out.
+                    let kg = f.kg * f.reached(w, self.body);
+                    if kg > 0.0 {
+                        kg * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())
+                    } else {
+                        0.0
+                    }
+                })
                 .sum::<f64>()
                 / land;
             let g = |k: usize| self.genes[k] as f64;
