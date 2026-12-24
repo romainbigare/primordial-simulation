@@ -163,17 +163,18 @@ pub(super) fn reserve(s: &Samples, occupied: &mut HashSet<usize>, from: usize, v
     }
 }
 
-/// Built-geometry sources and their possible adjacent successors, independent of flow history.
+/// The samples whose liquid may fork by their built ground alone, whatever flows there, by their places in
+/// `Bodies::down`; and of each sample whether it is one, or may take a branch or the rest of one.
 pub(super) fn prospective(w: &World, s: &Samples, b: &Bodies) -> (Vec<u32>, Vec<bool>) {
     let mut sources = Vec::new();
     let mut keys = vec![false; s.h.len()];
     let empty = HashSet::new();
-    for &k in &b.down {
+    for (q, &k) in b.down.iter().enumerate() {
         let k = k as usize;
         if choose(w, s, b, &empty, k, FLOW_MOL_S, true).is_none() {
             continue;
         }
-        sources.push(k as u32);
+        sources.push(q as u32);
         keys[k] = true;
         keys[s.to[k] as usize] = true;
         let (row, col) = (k / s.across, k % s.across);
@@ -194,6 +195,5 @@ pub(super) fn prospective(w: &World, s: &Samples, b: &Bodies) -> (Vec<u32>, Vec<
             }
         }
     }
-    sources.sort_unstable();
     (sources, keys)
 }
