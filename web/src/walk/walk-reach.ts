@@ -42,6 +42,7 @@ export function* standing(groups: readonly WalkGroup[], at: V2, radiusM: number,
       const change = g.census.stateOf(i, t).change;
       if (change === Change.Gone || change === Change.Die || change === Change.Leave || change === Change.FadeOut) continue;
       const rank = g.ranks[0] + i, key = held.keyOf(g, rank, t) ?? g.keyOf(rank, t), [x, y] = standsAt(key, t);
+      if (key.alpha <= 0) continue;
       if (Math.hypot(x - at[0], y - at[1]) <= radiusM) yield { g, rank, key, x, y };
     }
   }

@@ -133,3 +133,10 @@ test('in a cell of several squares the hole is the cell\'s rank: the square the 
   assert.equal(alive(second.squares[2], rank), false, 'the one the boot stood on');
   for (const [j, gs] of second.squares.entries()) for (let r = 0; r < 10; r++) assert.equal(alive(gs, r), !(j === 2 && r === rank), `square ${j} rank ${r}`);
 });
+
+test('a stroke keeps as many bodies of a group as died of it, however many records say so', () => {
+  const laid = Array.from({ length: 6 }, () => ({ body: { stroke: 3 }, cell: 1, group: 4, root: 4 }));
+  const one = { cell: 1, group: 4, root: 4, members: 1 };
+  assert.equal(letGo(laid, 3, Array(6).fill(one)).length, 0, 'six records of one member each: six lie');
+  assert.equal(letGo(laid, 3, Array(2).fill(one)).length, 4);
+});

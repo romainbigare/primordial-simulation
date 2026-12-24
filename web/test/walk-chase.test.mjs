@@ -70,6 +70,10 @@ test('a chase lasts seconds, ends with the prey dead and the hunter eating besid
   assert.ok(prey.early && !hunter.early);
   const dead = prey.legs.find(l => l.pose === POSE.Dead), eating = hunter.legs.find(l => l.pose === POSE.HeadDown);
   assert.ok(dead && eating, 'it lies dead; the hunter eats');
+  const { fallen } = plan, run = prey.legs.filter(l => l.pose === POSE.Run).at(-1), end = [run.p0[0] + run.v[0] * (run.t1 - run.t0), run.p0[1] + run.v[1] * (run.t1 - run.t0)];
+  assert.ok(Math.hypot(fallen.x - end[0], fallen.y - end[1]) < 1e-6 && Math.abs(fallen.atS - run.t1) < 1e-9, 'it lies where and when its run ended');
+  assert.ok(Math.abs(fallen.heading - run.heading) < 0.5 && fallen.leftS === plan.eatEndS, 'the way it ran; left when the hunter goes');
+  assert.ok(prey.legs.every(l => l.t0 < fallen.atS || l.alpha === 0), 'and from then the scene draws it no more');
   assert.ok(Math.hypot(dead.p0[0] - eating.p0[0], dead.p0[1] - eating.p0[1]) < 4 * hunter.lengthM, 'the hunter eats beside the prey');
   assert.ok(eating.t1 - eating.t0 >= 20, 'a meal takes a while');
   assert.ok(hunter.legs.some(l => l.t0 >= eating.t1 && l.pose === POSE.Walk), 'the hunter walks back to its timetable');
@@ -126,4 +130,11 @@ test('a kill joined late is the same story: the same hunter at the same place', 
       assert.deepEqual(b && [b.p0, b.v, b.t0, b.pose], a && [a.p0, a.v, a.t0, a.pose], `at ${t} s`);
     }
   }
+});
+
+test('a fallen prey is handed over once, when it has fallen', () => {
+  const { seen } = storied(0.2, 40);
+  assert.equal(seen.chases.takeFallen(0).length, 0);
+  assert.ok(seen.chases.takeFallen(1e4).length > 0);
+  assert.equal(seen.chases.takeFallen(1e4).length, 0);
 });

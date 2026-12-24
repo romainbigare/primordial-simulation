@@ -11,7 +11,7 @@ import type { KillScene, SquareSlot } from '../herd-cells';
 import { CENSUS_S } from './walk-census';
 import { MONTH_MS } from '../gear-law';
 import { unit, seedOf } from '../seed';
-import { EAT_MOST_S, STALK_MOST_S, CHASE_MOST_S, fleeTrack, homesOf, huntReachM, planChase } from './walk-chase';
+import { EAT_MOST_S, STALK_MOST_S, CHASE_MOST_S, Fallen, fleeTrack, homesOf, huntReachM, planChase } from './walk-chase';
 import { Party, Track, placeOf, trackKey, whereIs } from './walk-track';
 import type { Return } from './walk-return';
 import type { Budget } from './walk-budget';
@@ -34,8 +34,9 @@ const START_STREAM = 210;
 interface Live { id: string; tracks: Track[]; mealS: number; eatEndS: number; prey: Party | null }
 /** A kill with its hunter and prey named: what a story is planned from. */
 interface Cast { id: string; hunter: Party; prey: Party; startS: number; awayM: number }
-/** The real time a scene ends (Infinity: a way home is not laid yet). */
-const endOf = (s: Live): number => s.tracks.reduce((m, tr) => Math.max(m, tr.end), -Infinity);
+/** The real time a scene ends (Infinity: a way home is not laid yet). The track of a member caught, the one that is `early`, has no
+ * end of its own. */
+const endOf = (s: Live): number => s.tracks.reduce((m, tr) => (tr.early ? m : Math.max(m, tr.end)), -Infinity);
 const apartOf = (a: V2, b: V2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** The name of the kill `k` in a map `w` squares across. */
 const idOf = (w: number, k: KillScene): string => `${k.month}:${k.sy * w + k.sx}:${k.hunterRow}:${k.n}`;
@@ -48,6 +49,8 @@ export class Chases {
   private scenes: Live[] = [];
   private tried = new Map<string, number>();
   private making: Generator<void, void, number> | null = null;
+  /** The prey of the stories that have not been handed to the bodies that lie (`takeFallen`). */
+  private fallen: Fallen[] = [];
   /** Grows when a scene starts or ends, or gives up a body: the bodies held are told by it. */
   revision = 0;
   /** The ways home still to lay (walk-return.ts), with the real time each was made. */
@@ -55,7 +58,7 @@ export class Chases {
 
   /** All is let go (a new world). */
   clear(): void {
-    this.tracks.clear(); this.tried.clear(); this.scenes = []; this.homes = []; this.making = null;
+    this.tracks.clear(); this.tried.clear(); this.scenes = []; this.homes = []; this.fallen = []; this.making = null;
     this.revision++;
   }
 
@@ -90,6 +93,13 @@ export class Chases {
       budget.charge(() => home.steps.shift()!(home.madeS > home.dueS ? home.dueS : t));
       if (!home.steps.length) this.homes.shift();
     }
+  }
+
+  /** The prey that have fallen by real time `t`, each given once: from then it is a body that lies (source-slain.ts). */
+  takeFallen(t: number): Fallen[] {
+    const down = this.fallen.filter(f => f.atS <= t);
+    if (down.length) this.fallen = this.fallen.filter(f => f.atS > t);
+    return down;
   }
 
   /** Member `rank` of `group` is in no scene any more (it died). */
@@ -195,6 +205,7 @@ export class Chases {
     const before = t < plan.mealS;
     if (this.running(t, before) >= (before ? STALKS_MOST : MEALS_MOST)) return;
     this.add({ id: c.id, tracks: plan.tracks, mealS: plan.mealS, eatEndS: plan.eatEndS, prey: c.prey }, plan.homes, t);
+    this.fallen.push(plan.fallen);
   }
 
   /** The stories under way at `t` that are (`before`) on their way to the body, else at their meal. */

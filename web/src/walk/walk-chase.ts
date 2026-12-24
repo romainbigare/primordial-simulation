@@ -1,20 +1,23 @@
 // A kill as the walk plays it, on the page's real clock (docs/laws.md "The walk's kills", roadmap 5.9): the hunter stalks the prey at
 // its walking speed along the way of most cover the ground allows, charges from a few of its lengths, and runs it down at its top sprint
-// (`SlotLife.sprintMs`) while the prey flees at its own; at the catch the prey lies dead, the hunter (and its pack) eats beside it, the rest of the
+// (`SlotLife.sprintMs`) while the prey flees at its own; at the catch the prey falls and lies (`Fallen`), the hunter (and its pack) eats beside it, the rest of the
 // prey's group flees a short way and watches, and then every body walks back to where its group's timetable has it. Every number
 // of a body's place is a function of real time alone (a chase lasts seconds at every play speed), and no body goes faster than the
 // gait its slot's core numbers give (`SlotLife.walkMs`, `sprintMs`). `planChase` makes the legs of every body of one scene; which kills
 // are played and when they start is walk-chases.ts.
 import { Pose } from './walk-types';
 import type { Body, Nav, V2 } from './walk-types';
-import { Actor, Party, Track, begin, ended, keyPlace, whereIs } from './walk-track';
+import { Actor, Party, Track, begin, keyPlace, whereIs } from './walk-track';
 import { Return, WAY_BUDGET_MS, returnOf } from './walk-return';
 import { unit } from '../seed';
 import { Ramp, Route, STEADY, advance, apart, arcAt, headingAt, pointAt, routeOf, timeAlong } from './walk-route';
 
+/** The prey where it fell: its place (m), the way it lay down (radians, 0 = east, clockwise toward south), its animal and length, the
+ * real time it fell and the time the hunter leaves it. From the fall it is a body that lies (source-slain.ts), no longer the scene's to draw. */
+export interface Fallen { x: number; y: number; heading: number; ent: number; len: number; atS: number; leftS: number }
 /** A scene: its tracks, the ways home still to lay, when the hunter charges, how long the chase lasts to the prey's fall, s, and how long the meal lasts, s,
  * and the real times the hunter is at the body and leaves it. */
-interface ChasePlan { tracks: Track[]; homes: Return[]; chargeS: number; chaseS: number; eatS: number; mealS: number; eatEndS: number }
+interface ChasePlan { tracks: Track[]; homes: Return[]; chargeS: number; chaseS: number; eatS: number; mealS: number; eatEndS: number; fallen: Fallen }
 /** What a scene is made of: the ground, the real time it starts and the time its prey is held from (the census's), the hunter,
  * the hunters that chase with it, the prey and the members of its group that flee. */
 interface ChaseIn { nav: Nav; from: number; start: number; hunter: Party; pack: Party[]; prey: Party; herd: Party[] }
@@ -170,12 +173,13 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   q.tr.early = true;
   q.b.hold(REACT_S, Pose.Stand, Math.atan2(charge[1] - pc[1], charge[0] - pc[0]));
   q.b.go(pRoute, preyPieces, Pose.Run);
-  q.b.hold(eatEnd - q.b.t, Pose.Dead, headingAt(pRoute, fall));
-  q.b.fade(Pose.Dead);
-  tracks.push(h.tr, ended(q));
+  const fallen: Fallen = { x: q.b.p[0], y: q.b.p[1], heading: headingAt(pRoute, fall), ent: q.tr.animal, len: q.tr.lengthM, atS: q.b.t, leftS: eatEnd };
+  // (The track holds its member unseen until the scene is let go, so no group draws it.)
+  q.b.hold(eatEnd - q.b.t, Pose.Dead, fallen.heading, 0);
+  tracks.push(h.tr, q.tr);
   // The pack follows the hunter; the rest of the prey's group flees and watches. Each group then goes home.
   const back = [{ p: hunter, a: h }];
   inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const a = chaseWith(inp, p, i, charge, killAt, chargeS, arriveS, eatEnd); if (a) { back.push({ p, a }); tracks.push(a.tr); } });
   for (const p of inp.herd) { const a = fleeTrack(nav, p, charge, chargeS); back.push({ p, a }); tracks.push(a.tr); }
-  return { tracks, homes: homesOf(nav, back), chargeS, chaseS: fallS - chargeS, eatS, mealS: arriveS, eatEndS: eatEnd };
+  return { tracks, homes: homesOf(nav, back), chargeS, chaseS: fallS - chargeS, eatS, mealS: arriveS, eatEndS: eatEnd, fallen };
 }

@@ -18,7 +18,7 @@ const SNOW_BARES_MOST: f64 = 3.0;
 const SNOW_PATCHY: f64 = 2.5;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 133] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 134] = [
     ("COVER_ICE_M", "Frozen cover of this mean depth, m of ice, covers all but e^-1 of the ground (lib/season.wgsl `cover_line`, season.ts).", Number::Real(0.008)),
     ("SNOW_MELT_LINE", "The snow's line falls by this much a kelvin over the melting point (lib/season.wgsl `melt_line`, season.ts).", Number::Real(3.0)),
     ("SNOW_BARES_MOST", "How far the ground's index of where its snow lies is held either way (lib/land_state.wgsl `snow_bares`).", Number::Real(SNOW_BARES_MOST)),
@@ -75,10 +75,11 @@ const PAGE_NUMBERS: [(&str, &str, Number); 133] = [
     ("SWAY_LIE_CYCLES", "The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).", Number::Real(1200.0)),
     ("ANIMAL_CODE", "The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).", Number::Whole(64)),
     ("CAUSE_CODE", "The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).", Number::Whole(8)),
-    ("CAUSE_BROKEN", "The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.", Number::Whole(1)),
+    ("CAUSE_BROKEN", "The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives.", Number::Whole(1)),
     ("CAUSE_FLAME", "The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).", Number::Whole(2)),
     ("CAUSE_DROWNED", "The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).", Number::Whole(3)),
     ("CAUSE_CRUSHED", "The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).", Number::Whole(4)),
+    ("CAUSE_HUNTED", "The cause of a body a hunter took (body-types.ts): it lies as it fell, with no mark of its own.", Number::Whole(5)),
     ("LEAF_STEPS", "The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).", Number::Whole(127)),
     ("SPRAYS", "The sprays an open crown loses its leaves in, across its sprite: a plant drawn from its model (lib/models.wgsl `model_plant`) and a plate's leaves that fell at the compose (plates.wgsl `fallen`).", Number::Real(30.0)),
     ("TWIN_COVER", "The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins): the share of a bare crown's ground its twigs hide (lib/models.wgsl, plates.wgsl `seasoned`).", Number::Real(0.14)),

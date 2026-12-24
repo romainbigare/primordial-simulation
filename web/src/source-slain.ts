@@ -1,6 +1,7 @@
-// The bodies of the takers that edits killed (handover 11.3: `slain` of the core's answers): a source of the sprite layer (sprite-layer.ts) that
-// has a carcass lie where each fell, in the animal's own sprite lying dead (lib/body_marks.wgsl, web/textures/bake/animals.cjs).
-// The core says how many members of a slot died and how (`Slain`); body-slain.ts makes whole bodies of them, each where a member
+// Every body that lies dead, of the takers that edits killed (handover 11.3: `slain` of the core's answers) and of those that hunters
+// took (walk-chases.ts `takeFallen`): a source of the sprite layer (sprite-layer.ts) that has a carcass lie where each fell, in the
+// animal's own sprite lying dead (lib/body_marks.wgsl, web/textures/bake/animals.cjs).
+// For the edits' dead the core says how many members of a slot died and how (`Slain`); body-slain.ts makes whole bodies of them, each where a member
 // of the slot stood, in steps that the layer gives a share of each frame (`work`), and this source gives each a key that the layer draws at every frame, never faded between two pictures of the world, hidden by
 // the trees in front as the animals are, and lets each go by its own decay, by the world's clock. A floating body's drift is a few straight keys.
 import { DAY_S } from './between';
@@ -13,12 +14,14 @@ import { Lod, SINGLE_FROM_PX } from './live-lod';
 import { slainBodies } from './body-slain';
 import { inFrame } from './cost';
 import { Stage, Steps } from './month-stage';
-import { Body, CAUSE, Flight, Laid, isLaid, letGo } from './body-types';
+import { Body, CAUSE, Flight, Laid, NO_STROKE, isLaid, letGo } from './body-types';
+import type { Fallen } from './walk/walk-chase';
+import { seedOf, unit } from './seed';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
 import { DeadKey, packDead, riseOf } from './sprite-keys';
 
-/** The bodies kept at most (the oldest go first): a view of a stroke over a herd shows a few score. */
+/** The bodies kept at most (the hunters' go first, then the oldest): a view of a stroke over a herd shows a few score. */
 export const BODIES_KEPT = 256;
 /** A body is whole for this many days of the world's time and goes in this many (from its death): a large mammal's carcass in the
  * open lies whole for about a week and is gone, bones apart, in three to five weeks, taken by scavengers, insects and weather (from
@@ -33,6 +36,9 @@ const MARGIN_SQUARES = 1;
 const DRIFT_STEP_S = 4, DRIFT_REMAKE = 0.75;
 /** A body that lies is made again this often, real s: its decay and the changes the page makes to it are told to the card. */
 const LIE_REMAKE_S = 0.5;
+/** A body handed over by a chase shows in full at once: it is dated this many real s back, past the fade a new body comes in with
+ * (lib/body_marks.wgsl `APPEAR_S`). */
+const HANDED_AGE_S = 1;
 
 /** The decay of body `b` at world time `worldS`, 0 (whole) to 1 (gone). */
 export function decayOf(b: Body, worldS: number): number {
@@ -117,15 +123,31 @@ export class SlainSource implements LiveSource {
   /** The bodies `laid` a tool made at its own moment (each body of a stroke, `Body.stroke`, standing for the member of a group it names): they are drawn at once.
    * The records of the stroke (`slain`) say how many members of each group died; the bodies of the rest are let go. */
   lay(laid: Laid[]): void {
-    for (const l of laid) { l.body.id = ++this.ids; this.kept.push(l.body); this.laid.push(l); }
-    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+    this.laid.push(...laid);
+    this.place(laid.map(l => l.body));
   }
 
   /** Hold `bodies`, each under an id of its own: those no record of the core stands behind (trees a flick threw), drawn at once and let go with
    * the stroke's undo, and those made of the records. */
   place(bodies: Body[]): void {
     for (const b of bodies) { b.id = ++this.ids; this.kept.push(b); }
-    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+    while (this.kept.length > BODIES_KEPT) this.kept.splice(Math.max(this.kept.findIndex(b => b.stroke === NO_STROKE), 0), 1);
+    this.seen.count = -1;
+  }
+
+  /** The prey that fell of the chases lie where they fell, and those still eaten at are whole (their death's clock is held at the world's time). */
+  private hunted(): void {
+    const view = this.walk.last;
+    if (!view) return;
+    const { nowS, worldS } = view;
+    const down = this.walk.chases.takeFallen(nowS);
+    if (down.length) this.place(down.map(f => this.fallenBody(f, worldS)));
+    for (const b of this.kept) if (b.eatenUntilS !== undefined && nowS < b.eatenUntilS) b.worldS = worldS;
+  }
+
+  /** The body of the fallen prey `f`, as it lay down: its place, heading (a body's is clockwise from north), animal and length. */
+  private fallenBody(f: Fallen, worldS: number): Body {
+    return { id: 0, x: f.x, y: f.y, ent: f.ent, len: f.len, angle: f.heading + Math.PI / 2, cause: 'hunted', born: scene.ms() - 1000 * HANDED_AGE_S * scene.rate, worldS, stroke: NO_STROKE, seed: unit(seedOf(Math.round(f.x), Math.round(f.y)), 1), drift: null, frozen: null, flight: null, look: 'animal', leaf: [0, 0, 0], sinks: false, eatenUntilS: f.leftS };
   }
 
   /** The takers `records` died of the edits of stroke `stroke`: of the bodies a tool laid for a group, as many as its record says died are kept and the rest
@@ -195,6 +217,7 @@ export class SlainSource implements LiveSource {
   /** Make a share of the bodies of the records whose frame of takers came, of what the walk left of the frame's budget (walk-budget.ts; one
    * step at least, however long it is): whether more is to make. */
   work(): boolean {
+    this.hunted();
     this.take();
     if (!this.stage.running()) {
       const next = this.jobs.shift();
