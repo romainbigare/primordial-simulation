@@ -128,35 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B5 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3 and B1 to B6 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
 | Core (Rust) | D1, D1b, D2 |
-| Page | B6, C1, C2, C3, C4 |
-
----
-
-### B6. The water's flows are made where they changed (page, small)
-
-**Why.** After each frame of the world, also the one an edit brings, `LandFlows.textures` makes the flows of every sample of the island again (`flowsOf`), and for each the most
-discharge about it (`nearOf`: two sweeps over 11 by 11 samples or so). It is the largest piece of the slowest frame of a stomp (65 to 167 ms on the busy cloud machine). It is paid by
-whoever reads the land first: the animals' step or the plates.
-
-**The new idea.** *The flows follow the core's frame: what the frame says changed is made again, the rest stays.*
-
-**Files.** `web/src/land-flows.ts`, its callers in `web/src/land.ts`, what brings the discharge (`web/src/worker-frame.ts`), the tests of the flows.
-
-**Steps**
-1. Measure each part in node on a 512 x 512 sample map: the copy, the plumes, the channels, `nearOf`, the comparison before the upload.
-2. A frame of an edit changes a box: find what box or rows are already known (the changed cells of the frame), or find them by comparing the discharge once. Only that box is made, and
-   `near` over that box grown by its reach. The frame before and the latest must stay right (`turnDue`): think about a sample that changed in the frame before the last.
-3. `nearOf` for a whole map: a sweep whose cost does not grow with its reach.
-4. One path for a month and for an edit: a month is a box as large as the map. No second way beside the first; what `patch` does for a course under way belongs to the same idea.
-
-**Checks.** Test: after ten mixed frames (months, edits, a flood, a course, plumes) the flows, `near` and the bytes on the card equal those made whole.
-
-**Done when.** The frame of a stomp spends under 2 ms on the flows in node, a month at most half of today, and the pictures are the same.
+| Page | C1, C2, C3, C4 |
 
 ---
 
