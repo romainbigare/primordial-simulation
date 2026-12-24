@@ -165,7 +165,7 @@ export class Timetable {
         if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) continue;
         const slots = this.table.bySquare.get(sy * this.w + sx) ?? [];
         // (The largest herds the slot may keep, on any land: the ground there may not be read.)
-        const roam = slots.reduce((r, s) => Math.max(r, lotOf(s, slots, 1).roamM), -Infinity), box = grownBox(window, roam);
+        const roam = slots.reduce((r, s) => Math.max(r, lotOf(s, 1).roamM), -Infinity), box = grownBox(window, roam);
         if (box[0] < (sx + 1) * side && box[2] > sx * side && box[1] < (sy + 1) * side && box[3] > sy * side) past.push(sy * this.w + sx);
       }
     }
@@ -199,7 +199,7 @@ export class Timetable {
   private lotsAt(at: number): Lot[] {
     const kept = this.lots.get(at);
     if (kept) return kept;
-    const slots = this.table.bySquare.get(at) ?? [], lots = slots.map(s => lotOf(s, slots, this.openness(s)));
+    const slots = this.table.bySquare.get(at) ?? [], lots = slots.map(s => lotOf(s, this.openness(s)));
     if (this.readable(at % this.w, Math.floor(at / this.w))) this.lots.set(at, lots);
     return lots;
   }

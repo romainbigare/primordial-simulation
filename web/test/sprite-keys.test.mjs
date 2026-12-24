@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, ANIMALS } from './kit.mjs';
 
-const code = ['layout', 'live-time', 'animal-form', 'sprite-keys', 'sprite-due'].map(plain).join('\n');
+const code = ['layout', 'live-time', 'map-camera', 'live-lod', 'animal-form', 'sprite-keys', 'sprite-due'].map(plain).join('\n');
 const { packMotion, packDead, riseOf, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, REAL_WRAP_S, liveS } = new Function('ANIMALS', `${code}\nreturn { packMotion, packDead, riseOf, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, REAL_WRAP_S, liveS };`)(ANIMALS);
 
 const CELL = 2000, SITES = 8, SITE = CELL / SITES, f = Math.fround;

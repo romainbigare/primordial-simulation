@@ -1,5 +1,5 @@
 """icons.py DIR: the animals' icons, DIR/animal-icons.png, one cell of `ICON` x `ICON` texels a side for each animal of
-DIR/animals.json, in its order, in a row: the animal standing, seen from the side (its east heading), cut from the pack
+DIR/animals.json, in its order, in a row (an entry with no sprites has its pack in DIR/icons/): the animal standing, seen from the side (its east heading), cut from the pack
 `animals.cjs` baked (DIR/animals/<name>-base-<size>.png, the cells' boxes shelved in one image, the pack's table in its chunk `anBx`: `table`) at
 `ICON_FROM` texels of the body's length (the nearest size it has), its colour made straight again (the boxes hold it premultiplied by its cover, in light),
 trimmed to what it covers and centred with a margin. The page draws them on the map's
@@ -73,7 +73,7 @@ def main(folder):
     sheet = Image.new('RGBA', (ICON * len(entries), ICON))
     for e, entry in enumerate(entries):
         size = max(z for z in entry['sizes'] if z <= ICON_FROM)
-        sheet.paste(icon(os.path.join(folder, 'animals', f"{entry['name']}-base-{size}.png"), EAST), (e * ICON, 0))
+        sheet.paste(icon(os.path.join(folder, 'animals' if entry['cells'] else 'icons', f"{entry['name']}-base-{size}.png"), EAST), (e * ICON, 0))
     sheet.save(os.path.join(folder, 'animal-icons.png'), optimize=True)
     print(f'animal-icons.png: {len(entries)} icons of {ICON} px')
 

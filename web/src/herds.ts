@@ -1,7 +1,7 @@
 // The takers of a world's cells as the page holds them (wasm/src/frames.rs `takers`, view/src/herds.rs), and the slots of each square
 // the walk is made from: between two frames each slot of takers of each square holds its members before and after, whole (who
 // exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the walk's own, on the real clock.
-import { Pick, lengthOf, pickOf } from './animal-form';
+import { Pick, drawnKind, lengthOf, pickOf } from './animal-form';
 import type { SlotLife } from './walk/walk-types';
 import { herdSize } from './walk/walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
@@ -66,11 +66,15 @@ function readList(bytes: Uint8Array): Takers {
  * that tells the animal, for the signs, the walk, the riders and the Animals panel, the same for every member of the kind, young or old. */
 export const pickOfSlot = (s: { adultKg: number; genes: SlotLife['genes'] }): Pick | null => pickOf({ kg: s.adultKg, ...s.genes }, herdSize({ adultKg: s.adultKg, ...s.genes }));
 
+/** What a slot's members are on the map: the animals of `pickOfSlot`, none where the eye cannot see its adults (`drawnKind`). Everything the
+ * map shows of a kind's animals (their bodies and so their groups, plans, keys and hunts, their signs, their treks) asks this. */
+export const bodiesPickOf = (s: { adultKg: number; genes: SlotLife['genes'] }): Pick | null => (drawnKind(s.adultKg) ? pickOfSlot(s) : null);
+
 /** What a slot's members are drawn as and how long they are: of the frame that holds some. */
 function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick | null; adultKg: number; adult: number; young: number } {
   const s = b && b.adults + b.young > 0 ? b : a ?? b!;
   const young = s.youngKg > 0 ? s.youngKg : s.adultKg * YOUNG_MASS_SHARE;
-  return { pick: pickOfSlot(s), adultKg: s.adultKg, adult: lengthOf(s.adultKg), young: lengthOf(young) };
+  return { pick: bodiesPickOf(s), adultKg: s.adultKg, adult: lengthOf(s.adultKg), young: lengthOf(young) };
 }
 /** The share of an adult's mass a young member weighs, where one of the two groups holds none to say. */
 const YOUNG_MASS_SHARE = 0.1;
@@ -81,12 +85,12 @@ const YOUNG_MASS_SHARE = 0.1;
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the height it stands, m (the core's), the animals its members are drawn as and the
  * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
  * its kind's body temperature, K; its `REACH` and `STRENGTH` genes, the share of the day it is out eating, its trips to open liquid a day,
- * its walking speed at the full pace of its work and its gallop, m/s; the members of its square that went to another cell in the gap and those that came from another (`moves`), and those
+ * its walking speed at the full pace of its work and its gallop, m/s; the heaviest prey, kg, that it can take in its square (`preyKg`); the members of its square that went to another cell in the gap and those that came from another (`moves`), and those
  * of the ways of the last years (`ways`, members a year; way-index.ts). */
 export interface SquareSlot {
   sx: number; sy: number; row: number; cell: number; slot: number; root: number; squares: number; at: number; top: { was: number; is: number }; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number; standM: number;
   first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; forageMs: number; perMJ: number; restW: number; keep: number;
-  reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves; ways: Moves;
+  reach: number; strength: number; preyKg: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves; ways: Moves;
 }
 
 /** A kill as the walk draws it: the square it is in, the table rows of its prey and its hunter, their ranks in the square. */
@@ -120,17 +124,21 @@ export function* slotTable(before: TakerCell[] | null, after: Takers, w: number,
       const want = (q ?? p)!.slot;
       const row = !used.has(want) ? want : [...Array(slots).keys()].find(r => !used.has(r)) ?? -1;
       used.add(row);
-      return { row, p, q };
+      return { row, p, q, look: lookOf(p, q) };
     });
     const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
     // A slot's top ranks: its counts with the members tools named dead counted in; the kills vanish from above them, so they pick no hole.
     const topsOf = (p: SlotLife | undefined, q: SlotLife | undefined) => { const k = (q ?? p)!; return { was: holes.topOf(i, k.slot, k.root, members(p), frame - 1), is: holes.topOf(i, k.slot, k.root, members(q), frame) }; };
-    const pairs = assignKills(i, squares, killsOf.get(i) ?? [], placed.flatMap(({ row, p, q }) => (p && q && row >= 0 ? [{ row, slot: q.slot, ...topsOf(p, q), out: 0 }] : [])), month, KILLS_PER_CELL, slots);
+    // (A kill whose prey or hunter has no bodies is not played: the cell's few are those one can see.)
+    const hunts = placed.flatMap(({ row, p, q, look }) => (p && q && row >= 0 && look.pick ? [{ row, slot: q.slot, ...topsOf(p, q), out: 0 }] : []));
+    const pairs = assignKills(i, squares, killsOf.get(i) ?? [], hunts, month, KILLS_PER_CELL, slots);
     for (const pair of pairs) out.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
-    for (const { row, p, q } of placed) {
+    // (The prey a hunter's pack is sized by is all the cell's, seen or not.)
+    const prey = placed.flatMap(({ row, p, q, look }) => (row >= 0 && (q ?? p)!.genes.strength <= 0 ? [{ kg: look.adultKg, members: members(q) }] : []));
+    for (const { row, p, q, look } of placed) {
       if (row < 0) continue;
       out.rows.set(rowKey(i, (q ?? p)!.slot, (q ?? p)!.root), row);
-      const look = lookOf(p, q), pick = look.pick;
+      const pick = look.pick;
       if (!pick) continue;
       const gone = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, true), came = movedOf(before ? after.flows : [], inAfter, cell, (q ?? p)!.slot, false);
       const root = (q ?? p)!.root, kin = placed.filter(o => (o.q ?? o.p)!.root === root), kinAll = kin.reduce((n, o) => n + members(o.q ?? o.p), 0);
@@ -145,7 +153,7 @@ export function* slotTable(before: TakerCell[] | null, after: Takers, w: number,
         const slot: SquareSlot = {
           sx, sy, row, cell: i, slot: (q ?? p)!.slot, root: (q ?? p)!.root, squares, at: j, top: here, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young, standM: s.standM,
           first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, forageMs: s.forageMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
-          reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
+          reach: s.genes.reach, strength: s.genes.strength, preyKg: preyKg(prey, s.genes.strength * look.adultKg, squares, j), work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
           moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },
           ways: { out: split(Math.round(wayMoves.out * kinShare), squares, j), outWay: wayMoves.outWay, into: split(Math.round(wayMoves.into * kinShare), squares, j), intoWay: wayMoves.intoWay },
         };
@@ -158,6 +166,12 @@ export function* slotTable(before: TakerCell[] | null, after: Takers, w: number,
   }
   holes.sweep(new Set(after.cells.flatMap(c => c.slots.map(x => rowKey(c.cell, x.slot, x.root)))), frame);
   return out;
+}
+
+/** The heaviest prey, kg, of the `prey` of a cell of `squares` squares that stands in its square `j` and weighs no more than `mostKg`
+ * (a hunter's strength times its mass; none: 0). */
+function preyKg(prey: { kg: number; members: number }[], mostKg: number, squares: number, j: number): number {
+  return prey.reduce((most, o) => (o.kg <= mostKg && split(o.members, squares, j) > 0 ? Math.max(most, o.kg) : most), 0);
 }
 
 /** The members of slot `slot` of cell `cell` that went to other cells (`leaving`) or came from them in the gap, and the way of the

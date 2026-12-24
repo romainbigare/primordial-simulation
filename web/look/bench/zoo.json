@@ -30,8 +30,6 @@
     {"animal": "giraffe", "at": [-13.0, 11.6], "heading": 0, "pose": "stand", "label": "giraffe"},
     {"animal": "elephant", "at": [-7.8, 11.6], "heading": 0, "pose": "stand", "label": "elephant"},
     {"animal": "red_fox", "at": [-2.6, 11.6], "heading": 0, "pose": "stand", "label": "red_fox"},
-    {"animal": "lizard", "at": [2.6, 11.6], "heading": 0, "pose": "stand", "label": "lizard"},
-    {"animal": "mouse", "at": [7.8, 11.6], "heading": 0, "pose": "stand", "label": "mouse"},
-    {"animal": "monitor", "at": [13.0, 11.6], "heading": 0, "pose": "stand", "label": "monitor"}
+    {"animal": "monitor", "at": [2.6, 11.6], "heading": 0, "pose": "stand", "label": "monitor"}
   ]
 }

@@ -2,10 +2,12 @@
 // white lines of the treks and paths (lines.ts); under it the kinds of animal on the
 // island as cards side by side, one for each animal the takers are drawn as (animal-form.ts `pickOf`): its picture
 // (textures/animal-icons.png), its members and their mean mass, a line of its members over the frames the page has seen,
-// and Find, which flies the map to its herds one after another, nearest first, close enough to see them. The switches
+// and Find, which flies the map to its herds one after another, nearest first, close enough to see them (a kind too small to
+// be seen on the map says so in its place). The switches
 // are kept in the browser between visits.
 import { World } from './data';
 import { TakerCell, pickOfSlot } from './herds';
+import { drawnKind } from './animal-form';
 import { Herd } from './herd-places';
 import type { HerdSet } from './herd-set';
 import { colourOf, shortCount } from './herd-colours';
@@ -131,7 +133,7 @@ export class AnimalsPanel {
     const icon = `background-image:url(animal-icons.png);background-size:${n * CARD_ICON_PX}px ${CARD_ICON_PX}px;background-position:${-k.animal * CARD_ICON_PX}px 0`;
     return `<div class="akind${on ? ' on' : ''}" style="--kc:${colour}"><div class="top"><span class="aicon" style="${icon}"></span>${this.line(k.animal, colour)}</div>`
       + `<b>${this.nameOf(k.animal)}</b><small>${shortCount(k.members)} · about ${massWords(k.kg)}</small>`
-      + `<button type="button" data-find="${k.animal}">${on ? 'Next herd' : 'Find'}</button></div>`;
+      + (drawnKind(k.kg) ? `<button type="button" data-find="${k.animal}">${on ? 'Next herd' : 'Find'}</button></div>` : '<p class="unseen">Too small to see on the map.</p></div>');
   }
 
   /** The line of animal `k`'s members over the frames seen, an SVG `LINE_W` x `LINE_H`. */

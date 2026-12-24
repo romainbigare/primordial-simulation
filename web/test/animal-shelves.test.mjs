@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { plain } from './kit.mjs';
+import { ANIMALS, plain } from './kit.mjs';
 
 const { Shelves, Book } = new Function(`${plain('animal-shelves')}\nreturn { Shelves, Book };`)();
 
@@ -84,7 +84,7 @@ test('the smallest size of every baked kind fits the phone array, in any order t
     }
   };
   const cells = files.map(cellsOf), next = rng(5);
-  assert.equal(files.length, 30);
+  assert.equal(files.length, ANIMALS.entries.filter(e => e.cells > 0).length);
   // (The phone's array: 19 layers of 512, 4 clear texels about a cell: animal-store.ts.)
   for (let round = 0; round < 50; round++) {
     const book = new Book(19, 512), order = cells.map((c, i) => [next(), i]).sort((a, b) => a[0] - b[0]);
