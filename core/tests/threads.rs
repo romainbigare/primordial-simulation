@@ -18,8 +18,7 @@ fn saved(w: &pcore::World) -> Vec<u8> {
 /// The 16 x 16 world of the roster, every starting kind of cover and of takers placed after its first month (and young born to them), run `YEARS`
 /// years on a pool of `threads` threads with its cells cut into `chunks` chunks. Its whole saved state (`saved`).
 fn roster(threads: usize, chunks: u32) -> Vec<u8> {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
-    pool.install(|| {
+    pcore::par::on_threads(threads, || {
         let mut w = worldgen::testkit::one_rise(1, 16, 16);
         w.cfg.chunks = chunks;
         pcore::step(&mut w);
@@ -56,8 +55,7 @@ fn the_threads_and_the_chunks_change_nothing() {
 #[test]
 fn the_threads_change_nothing_in_the_wind() {
     let year = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
-        pool.install(|| {
+        pcore::par::on_threads(threads, || {
             let mut w = worldgen::terrain::new_globe(1, 16, [0; 4]);
             for _ in 0..w.cfg.months_per_year {
                 pcore::step(&mut w);
@@ -77,8 +75,7 @@ const POOL_MONTHS: usize = 2;
 #[test]
 fn the_threads_change_nothing_where_the_air_pays_for_the_pool() {
     let months = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
-        pool.install(|| {
+        pcore::par::on_threads(threads, || {
             let mut worlds = [worldgen::testkit::one_rise(1, 128, 128), worldgen::terrain::new_globe(1, 64, [0; 4])];
             for w in &mut worlds {
                 for _ in 0..POOL_MONTHS {

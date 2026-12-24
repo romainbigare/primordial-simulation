@@ -101,8 +101,7 @@ fn a_flood_kills_none_where_it_did_not_reach() {
 #[test]
 fn the_same_flood_drowns_the_same_members_on_any_threads() {
     let run = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
-        pool.install(|| {
+        pcore::par::on_threads(threads, || {
             let (w, _, place) = coast();
             let side = w.map.side;
             let (w, _) = flooded(w, Edit { place, act: Act::Surge { radius_m: 0.1 * side, depth_m: 3.0, source: Source::Open } });
