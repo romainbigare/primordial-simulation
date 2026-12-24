@@ -21,16 +21,16 @@ pub(super) fn covered(s: &Scratch, i: usize, q: usize) -> f64 {
     }
 }
 
-/// The level of a body whose parts `parts` hold `vol` m³, m, no higher than `pass`; what the pores of the ground each
+/// The level of a body whose parts `parts` hold `vol` m³, looked for about `near`, m, no higher than `pass`; what the pores of the ground each
 /// part newly covers take of it, m³, as they fill first (`parts::pores_first`); and whether it stands over its pass.
 /// What its samples hold under a level and what those pores take both grow with the level: the level is where they
 /// take `vol` (`level::level_with`); where it stands at a height of samples whose pores take more than is left, what is
 /// left goes to those pores, by what each takes there.
-pub(super) fn body_level(parts: &[Ground], vol: f64, pass: f64) -> (f64, Vec<f64>, bool) {
+pub(super) fn body_level(parts: &[Ground], vol: f64, (near, pass): (Option<f64>, f64)) -> (f64, Vec<f64>, bool) {
     let over: Vec<(&Part, f64)> = parts.iter().map(|g| (g.0, g.1)).collect();
     let soaks = |q: usize, under: f64| soaks(&parts[q], under);
     let soak = |x: f64| over.iter().enumerate().map(|(q, &(p, z))| soaks(q, p.under(x - z))).collect::<Vec<f64>>();
-    match level_with(&over, vol, soaks) {
+    match level_with(&over, vol, near, soaks) {
         Level::At(x) | Level::Step(x, _) if x > pass => (pass, soak(pass), true),
         Level::At(x) => (x, soak(x), false),
         Level::Step(lo, hi) => {
@@ -68,7 +68,7 @@ pub(super) fn stand(
 ) -> (Vec<f64>, f64) {
     let width = h.width;
     let (mut levels, mut came) = (Vec::with_capacity(b.list.len()), 0.0);
-    for body in &b.list {
+    for (k, body) in b.list.iter().enumerate() {
         let cells = &body.cells;
         let ground = |(&i, &q): (&u32, &usize)| {
             let (i, p) = (i as usize, &s.curves[i as usize].parts[q]);
@@ -82,7 +82,8 @@ pub(super) fn stand(
         let held: Vec<f64> = cells.iter().flat_map(|&i| h.q[i as usize * width..(i as usize + 1) * width].iter().copied()).collect();
         let vol: Vec<f64> = cells.iter().map(|&i| h.vol[i as usize]).collect();
         let pass = if held_open { STAND_M } else { body.level };
-        let (top, soak, over) = body_level(&parts, cells.iter().zip(&body.part).map(|(&i, &q)| h.part[i as usize][q]).sum(), pass);
+        let holds = cells.iter().zip(&body.part).map(|(&i, &q)| h.part[i as usize][q]).sum();
+        let (top, soak, over) = body_level(&parts, holds, (s.basin.level.get(k).copied(), pass));
         levels.push(top);
         let own: Vec<f64> = parts.iter().map(|&(p, z, ..)| p.volume(top - z)).collect();
         // Each cell wants what it holds apart from its part, what its part holds under the level, and what the pores of

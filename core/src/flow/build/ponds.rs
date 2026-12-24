@@ -93,7 +93,7 @@ pub(super) fn body_levels(w: &World, s: &Scratch) -> Vec<f64> {
             let parts: Vec<(&curve::Part, f64)> =
                 body.cells.iter().zip(&body.part).map(|(&i, &q)| (&s.curves[i as usize].parts[q], w.ground_z(i as usize))).collect();
             let held: f64 = body.cells.iter().zip(&body.part).map(|(&i, &q)| s.state.held[i as usize].m3[q]).sum();
-            crate::flow::level::level_over(&parts, held).min(body.level)
+            crate::flow::level::level_over(&parts, held, None).min(body.level)
         })
         .collect()
 }
