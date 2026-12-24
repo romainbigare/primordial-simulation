@@ -186,7 +186,7 @@ export class WalkNav implements Nav {
 
   /** Whether the straight line from `a` to `c` crosses no wall: every texel it passes through is looked at (a walk over
    * the texels' grid, Amanatides and Woo 1987), since a wall is a whole texel's. */
-  private clear(b: Body, a: V2, c: V2): boolean {
+  clear(b: Body, a: V2, c: V2): boolean {
     const e = this.world.texelM, dx = c[0] - a[0], dy = c[1] - a[1];
     let gx = Math.floor(a[0] / e), gy = Math.floor(a[1] / e);
     const ex = Math.floor(c[0] / e), ey = Math.floor(c[1] / e), sx = Math.sign(dx), sy = Math.sign(dy);

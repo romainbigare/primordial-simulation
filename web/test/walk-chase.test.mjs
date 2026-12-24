@@ -16,6 +16,8 @@ const month = (box, lost) => {
   return walk.timetableFor(before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
 };
 const groupsOf = (table, box) => walk.groupsOf(table, ...box);
+/** The scene with its ways home laid. */
+const laid = plan => { plan?.homes.forEach(h => h.steps.forEach(step => step(0))); return plan; };
 /** The hunters and the prey of the first kill of a month whose hunters start `near`[0] to `near`[1] m from its prey: the scene made from them at real time `start`. */
 const distance = (a, b) => Math.hypot(a.p0[0] - b.p0[0], a.p0[1] - b.p0[1]);
 const SPOTS = Array.from({ length: 16 }, (_, i) => i + 1).flatMap(lost => Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), lost]));
@@ -27,9 +29,9 @@ const scene = (start, near = [20, 400]) => {
       const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.keyOf(0, start), preyG.keyOf(k.preyRank, start));
       if (!(apart > near[0] && apart < near[1])) continue;
       const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.shown;
-      return { preyG, hunterG, plan: walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
+      return { preyG, hunterG, plan: laid(walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
         pack: Array.from({ length: size - 1 }, (_, i) => party(hunterG, i + 1, HUNTER_RUN)), prey: party(preyG, k.preyRank, PREY_RUN),
-        herd: Array.from({ length: preyG.census.shown }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) }) };
+        herd: Array.from({ length: preyG.census.shown }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) })) };
     }
   }
   throw new Error('no kill with hunters at that distance from its prey');
@@ -67,8 +69,8 @@ test('a chase lasts seconds, ends with the prey dead and the hunter eating besid
   assert.ok(dead && eating, 'it lies dead; the hunter eats');
   assert.ok(Math.hypot(dead.p0[0] - eating.p0[0], dead.p0[1] - eating.p0[1]) < 4 * hunter.lengthM, 'the hunter eats beside the prey');
   assert.ok(eating.t1 - eating.t0 >= 20, 'a meal takes a while');
-  const last = hunter.legs[hunter.legs.length - 1];
-  assert.equal(last.pose, POSE.Walk, 'the hunter walks back to its timetable');
+  assert.ok(hunter.legs.some(l => l.t0 >= eating.t1 && l.pose === POSE.Walk), 'the hunter walks back to its timetable');
+  assert.ok(Number.isFinite(hunter.end), 'and is its timetable\'s again');
 });
 
 test('a stalk is a minute or two at most: a kill whose hunters are farther is not a scene', () => {
@@ -79,7 +81,7 @@ test('a stalk is a minute or two at most: a kill whose hunters are farther is no
 });
 
 test('a scene is a function of the real time alone', () => {
-  const bare = plan => ({ ...plan, tracks: plan.tracks.map(({ group, ...track }) => track) });
+  const bare = ({ homes, ...plan }) => ({ ...plan, tracks: plan.tracks.map(({ group, ...track }) => track) });
   assert.deepEqual(bare(scene(1000).plan), bare(scene(1000).plan));
 });
 

@@ -117,7 +117,7 @@ fire.played = begun => { if (!begun) repaint(); };
 export const vegetation = new Vegetation(fire, trailBook, blowBook);
 /** The animals' sprites on the card, and the animals over the map (the takers of the core's frames) that the sprite layer draws them as. */
 export const animals = new AnimalStore(() => map.wake());
-export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);
+export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null, () => holds.hasReason('stroke'));
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
 export const signs = new Signs(() => map.wake(), () => map.restStepMs);
 /** The treks and the paths, white lines over the map (lines.ts). */

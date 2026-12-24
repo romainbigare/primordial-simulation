@@ -84,6 +84,9 @@ export class WalkGroup {
   /** The numbers of the kind now (its warmth changes with the season), and the budget of the frames of the timetable that holds the group now. */
   refresh(kind: KindOf, budget: Budget): void { this.kind = kind; this.budget = budget; }
 
+  /** Whether the group has been planned before (its plan may be at its end; a group new to the view has none). */
+  get walked(): boolean { return this.boutsMade !== null; }
+
   /** Plan the bout that holds `t` (if the frame's budget allows) and the one after it, so a bout's plan is there before its start: whether the
    * bout that holds `t` is planned. A group not planned is not asked for places: it keeps what it has and plans in a later frame. */
   settle(t: number): boolean {

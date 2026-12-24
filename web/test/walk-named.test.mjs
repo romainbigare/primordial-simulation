@@ -67,6 +67,7 @@ test('members within a radius flee from a place with the chase\'s flee, and walk
   const key = chases.keyOf(g, rank, T + 3), far = (t) => { const k = chases.keyOf(g, rank, t) ?? g.keyOf(rank, t), s = Math.min(Math.max(t, k.t0), k.t1) - k.t0; return Math.hypot(k.p0[0] + k.v[0] * s - at[0], k.p0[1] + k.v[1] * s - at[1]); };
   assert.ok(key, 'a scene holds it');
   assert.ok(far(T + 4) > far(T) + 5, 'it runs away');
+  chases.serve({ open: () => true, charge: work => work() }, T + 60);
   assert.equal(chases.keyOf(g, rank, T + 200), null, 'then no scene holds it: its timetable does');
   chases.release(g, rank);
   assert.equal(chases.keyOf(g, rank, T + 3), null, 'a member named dead is in no scene');

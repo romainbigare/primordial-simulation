@@ -20,8 +20,6 @@ import { DeadKey, packDead, riseOf } from './sprite-keys';
 
 /** The bodies kept at most (the oldest go first): a view of a stroke over a herd shows a few score. */
 export const BODIES_KEPT = 256;
-/** The ms of a frame the making of bodies takes (one step at least, however long it is). */
-const SLAIN_MS = 2;
 /** A body is whole for this many days of the world's time and goes in this many (from its death): a large mammal's carcass in the
  * open lies whole for about a week and is gone, bones apart, in three to five weeks, taken by scavengers, insects and weather (from
  * memory: Carter, Yellowlees and Tibbett 2007; Hewadikaram and Goff 1991; not checked here). It sinks flat, dries dark and fades over
@@ -194,14 +192,16 @@ export class SlainSource implements LiveSource {
     return bodyKey(b, { now: scene.ms(), rate: scene.rate, nowS, worldS, cellM: meta.cell_m }, this.scratch, out);
   }
 
-  /** Make a share of the bodies of the records whose frame of takers came: whether more is to make. */
+  /** Make a share of the bodies of the records whose frame of takers came, of what the walk left of the frame's budget (walk-budget.ts; one
+   * step at least, however long it is): whether more is to make. */
   work(): boolean {
     this.take();
     if (!this.stage.running()) {
       const next = this.jobs.shift();
       if (next) { this.stroke = next.stroke; this.stage.begin(next.steps); }
     }
-    if (this.stage.running()) inFrame('slain bodies', () => this.stage.run(SLAIN_MS));
+    const budget = this.stage.running() ? this.walk.walk(this.walk.last?.nowS ?? 0)?.budget : undefined;
+    if (budget) inFrame('slain bodies', () => { do budget.charge(() => this.stage.run(0)); while (this.stage.running() && budget.open()); });
     return this.stage.running() || this.jobs.length > 0;
   }
 

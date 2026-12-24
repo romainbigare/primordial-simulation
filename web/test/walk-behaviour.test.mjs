@@ -194,7 +194,7 @@ test('a frame plans only as much as its budget allows, and a group planned in a 
   const [waiting, groups] = [walk.herdsOf(late, W, W).map(d => d.group), walk.herdsOf(ready, W, W).map(d => d.group)];
   assert.ok(groups.length > 0);
   for (const g of waiting) for (const t of T) assert.equal(g.settle(t), false, 'no time in the frame: no plan');
-  late.budget.ms = Infinity;
+  late.budget.ms = () => Infinity;
   waiting.forEach((g, i) => {
     for (const t of T) {
       assert.equal(g.settle(t), true, 'a later frame plans it');

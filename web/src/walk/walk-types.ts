@@ -88,6 +88,8 @@ export interface Nav {
   wall(b: Body, x: number, y: number): boolean;
   speedShare(b: Body, x: number, y: number, heading?: number): number;
   path(b: Body, from: V2, to: V2, budgetMs: number): V2[] | null;
+  /** Whether the straight line from `from` to `to` crosses no wall. */
+  clear(b: Body, from: V2, to: V2): boolean;
   /** The trails' search (walk-trails.ts): the cheapest ways to `goal` over `box`, the ground worn by `wear`; null where the goal is a wall or the ground is not read. */
   spread(b: Body, goal: V2, box: GroundBox, wear: Wear | null, mass: (x: number, y: number) => number): Spread | null;
   /** The ground around square (`sx`, `sy`) as plain numbers for a worker (walk-nav-shot.ts); null while a tile of it is not read (each is asked for). */
