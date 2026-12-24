@@ -141,18 +141,6 @@ pub extern "C" fn day() -> f64 {
     with(|l| l.world.day() as f64)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn starting_plan_keeps_the_selected_roster() {
-        let rows = |choice| starting_plan(choice).kinds.into_iter().map(|(row, _)| row).collect::<Vec<_>>();
-        assert_eq!(rows(0), worldgen::life::ROSTER);
-        assert_eq!(rows(1), worldgen::life::COLD_ROSTER);
-    }
-}
-
 /// The secondary links on the world's samples. Their discharge travels with the other samples.
 #[no_mangle]
 pub extern "C" fn ground_links() -> *const u8 {
@@ -190,4 +178,16 @@ pub extern "C" fn river_fork() -> *const u8 {
             .map(|(_, point)| point)
     });
     give(serde_json::to_vec(&place).expect("finite river position"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starting_plan_keeps_the_selected_roster() {
+        let rows = |choice| starting_plan(choice).kinds.into_iter().map(|(row, _)| row).collect::<Vec<_>>();
+        assert_eq!(rows(0), worldgen::life::ROSTER);
+        assert_eq!(rows(1), worldgen::life::COLD_ROSTER);
+    }
 }

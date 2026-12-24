@@ -87,7 +87,7 @@ impl Taste<'_> {
             Err(k) => k,
         };
         let (w, i, sense) = (self.w, c as usize, &self.w.life.sense);
-        let (land, place) = (contract::land(w, i), contract::place(w, i));
+        let (land, t) = (contract::land(w, i), contract::place(w, i).t);
         let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some()
             && (!self.floater || range::vacant(sense.occupied(i, self.root)));
         let s = (land > 0.0 && room).then(|| {
@@ -95,7 +95,13 @@ impl Taste<'_> {
                 .fodder(i)
                 .iter()
                 .map(|f: &Fodder| {
-                    f.kg * f.reached(w, self.body, place.snow) * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())
+                    // What it does not reach adds nothing: what it would digest of it is not worked out.
+                    let kg = f.kg * f.reached(w, self.body);
+                    if kg > 0.0 {
+                        kg * f.seen(self.body) * f.digests(&w.cfg.phys, self.body, sense.per_wall())
+                    } else {
+                        0.0
+                    }
                 })
                 .sum::<f64>()
                 / land;
@@ -103,7 +109,7 @@ impl Taste<'_> {
             g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln()
                 + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln()
                 - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln()
-                + g(WARM) * place.t / WARM_STEP
+                + g(WARM) * t / WARM_STEP
                 + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
         });
         self.seen.insert(at, (c, s));

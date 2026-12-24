@@ -1,7 +1,8 @@
 //! What the tests of this file share.
 
 use pcore::contract::{self, Layer};
-use pcore::cover::{self};
+use pcore::cover::{self, Parts};
+use pcore::mols::Mols;
 use worldgen::life::KINDS;
 use worldgen::testkit::{dry_lands, small_world};
 
@@ -38,7 +39,18 @@ pub(crate) fn start() -> (pcore::World, usize) {
     (w, i)
 }
 
+/// What a layer shows (`contract::Shown`), what it holds by substance.
+pub(crate) struct Seen {
+    pub(crate) kg: f64,
+    pub(crate) mol: Mols,
+    pub(crate) breaking: f64,
+}
+
 /// What `layer` of the cover of cell `i` shows (`contract::shown`).
-pub(crate) fn shown(w: &pcore::World, i: usize, layer: Layer) -> contract::Shown {
-    contract::shown(w, i, w.life.cell_at(i), layer).expect("the cover's parts")
+pub(crate) fn shown(w: &pcore::World, i: usize, layer: Layer) -> Seen {
+    let p = Parts::of(&w.chem).expect("the cover's parts");
+    let shown = contract::shown(w, i, w.life.cell_at(i), layer).expect("the cover's parts");
+    let mut mol = Mols::zero(w.chem.ns());
+    p.sub.iter().zip(shown.parts).for_each(|(&k, m)| mol[k] += m);
+    Seen { kg: shown.kg, mol, breaking: shown.breaking }
 }

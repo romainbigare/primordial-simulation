@@ -10,9 +10,14 @@ const YEARS: u64 = 4;
 /// other places.
 const OTHER_CHUNKS: [u32; 2] = [1, 3];
 
+/// The world as a snapshot holds it: the bytes of its body, which `tape` writes and takes a world's hash of.
+fn saved(w: &pcore::World) -> Vec<u8> {
+    bincode::serialize(w).expect("a world serialises")
+}
+
 /// The 16 x 16 world of the roster, every starting kind of cover and of takers placed after its first month (and young born to them), run `YEARS`
-/// years on a pool of `threads` threads with its cells cut into `chunks` chunks. Its whole saved state.
-fn roster(threads: usize, chunks: u32) -> String {
+/// years on a pool of `threads` threads with its cells cut into `chunks` chunks. Its whole saved state (`saved`).
+fn roster(threads: usize, chunks: u32) -> Vec<u8> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().expect("a pool");
     pool.install(|| {
         let mut w = worldgen::testkit::one_rise(1, 16, 16);
@@ -30,7 +35,7 @@ fn roster(threads: usize, chunks: u32) -> String {
             (0..w.mesh.cells().n()).any(|i| w.life.cell_at(i).fauna.n[pcore::fauna::FS..].iter().any(|&n| n > 0.0)),
             "no takers were born"
         );
-        serde_json::to_string(&w).expect("a world serialises")
+        saved(&w)
     })
 }
 
@@ -57,7 +62,7 @@ fn the_threads_change_nothing_in_the_wind() {
             for _ in 0..w.cfg.months_per_year {
                 pcore::step(&mut w);
             }
-            serde_json::to_string(&w).expect("a world serialises")
+            saved(&w)
         })
     };
     assert!(year(1) == year(4), "4 threads changed the globe");
@@ -80,7 +85,7 @@ fn the_threads_change_nothing_where_the_air_pays_for_the_pool() {
                     pcore::step(w);
                 }
             }
-            worlds.map(|w| serde_json::to_string(&w).expect("a world serialises"))
+            worlds.map(|w| saved(&w))
         })
     };
     assert!(months(1) == months(4), "4 threads changed the island or the globe");

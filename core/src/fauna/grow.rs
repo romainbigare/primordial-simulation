@@ -110,12 +110,12 @@ pub(super) fn grow(
     let (work, kg_of) = (work_per_kg(ph), crate::life::living_kg(1.0, mm[BODY]));
     let young_share = g[YOUNG].clamp(0.0, 1.0) as f64;
     let mut matter = young_share * surplus.matter;
-    let per_matter = gut.matter(chem);
+    let per_matter = gut.matter();
     // Builds at most `upto` kg of living mass into group `k` at `per_kg` J a kg: the pot's fuel pays the work first, then
     // body matter burnt (`Gut::burn_matter`, as the gut burns it for upkeep); the body is made of the matter that is left.
     // Returns the kg.
     let mut build = |f: &mut Fauna, (k, upto, per_kg): (usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
-        let (by_fuel, by_matter) = (*pot * gut.fuel(chem), *matter * kg_of);
+        let (by_fuel, by_matter) = (*pot * gut.fuel(), *matter * kg_of);
         // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
         let most = if per_matter <= 0.0 {
             by_matter.min(by_fuel / per_kg)

@@ -220,7 +220,7 @@ fn shown_of<'a>(chem: &Chemistry, ph: &crate::Physics, p: &Parts, of: impl Itera
         (0..NP).for_each(|q| mol[p.sub[q]] += m[q] * f[q]);
     }
     let breaking = crate::life::breaking(chem, ph, &mol);
-    Shown { kg, mol, breaking, width: 0.0 }
+    Shown { kg, parts: p.sub.map(|k| mol[k]), breaking, width: 0.0 }
 }
 
 /// The share `g` (at most all) of the shares `of` (amounts, mol of each part, and the share of each part that can be
