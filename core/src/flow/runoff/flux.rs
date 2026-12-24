@@ -22,7 +22,7 @@ pub(super) fn discharge(w: &mut World, b: &Bodies, flux: &mut [[f64; 2]], dt: f6
             flux[j][1] += f[1];
             continue;
         }
-        if let Some((via, join, share)) = super::forks::choose(w, &s, b, &b.rank, &occupied, k, f[0], dt, false) {
+        if let Some((via, join, share)) = super::forks::choose(w, &s, b, &occupied, k, f[0] / dt, false) {
             let share = share as f32;
             let other = [f[0] * f64::from(share), f[1] * f64::from(share)];
             super::forks::reserve(&s, &mut occupied, k, via, join);

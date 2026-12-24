@@ -64,20 +64,20 @@ fn path(w: &World, s: &Samples, b: &Bodies, rank: &[u32], start: usize, cell: u3
     out
 }
 
-/// A second link to a nearby sample with a descending ordinary path rejoining this cell's main way.
+/// A second link to a nearby sample with a descending ordinary path rejoining this cell's main way, for a sample that
+/// takes `mol_s` mol/s.
 pub(super) fn choose(
     w: &World,
     s: &Samples,
     b: &Bodies,
-    rank: &[u32],
     occupied: &HashSet<usize>,
     k: usize,
-    mol: f64,
-    dt: f64,
+    mol_s: f64,
     built: bool,
 ) -> Option<(usize, usize, f64)> {
+    let rank = &b.rank;
     if occupied.contains(&k)
-        || mol / dt < FLOW_MOL_S
+        || mol_s < FLOW_MOL_S
         || s.loose[k] + if built { 0.0 } else { w.relief.since(k) } < LOOSE_M
         || s.settled[k] + if built { 0.0 } else { w.relief.at(k) } < DEPOSIT_M
     {
@@ -170,7 +170,7 @@ pub(super) fn prospective(w: &World, s: &Samples, b: &Bodies) -> (Vec<u32>, Vec<
     let empty = HashSet::new();
     for &k in &b.down {
         let k = k as usize;
-        if choose(w, s, b, &b.rank, &empty, k, FLOW_MOL_S, 1.0, true).is_none() {
+        if choose(w, s, b, &empty, k, FLOW_MOL_S, true).is_none() {
             continue;
         }
         sources.push(k as u32);
