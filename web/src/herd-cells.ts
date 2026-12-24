@@ -189,7 +189,7 @@ export class TakerCells {
       const s = (q ?? o ?? p)!;
       made.rows.set(rowKey(i, s.slot, s.root), row);
       if (!look.pick) continue;
-      const shared = this.sharedOf(cell, s, look, look.pick, p ?? o, q, kin), top = topsOf(p, o, q), wasAll = members(p), isAll = members(q);
+      const shared = this.sharedOf(cell, s, look, look.pick, [p, o, q], kin), top = topsOf(p, o, q), wasAll = members(p), isAll = members(q);
       for (let j = 0; j < squares; j++) {
         const sx = west + (j % across), sy = north + Math.floor(j / across), was = split(wasAll, squares, j), is = split(isAll, squares, j);
         const here = { was: split(top.was, squares, j), is: split(top.is, squares, j) };
@@ -210,16 +210,16 @@ export class TakerCells {
 
   /** What the squares of one slot of cell `cell` have in common: its numbers, the members of the slot that went and came in the
    * month, and its share of its kind's ways (`kin`: the members of each slot of the cell). */
-  private sharedOf(cell: TakerCell, s: SlotLife, look: Look, pick: Pick, p: SlotLife | undefined, q: SlotLife | undefined, kin: { root: number; members: number }[]) {
+  private sharedOf(cell: TakerCell, s: SlotLife, look: Look, pick: Pick, [p, o, q]: (SlotLife | undefined)[], kin: { root: number; members: number }[]) {
     const index = indexOf(this.readings.now.takers), i = cell.cell;
     const gone = movedOf(index.out.get(i)?.filter(f => f.fromSlot === s.slot), f => f.to, index.cells, cell);
     const came = movedOf(index.into.get(i)?.filter(f => f.toSlot === s.slot), f => f.from, index.cells, cell);
-    const mine = kin.filter(o => o.root === s.root), all = mine.reduce((n, o) => n + o.members, 0), share = all > 0 ? members(q ?? p) / all : 1 / mine.length;
+    const mine = kin.filter(o => o.root === s.root), all = mine.reduce((n, o) => n + o.members, 0), share = all > 0 ? members(q ?? o ?? p) / all : 1 / mine.length;
     const w = this.ways.moves(i, s.root, middle(cell));
-    const young = (x: SlotLife | undefined) => (x && x.adults + x.young > 0 ? x.young / (x.adults + x.young) : NaN);
-    const yBefore = young(p), yAfter = young(q);
+    // (The share young of the first of these records that holds members of the kind.)
+    const young = (...of: (SlotLife | undefined)[]) => { const x = of.find(r => members(r) > 0); return x ? x.young / (x.adults + x.young) : 0; };
     const fixed = {
-      cell: i, slot: s.slot, root: s.root, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter,
+      cell: i, slot: s.slot, root: s.root, youngWas: young(p, o, q), youngIs: young(q, o, p),
       adultKg: look.adultKg, adultM: look.adult, youngM: look.young, standM: s.standM, first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes,
       range: Math.min(s.roamM, this.map.cellM / 2), walkMs: s.walkMs, forageMs: s.forageMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
       reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
