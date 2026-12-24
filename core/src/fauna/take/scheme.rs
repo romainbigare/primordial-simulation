@@ -71,10 +71,11 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
     let mut s = layers.stock.to_vec();
     let (mut taken, mut searching, mut eating) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()], vec![0.0; eaters.len()]);
     let (mut start, mut r, mut middle) = (Vec::new(), Vec::new(), vec![0.0; nl]);
+    // An eater with no seat keeps all its members out: a prey layer of its members is found as they are.
     let mut out = vec![1.0; eaters.len()];
     if layers.prey.iter().any(Option::is_some) {
         table.rates(&s, &out, &mut r);
-        out = r.iter().map(|r| r.out).collect();
+        table.seats.iter().zip(&r).for_each(|(seat, x)| out[seat.eater] = x.out);
     }
     for _ in 0..SUBSTEPS {
         table.rates(&s, &out, &mut start);
@@ -82,38 +83,51 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
             middle[l] = s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0);
         }
         table.rates(&middle, &out, &mut r);
-        out.iter_mut().zip(&r).for_each(|(o, x)| *o = x.out);
-        r.iter().enumerate().for_each(|(e, x)| searching[e] += x.searching / SUBSTEPS as f64);
-        r.iter().zip(eaters).enumerate().for_each(|(e, (x, eater))| eating[e] += x.out * eater.busy / SUBSTEPS as f64);
-        share_step(&r, step, &mut s, &mut taken);
+        for (seat, x) in table.seats.iter().zip(&r) {
+            let e = seat.eater;
+            out[e] = x.out;
+            searching[e] += x.searching / SUBSTEPS as f64;
+            eating[e] += x.out * eaters[e].busy / SUBSTEPS as f64;
+        }
+        share_step((&table.seats, &r), step, &mut s, &mut taken);
     }
     (taken, searching, eating)
 }
 
-/// The eaters of the month and what each keeps for it (`Menu`), on their ground.
+/// An eater at work in the month: its place among the eaters and what it keeps for the month (`Menu`).
+struct Seat {
+    eater: usize,
+    menu: Menu,
+}
+
+/// The eaters at work in the month, on their ground. An eater with no working time (the body of an empty group) has no
+/// seat: it takes and searches nothing.
 struct Table<'a> {
     eaters: &'a [Eater],
     layers: &'a Forage<'a>,
     area: f64,
-    menus: Vec<Menu>,
+    seats: Vec<Seat>,
     rooms: Rooms,
 }
 
 impl<'a> Table<'a> {
     fn new(eaters: &'a [Eater], layers: &'a Forage<'a>, area: f64) -> Table<'a> {
-        let menus = eaters.iter().map(|x| Menu::new(x, layers)).collect();
-        Table { eaters, layers, area, menus, rooms: Rooms::default() }
+        let at_work = eaters.iter().enumerate().filter(|(_, x)| x.busy > 0.0);
+        let seats = at_work.map(|(eater, x)| Seat { eater, menu: Menu::new(x, layers) }).collect();
+        Table { eaters, layers, area, seats, rooms: Rooms::default() }
     }
 
-    /// What each eater does at stocks `at`, the prey out as `out` says, into `into`: first with its walls counted in full,
-    /// and where its members would then take more walls than its gut splits, again with that share of them.
+    /// What the eater of each seat does at stocks `at`, the prey out as `out` says, into `into`, one a seat: first with its
+    /// walls counted in full, and where its members would then take more walls than its gut splits, again with that share
+    /// of them.
     fn rates(&mut self, at: &[f64], out: &[f64], into: &mut Vec<Rate>) {
-        into.resize_with(self.eaters.len(), Rate::default);
+        into.resize_with(self.seats.len(), Rate::default);
         let ground = (self.layers, self.area);
-        for ((x, menu), r) in self.eaters.iter().zip(&mut self.menus).zip(into.iter_mut()) {
-            menu.rate(x, ground, (at, 1.0, out), (&mut self.rooms, r));
+        for (seat, r) in self.seats.iter_mut().zip(into.iter_mut()) {
+            let x = &self.eaters[seat.eater];
+            seat.menu.rate(x, ground, (at, 1.0, out), (&mut self.rooms, r));
             if r.walls > x.gut {
-                menu.rate(x, ground, (at, x.gut / r.walls, out), (&mut self.rooms, r));
+                seat.menu.rate(x, ground, (at, x.gut / r.walls, out), (&mut self.rooms, r));
             }
         }
     }
@@ -125,8 +139,8 @@ fn fall(r: &[Rate], l: usize) -> f64 {
 }
 
 /// A step of `step` days at the rates `r`: each layer of stock `s` falls, and its eaters take what it loses by their parts
-/// of its fall, into `taken`.
-fn share_step(r: &[Rate], step: f64, s: &mut [f64], taken: &mut [Vec<f64>]) {
+/// of its fall, the last seat taking what the others leave, into `taken` (a list per eater).
+fn share_step((seats, r): (&[Seat], &[Rate]), step: f64, s: &mut [f64], taken: &mut [Vec<f64>]) {
     for l in 0..s.len() {
         let all = fall(r, l);
         if all <= 0.0 || s[l] <= 0.0 {
@@ -134,12 +148,12 @@ fn share_step(r: &[Rate], step: f64, s: &mut [f64], taken: &mut [Vec<f64>]) {
         }
         let got = s[l] * crate::math::one_minus_exp(all * step);
         let mut left = got;
-        let last = (0..r.len()).rev().find(|&e| r[e].fall[l] > 0.0).unwrap_or(0);
-        for (e, x) in r.iter().enumerate().filter(|(e, x)| x.fall[l] > 0.0 && *e != last) {
+        let last = (0..r.len()).rev().find(|&k| r[k].fall[l] > 0.0).unwrap_or(0);
+        for (k, x) in r.iter().enumerate().filter(|(k, x)| x.fall[l] > 0.0 && *k != last) {
             let part = got * x.fall[l] / all;
-            (taken[e][l], left) = (taken[e][l] + part, left - part);
+            (taken[seats[k].eater][l], left) = (taken[seats[k].eater][l] + part, left - part);
         }
-        taken[last][l] += left.max(0.0);
+        taken[seats[last].eater][l] += left.max(0.0);
         s[l] -= got;
     }
 }

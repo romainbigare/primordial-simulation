@@ -84,10 +84,10 @@ fn rank(order: &mut [usize], profit: impl Fn(usize) -> f64) {
 }
 
 impl Menu {
-    /// The menu of eater `x` of the `layers`: empty for an eater with no working time.
+    /// The menu of eater `x` of the `layers`.
     pub(super) fn new(x: &Eater, layers: &Forage) -> Menu {
         let items: Vec<Item> = (0..layers.stock.len())
-            .filter(|&l| x.busy > 0.0 && x.reach[l] > 0.0 && layers.stock[l] > 0.0)
+            .filter(|&l| x.reach[l] > 0.0 && layers.stock[l] > 0.0)
             .map(|l| Item {
                 layer: l,
                 prey: layers.prey[l],
@@ -104,8 +104,7 @@ impl Menu {
     }
 
     /// What the members of eater `x`, whose menu this is, do on `area` m² at stocks `at` of the `layers`, its gut
-    /// splitting the share `d` of the walls and each prey eater out the share `out` of its working time, into `into`. An
-    /// eater with no working time (the body of an empty group) takes and searches nothing, and all its members are out.
+    /// splitting the share `d` of the walls and each prey eater out the share `out` of its working time, into `into`.
     pub(super) fn rate(
         &mut self,
         x: &Eater,
@@ -115,10 +114,6 @@ impl Menu {
     ) {
         into.fall.clear();
         into.fall.resize(layers.stock.len(), 0.0);
-        if x.busy <= 0.0 {
-            (into.searching, into.walls, into.out) = (0.0, 0.0, 1.0);
-            return;
-        }
         let found = |it: &Item| it.prey.map_or(it.found, |e| it.found * out[e]);
         rooms.meet.clear();
         rooms.meet.extend(self.items.iter().map(|it| found(it) * it.reach * at[it.layer] / area));
