@@ -1,6 +1,9 @@
 // The slots of takers of each square the walk is made from, by cell: between the month's two records each slot of each square holds
 // its members before and after, whole (who exists, which the walk's groups, walk-timetable.ts, are told); where a member walks is the
-// walk's own, on the real clock. A cell is made when someone asks for it, from its record before and after, the month's lots and
+// walk's own, on the real clock. A cell has the slots of the kinds of its records: the month's before, the one now, and the one just
+// before now where it is neither of these (an edit took from it: a kind that came this month and was killed keeps its slot, and the
+// groups that held the dead are still there to find them). A cell is
+// made when someone asks for it, from these records, the month's lots and
 // kills that touch it, the ways of its kinds and the members tools named dead (walk-holes.ts), and kept while all of these are the
 // same: whoever asks again gets the same objects.
 import { Pick, lengthOf } from './animal-form';
@@ -12,7 +15,8 @@ import { Holes } from './walk/walk-holes';
 
 /** A slot of takers of one square as the walk reads it: its square and its row in the table (the slot, or another where two
  * kinds of a cell took the same), the cell, its slot in the core and its starting kind (the names `Slain` and `Victim` give it), the squares its cell has and this one's place among them,
- * its top ranks before the gap and after it (its counts and the members tools named dead, walk-holes.ts), its members before the gap and after (whole), the share of them young then, the mass of an
+ * its top ranks before and after (before: the month's, or more where an edit just took from it; its counts and the members tools named dead,
+ * walk-holes.ts), its members before the gap and after (whole), the share of them young then, the mass of an
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the height it stands, m (the core's), the animals its members are drawn as and the
  * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
  * its kind's body temperature, K; its `REACH` and `STRENGTH` genes, the share of the day it is out eating, its trips to open liquid a day,
@@ -87,7 +91,8 @@ export class TakerCells {
 
   /** The number of the cell of square `at` (-1: it holds no takers before or now). */
   cellAt(at: number): number {
-    this.squares ??= cellsOfSquares([...this.readings.before.takers.cells, ...this.readings.now.takers.cells], this.map.w, this.map.h);
+    const { before, prev, now } = this.readings;
+    this.squares ??= cellsOfSquares([before, prev, now].flatMap(r => r.takers.cells), this.map.w, this.map.h);
     return this.squares[at] ?? -1;
   }
 
@@ -100,13 +105,13 @@ export class TakerCells {
   /** Whether `slots` are those of square `at` now; nothing is made to tell. */
   holdsSquare(at: number, slots: readonly SquareSlot[]): boolean { return this.kept(this.cellAt(at))?.bySquare.get(at) === slots; }
 
-  /** Cell `id` (none: it holds no takers before or now). */
+  /** Cell `id` (none: it holds no takers in any of its records). */
   cell(id: number): MadeCell | null {
     const kept = this.kept(id);
     if (kept) return kept;
-    const before = this.record(this.readings.before, id), after = this.record(this.readings.now, id);
-    if (!before && !after) return null;
-    const made = this.make(before, after);
+    const records = this.records(id);
+    if (!records.some(r => r)) return null;
+    const made = this.make(...records);
     this.store.made.set(id, { no: this.readings.now.no, holes: this.store.holes.version, inputs: this.inputs(id), made });
     return made;
   }
@@ -118,6 +123,13 @@ export class TakerCells {
   }
 
   private record(r: Reading, id: number): TakerCell | undefined { return indexOf(r.takers).cells.get(id); }
+
+  /** The records cell `id` is made from: the month's before, the one just before now where it is neither that nor the one now, and
+   * the one now. */
+  records(id: number): [TakerCell | undefined, TakerCell | undefined, TakerCell | undefined] {
+    const a = this.record(this.readings.before, id), m = this.record(this.readings.prev, id), b = this.record(this.readings.now, id);
+    return [a, m === a || m === b ? undefined : m, b];
+  }
 
   /** The cell made before, where it is still this frame's: what it was made of is the same. */
   private kept(id: number): MadeCell | null {
@@ -135,14 +147,14 @@ export class TakerCells {
    * holds takers), the month's kills of it, the ways of its kinds and its holes. */
   private inputs(id: number): unknown[] {
     const { before, now, month } = this.readings, index = indexOf(now.takers);
-    const a = this.record(before, id), b = this.record(now, id), out: unknown[] = [a, b];
+    const [a, m, b] = this.records(id), out: unknown[] = [a, m, b];
     for (const f of index.out.get(id) ?? []) out.push('out', f.fromSlot, f.to, f.toSlot, f.members, index.cells.has(f.to));
     for (const f of index.into.get(id) ?? []) out.push('in', f.toSlot, f.from, f.fromSlot, f.members, index.cells.has(f.from));
     const kills = index.kills.get(id) ?? [];
     for (const k of kills) out.push(k.preyGroup, k.eaterGroup, k.members);
     if (kills.length) out.push(month);
-    const cell = (b ?? a)!;
-    if (cell) for (const root of new Set([...(a?.slots ?? []), ...(b?.slots ?? [])].map(s => s.root))) {
+    const cell = b ?? m ?? a;
+    if (cell) for (const root of new Set([a, m, b].flatMap(r => r?.slots ?? []).map(s => s.root))) {
       const w = this.ways.moves(id, root, middle(cell));
       out.push(w.out, w.outWay[0], w.outWay[1], w.into, w.intoWay[0], w.intoWay[1]);
     }
@@ -151,32 +163,33 @@ export class TakerCells {
     return out;
   }
 
-  private make(a: TakerCell | undefined, b: TakerCell | undefined): MadeCell {
-    const cell = (b ?? a)!, i = cell.cell, { before, now } = this.readings, holes = this.store.holes;
-    const placed = slotRows(a, b, this.map.slots).map(e => ({ ...e, look: lookOf(e.p, e.q) }));
+  private make(a: TakerCell | undefined, m: TakerCell | undefined, b: TakerCell | undefined): MadeCell {
+    const cell = (b ?? m ?? a)!, i = cell.cell, { before, prev, now } = this.readings, holes = this.store.holes;
+    const placed = slotRows(a, m, b, this.map.slots).map(e => ({ ...e, look: lookOf(e.p ?? e.o, e.q) }));
     const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west;
     const squares = across * (Math.round(cell.south) - north);
     // A slot's top ranks: its counts with the members tools named dead counted in; the kills vanish from above them, so they pick no hole.
-    const topsOf = (p: SlotLife | undefined, q: SlotLife | undefined) => {
-      const k = (q ?? p)!;
-      return { was: holes.topOf(i, k.slot, k.root, members(p), before.no), is: holes.topOf(i, k.slot, k.root, members(q), now.no) };
+    // (Before is the most of the month's record and of one an edit took from: the groups that held its dead are still there to find them.)
+    const topsOf = (p: SlotLife | undefined, o: SlotLife | undefined, q: SlotLife | undefined) => {
+      const k = (q ?? o ?? p)!, top = (x: SlotLife | undefined, r: Reading) => holes.topOf(i, k.slot, k.root, members(x), r.no);
+      return { was: Math.max(top(p, before), m ? top(o, prev) : 0), is: top(q, now) };
     };
     const made: MadeCell = { slots: [], bySquare: new Map(), kills: [], rows: new Map() };
     // (A kill whose prey or hunter has no bodies is not played: the cell's few are those one can see.)
-    const hunts = placed.flatMap(({ row, p, q, look }) => (p && q && row >= 0 && look.pick ? [{ row, slot: q.slot, ...topsOf(p, q), out: 0 }] : []));
+    const hunts = placed.flatMap(({ row, p, o, q, look }) => (p && q && row >= 0 && look.pick ? [{ row, slot: q.slot, ...topsOf(p, o, q), out: 0 }] : []));
     const records: TakerKill[] = indexOf(now.takers).kills.get(i) ?? [];
     for (const pair of assignKills(i, squares, records, hunts, this.readings.month, KILLS_PER_CELL, this.map.slots)) {
       made.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, preyRank: pair.preyRank, hunterRank: pair.hunterRank });
     }
     // (The prey a hunter's pack is sized by is all the cell's, seen or not.)
-    const prey = placed.flatMap(({ row, p, q, look }) => (row >= 0 && (q ?? p)!.genes.strength <= 0 ? [{ kg: look.adultKg, members: members(q) }] : []));
-    const kin = placed.map(e => ({ root: (e.q ?? e.p)!.root, members: members(e.q ?? e.p) }));
-    for (const { row, p, q, look } of placed) {
+    const prey = placed.flatMap(({ row, p, o, q, look }) => (row >= 0 && (q ?? o ?? p)!.genes.strength <= 0 ? [{ kg: look.adultKg, members: members(q) }] : []));
+    const kin = placed.map(e => ({ root: (e.q ?? e.o ?? e.p)!.root, members: members(e.q ?? e.p) }));
+    for (const { row, p, o, q, look } of placed) {
       if (row < 0) continue;
-      const s = (q ?? p)!;
+      const s = (q ?? o ?? p)!;
       made.rows.set(rowKey(i, s.slot, s.root), row);
       if (!look.pick) continue;
-      const shared = this.sharedOf(cell, s, look, look.pick, p, q, kin), top = topsOf(p, q), wasAll = members(p), isAll = members(q);
+      const shared = this.sharedOf(cell, s, look, look.pick, p ?? o, q, kin), top = topsOf(p, o, q), wasAll = members(p), isAll = members(q);
       for (let j = 0; j < squares; j++) {
         const sx = west + (j % across), sy = north + Math.floor(j / across), was = split(wasAll, squares, j), is = split(isAll, squares, j);
         const here = { was: split(top.was, squares, j), is: split(top.is, squares, j) };
@@ -215,17 +228,30 @@ export class TakerCells {
   }
 }
 
-/** The slots of a cell's two records, one entry each by slot and kind, each in a row of its own of `slots` (-1: none left). */
-export function slotRows(a: TakerCell | undefined, b: TakerCell | undefined, slots: number): { row: number; p: SlotLife | undefined; q: SlotLife | undefined }[] {
-  const entries = new Map<number, [SlotLife | undefined, SlotLife | undefined]>(), key = (s: SlotLife) => rowKey(0, s.slot, s.root);
-  for (const s of a?.slots ?? []) entries.set(key(s), [s, undefined]);
-  for (const s of b?.slots ?? []) entries.set(key(s), [entries.get(key(s))?.[0], s]);
+/** A kind's slot in a cell's records: the month's before (`p`), the one just before now (`o`) and now (`q`), and its row. */
+export interface SlotRow { row: number; p: SlotLife | undefined; o: SlotLife | undefined; q: SlotLife | undefined }
+
+/** The slots of a cell's three records, one entry each by slot and kind in the order they came, each in a row of its own of `slots`
+ * (-1: none left). */
+export function slotRows(a: TakerCell | undefined, m: TakerCell | undefined, b: TakerCell | undefined, slots: number): SlotRow[] {
+  const entries = new Map<number, SlotRow>();
+  const put = (cell: TakerCell | undefined, at: 'p' | 'o' | 'q') => {
+    for (const s of cell?.slots ?? []) {
+      const key = rowKey(0, s.slot, s.root);
+      let e = entries.get(key);
+      if (!e) entries.set(key, (e = { row: -1, p: undefined, o: undefined, q: undefined }));
+      e[at] = s;
+    }
+  };
+  put(a, 'p');
+  put(m, 'o');
+  put(b, 'q');
   const used = new Set<number>();
-  return [...entries.values()].map(([p, q]) => {
-    const want = (q ?? p)!.slot;
-    const row = !used.has(want) ? want : [...Array(slots).keys()].find(r => !used.has(r)) ?? -1;
-    used.add(row);
-    return { row, p, q };
+  return [...entries.values()].map(e => {
+    const want = (e.q ?? e.o ?? e.p)!.slot;
+    e.row = !used.has(want) ? want : [...Array(slots).keys()].find(r => !used.has(r)) ?? -1;
+    used.add(e.row);
+    return e;
   });
 }
 

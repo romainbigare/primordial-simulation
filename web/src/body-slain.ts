@@ -34,8 +34,10 @@ interface Span { sx: number; sy: number; first: number; count: number }
 /** Where it stood: m from the map's north-west corner, the animal it is (the library's index) and its length, m. */
 interface Place { x: number; y: number; ent: number; len: number }
 /** One record to make bodies of: how many, the members asked about, and how far its cell lies from the view's middle, squares. */
-interface Plan { rec: Slain; need: number; asked: Vanished[]; away: number }
-/** The groups made to ask places of, by their slot: each is planned once, however many of its members are asked. */
+interface Plan { rec: Slain; need: number; asked: Asked[]; away: number }
+/** A member asked about, with the group that holds it (none: its slot has no group there, or no dry home). */
+type Asked = Vanished & { g: WalkGroup | null };
+/** The groups asked for places, by their slot: each is made and planned once, however many of its members are asked. */
 type Groups = Map<SquareSlot, WalkGroup[]>;
 
 
@@ -50,20 +52,20 @@ const BURIED_RADII = 2.5;
 const THROWN_CLEAR_LENGTHS = 0.5, THROWN_PUSH = 0.2;
 
 /** The bodies of the records `records` of stroke `stroke`, `most` at most, given to `give` record by record as they are made.
- * What the frame of takers that the edit brought says of them (its cells, the timetable) is taken now, so the steps
- * may run on while later frames come; a step reads one record or asks one member's place. */
+ * What the frame of takers that the edit brought says of them, down to the group of each member asked about, is taken in the first
+ * step, so the steps after may run on while later frames come; each of them asks one member's place. */
 export function slainBodies(ctx: Making, stroke: number, records: Slain[], most: number, give: (bodies: Body[]) => void): Steps {
   const meta = ctx.walk.meta(), timetable = ctx.walk.walk(ctx.now / 1000), cells = timetable?.cells;
   return (function* () {
     if (!meta || !timetable || !cells) return () => {};
-    const plans = yield* plansOf(ctx, cells, Math.round(meta.frames[0].year * YEAR_MONTHS), records);
-    const groups: Groups = new Map();
+    const plans = plansOf(ctx, timetable, cells, Math.round(meta.frames[0].year * YEAR_MONTHS), records);
+    yield 1;
     let room = most;
     for (const plan of plans.sort((a, b) => a.away - b.away)) {
       if (room <= 0) break;
       const found: { p: Place | null; v: Vanished }[] = [];
       for (const v of plan.asked) {
-        found.push({ p: placeOfVanished(ctx, timetable, cells, groups, v), v });
+        found.push({ p: placeOfVanished(ctx, v), v });
         yield 1;
       }
       const bodies = made(ctx, meta.cell_m, meta.w, { rec: plan.rec, stroke, need: plan.need }, found).slice(0, room);
@@ -76,8 +78,8 @@ export function slainBodies(ctx: Making, stroke: number, records: Slain[], most:
 
 /** What each record in sight asks about, among the members that vanished: its own draws put them in an order that is not the ranks'.
  * Read in the records' order, which says who asks a member first (`reserved`). */
-function* plansOf(ctx: Making, cells: TakerCells, month: number, records: Slain[]): Steps<Plan[]> {
-  const plans: Plan[] = [], reserved = new Set<string>(), now = indexOf(cells.readings.now.takers).cells;
+function plansOf(ctx: Making, timetable: Timetable, cells: TakerCells, month: number, records: Slain[]): Plan[] {
+  const plans: Plan[] = [], reserved = new Set<string>(), now = indexOf(cells.readings.now.takers).cells, groups: Groups = new Map();
   const [midX, midY] = [(ctx.sight[0] + ctx.sight[2]) / 2, (ctx.sight[1] + ctx.sight[3]) / 2];
   for (const rec of records) {
     const cell = now.get(rec.cell);
@@ -89,8 +91,8 @@ function* plansOf(ctx: Making, cells: TakerCells, month: number, records: Slain[
     const most = rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST);
     const spans = vanishedOf(cells.map.w, made, cell, row, cells.tops(rec.cell, slot, rec.root));
     const asked = drawn(spans, most, seedOf(rec.cell, rec.group, rec.root), row, rec.group >= HERD_SLOTS, reserved);
-    if (need > 0 && asked.length) plans.push({ rec, need, asked, away: Math.hypot((cell.west + cell.east) / 2 - midX, (cell.north + cell.south) / 2 - midY) });
-    yield 1;
+    const held = asked.map(a => ({ ...a, g: groupOf(timetable, cells, groups, a) }));
+    if (need > 0 && asked.length) plans.push({ rec, need, asked: held, away: Math.hypot((cell.west + cell.east) / 2 - midX, (cell.north + cell.south) / 2 - midY) });
   }
   return plans;
 }
@@ -170,10 +172,9 @@ function drawn(spans: Span[], most: number, seed: number, row: number, young: bo
   return out;
 }
 
-/** Where the member `a` stood when the edit's frame was first seen (null: its group has no dry home, or its animal is not baked).
- * Its group is made once for all the members asked of it (`groups`). */
-function placeOfVanished(ctx: Making, timetable: Timetable, cells: TakerCells, groups: Groups, a: Vanished): Place | null {
-  const t = ctx.now / 1000, slot = cells.square(a.sy * timetable.w + a.sx).find(s => s.row === a.row);
+/** The group that holds the member `a`, made once for all the members asked of it (`groups`). */
+function groupOf(timetable: Timetable, cells: TakerCells, groups: Groups, a: Vanished): WalkGroup | null {
+  const slot = cells.square(a.sy * timetable.w + a.sx).find(s => s.row === a.row);
   if (!slot) return null;
   const kept = groups.get(slot) ?? [];
   let g = kept.find(k => a.rank >= k.ranks[0] && a.rank < k.ranks[1]);
@@ -183,6 +184,13 @@ function placeOfVanished(ctx: Making, timetable: Timetable, cells: TakerCells, g
     groups.set(slot, kept);
     kept.push(g);
   }
+  return g;
+}
+
+/** Where the member `a` stood when the edit's frame was first seen (null: it has no group, or its animal is not baked). */
+function placeOfVanished(ctx: Making, a: Asked): Place | null {
+  const t = ctx.now / 1000, g = a.g;
+  if (!g) return null;
   const key = ctx.walk.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
   return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };
 }

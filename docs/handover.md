@@ -822,6 +822,7 @@ plans, keys or hunts, and it takes none of a cell's shown kills; it has no sign 
 all the prey of its cell, seen or not, and the Animals panel counts them and says they are too small to see. A library animal of that size has an icon and no sprites.
 **The animals' table belongs to cells** (`web/src/herd-cells.ts`). The list of takers is read once for a frame of the world (`web/src/herds.ts` `readTakers`), and a cell of the same
 bytes as in the list before is the same record. A cell's slots (its squares' members before and after, the month's kills and lots, the ways of its kinds, the members a tool named dead) are made
+from its record of the month before, the one now, and the one just before now where an edit took from it (so a kind that came this month and was killed keeps its slot, and its dead are found),
 when something near the view asks for that cell, and kept while all of these are the same; the groups of a cell that did not change are not looked at again. What needs the whole island
 (the signs, the treks, the Animals panel, the kinds the sprite store is told) reads the records and makes no cell. So a frame of the world costs the page the reading of its list and the
 cells in view that changed, at any gear and in edit mode.

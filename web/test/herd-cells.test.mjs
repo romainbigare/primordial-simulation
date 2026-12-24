@@ -9,14 +9,16 @@ const CELL_M = 2000, W = 4, SHAPE = { w: W, h: W, cellM: CELL_M, slots: 8 }, NOW
 /** The words of the list of the cells `cells` (each: its number, west edge and the adults of its one slot), no lots, no kills. */
 function bytesOf(cells) {
   const { HERD_CELL: C, HERD_SLOT: S, HERD_CELL_WORDS: CW, HERD_SLOT_WORDS: SW } = walk;
-  const words = 1 + cells.length * (CW + SW) + 2, v = new DataView(new ArrayBuffer(4 * words));
+  const words = 1 + cells.reduce((n, [, adults]) => n + CW + (adults ? SW : 0), 0) + 2, v = new DataView(new ArrayBuffer(4 * words));
   v.setUint32(0, cells.length, true);
-  cells.forEach(([id, adults], i) => {
-    const at = 1 + i * (CW + SW), slot = takersOf([0, 0, 1, 1], [[0, adults]]).cells[0].slots[0];
+  let at = 1;
+  cells.forEach(([id, adults]) => {
+    const slot = takersOf([0, 0, 1, 1], [[0, adults]]).cells[0].slots[0];
     const u = (w, x) => v.setUint32(4 * w, x, true), f = (w, x) => v.setFloat32(4 * w, x, true);
-    u(at + C.cell, id); f(at + C.west, id); f(at + C.north, 0); f(at + C.east, id + 1); f(at + C.south, 1); u(at + C.slots, 1);
+    u(at + C.cell, id); f(at + C.west, id); f(at + C.north, 0); f(at + C.east, id + 1); f(at + C.south, 1); u(at + C.slots, adults ? 1 : 0);
     const numbers = { ...slot, ...slot.genes };
-    for (const name of Object.keys(S)) if (name !== 'slot' && name !== 'root') f(at + CW + S[name], numbers[name] ?? 0);
+    if (adults) for (const name of Object.keys(S)) if (name !== 'slot' && name !== 'root') f(at + CW + S[name], numbers[name] ?? 0);
+    at += CW + (adults ? SW : 0);
   });
   return new Uint8Array(v.buffer);
 }
@@ -69,4 +71,25 @@ test('a member named dead and an undo make only their own cell again', () => {
   assert.equal(next.square(1), named[1]);
   assert.notEqual(next.square(0), named[0]);
   assert.equal(next.square(0)[0].top.is, 40);
+});
+
+test('a kind that came this month and is killed by an edit keeps its slot, its dead above its count, and only the edited cells are made again', () => {
+  const { store, take } = storeOf();
+  take(read([[0, 40], [1, 0]]), 1);
+  const came = take(read([[0, 40], [1, 30]]), 2), slots = [0, 1].map(at => came.square(at));
+  assert.deepEqual([slots[1][0].was, slots[1][0].is, slots[1][0].top.is], [0, 30, 30]);
+  const made = new Map(store.made);
+  const killed = take(read([[0, 40], [1, 0]]), 2), after = killed.square(1);
+  assert.equal(killed.square(0), slots[0]);
+  assert.equal(store.made.get(0), made.get(0), 'the cell the edit did not touch is not made again');
+  assert.equal(after.length, 1);
+  assert.deepEqual([after[0].row, after[0].was, after[0].is, after[0].top.was, after[0].top.is], [slots[1][0].row, 0, 0, 30, 0]);
+});
+
+test('a cell that changed in the month keeps its slots when an edit changes another one', () => {
+  const { take } = storeOf();
+  take(read([[0, 40], [1, 50]]), 1);
+  const month = take(read([[0, 45], [1, 55]]), 2), slots = month.square(0);
+  assert.equal(slots[0].top.was, 40);
+  assert.equal(take(read([[0, 45], [1, 20]]), 2).square(0), slots);
 });

@@ -52,9 +52,9 @@ type Mark = Pick<SquareSlot, 'sx' | 'sy' | 'row' | 'is' | 'first' | 'second' | '
 /** The rows of each cell's slots (herd-cells.ts `slotRows`) of a frame of cells, once for all its squares. */
 const rows = new WeakMap<TakerCells, Map<number, ReturnType<typeof slotRows>>>();
 
-function rowsFor(cells: TakerCells, cell: number, now: TakerCell): ReturnType<typeof slotRows> {
+function rowsFor(cells: TakerCells, cell: number): ReturnType<typeof slotRows> {
   const kept = rows.get(cells) ?? rows.set(cells, new Map()).get(cells)!;
-  return kept.get(cell) ?? kept.set(cell, slotRows(indexOf(cells.readings.before.takers).cells.get(cell), now, HERD_SLOTS)).get(cell)!;
+  return kept.get(cell) ?? kept.set(cell, slotRows(...cells.records(cell), HERD_SLOTS)).get(cell)!;
 }
 
 /** The slots of square (`sx`, `sy`) of cell `cell` as the marks read them: from the cell's records, so no cell is made for a mark. */
@@ -63,7 +63,7 @@ function squareMarks(table: Timetable, sx: number, sy: number, cell: number): Ma
   if (!b) return [];
   const [west, north] = [Math.round(b.west), Math.round(b.north)], across = Math.round(b.east) - west, squares = across * (Math.round(b.south) - north);
   const j = (sy - north) * across + (sx - west);
-  return rowsFor(table.cells, cell, b).flatMap(({ row, q }): Mark[] => {
+  return rowsFor(table.cells, cell).flatMap(({ row, q }): Mark[] => {
     const is = q && row >= 0 ? split(members(q), squares, j) : 0, pick = is > 0 ? bodiesPickOf(q!) : null;
     return pick ? [{ sx, sy, row, is, first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, adultM: lengthOf(q!.adultKg), range: Math.min(q!.roamM, table.cellM / 2) }] : [];
   });

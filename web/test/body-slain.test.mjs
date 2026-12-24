@@ -45,10 +45,10 @@ test('bodies are made a member a step, the records nearest the middle of the vie
   const steps = slainBodies(ctx, 9, records, 15, bodies => made.push(...bodies));
   let n = 0;
   while (!steps.next().done) n++;
-  // (3 records read, then 22 members asked of each of the 2 records it takes to make 15 bodies.)
-  assert.equal(n, 3 + 2 * 22);
+  // (All records read and their groups taken in the first step, then 22 members asked of each of the 2 records it takes to make 15 bodies.)
+  assert.equal(n, 1 + 2 * 22);
   assert.equal(asked.walks, 1, 'the frame of takers is read once, when the steps are made');
-  assert.ok(asked.groups <= 4, 'two groups a record, however many members are asked');
+  assert.ok(asked.groups <= 6, 'two groups a record, however many members are asked');
   assert.deepEqual(made.map(b => Math.floor(b.x / 100)), [...Array(10).fill(4), ...Array(5).fill(6)]);
   assert.ok(made.every(b => b.cause === 'crushed' && b.stroke === 9 && b.born === 5000 && b.len === 2 && b.ent === 3));
   assert.equal(new Set(made.map(b => b.x)).size, 15, 'each body where a member of its own stood');
