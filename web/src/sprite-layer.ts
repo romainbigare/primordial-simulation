@@ -1,6 +1,6 @@
-// Every body of the live map, drawn by one layer, from north to south by nothing but its own place: first the bodies edits killed, which lie on the ground
-// (shaders/lying.wgsl, drawn only where one is listed), then the living: the animals of the groups in view and the prey of the kills' scenes (shaders/members.wgsl),
-// and the thrown trees by their own programs (sprite-trees.ts). Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
+// Every body of the live map, drawn by one layer, in this order: the bodies edits killed, which lie on the ground (shaders/lying.wgsl, drawn only where one is
+// listed), then the living, the animals of the groups in view and the prey of the kills' scenes (shaders/members.wgsl), each program's in the order of their slots,
+// and over them the thrown trees by their own programs (sprite-trees.ts). Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
 // the page's real clock (sprite-keys.ts); where it stands is a function of that clock alone. The layer owns the table and each body's slot in
 // it; what exists comes from `LiveSource`s (live-source.ts), each of which lists its bodies and makes a body's key when asked.
 //  - A list is made when a source says it can differ (`version`) or the zoom moved: the bodies that do not fit in the table (`rowsMost`) are

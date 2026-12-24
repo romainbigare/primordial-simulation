@@ -392,7 +392,7 @@ pixel counts what it does and draws the counts as its colour: every texture read
 photograph (`tex.wgsl` `photo`, blue). Three builds: `ground` counts the ground's
 program (`land.wgsl`: `lib/live_map.wgsl`, the far field of the plants in it) and
 draws no marks; `marks` counts the marks' program (`cover.wgsl`) over a black ground; `members` counts the animals' program
-(`members.wgsl`, not the thrown trees': each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
+(`members.wgsl` and `lying.wgsl`, not the thrown trees': each fragment of a body's quad draws what it read) over a black ground, so its pictures' lit pixels are the
 pixels of the bodies' quads (`drawn`, below). The marks decided once a frame
 for each cell (`marks.wgsl`) are not counted: they are not a pixel's work, nor are the flames and smoke over the map
 (`fire_ground.wgsl`, `fire_smoke.wgsl`, `fire_flames.wgsl`, drawn only where a fire burns); the dead trees are the marks' (`lib/snag.wgsl`). The animals are drawn by the
