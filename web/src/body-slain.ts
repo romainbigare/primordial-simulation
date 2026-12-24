@@ -91,7 +91,7 @@ function plansOf(ctx: Making, timetable: Timetable, cells: TakerCells, month: nu
     const most = rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST);
     const spans = vanishedOf(cells.map.w, made, cell, row, cells.tops(rec.cell, slot, rec.root));
     const asked = drawn(spans, most, seedOf(rec.cell, rec.group, rec.root), row, rec.group >= HERD_SLOTS, reserved);
-    const held = asked.map(a => ({ ...a, g: groupOf(timetable, cells, groups, a) }));
+    const held = asked.map(a => ({ ...a, g: heldGroup(timetable, cells, groups, a) }));
     if (need > 0 && asked.length) plans.push({ rec, need, asked: held, away: Math.hypot((cell.west + cell.east) / 2 - midX, (cell.north + cell.south) / 2 - midY) });
   }
   return plans;
@@ -173,7 +173,7 @@ function drawn(spans: Span[], most: number, seed: number, row: number, young: bo
 }
 
 /** The group that holds the member `a`, made once for all the members asked of it (`groups`). */
-function groupOf(timetable: Timetable, cells: TakerCells, groups: Groups, a: Vanished): WalkGroup | null {
+function heldGroup(timetable: Timetable, cells: TakerCells, groups: Groups, a: Vanished): WalkGroup | null {
   const slot = cells.square(a.sy * timetable.w + a.sx).find(s => s.row === a.row);
   if (!slot) return null;
   const kept = groups.get(slot) ?? [];
