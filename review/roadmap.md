@@ -316,6 +316,10 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   - Fewer steps of the takers' take in a calm month: populations swing threefold from tiny changes, so its effect
     cannot be judged.
   - Compressed sprites on the card: no encoder here; the number layers and cut-out edges must stay raw.
+- **The walk's water and the drawn water** differ by up to about 2 m at the edge: the walk gives a river one width from
+  its flow (`web/src/land-laws.ts` `channelAt`), the drawing also widens and narrows it along its way
+  (`rock_channel.wgsl` `channel_of`), and a pond's edge is a texel's edge for the walk. A drinker at a wide river stands
+  with its feet in the water. One answer for both needs the bend and the place along the channel in the walk's tiles.
 
 ## 5. The next stage of life: takers as a field
 
@@ -596,6 +600,31 @@ What helps or blocks people, from the code review before people. Not a design of
     quads from a small data texture over the cached picture; buildings, roads and fields can use it the same way.
   - A walker on the page that is not an animal (`web/src/walk/`).
   - Reactions indexed by what they take in.
+
+### 5.11 Eaters of the dead: tried, left out for now by the owner
+
+**The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
+month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
+pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
+
+**What the runs say** (the code is not kept; 36 runs of 60 years each, seeds 1 to 12, three starts a seed).
+
+| | Young stay at home | Young leave home (the law now) | And eaters of the dead | The eaters' part by chance alone |
+|---|---|---|---|---|
+| Land with an animal one can see, year 40 | 28 % | 49 % | 45 % | 0.01 |
+| 3 kg kind alive at year 60, runs | 11 | 21 | 11 | 0.03 |
+| 60 kg hunter alive at year 60, runs | 33 | 29 | 22 | 0.12 (0.005 against young that stay) |
+| 400 kg kind alive at year 60, runs | 34 | 33 | 29 | 0.31 |
+| Cold 2 kg kind, members at year 40 | 1950 | 1140 | 970 | 0.11 |
+| Plant variety, year 60 | 2.31 | 2.25 | 2.29 | 0.24 |
+
+The dead feed the hunters in years 24 to 28: more 60 kg hunters, each killing less, all together killing more. The small prey ends sooner, then the hunters fall. That is a true
+effect (prey pressed by hunters that something else feeds), not a fault of the code. The law takes back what the young that leave give the 3 kg kind. No number of it is tuned to pass.
+
+**Steps.** (1) The law, with the books, the saved world and the undo. (2) Two records a month for the page: the natural deaths of animals big enough to draw, and who ate at the
+dead. (3) The page draws these bodies in its one home for bodies, and the kill's scene brings the eater to them.
+
+**Done when.** The books close (drift under 1e-9), the runs are not worse than their noise or the owner accepts what they lose, and one can see an eater come to a body.
 
 ## 6. Laws kept for the animal field
 
