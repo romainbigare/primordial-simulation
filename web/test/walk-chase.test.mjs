@@ -3,7 +3,7 @@
 // `node --test test/walk-chase.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walkOf, takersOf } from './kit.mjs';
+import { walkOf, takersOf, ANIMALS } from './kit.mjs';
 
 const walk = walkOf();
 /** The poses (walk-types.ts `Pose`, a const enum the compiled modules inline). */
@@ -25,13 +25,15 @@ const scene = (start, near = [20, 400]) => {
   for (const [x, y, lost] of SPOTS) {
     const box = [x, y, x + 3, y + 3], table = month(box, lost), groups = groupsOf(table, box);
     for (const k of table.kills(groups)) {
-      const preyG = groups.find(q => q.square === k.sy * W + k.sx && q.slot === 0 && k.preyRank >= q.ranks[0] && k.preyRank < q.ranks[1]);
-      const hunterG = groups.find(q => q.square === preyG?.square && q.slot === 1), apart = hunterG && distance(hunterG.keyOf(0, start), preyG.keyOf(k.preyRank, start));
-      if (!(apart > near[0] && apart < near[1])) continue;
-      const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), size = hunterG.census.shown;
-      return { preyG, hunterG, plan: laid(walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, 0, HUNTER_RUN),
-        pack: Array.from({ length: size - 1 }, (_, i) => party(hunterG, i + 1, HUNTER_RUN)), prey: party(preyG, k.preyRank, PREY_RUN),
-        herd: Array.from({ length: preyG.census.shown }, (_, i) => i).filter(r => r !== k.preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) })) };
+      const square = k.sy * W + k.sx, hunterG = groups.find(q => q.square === square && q.slot === 1 && k.hunterRank >= q.ranks[0] && k.hunterRank < q.ranks[1]);
+      for (const preyG of groups.filter(q => hunterG && q.square === square && q.slot === 0)) {
+        const preyRank = preyG.ranks[0], apart = distance(hunterG.keyOf(k.hunterRank, start), preyG.keyOf(preyRank, start));
+        if (!(apart > near[0] && apart < near[1])) continue;
+        const party = (g, rank, sprintMs) => ({ group: g, rank, sprintMs }), others = g => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i);
+        return { preyG, hunterG, plan: laid(walk.planChase({ nav: walk.OPEN_NAV, from: start, start, hunter: party(hunterG, k.hunterRank, HUNTER_RUN),
+          pack: others(hunterG).filter(r => r !== k.hunterRank).map(r => party(hunterG, r, HUNTER_RUN)), prey: party(preyG, preyRank, PREY_RUN),
+          herd: others(preyG).filter(r => r !== preyRank).slice(0, 4).map(r => party(preyG, r, PREY_RUN)) })) };
+      }
     }
   }
   throw new Error('no kill with hunters at that distance from its prey');
@@ -63,18 +65,28 @@ test('no body of a scene goes faster than its gait, whatever the time of play', 
 test('a chase lasts seconds, ends with the prey dead and the hunter eating beside it', () => {
   const { plan } = scene(1000);
   assert.ok(plan.chaseS > 0 && plan.chaseS <= 10.5, `a chase of ${plan.chaseS} s`);
-  const prey = plan.tracks.find(tr => tr.early), hunter = plan.tracks.find(tr => tr.group.slot === 1 && tr.rank === 0);
+  const prey = plan.tracks.find(tr => tr.early), hunter = plan.tracks[0];
+  assert.equal(hunter.group.slot, 1);
   assert.ok(prey.early && !hunter.early);
   const dead = prey.legs.find(l => l.pose === POSE.Dead), eating = hunter.legs.find(l => l.pose === POSE.HeadDown);
   assert.ok(dead && eating, 'it lies dead; the hunter eats');
-  assert.ok(Math.hypot(dead.p0[0] - eating.p0[0], dead.p0[1] - eating.p0[1]) < 4 * hunter.lengthM, 'the hunter eats beside the prey');
+  const { fallen } = plan, run = prey.legs.filter(l => l.pose === POSE.Run).at(-1), end = [run.p0[0] + run.v[0] * (run.t1 - run.t0), run.p0[1] + run.v[1] * (run.t1 - run.t0)];
+  assert.ok(Math.hypot(fallen.from[0] - end[0], fallen.from[1] - end[1]) < 1e-6 && Math.abs(fallen.atS - run.t1) < 1e-9, 'it is caught where and when its run ended');
+  // It flies on as far as a body that sheds its speed evenly goes, along its way, and lies a quarter turn from the way it ran.
+  const on = [fallen.x - end[0], fallen.y - end[1]], far = Math.hypot(...on);
+  assert.ok(far <= PREY_RUN * fallen.seconds / 2 + 1e-9 && far > 0, `it slides ${far} m`);
+  assert.ok((on[0] * run.v[0] + on[1] * run.v[1]) / (far * Math.hypot(...run.v)) > 0.99, 'along its way');
+  assert.ok(Math.abs(Math.cos(fallen.heading - run.heading)) < 0.4 && fallen.leftS === plan.eatEndS, 'broadside to it; left when the hunter goes');
+  assert.ok(prey.legs.every(l => l.t0 < fallen.atS || l.alpha === 0), 'and from then the scene draws it no more');
+  const at = walk.eaterPlace(fallen, 0, hunter.animal, hunter.lengthM);
+  assert.ok(Math.hypot(at.at[0] - eating.p0[0], at.at[1] - eating.p0[1]) < 1e-6 && eating.heading === at.heading, 'the hunter eats at its place at the body');
   assert.ok(eating.t1 - eating.t0 >= 20, 'a meal takes a while');
   assert.ok(hunter.legs.some(l => l.t0 >= eating.t1 && l.pose === POSE.Walk), 'the hunter walks back to its timetable');
   assert.ok(Number.isFinite(hunter.end), 'and is its timetable\'s again');
 });
 
 test('a stalk is a minute or two at most: a kill whose hunters are farther is not a scene', () => {
-  const { plan } = scene(1000), hunter = plan.tracks.find(tr => tr.group.slot === 1 && tr.rank === 0);
+  const { plan } = scene(1000), hunter = plan.tracks[0];
   const charge = hunter.legs.find(l => l.pose === POSE.Run);
   assert.ok(charge.t0 - 1000 <= walk.STALK_MOST_S, `a stalk of ${charge.t0 - 1000} s`);
   assert.equal(scene(1000, [700, 1500]).plan, null, 'hunters 700 m away are out of reach');
@@ -85,16 +97,97 @@ test('a scene is a function of the real time alone', () => {
   assert.deepEqual(bare(scene(1000).plan), bare(scene(1000).plan));
 });
 
-test('a kill of a frame is played from a census, and the scene gives the keys of its bodies', () => {
-  const box = [0, 0, 3, 3], table = month(box, 4), groups = groupsOf(table, box);
-  walk.chases.consider(table, groups, walk.OPEN_NAV, 5000.2);
-  assert.ok(walk.chases.bodies().length > 0, 'a scene is made');
-  const hunter = groups.find(q => q.slot === 1 && walk.chases.holds(`${q.square}:1:0`));
-  assert.ok(hunter, 'a hunter is held by the scene');
-  // Before the census the body is its timetable's; after it the scene's key stands in its place.
-  assert.equal(walk.chases.keyOf(hunter, 0, 5001), null);
-  const stalking = walk.chases.keyOf(hunter, 0, 5006);
-  assert.equal(stalking.pose, POSE.Walk, 'the hunter stalks from the census');
-  assert.ok(Math.hypot(stalking.v[0], stalking.v[1]) <= WALK_MS * (1 + 1e-9));
-  assert.ok(stalking.t0 >= 5005 - 1e-9, 'the scene starts at a census of 5 s');
+/** The stories the walk makes of a month's kills of `box`, watched from real time `t` (the month's list came at 0). */
+const watched = (box, t) => {
+  const table = month(box, 4), groups = groupsOf(table, box), chases = new walk.Chases();
+  chases.consider(table, groups, walk.OPEN_NAV, t, [(box[0] + box[2]) * CELL_M / 2, (box[1] + box[3]) * CELL_M / 2]);
+  while (chases.making) chases.consider(table, groups, walk.OPEN_NAV, t, [0, 0]);
+  return { chases, groups };
+};
+/** The first box of `SPOTS`' where a watcher at `t` sees a story whose hunter is still held at real time `until`. */
+const storied = (t, until) => {
+  for (const [x, y] of SPOTS) {
+    const box = [x, y, x + 3, y + 3], seen = watched(box, t);
+    if (hunterOf(seen).some(h => seen.chases.keyOf(h.g, h.rank, until))) return { box, seen };
+  }
+  throw new Error('no story');
+};
+/** The hunter of a story of `chases` at real time `t`: its group and rank. */
+const hunterOf = ({ chases, groups }) => groups.filter(q => q.slot === 1)
+  .flatMap(g => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => ({ g, rank: g.ranks[0] + i }))).filter(h => chases.holds(`${h.g.square}:1:${h.rank}`));
+
+test('a kill of a frame is played from a census, and the story gives the keys of its bodies', () => {
+  const { seen } = storied(0.2, 40);
+  const starts = hunterOf(seen).map(h => Array.from({ length: 1200 }, (_, i) => i / 10).find(t => seen.chases.keyOf(h.g, h.rank, t)));
+  assert.ok(starts.length > 0, 'a hunter is held by the story');
+  // Before its start the body is its timetable's; a story starts at a census of 5 s, within a month of real time.
+  for (const s of starts) assert.ok(s % 5 === 0 && s >= 5 && s <= 30, `a start at ${s} s`);
+});
+
+test('a kill joined late is the same story: the same hunter at the same place', () => {
+  const { box, seen: early } = storied(0.2, 90), late = watched(box, 60);
+  const both = hunterOf(early).filter(h => hunterOf(late).some(o => o.g.square === h.g.square && o.rank === h.rank));
+  assert.ok(both.length > 0, 'a story of the early watcher is under way for the late one');
+  for (const h of both) {
+    const o = hunterOf(late).find(x => x.g.square === h.g.square && x.rank === h.rank);
+    for (const t of [61, 75, 90]) {
+      const a = early.chases.keyOf(h.g, h.rank, t), b = late.chases.keyOf(o.g, o.rank, t);
+      assert.deepEqual(b && [b.p0, b.v, b.t0, b.pose], a && [a.p0, a.v, a.t0, a.pose], `at ${t} s`);
+    }
+  }
+});
+
+test('a fallen prey is handed over once, when it has fallen', () => {
+  const { seen } = storied(0.2, 40);
+  assert.equal(seen.chases.takeFallen(0).length, 0);
+  assert.ok(seen.chases.takeFallen(1e4).length > 0);
+  assert.equal(seen.chases.takeFallen(1e4).length, 0);
+});
+
+test('an eater stands with its muzzle at the body, on the side it takes', () => {
+  const f = { x: 100, y: 200, heading: Math.PI / 2, turns: 0.25, ent: 5, len: 1.2 }, { muzzle, muzzleUp } = ANIMALS.entries[3], { flank, lift } = ANIMALS.entries[5];
+  const south = muzzleUp * 1.4 - lift * 1.2;
+  for (let i = 0; i < 7; i++) {
+    const { at, heading } = walk.eaterPlace(f, i, 3, 1.4);
+    // The muzzle, ahead of its place as it faces: on the outline of the body, north and south shortened as the sprites show them.
+    const dx = at[0] - f.x, dy = (at[1] - south - f.y) / walk.VIEW_SOUTH, away = Math.hypot(dx, dy);
+    const m = [dx + Math.cos(heading) * muzzle * 1.4, dy + Math.sin(heading) * muzzle * 1.4];
+    const along = m[0] * Math.cos(f.heading) + m[1] * Math.sin(f.heading), across = -m[0] * Math.sin(f.heading) + m[1] * Math.cos(f.heading);
+    assert.ok(Math.abs(Math.hypot(along / 0.6, across / (flank * 1.2)) - 1) < 1e-9, `eater ${i}`);
+    assert.ok(away > muzzle * 1.4, 'it stands off the body');
+  }
+  // The killer came the way the body was run down (west to east here): it stands west of it, at its flank.
+  const first = walk.eaterPlace(f, 0, 3, 1.4);
+  assert.ok(first.at[0] < f.x && Math.abs(first.at[1] - south - f.y) < 1e-9);
+});
+
+/** A lone body of a group of its own at `at`, drifting at `v` m/s, `lengthM` m long, that walks at `walkMs`. */
+const lone = (id, at, v, lengthM, walkMs) => ({
+  id, square: id, slot: id, ranks: [0, 1], body: {},
+  spec: { sx: 0, sy: 0, walkMs, standM: lengthM / 2, adultM: lengthM, adultKg: 40 * lengthM ** 3 },
+  keyOf: (_rank, t) => ({ p0: [at[0] + v[0] * (t - 1000), at[1] + v[1] * (t - 1000)], v, t0: t, t1: t + 1, heading: 0, pose: POSE.Stand, phase0: 0, stride: 1, animal: 3, lengthM, alpha: 1 }),
+});
+
+test('the hunter is at its prey when it falls, whatever their speeds and sizes, alone or in a pack', () => {
+  let scenes = 0;
+  for (const [hunterMs, preyMs] of [[6, 18], [12, 16], [14, 14], [18, 12], [30, 8]]) {
+    for (const len of [0.4, 1.4, 3]) {
+      for (const drift of [[0, 0], [0.3, 0.2]]) {
+        for (const mates of [0, 3]) {
+          const hunters = lone(1, [0, 0], [0, 0], len, 1.5), prey = lone(2, [60, 20], drift, len * 0.8, 1.5), far = i => lone(3 + i, [-3 * i, 3 * i], [0, 0], len, 1.5);
+          const plan = walk.planChase({ nav: walk.OPEN_NAV, from: 1000, start: 1000, hunter: { group: hunters, rank: 0, sprintMs: hunterMs },
+            pack: Array.from({ length: mates }, (_, i) => ({ group: far(i), rank: 0, sprintMs: hunterMs })), prey: { group: prey, rank: 0, sprintMs: preyMs }, herd: [] });
+          const what = `hunter ${hunterMs} m/s, prey ${preyMs} m/s, ${len} m, ${mates} mates, drift ${drift[0]}`;
+          assert.ok(plan, `a scene: ${what}`);
+          scenes++;
+          const { atS, from } = plan.fallen, l = plan.tracks[0].legs.find(q => atS >= q.t0 && atS <= q.t1), at = [l.p0[0] + l.v[0] * (atS - l.t0), l.p0[1] + l.v[1] * (atS - l.t0)];
+          const gap = Math.hypot(at[0] - from[0], at[1] - from[1]);
+          // (The contact is the hunter's length; the gap is looked at every 0.02 s.)
+          assert.ok(gap <= len + 0.02 * hunterMs, `${gap.toFixed(2)} m from its prey at the fall: ${what}`);
+          assert.ok(plan.chaseS <= 10.02 && plan.chargeS - 1000 <= walk.STALK_MOST_S + 0.5, what);
+        }
+      }
+    }
+  }
+  assert.equal(scenes, 60);
 });

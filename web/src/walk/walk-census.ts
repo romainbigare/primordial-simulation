@@ -54,6 +54,8 @@ export class Census {
   private seen = -Infinity;
   /** The members named dead, by rank, and the real time each was named. */
   private named: ReadonlyMap<number, number> = NO_NAMES;
+  /** The members born again whose birth is under way, by rank, and the real time each was. */
+  private risen = new Map<number, number>();
   /** Counts the censuses: what the draw's rows are told by. */
   revision = 0;
 
@@ -77,10 +79,15 @@ export class Census {
     this.revision++;
   }
 
+  /** Member `rank` is born again at real time `t`, as one of a count that held it while another took its place (a kill's prey,
+   * walk-chases.ts). */
+  born(rank: number, t: number): void { this.risen.set(rank, t); this.revision++; }
+
   /** Make a census at real time `t` if one is due: the group is in view; the gap between frames is `gapS`; `paused` where the world is held
    * (then at once). */
   settle(t: number, gapS: number, paused: boolean): void {
     this.seen = t;
+    for (const [rank, at] of this.risen) if (t - at >= BORN_LIE_S) this.risen.delete(rank);
     while (this.steps.length > 0 && t > this.steps[0].t + OVERLAY_S) { this.base = this.steps[0].to; this.steps.shift(); }
     const f = this.want;
     if (f.n === this.shown && f.young === this.young[1]) return;
@@ -96,6 +103,8 @@ export class Census {
   stateOf(rank: number, t: number): State {
     const at = this.named.get(rank);
     if (at !== undefined && t >= at) return GONE;
+    const born = this.risen.get(rank);
+    if (born !== undefined && t >= born && t - born < BORN_LIE_S && rank < this.shown) return { change: Change.Born, age: t - born, at: born, way: WHOLE.way };
     for (let k = this.steps.length - 1; k >= 0; k--) {
       const s = this.steps[k];
       if (s.t > t) continue;
@@ -116,7 +125,7 @@ export class Census {
 
   /** Whether some member's look changes by the clock at `t` (a fade is under way). */
   fading(t: number): boolean {
-    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t) || (this.named.size > 0 && [...this.named.values()].some(at => t - at < FADE_S));
+    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t) || [...this.risen.values()].some(at => t - at < BORN_LIE_S) || (this.named.size > 0 && [...this.named.values()].some(at => t - at < FADE_S));
   }
 
   /** Whether the members' lengths move at `t` (the young's share is changing over `YOUNG_GROWS_S`). */

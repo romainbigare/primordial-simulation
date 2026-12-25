@@ -1,44 +1,67 @@
-// Which kills of the world's frames are played as scenes, and when (the census, roadmap 5.9), and the scenes under way: the one
-// place the walk asks whether a body is in a chase (`Chases.keyOf`). A scene's ways home are laid when they are wanted, a frame at a
-// time (`serve`). The world's frames say a prey member
-// is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
-// starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
-// happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
+// Which kills of the world's frames are played as stories, and the stories under way: the one place the walk asks whether a body is in
+// one (`Chases.keyOf`). A kill is one story on the page's real clock, its stalk, chase and meal (walk-chase.ts), and the page may join it
+// at any point. What happens is a function of the kill, the ground and the clock, never of the view or of when the page looked: its
+// start is drawn over the month of real time after its month's list came, its hunter is the one the counts give (kills.ts), and its prey is
+// the member of the prey's slot nearest that hunter at the start. A story's ways home are laid when they are wanted, a frame at a time
+// (`serve`).
 import type { BodyRef, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import type { Timetable } from './walk-timetable';
+import type { KillScene, SquareSlot } from '../herd-cells';
 import { CENSUS_S } from './walk-census';
-import { fleeTrack, homesOf, huntReachM, planChase } from './walk-chase';
-import { Party, Track, placeOf, trackKey } from './walk-track';
+import { MONTH_MS } from '../gear-law';
+import { unit, seedOf } from '../seed';
+import { EAT_MOST_S, STALK_MOST_S, CHASE_MOST_S, fleeTrack, homesOf, huntReachM, planChase } from './walk-chase';
+import type { Fallen } from './walk-meal';
+import { Party, Track, placeOf, trackKey, whereIs } from './walk-track';
 import type { Return } from './walk-return';
 import type { Budget } from './walk-budget';
 
-/** The scenes that run at once, at most. */
-const SCENES_MOST = 3;
+/** The stories that run before their meal (each needs searches of the ground), at most, and those at their meal. */
+const STALKS_MOST = 3, MEALS_MOST = 12;
+/** A month of real time, s: the starts of a month's kills are drawn over it. */
+const MONTH_S = MONTH_MS / 1000;
 /** A scene is dropped this long after it ends, s; a kill tried is remembered this long, s. */
 const DROP_AFTER_S = 5, REMEMBER_S = 900;
 /** The members that flee a danger (`flee`) are at most this many, the nearest first. */
 const FLEE_MOST = 48;
-/** The members of the hunter's slot about a prey that are looked among for its hunter, at most, about. */
-const HUNTERS_MOST = 4096;
+/** The members of the prey's slot about a hunter that are looked among for its prey, at most, about. */
+const PREY_MOST = 4096;
+/** The stream of the draws of a story's start. */
+const START_STREAM = 210;
 
-/** A scene under way: its kill's name (none for a flight) and the tracks of the bodies it holds. */
-interface Live { id: string; tracks: Track[] }
-/** The real time a scene ends (Infinity: a way home is not laid yet). */
-const endOf = (s: Live): number => s.tracks.reduce((m, tr) => Math.max(m, tr.end), -Infinity);
+/** A story under way: its kill's name (none for a flight), the tracks of the bodies it holds, the real times its hunter is at the body and
+ * leaves it (-Infinity: a flight), and the member caught. */
+interface Live { id: string; tracks: Track[]; mealS: number; eatEndS: number; prey: Party | null }
+/** A kill with its hunter and prey named: what a story is planned from. */
+interface Cast { id: string; hunter: Party; prey: Party; startS: number; awayM: number }
+/** The real time a scene ends (Infinity: a way home is not laid yet). The track of a member caught, the one that is `early`, has no
+ * end of its own. */
+const endOf = (s: Live): number => s.tracks.reduce((m, tr) => (tr.early ? m : Math.max(m, tr.end)), -Infinity);
+const apartOf = (a: V2, b: V2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** The name of the kill `k` in a map `w` squares across. */
+const idOf = (w: number, k: KillScene): string => `${k.month}:${k.sy * w + k.sx}:${k.hunterRow}:${k.n}`;
+/** The real time the story of the kill `k` begins, a census's: a few seconds after its list came, and a drawn share of a month on. */
+const startOf = (k: KillScene): number => Math.ceil((k.atS + CENSUS_S + unit(seedOf(k.sx, k.sy, k.hunterRow, k.month, k.n), START_STREAM) * MONTH_S) / CENSUS_S) * CENSUS_S;
 
-/** The kills' scenes the page plays: the one object the walk source (walk-source.ts) is given. */
+/** The kills' stories the page plays: the one object the walk source (walk-source.ts) is given. */
 export class Chases {
   private tracks = new Map<string, Track>();
   private scenes: Live[] = [];
   private tried = new Map<string, number>();
-  /** The census whose kills have all been looked at, its real time, and the steps of the look under way. */
-  private looked = -Infinity;
   private making: Generator<void, void, number> | null = null;
+  /** The prey of the stories that have not been handed to the bodies that lie (`takeFallen`). */
+  private fallen: Fallen[] = [];
   /** Grows when a scene starts or ends, or gives up a body: the bodies held are told by it. */
   revision = 0;
-  /** The ways home still to lay (walk-return.ts). */
-  private homes: Return[] = [];
+  /** The ways home still to lay (walk-return.ts), with the real time each was made. */
+  private homes: (Return & { madeS: number })[] = [];
+
+  /** All is let go (a new world). */
+  clear(): void {
+    this.tracks.clear(); this.tried.clear(); this.scenes = []; this.homes = []; this.fallen = []; this.making = null;
+    this.revision++;
+  }
 
   /** The key a scene gives the body of `group`'s member `rank` at real time `t`, or none where it is in no scene. */
   keyOf(group: WalkGroup, rank: number, t: number): MotionKey | null {
@@ -51,25 +74,33 @@ export class Chases {
   flee(runners: Party[], from: V2, t: number, nav: Nav): void {
     const free = runners.filter(p => !this.busy(placeOf(p.group, p.rank), t)).slice(0, FLEE_MOST);
     const actors = free.map(p => ({ p, a: fleeTrack(nav, p, from, t) }));
-    this.add(`flee:${t}:${from[0]}:${from[1]}`, actors.map(x => x.a.tr), homesOf(nav, actors));
+    this.add({ id: `flee:${t}:${from[0]}:${from[1]}`, tracks: actors.map(x => x.a.tr), mealS: -Infinity, eatEndS: -Infinity, prey: null }, homesOf(nav, actors), t);
   }
 
-  private add(id: string, tracks: Track[], homes: Return[]): void {
-    if (!tracks.length) return;
-    for (const tr of tracks) this.tracks.set(tr.place, tr);
-    this.scenes.push({ id, tracks });
+  private add(scene: Live, homes: Return[], t: number): void {
+    if (!scene.tracks.length) return;
+    for (const tr of scene.tracks) this.tracks.set(tr.place, tr);
+    this.scenes.push(scene);
     this.revision++;
-    this.homes.push(...homes);
+    this.homes.push(...homes.map(h => ({ ...h, madeS: t })));
     this.homes.sort((a, b) => a.dueS - b.dueS);
   }
 
-  /** Lay the ways home wanted at real time `t`, the soonest first, as far as the frame's `budget` has time for. */
+  /** Lay the ways home wanted at real time `t`, the soonest first, as far as the frame's `budget` has time for. A story joined after a way
+   * was wanted has it laid as of then, as one watched from its start had. */
   serve(budget: Budget, t: number): void {
     while (this.homes.length && this.homes[0].dueS <= t && budget.open()) {
-      const { steps } = this.homes[0];
-      budget.charge(() => steps.shift()!(t));
-      if (!steps.length) this.homes.shift();
+      const home = this.homes[0];
+      budget.charge(() => home.steps.shift()!(home.madeS > home.dueS ? home.dueS : t));
+      if (!home.steps.length) this.homes.shift();
     }
+  }
+
+  /** The prey that have fallen by real time `t`, each given once: from then it is a body that lies (source-slain.ts). */
+  takeFallen(t: number): Fallen[] {
+    const down = this.fallen.filter(f => f.atS <= t);
+    if (down.length) this.fallen = this.fallen.filter(f => f.atS > t);
+    return down;
   }
 
   /** Member `rank` of `group` is in no scene any more (it died). */
@@ -90,15 +121,14 @@ export class Chases {
     }));
   }
 
-  /** The scenes of the kills of `table`'s frame whose prey stand in the groups in view `groups` (the hunters come from the groups
-   * near the prey, in view or not) that start at the next census after real time `t`, made a step at a time as far as the frame's budget
-   * has time for, at most `SCENES_MOST` running. A census's kills are read until all have been looked at, then no more till the next. */
-  consider(table: Timetable, groups: WalkGroup[], nav: Nav, t: number): void {
+  /** Make the stories of the kills of `table`'s cells of the groups in view `groups` that are not tried yet, a step at a time as far as the
+   * frame's budget has time for, at real time `t`; `mid`: the middle of the view, m from the map's corner. */
+  consider(table: Timetable, groups: readonly WalkGroup[], nav: Nav, t: number, mid: V2): void {
+    this.drop(t);
     if (!this.making) {
-      if (Math.ceil(t / CENSUS_S) * CENSUS_S === this.looked) return;
-      this.drop(t);
-      if (this.scenes.filter(s => endOf(s) > t).length >= SCENES_MOST) return;
-      this.making = this.scenesOf(table, groups, nav);
+      const fresh = table.kills(groups).filter(k => !this.tried.has(idOf(table.w, k)) && table.readable(k.sx, k.sy));
+      if (!fresh.length) return;
+      this.making = this.storiesOf(table, fresh, nav, mid);
       this.making.next(t);
     }
     while (table.budget.open()) {
@@ -106,41 +136,92 @@ export class Chases {
     }
   }
 
-  /** The steps of `consider`, each given the real time it is done at: the plans of one group of hunters about a prey, or one scene. */
-  private *scenesOf(table: Timetable, groups: WalkGroup[], nav: Nav): Generator<void, void, number> {
+  /** The steps of `consider`, each given the real time it is done at. The kills are cast in the order of their data, so which hunter has
+   * which does not hang on the view; they are then planned the largest prey first, then the nearest to the middle of the view. */
+  private *storiesOf(table: Timetable, kills: KillScene[], nav: Nav, mid: V2): Generator<void, void, number> {
     let t = yield;
-    for (const k of table.kills(groups)) {
-      if (this.scenes.filter(s => endOf(s) > t).length >= SCENES_MOST) return;
-      const square = k.sy * table.w + k.sx, prey = groups.find(g => g.square === square && g.slot === k.preyRow && k.preyRank >= g.ranks[0] && k.preyRank < g.ranks[1]);
-      const id = `${square}:${k.preyRow}:${k.preyRank}`;
-      if (!prey || this.tried.has(id)) continue;
+    const cast: Cast[] = [], claimed = new Set<string>();
+    for (const k of [...kills].sort((a, b) => a.month - b.month || a.sy - b.sy || a.sx - b.sx || a.n - b.n)) {
+      const id = idOf(table.w, k), startS = startOf(k);
       this.tried.set(id, t);
-      const slots = table.cells.square(square), runOf = (row: number) => slots.find(s => s.row === row)?.sprintMs ?? 0, hunterSlot = slots.find(s => s.row === k.hunterRow);
-      if (this.busy(placeOf(prey, k.preyRank), t) || runOf(k.preyRow) <= 0 || !hunterSlot) continue;
-      const reach = huntReachM(hunterSlot.walkMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), [x, y] = prey.keyOf(k.preyRank, t).p0;
-      const about = table.near(hunterSlot, [x - reach, y - reach, x + reach, y + reach], HUNTERS_MOST);
-      // (A group's first key plans it: one group a step.)
-      for (const g of about) { g.keyOf(g.ranks[0], t); t = yield; }
-      const start = Math.ceil(t / CENSUS_S) * CENSUS_S, alive = (g: WalkGroup, rank: number) => g.visible(rank, start) && !this.busy(placeOf(g, rank), t);
-      const members = (g: WalkGroup, but: number): Party[] => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i).filter(r => r !== but && alive(g, r)).map(rank => ({ group: g, rank, sprintMs: runOf(g.slot) }));
-      const at = prey.keyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.keyOf(p.rank, start).p0[0] - at.p0[0], p.group.keyOf(p.rank, start).p0[1] - at.p0[1]);
-      const hunters = about.flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));
-      if (!hunters.length || hunters[0].sprintMs <= 0) continue;
-      const hunter = hunters[0];
-      const plan = planChase({ nav, from: t, start, hunter, pack: members(hunter.group, hunter.rank), prey: { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) }, herd: members(prey, k.preyRank) });
-      if (plan) this.add(id, plan.tracks, plan.homes);
-      t = yield;
+      // (A story long over is not made.)
+      if (startS + STALK_MOST_S + CHASE_MOST_S + EAT_MOST_S <= t) continue;
+      const c = yield* this.castOf(table, k, startS, t, claimed);
+      if (!c) continue;
+      claimed.add(placeOf(c.hunter.group, c.hunter.rank)).add(placeOf(c.prey.group, c.prey.rank));
+      cast.push({ id, ...c, awayM: apartOf(whereIs(c.prey, startS), mid) });
     }
-    this.looked = Math.ceil(t / CENSUS_S) * CENSUS_S;
+    cast.sort((a, b) => b.prey.group.body.kg - a.prey.group.body.kg || a.awayM - b.awayM);
+    for (const c of cast) {
+      t = yield;
+      if (this.busy(placeOf(c.hunter.group, c.hunter.rank), t) || this.busy(placeOf(c.prey.group, c.prey.rank), t)) continue;
+      this.tell(c, nav, t);
+    }
   }
 
-  /** Let go the scenes that ended a while before real time `t`, and the kills tried long ago. */
+  /** Who is in the story of the kill `k` that begins at `startS`: the hunter the counts name, and the member of the prey's slot nearest
+   * it then that it can reach (none where either is not drawn or no prey is near). A step for each group looked at. */
+  private *castOf(table: Timetable, k: KillScene, startS: number, now: number, claimed: Set<string>): Generator<void, Omit<Cast, 'id' | 'awayM'> | null, number> {
+    const slots = table.cells.square(k.sy * table.w + k.sx), bySlot = (row: number) => slots.find(s => s.row === row);
+    const hunterSlot = bySlot(k.hunterRow), preySlot = bySlot(k.preyRow);
+    if (!hunterSlot || !preySlot || hunterSlot.sprintMs <= 0 || preySlot.sprintMs <= 0) return null;
+    const group = table.groupOfRank(hunterSlot, k.hunterRank);
+    if (!group || !group.visible(k.hunterRank, now)) return null;
+    const hunter: Party = { group, rank: k.hunterRank, sprintMs: hunterSlot.sprintMs };
+    const place = placeOf(group, hunter.rank);
+    if (claimed.has(place) || this.busy(place, now)) return null;
+    // (A group's first key plans it: one group a step.)
+    group.keyOf(hunter.rank, startS);
+    now = yield;
+    const prey = yield* this.preyNear(table, preySlot, whereIs(hunter, startS), huntReachM(hunterSlot.walkMs, hunterSlot.sprintMs, preySlot.sprintMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), k.preyStood, startS, now, claimed);
+    return prey && { hunter, prey, startS };
+  }
+
+  /** The member of slot `s` (of the first `stood` of its square) nearest `at` at real time `atS`, within `reachM` m, that is drawn and free. */
+  private *preyNear(table: Timetable, s: SquareSlot, at: V2, reachM: number, stood: number, atS: number, now: number, claimed: Set<string>): Generator<void, Party | null, number> {
+    const groups = table.near(s, [at[0] - reachM, at[1] - reachM, at[0] + reachM, at[1] + reachM], PREY_MOST);
+    const least = (g: WalkGroup) => apartOf(g.home, at) - g.roamM;
+    let best: Party | null = null, far = reachM;
+    for (const g of groups.sort((a, b) => apartOf(a.home, at) - apartOf(b.home, at))) {
+      if (least(g) > far) continue;
+      g.keyOf(g.ranks[0], atS);
+      now = yield;
+      for (let rank = g.ranks[0]; rank < Math.min(g.ranks[1], stood); rank++) {
+        const place = placeOf(g, rank);
+        if (!g.visible(rank, now) || claimed.has(place) || this.busy(place, now)) continue;
+        const d = apartOf(whereIs({ group: g, rank, sprintMs: 0 }, atS), at);
+        if (d <= far) { far = d; best = { group: g, rank, sprintMs: s.sprintMs }; }
+      }
+    }
+    return best;
+  }
+
+  /** Plan the story of cast `c` and hold it, where it is still running at real time `t` and there is room for it. */
+  private tell(c: Cast, nav: Nav, t: number): void {
+    const members = (p: Party): Party[] => Array.from({ length: p.group.ranks[1] - p.group.ranks[0] }, (_, i) => ({ ...p, rank: p.group.ranks[0] + i }))
+      .filter(m => m.rank !== p.rank && m.group.visible(m.rank, t) && !this.busy(placeOf(m.group, m.rank), t));
+    if (this.running(t, true) >= STALKS_MOST && this.running(t, false) >= MEALS_MOST) return;
+    const plan = planChase({ nav, from: Math.min(t, c.startS), start: c.startS, hunter: c.hunter, pack: members(c.hunter), prey: c.prey, herd: members(c.prey) });
+    if (!plan || plan.eatEndS <= t) return;
+    const before = t < plan.mealS;
+    if (this.running(t, before) >= (before ? STALKS_MOST : MEALS_MOST)) return;
+    this.add({ id: c.id, tracks: plan.tracks, mealS: plan.mealS, eatEndS: plan.eatEndS, prey: c.prey }, plan.homes, t);
+    this.fallen.push(plan.fallen);
+  }
+
+  /** The stories under way at `t` that are (`before`) on their way to the body, else at their meal. */
+  private running(t: number, before: boolean): number { return this.scenes.filter(s => t < s.eatEndS && (t < s.mealS) === before).length; }
+
+  /** Let go the scenes that ended a while before real time `t`, and the kills tried long ago. A member caught that its group's count
+   * still holds is born again. */
   private drop(t: number): void {
     const past = (s: Live) => t > endOf(s) + DROP_AFTER_S;
-    for (const s of this.scenes) if (past(s)) s.tracks.forEach(tr => { if (this.tracks.get(tr.place) === tr) this.tracks.delete(tr.place); });
-    const kept = this.scenes.filter(s => !past(s));
-    if (kept.length < this.scenes.length) this.revision++;
-    this.scenes = kept;
+    const gone = this.scenes.filter(past);
+    for (const s of gone) {
+      s.tracks.forEach(tr => { if (this.tracks.get(tr.place) === tr) this.tracks.delete(tr.place); });
+      if (s.prey) s.prey.group.census.born(s.prey.rank - s.prey.group.ranks[0], t);
+    }
+    if (gone.length) { this.scenes = this.scenes.filter(s => !past(s)); this.revision++; }
     for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
   }
 

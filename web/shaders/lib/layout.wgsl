@@ -143,7 +143,7 @@ const SWAY_LIE_CYCLES = 1200.0;
 const ANIMAL_CODE = 64;
 // The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).
 const CAUSE_CODE = 8;
-// The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.
+// The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives.
 const CAUSE_BROKEN = 1;
 // The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).
 const CAUSE_FLAME = 2;
@@ -151,6 +151,8 @@ const CAUSE_FLAME = 2;
 const CAUSE_DROWNED = 3;
 // The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).
 const CAUSE_CRUSHED = 4;
+// The cause of a body a hunter took (body-types.ts): it lies as it fell, with no mark of its own.
+const CAUSE_HUNTED = 5;
 // The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).
 const LEAF_STEPS = 127;
 // The sprays an open crown loses its leaves in, across its sprite: a plant drawn from its model (lib/models.wgsl `model_plant`) and a plate's leaves that fell at the compose (plates.wgsl `fallen`).
