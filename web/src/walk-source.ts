@@ -44,8 +44,6 @@ import type { V2 } from './walk/walk-types';
 const FOOTFALL_OBSERVE_S = 10;
 /** Visible wakes read only elapsed motion at this cadence, s. */
 const WAKE_OBSERVE_S = 0.5;
-/** The mouth must be over this much known water, m. */
-const DRINK_DEPTH_M = 0.05;
 /** A little observed undergrowth is required for a grass disturbance. */
 const WAKE_GROUND_COVER = 0.08;
 
@@ -336,7 +334,7 @@ export class WalkSource implements LiveSource, SpriteHost {
           if (!moving) {
             if (!drinkingAt(g, previous, at)) return null;
             const [mx, my] = mouthPoint(previous, at), wet = nav.observeAt(mx, my);
-            return wet && wet.depth >= DRINK_DEPTH_M ? { kind: WakeKind.Drink, x: mx, y: my, strength: previous.alpha } : null;
+            return wet && wet.depth > 0 ? { kind: WakeKind.Drink, x: mx, y: my, strength: previous.alpha } : null;
           }
           const ground = nav.observeAt(x, y);
           if (!ground) return null;

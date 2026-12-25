@@ -83,7 +83,11 @@ export interface Nav {
   known(x: number, y: number): boolean;
   /** What `f` reads of the ground kept now, asking for no tile: a tile not made yet reads as level, dry ground. */
   onKept<T>(f: () => T): T;
-  depthAt(x: number, y: number): number;
+  /** A texel's side, m. */
+  texelM: number;
+  /** The liquid's depth, m, as two questions: the texel answers for the way, the point for the body (walk-nav-ground.ts). */
+  texelDepth(x: number, y: number): number;
+  pointDepth(x: number, y: number): number;
   canopyAt(x: number, y: number): number;
   wall(b: Body, x: number, y: number): boolean;
   speedShare(b: Body, x: number, y: number, heading?: number): number;

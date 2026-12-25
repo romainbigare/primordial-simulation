@@ -171,7 +171,7 @@ export class TrailPlan {
       if (performance.now() > end) return false;
       for (let i = 0; i < n; i++) {
         const x = this.lattice.x0 + (i + 0.5) * SCAN_M, y = this.lattice.y0 + (scan.row + 0.5) * SCAN_M;
-        scan.wet[scan.row * n + i] = +(this.nav.depthAt(x, y) >= OPEN_LIQUID_M);
+        scan.wet[scan.row * n + i] = +(this.nav.texelDepth(x, y) >= OPEN_LIQUID_M);
         if (i % stride === 0 && scan.row % stride === 0) scan.cover[scan.row * n + i] = this.nav.canopyAt(x, y);
       }
     }
@@ -230,7 +230,7 @@ export class TrailPlan {
       for (const a of k === 0 ? [along] : [along - k * GATE_STEP_M, along + k * GATE_STEP_M]) {
         const sides = [place(a, -0.5), place(a, 0.5)];
         if (!sides.every(p => this.nav.known(p[0], p[1]))) return 'wait';
-        if (sides.every(p => this.nav.depthAt(p[0], p[1]) <= 0)) return place(a, -(vertical ? dx : dy) * GATE_INSET_M);
+        if (sides.every(p => this.nav.texelDepth(p[0], p[1]) <= 0)) return place(a, -(vertical ? dx : dy) * GATE_INSET_M);
       }
     }
     return null;

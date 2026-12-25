@@ -52,7 +52,7 @@ test('a group is the same whatever the count: ranks go by the group size, which 
 });
 
 test('a day divides by the core\'s share out eating: rest in the main, feeding in the active hours only, a drink where there is liquid', () => {
-  const river = { ...walk.OPEN_NAV, depthAt: (x) => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), wall: (_b, x) => x % CELL_M > 700 && x % CELL_M < 760 };
+  const river = { ...walk.OPEN_NAV, texelDepth: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), pointDepth: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), wall: (_b, x) => x % CELL_M > 700 && x % CELL_M < 760 };
   for (const [nav, drinks] of [[walk.OPEN_NAV, false], [river, true]]) {
     let n = 0, rest = 0, forage = 0, drink = 0;
     for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, nav), W, W)) {
@@ -89,7 +89,7 @@ test('the walk\'s day has no night: about 71 % of the groups are in an active wi
 
 test('a drinker stands on the bank with its head toward the water, never in it', () => {
   const water = x => x % CELL_M > 700 && x % CELL_M < 760;
-  const river = { ...walk.OPEN_NAV, depthAt: x => (water(x) ? 1 : 0), wall: (_b, x) => water(x) };
+  const river = { ...walk.OPEN_NAV, texelDepth: x => (water(x) ? 1 : 0), pointDepth: x => (water(x) ? 1 : 0), wall: (_b, x) => water(x) };
   let stood = 0;
   for (const d of walk.herdsOf(table(takers([[0, 60]]), null, 0, river), W, W)) {
     const g = d.group;
@@ -241,7 +241,7 @@ test('after a census only the members in a change are told their keys again by t
 test('a member keeps clear of the same neighbours, in the same order, as a look at its whole group finds: herds of 5, 50 and 300', () => {
   for (const size of [5, 50, 300]) {
     for (const seed of [[3, 4], [90, 7]]) {
-      const { about, rest } = walk.layoutsOf(1, size, 1.5, seed, 0.4), shore = walk.bank(size, 1.5, 0.3, [100, 100], (x, y) => x + y > 210);
+      const { about, rest } = walk.layoutsOf(1, size, 1.5, seed, 0.4), shore = walk.bank(size, 1.5, 0.3, [100, 100], (x, y) => x + y > 210, 8);
       for (const layout of [about, rest, shore]) {
         for (const reach of [4.5, 7.5]) {
           for (let i = 0; i < size; i += 3) {
@@ -251,6 +251,19 @@ test('a member keeps clear of the same neighbours, in the same order, as a look 
           }
         }
       }
+    }
+  }
+});
+
+test('each lane at a bank stands with its mouth at the water and its body dry: from far off, from in it, and astride a narrow channel', () => {
+  // The water heading is east: water lies from x = x0 to x1, the bank's line at x = 100.
+  for (const [x0, x1] of [[108, 140], [90, 140], [99.4, 100.2]]) {
+    const wet = x => x > x0 && x < x1, L = 1.5;
+    const layout = walk.bank(6, L, 0, [100, 100], x => wet(x), 8);
+    for (let i = 0; i < 6; i++) {
+      const x = 100 + layout.at(i)[0];
+      assert.ok(!wet(x) && x < x0 + 0.01, `body dry, this side of the water ${x0}: at ${x}`);
+      assert.ok(wet(x + L / 2), `mouth in it ${x0}: at ${x}`);
     }
   }
 });

@@ -179,7 +179,7 @@ test('the largest herd is found, and a second asking finds another', () => {
 });
 
 test('a drink is found where a group stands at the water within a minute, and none where there is no water', () => {
-  const river = { ...walk.OPEN_NAV, depthAt: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), wall: (_b, x) => x % CELL_M > 700 && x % CELL_M < 760 };
+  const river = { ...walk.OPEN_NAV, texelDepth: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), pointDepth: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), wall: (_b, x) => x % CELL_M > 700 && x % CELL_M < 760 };
   const world = nav => walk.timetableFor(null, takersOf([0, 0, 8, 8], [[0, 4000]], WALK_MS), W, 8, 0, CELL_M, nav, 0);
   assert.equal(found(walk.seekDrink(world(walk.OPEN_NAV), [0, 0], -1), 1), null);
   const table = world(river);
@@ -191,7 +191,7 @@ test('a drink is found where a group stands at the water within a minute, and no
   let stood = null;
   for (let u = t; !stood && u < t + 80; u++) if (Math.hypot(seen.at(u)[0][0] - seen.at(u + 1)[0][0], seen.at(u)[0][1] - seen.at(u + 1)[0][1]) === 0) stood = seen.at(u)[0];
   assert.ok(first && stood, 'it comes to a stand');
-  assert.ok(river.depthAt(stood[0]) === 0 && Math.min(Math.abs(stood[0] % CELL_M - 700), Math.abs(stood[0] % CELL_M - 760)) < 4, `on dry ground at the water, at ${stood[0] % CELL_M}`);
+  assert.ok(river.pointDepth(stood[0]) === 0 && Math.min(Math.abs(stood[0] % CELL_M - 700), Math.abs(stood[0] % CELL_M - 760)) < 4, `on dry ground at the water, at ${stood[0] % CELL_M}`);
 });
 
 test('a fallen prey is handed over once, when it has fallen', () => {
