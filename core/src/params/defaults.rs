@@ -38,6 +38,8 @@ impl Default for Physics {
             kernel_near: 40.0,
             kernel_far: 800.0,
             kernel_far_share: 0.1,
+            leave_share: 0.5,
+            leave_widths: 7.0,
             rho_body: 1e3,
             c_copy: 1e7,
             alike: 4.0,

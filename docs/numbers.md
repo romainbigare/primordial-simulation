@@ -134,9 +134,11 @@ law of its main burning from there.
 
 | name | value | meaning | anchor | mark |
 |---|---|---|---|---|
-| `kernel_near` | 40 m | standard deviation of the dispersal kernel's near scale | most seeds fall within tens of metres (Clark et al. 1999) | anchored |
+| `kernel_near` | 40 m | standard deviation of the near scale of the seeds' dispersal kernel | most seeds fall within tens of metres (Clark et al. 1999) | anchored |
 | `kernel_far` | 800 m | standard deviation of its far scale | the tail reaches hundreds of metres to km (Clark et al. 1999) | tuned |
 | `kernel_far_share` | 0.1 | share that lands by the far scale | long-distance dispersal is rare but sets a front's speed (Clark et al. 1999) | tuned |
+| `leave_share` | 0.5 | chance that a young taker leaves home as it matures | a judgement from a few species, not a measured rule: 0.4 for eaters of plants and 0.6 for hunters, one number for every kind; range 0.4 to 0.6 | tuned |
+| `leave_widths` | 7 | median distance it then jumps, in widths of its home range (√π 10^`ROAM` m) | the median dispersal distance of mammals is about 7 times the square root of the home range's area (Bowman, Jaeger and Fahrig 2002; read only in search summaries) | anchored, weak |
 | `rho_body` | 1000 kg/m³ | density of living tissue | about the density of the liquid | physical |
 | `c_copy` | 1e7 J/kg | work to make one kg of body matter, and to turn one kg back into fuel for a store | growth keeps 10 to 20% of the energy it eats; the reverse costs the same work (no better anchor) | anchored |
 | `alike` | 4 steps | genes within this many mutation steps are alike | run: it says who mixes, so what a kind is | tuned |

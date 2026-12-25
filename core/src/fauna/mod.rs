@@ -28,7 +28,7 @@ pub mod way;
 pub use body::{
     day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T,
 };
-pub use deliver::{deliver, TakerFlow, TakerKill};
+pub use deliver::{deliver, leave_jump, leave_lots, leave_to, TakerFlow, TakerKill};
 pub use harm::{slay, Blow, Dead, TakerSlain, Toll};
 pub use introduce::introduce;
 pub use month::step;

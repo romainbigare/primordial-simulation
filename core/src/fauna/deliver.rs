@@ -1,5 +1,5 @@
-//! The members that leave (laws.md 3b): of a slot's young that mature in a month a share leaves for cells the dispersal
-//! kernel of the seeds draws (`life::lot`), the members that walk to other cells (`hop`), and the liquid its members
+//! The members that leave (laws.md 3b): of a slot's young that mature in a month a share leaves its range for good
+//! (`disperse`), the members that walk to other cells (`hop`), and the liquid its members
 //! fetched from a far cell, which is that cell's. All wait in the outbox of their cell (`Outbox`) and land after every
 //! chunk ran (`deliver`), cell by cell in the order of the cells and of what each sent, as the cover's seeds land.
 
@@ -8,12 +8,13 @@ use super::hop::Hops;
 use super::lodge::{room, take_slot};
 use super::{mm, sub, Fauna, FS, NF, NG, N_WHOLE};
 use crate::contract;
-use crate::life::{lot, Parts, SPENT};
+use crate::life::{moved_to, Parts, SPENT};
+use crate::math::dec;
 use crate::rng::{Rng, Stream};
-use crate::World;
+use crate::{Physics, World};
 
-/// The lots the maturing young of a slot over `N_WHOLE` leave in, each landing where the kernel draws (`life::lot`); under
-/// it each young leaves alone. It sets the noise of where they land, not the mean (as the seeds' lots).
+/// The lots the departing young of a slot go in where they are `N_WHOLE` or more, each landing where its own jump
+/// takes it. It sets the noise of where they land, not the mean (as the seeds' lots).
 const LOTS: usize = 8;
 /// A lot of walkers of a group over `N_WHOLE` is no fewer members than this: a lot of less stays (a rule of the model).
 const LOT_LEAST: f64 = 1.0;
@@ -75,31 +76,54 @@ pub(crate) struct Outbox {
     pub(super) drink: Vec<(u32, f64)>,
 }
 
-/// The young of slot `x` of `f` in cell `i` that matured this month, `n` members holding `moved` mol of each part in its
-/// adults: in lots (one a member under `N_WHOLE`, else `LOTS`), each drawn from `r` by the kernel (`life::lot`); the lots
-/// that land in another cell leave its adults for the outbox.
+/// The young of slot `x` of `f` in cell `i` that mature this month, `n` members holding `moved` mol of each part, just
+/// joined to its adults: those that leave (`leave_lots`), each lot from a point of its own (`leave_to`), leave the
+/// adults for the outbox; the rest stay. All draws are from `r`.
 pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), (n, moved): (f64, &[f64; NF]), r: &mut Rng) {
     if n <= 0.0 {
         return;
     }
-    let lots = if n < N_WHOLE { n as usize } else { LOTS };
-    let share = 1.0 / lots as f64;
+    let (lots, each, chance) = leave_lots(w.cfg.phys.leave_share, n);
+    let share = each / n;
     for _ in 0..lots {
-        let Some(j) = lot(w, i, r).filter(|&j| j != i) else { continue };
+        if r.f64() >= chance {
+            continue;
+        }
+        let Some(j) = leave_to(w, i, f.genes[x][super::ROAM], r).filter(|&j| j != i) else { continue };
         let mol: [f64; NF] = std::array::from_fn(|q| moved[q] * share);
-        f.n[x] -= n * share;
+        f.n[x] -= each;
         (0..NF).for_each(|q| f.mol[x][q] -= mol[q]);
-        f.out.lots.push(Lot {
-            to: j as u32,
-            slot: x as u32,
-            root: f.root[x],
-            genes: f.genes[x],
-            young: false,
-            n: n * share,
-            mol,
-            heat: 0.0,
-        });
+        f.out.lots.push(Lot { to: j as u32, slot: x as u32, root: f.root[x], genes: f.genes[x], young: false, n: each, mol, heat: 0.0 });
     }
+}
+
+/// The lots that `n` maturing young leave in, where each leaves with the chance `leave_share`: the lots, the members
+/// of each and the chance it goes. Under `N_WHOLE` each young draws for itself; else the share `leave_share` of them goes
+/// for sure, in `LOTS` lots.
+pub fn leave_lots(leave_share: f64, n: f64) -> (usize, f64, f64) {
+    if n < N_WHOLE {
+        let lots = n.ceil();
+        (lots as usize, n / lots, leave_share)
+    } else {
+        (LOTS, n * leave_share / LOTS as f64, 1.0)
+    }
+}
+
+/// The offset a young of a kind whose `ROAM` gene is `roam` jumps as it leaves, m east and south: an even direction,
+/// a distance drawn from an exponential whose median is `leave_widths` times the width of its range, √π 10^`roam` m
+/// (the side of a square as large as the disc of its month's wandering).
+pub fn leave_jump(ph: &Physics, roam: f32, r: &mut Rng) -> [f64; 2] {
+    let median = ph.leave_widths * std::f64::consts::PI.sqrt() * dec(roam);
+    let far = -(1.0 - r.f64()).ln() * median / std::f64::consts::LN_2;
+    let (sin, cos) = (r.f64() * std::f64::consts::TAU).sin_cos();
+    [far * cos, far * sin]
+}
+
+/// The cell that a departing young from a point drawn evenly over cell `i` comes to (`leave_jump`; maybe `i` itself);
+/// none where that point is off the map or on no land, so it stays.
+pub fn leave_to(w: &World, i: usize, roam: f32, r: &mut Rng) -> Option<usize> {
+    let from = [r.f64(), r.f64()];
+    moved_to(w, i, from, leave_jump(&w.cfg.phys, roam, r)).filter(|&j| contract::land(w, j) > 0.0)
 }
 
 /// The members of slot `x` of `f` that walk to other cells in the month by `hops` (of its adults, of its young): of each group the share its `hops` give

@@ -7,7 +7,7 @@
 //! of the cell's life (`life::book`), with its heat.
 
 use super::body::{body, Body};
-use super::deliver::{disperse, send};
+use super::deliver::send;
 use super::grow::{grow, whole, Surplus};
 use super::gut::{digest, Digested, Gut};
 use super::hop::{self, Hops};
@@ -102,7 +102,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let mut packets = Vec::new();
     for x in filled {
         // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
-        // maturing, its births, the cells its young disperse to, the cells its members walk to, the mutation of its newborns.
+        // maturing, its young that leave, its births, the cells its members walk to, the mutation of its newborns.
         let mut r = Rng::taker(w.seed, w.month(), Stream::Month, (i * FS + x) as u64);
         let (mut surplus, mut balance) = (Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] }, 0.0);
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
@@ -112,8 +112,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (kept.gained, surplus.matter + kept.matter, balance + kept.balance);
         }
-        let grown = grow(w, (p, gut), (f, x, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
-        disperse(w, (f, x, i), (grown.matured, &grown.moved), &mut r);
+        let grown = grow(w, (p, gut), (f, x, i, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
         counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
         f.tidy(x, |q, m| b.dead[sub(p)[q]] += m);
         [x, FS + x].into_iter().for_each(|g| rounded(f, g, &mut counts.rounded[0]));

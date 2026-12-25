@@ -32,7 +32,7 @@ of a second; a smooth picture has 16 ms for everything. **Css pixel** = the brow
 | Why so few animals? | Three reasons. (a) At year 40 only 155 of about 517 land cells hold any animal. (b) Most of the animals are mice. (c) The animals' day has 24 real hours and they rest for 60 % of it. | B1, C3, D1 |
 | Can we see hunters and prey? | Rarely. The hunt scene is built and works, but the page mostly picks mouse hunts. Also, at a normal close view (0.2 m a css pixel) a hunt of a visible animal should come about once in 40 minutes at a random place. So we also need a button that goes to one. | C1, C4 |
 | Drinking at the river? | It is built (they walk to water, drink, make ripples). But an animal drinks only once in 1.5 to 5 days, on a real 24 hour clock. | C3, C4 |
-| Eating carcasses? | Only the hunter eats, and only right after a chase you watched. No carcass stays, no other animal comes. | C2, then D2 |
+| Eating carcasses? | Only the hunter eats, and only right after a chase you watched. No carcass stays, no other animal comes. | C2 (D2 is left out for now) |
 | Do animals slow the edit tools? | Yes, in two places (point 4 above). | B2, B3 |
 
 ## 3. What the owner decided
@@ -41,7 +41,7 @@ of a second; a smooth picture has 16 ms for everything. **Css pixel** = the brow
 |---|---|---|
 | **Q1** | The animals' day on the page has no night. | C3 |
 | **Q2** | An Opus agent studies why animals live in few places and why hunters die out, then proposes. The owner sees the numbers before a law changes. | D1 |
-| **Q3** | Some animals may eat dead bodies (a new law), after D1. | D2 |
+| **Q3** | Some animals may eat dead bodies (a new law): built and measured, left out for now, for what it costs the small prey and the hunters. | D2 |
 | **Q4** | The simulation uses several cores of the phone. "This is about time we use it. Let's make it work." An Opus agent builds it. | A3 |
 
 All other packages go to Sonnet agents. At most two agents work at a time.
@@ -128,53 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3, B1 to B6, C1, C2, D1 and D1b are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D1b, then D2 judged again on top of it |
-| Page | C1, C2, C3, C4 |
-
----
-
-### C1. Hunts you can see (page, medium, after B1 to B4)
-
-**Why.** B1 gives the places of the list to hunts of visible prey. But a scene still starts only if the prey stands in view at the right moment, and only 3 scenes may run.
-
-**The new idea.** *A kill is a whole story: stalk, chase, meal. The page may join it at any point.* A hunt you did not see start is shown at its meal. That costs no search: the body lies there and the hunter stands and eats.
-
-**Files.** `web/src/walk/walk-chases.ts`, `walk-chase.ts`, `walk-census.ts`.
-
-**Steps**
-1. When the view comes to a place, look at the kills of the last and this month in it. Each hunter has at most one kill at a time. If its meal would still last, show the meal. The chase and the meal come from the same plan.
-2. A kill of this month whose prey is in view plays from the start, as now.
-3. Choose the largest prey first, then the nearest to the middle of the view.
-4. The number of scenes: at most 3 chases (they need searches) but up to 12 meals.
-5. Never invent: each scene is a kill the core wrote. Members and counts are the core's.
-
-**Checks.** `walk-chase`, `walk-observe`. A new test: the same kill joined late gives the same place and the same hunter as the full scene at the same time.
-
-**Done when.** At year 25, in a cell with 5 kg hunters, the picture tool finds a hunt or a meal of a visible animal in the cell at least 8 times out of 10.
-
----
-
-### C2. One home for all dead bodies (page, medium)
-
-**Why.** Today a body killed by a tool is held by `SlainSource` (it lies, dries, goes away). A body killed by a hunter is held by the chase and fades when the meal ends. Two ways for one idea.
-
-**The new idea.** *All dead animals live in `SlainSource`.* The chase hands its prey over at the moment of death. The hunter eats beside it. After the meal the body stays and goes by the same decay as all others.
-
-**Steps**
-1. The chase ends the prey's track at the kill and gives the body (place, angle, animal, length) to `SlainSource.place`, with cause "hunted".
-2. The body must not start to decay while an eater stands at it. Then it goes by the world's clock like the rest: 28 days, about 18 seconds at real time.
-3. How much of the body is left after the meal: what the hunters ate, read from the core's numbers if they are there. Do not make up a number.
-4. Delete the fade of the dead prey in `walk-chase.ts`.
-5. `BODIES_KEPT` (256) is for all bodies together. When it is full, hunted bodies out of view go first, so an edit never loses its bodies.
-6. The undo of a stroke does not touch hunted bodies.
-
-**Checks.** `body-slain`, `walk-chase`, `blow`. Pictures: the kill, the meal, the rest, on grass and on snow. The body does not jump or turn when it is handed over.
-
-**Done when.** One place in the code draws and ages all dead animals.
+| Core (Rust) | nothing left: the owner leaves D2 out for now |
+| Page | C3, C4 |
 
 ---
 
@@ -195,7 +154,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### C4. "Take me there" (page, small to medium, after C1)
+### C4. "Take me there" (page, small to medium)
 
 **Why.** Animals live on a third of the land and hunts are rare. A player should not have to search 2000 km².
 
@@ -212,51 +171,30 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### D1b. The young leave home (Rust, laws, before D2 is merged)
-
-**What the study found** (six seeds, 60 years; branch `wip/animals-d1b`, never merged). Today 8 % of the young change cell and half of them go under 51 m, the same for every
-kind. The measured rule is a median of 7 times the width of the home range (Bowman, Jaeger and Fahrig 2002, read only in search summaries). Not all young leave: 0.4 (eaters of
-plants) and 0.6 (hunters) are a judgement from a few species, not a measured rule.
-
-| | Today | Distance alone | Distance and share |
-|---|---|---|---|
-| Land with an animal one can see, year 40 | 28 to 31 % | 61 to 62 % | 43 to 46 % |
-| 60 kg hunter alive at year 60, runs | 15 of 18 | 7 of 12 | 10 of 12 |
-| 400 kg kind at year 60, members | 80 to 176 | 38 to 56 | 33 to 37 |
-| 3 kg kind, 1000 or more at year 60, runs | 1 of 18 | 4 of 12 | 6 of 12 |
-
-Far-going young thin the prey: where the hunters live it falls from 11.8 to 6.3 t a km² with the distance alone, so fewer hunters can hold a range, and one without a range has no young.
-
-**What the owner chose.** Distance and share together, never the distance alone. A maturing young leaves with a chance, jumps by a kernel whose median is 7 times the width of its
-own range, and stays home where the point is not land. One rule for every kind: no branch on hunter or eater, so the share is one number or a gene, and that form needs its own six
-seeds before it is merged. Then the owner's world.
-
-**Open.** The 3 kg kind starves even with no hunters: it covers about 94 % of its need. Why it cannot pay the rest is not known.
-
----
-
-### D2. Eaters of the dead (Rust, laws, built, waits for D1b)
+### D2. Eaters of the dead (Rust, laws, tried, left out for now by the owner)
 
 **The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
 month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
 pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
 
-**What the runs say** (branch `wip/animals-d2`, not merged; 18 runs of 60 years against 18, and 6 where no one eats the dead).
+**What the runs say** (the code is not kept; 36 runs of 60 years each, seeds 1 to 12, three starts a seed).
 
-| | Base | With D2 | No one eats | Chance alone |
+| | Before D1b | With D1b (merged) | D1b and D2 | D2's part by chance alone |
 |---|---|---|---|---|
-| 3 kg kind alive at year 40, runs | 11 of 18 | 1 of 18 | 3 of 6 | 0.0009 |
-| 60 kg eaters at year 40 | 22 800 | 16 800 | 19 800 | 0.009 |
-| 60 kg hunter alive at year 60, runs | 15 of 18 | 9 of 18 | 5 of 6 | 0.075 |
+| Land with an animal one can see, year 40 | 28 % | 49 % | 45 % | 0.01 |
+| 3 kg kind alive at year 60, runs | 11 | 21 | 11 | 0.03 |
+| 60 kg hunter alive at year 60, runs | 33 | 29 | 22 | 0.12 (0.005 against before D1b) |
+| 400 kg kind alive at year 60, runs | 34 | 33 | 29 | 0.31 |
+| Cold 2 kg kind, members at year 40 | 1950 | 1140 | 970 | 0.11 |
+| Plant variety, year 60 | 2.31 | 2.25 | 2.29 | 0.24 |
 
-The dead feed the hunters in years 24 to 28: twice as many 60 kg hunters, each killing less, all together killing more. The small prey ends about ten years sooner, then the hunters
-fall below the base. That is a true effect (prey pressed by hunters that something else feeds), not a fault of the code. The 3 kg kind also ends in 16 of 18 base runs by year 60,
-so the weak point is that kind. D1b strengthens it (1 of 18 to 6 of 12), so D2 is judged again on top of D1b, by the same table. No number of D2 is tuned to pass.
+The dead feed the hunters in years 24 to 28: more 60 kg hunters, each killing less, all together killing more. The small prey ends sooner, then the hunters fall. That is a true
+effect (prey pressed by hunters that something else feeds), not a fault of the code. D2 takes back what D1b gives the 3 kg kind. No number of D2 is tuned to pass.
 
 **Steps.** (1) The law, with the books, the saved world and the undo. (2) Two records a month for the page: the natural deaths of animals big enough to draw, and who ate at the
 dead. (3) After C2: the page draws these bodies in its one home for bodies, and C1's scene brings the eater to them.
 
-**Done when.** The books close (drift under 1e-9), the runs of D1b are not worse than their noise, and one can see an eater come to a body.
+**Done when.** The books close (drift under 1e-9), the runs are not worse than their noise or the owner accepts what they lose, and one can see an eater come to a body.
 
 ---
 
