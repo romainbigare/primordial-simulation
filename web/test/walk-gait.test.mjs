@@ -45,19 +45,19 @@ test('a step starts at phase 0 and ends on a whole stride, at least at a slow wa
   assert.ok(steps > 0, 'no step sampled');
 });
 
-test('the mean speed of a forage leg is the core\'s forage speed', () => {
+test('the group creeps at the core\'s forage speed, and a member\'s own way is about as long', () => {
   for (const { group: g } of groups()) {
     for (const rank of [g.ranks[0], g.ranks[1] - 1]) {
       const { from } = forageOf(g);
       let path = 0, was = placeAt(g.keyOf(rank, from), from);
+      const middle = g.middleAt(from), end = g.middleAt(from + LEG_S);
+      assert.ok(Math.abs(Math.hypot(end[0] - middle[0], end[1] - middle[1]) / LEG_S - 0.1 * WALK_MS) < 1e-3 * WALK_MS, 'the group goes straight at the forage speed');
       for (let t = from + 0.25; t <= from + LEG_S + 1e-9; t += 0.25) {
         const at = placeAt(g.keyOf(rank, t), t);
         path += Math.hypot(at[0] - was[0], at[1] - was[1]);
         was = at;
       }
-      const first = placeAt(g.keyOf(rank, from), from);
-      assert.ok(Math.abs(path / LEG_S - 0.1 * WALK_MS) < 1e-3 * WALK_MS, `${path / LEG_S} m/s`);
-      assert.ok(Math.abs(Math.hypot(was[0] - first[0], was[1] - first[1]) / LEG_S - 0.1 * WALK_MS) < 1e-3 * WALK_MS, 'the leg is straight');
+      assert.ok(path / LEG_S > 0.07 * WALK_MS && path / LEG_S < 0.15 * WALK_MS, `${path / LEG_S} m/s`);
     }
   }
 });

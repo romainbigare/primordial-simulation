@@ -5,6 +5,7 @@ import { Body, Nav, V2 } from './walk-types';
 import { Layout, Shore, bank, layoutsOf, shoreFrom } from './walk-layout';
 import { unit } from '../seed';
 import { GroupSpec, LEG_S, rangeReachM } from './walk-spec';
+import { Stance, laneGapOf, turnOf } from './walk-stance';
 
 /** The work a search for a way round the ground may take, ms (nav.path counts its nodes by it, so a way is the same each time). */
 export const PATH_BUDGET_MS = 5;
@@ -44,9 +45,14 @@ export class Places {
     return [this.home[0] + r * Math.cos(a), this.home[1] + r * Math.sin(a)];
   }
 
-  /** The members of the group along the bank `shore`. */
-  bankOf(shore: Shore): Layout {
-    return bank(this.spec.size, this.spec.adultM, shore.heading, shore.at, (x, y) => this.nav.pointDepth(x, y) > 0, this.nav.texelM);
+  /** Whether the ground kept now at a point is open to a member (no tile is asked for). */
+  readonly openAt = (x: number, y: number): boolean => !this.nav.onKept(() => this.nav.wall(this.body, x, y));
+
+  /** The members of the group along the bank `shore` in bout `n`. */
+  bankOf(shore: Shore, n: number): Layout {
+    const { seed, ranks } = this.spec;
+    return bank(this.spec.size, this.spec.adultM, shore.heading, shore.at, (x, y) => this.nav.pointDepth(x, y) > 0, this.nav.texelM,
+      { turn: i => turnOf(seed[0], ranks[0] + i, n, Stance.Drink), gap: i => laneGapOf(seed[0], ranks[0] + i, n) });
   }
 
   /** Whether a group whose members stand up to `radius` m from `p` has open ground all about: `p` and points of rings of that circle. */

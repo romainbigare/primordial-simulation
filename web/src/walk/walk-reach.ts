@@ -54,7 +54,7 @@ export function victimsIn(shape: Shape, groups: readonly WalkGroup[], cells: Tak
   for (const { g, rank, key, x, y } of standing(groups, [shape.x, shape.y], shape.lengthM / 2, held, t)) {
     const slot = cells.square(g.square).find(s => s.row === g.slot);
     if (!slot || !inShape(shape, x, y)) continue;
-    const young = key.lengthM < (g.spec.adultM + g.spec.youngM) / 2;
+    const young = g.youngness(rank, t) >= 0.5;
     out.push({ cell: slot.cell, group: slot.slot + (young ? HERD_SLOTS : 0), root: slot.root, sx: g.spec.sx, sy: g.spec.sy, rank, x, y, heading: key.heading, ent: key.animal, len: key.lengthM });
   }
   return out;

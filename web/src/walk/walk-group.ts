@@ -5,18 +5,21 @@
 // rest of the time. A bout is a walk to its ground, then its own stretch (a forage, a drink, a rest); nothing carries from bout to
 // bout but where the last one ended, which is a function of that bout (and, where a group finds no way, of the bouts just before it), so any
 // moment can be asked at once. Each member goes by
-// its own legs about the group's: they are straight and of constant velocity, which members.wgsl plays.
+// its own legs about the group's: they are straight and of constant velocity, which members.wgsl plays. The group has a way; each
+// member has a stance of its own (walk-stance.ts): where a member stands it faces the group's way turned by its layout's turn, where
+// it walks it faces the way it goes.
 import { Activity, Body, MotionKey, Nav, Pose, V2 } from './walk-types';
 import { unit } from '../seed';
 import { smooth } from '../earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
 import { Bouts, Plan, Way, Kept } from './walk-bouts';
 import { standEndOf } from './walk-observe';
-import { Creep } from './walk-places';
-import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
-import { forageGait, slowWalkMs, stepOf, strideM, wholeStrideM } from './walk-gait';
+import { GroupSpec } from './walk-spec';
+import { slowWalkMs, strideM, wholeStrideM } from './walk-gait';
+import { GRAZE_WANDER_LENGTHS, KEEP_LENGTHS, headingOf } from './walk-forage';
+import { Stance, lengthShareOf, stridePhaseOf, turnOf } from './walk-stance';
 import { Neighbour, Wander, WanderLeg, memberSalt, wanderAt } from './walk-idle';
-import { KindOf, canMove, vigilShare } from './walk-kinds';
+import { KindOf, canMove } from './walk-kinds';
 import { Shore, follows } from './walk-layout';
 import { Budget } from './walk-budget';
 
@@ -24,10 +27,8 @@ export { GroupSpec } from './walk-spec';
 
 /** The share of the members that lie at rest (the rest stand, chewing the cud). */
 const LIE_SHARE = 0.7;
-/** How far a body wanders from its place, in its lengths: standing at rest among the herd, and grazing on its ground before the group's creep begins. */
-const REST_WANDER_LENGTHS = 0.5, GRAZE_WANDER_LENGTHS = 1.5;
-/** A wandering body keeps this many of its lengths clear of the other members (its personal distance). */
-const KEEP_LENGTHS = 1;
+/** How far a body that stands at rest among the herd wanders from its place, in its lengths. */
+const REST_WANDER_LENGTHS = 0.5;
 /** The share of its walking speed a body steps at while it wanders. */
 const WANDER_PACE_SHARE = 0.25;
 /** The stream of the draw that tells bodies' sways apart (see `keyOf`). */
@@ -45,7 +46,6 @@ interface Era extends Kept { t: number; shifts: Map<number, V2> }
 
 const add = (a: V2, b: V2): V2 => [a[0] + b[0], a[1] + b[1]];
 const dist = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const headingOf = (a: V2, b: V2) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lerp2 = (a: V2, b: V2, x: number): V2 => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
 
 /** The places in a slot a group's id tells apart. */
@@ -147,24 +147,29 @@ export class WalkGroup {
     const b = this.bouts, local = t - plan.start, delay = b.delayOf(plan, i), o = (l: typeof plan.from.layout) => (i < 0 ? [0, 0] as V2 : l.at(i));
     const r = i < 0 ? 1 : this.lengthOf(this.ranks[0] + i, t) / this.spec.adultM;
     const oFrom = o(plan.from.layout), oTo = o(plan.main.layout), s = local - delay, w = plan.way;
-    if (s < 0) return { p0: add(plan.from.at, oFrom), v: [0, 0], t0: plan.start, t1: plan.start + delay, heading: plan.from.heading, pose: Pose.Stand, phase0: 0 };
-    if (s < plan.walkS) return this.walkPiece(plan, w, s, delay, oFrom, oTo, r);
-    const at = plan.start + delay + plan.walkS, arrived = add(plan.main.enter, oTo), m = plan.main;
+    const stood = plan.from.heading + (i < 0 ? 0 : plan.from.layout.turn(i));
+    if (s < 0) return { p0: add(plan.from.at, oFrom), v: [0, 0], t0: plan.start, t1: plan.start + delay, heading: stood, pose: Pose.Stand, phase0: 0 };
+    if (s < plan.walkS) return this.walkPiece(plan, w, s, delay, oFrom, oTo, r, stood, this.stridePhase(i));
+    const at = plan.start + delay + plan.walkS, arrived = add(plan.main.enter, oTo), m = plan.main, facing = m.heading + (i < 0 ? 0 : m.layout.turn(i));
     if (m.activity === Activity.Rest) {
-      if (this.lies(i, m.key)) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: m.heading, pose: Pose.Lie, phase0: 0 };
-      return this.wandering(plan, i, t, { place: arrived, t0: at, t1: plan.start + b.boutS, heading: m.heading, hipM: this.spec.standM * r }, Pose.Stand, REST_WANDER_LENGTHS, crowded);
+      if (this.lies(i, m.key)) return { p0: arrived, v: [0, 0], t0: at, t1: plan.start + b.boutS, heading: facing, pose: Pose.Lie, phase0: 0 };
+      return this.wandering(plan, i, t, { place: arrived, t0: at, t1: plan.start + b.boutS, heading: facing, hipM: this.spec.standM * r }, Pose.Stand, REST_WANDER_LENGTHS, crowded);
     }
     const trackAt = plan.start + m.trackLocal;
     if (m.drink && local < m.trackLocal) {
       const regroupAt = standEndOf(plan), ofTrack = o(m.drink.after);
-      if (t < regroupAt) return { p0: arrived, v: [0, 0], t0: at, t1: regroupAt, heading: m.drink.heading, pose: Pose.HeadDown, phase0: 0 };
+      if (t < regroupAt) return { p0: arrived, v: [0, 0], t0: at, t1: regroupAt, heading: facing, pose: Pose.HeadDown, phase0: 0 };
       const to = add(m.drink.inland, ofTrack), far = dist(arrived, to);
-      return { p0: arrived, v: [(to[0] - arrived[0]) / m.drink.regroupS, (to[1] - arrived[1]) / m.drink.regroupS], t0: regroupAt, t1: trackAt, heading: m.track!.heading, pose: Pose.Walk, phase0: 0, stride: this.strideOver(far, far / m.drink.regroupS, r) };
+      return { p0: arrived, v: [(to[0] - arrived[0]) / m.drink.regroupS, (to[1] - arrived[1]) / m.drink.regroupS], t0: regroupAt, t1: trackAt, heading: far > 0 ? headingOf(arrived, to) : facing, pose: Pose.Walk, phase0: this.stridePhase(i), stride: this.strideOver(far, far / m.drink.regroupS, r) };
     }
-    const ofTrack = o(m.drink ? m.drink.after : m.layout);
-    if (t < trackAt) return this.wandering(plan, i, t, { place: add(m.enter, ofTrack), t0: at, t1: trackAt, heading: m.heading, hipM: this.spec.standM * r }, this.spec.grazes ? Pose.HeadDown : Pose.Stand, GRAZE_WANDER_LENGTHS, crowded);
-    return this.foragePiece(plan, m.track!, local - m.trackLocal, i, ofTrack, r);
+    if (t < trackAt) return this.wandering(plan, i, t, { place: add(m.enter, oTo), t0: at, t1: trackAt, heading: facing, hipM: this.spec.standM * r }, this.spec.grazes ? Pose.HeadDown : Pose.Stand, GRAZE_WANDER_LENGTHS, crowded);
+    // (After a drink the members set out inland as they would have stood there.)
+    const set = i < 0 ? m.track!.heading : m.drink ? m.track!.heading + turnOf(this.spec.seed[0], this.ranks[0] + i, plan.n, Stance.Graze) : facing;
+    return m.forage!.stretch(i, local - m.trackLocal, this.spec.standM * r, set, { start: trackAt, end: plan.start + b.boutS });
   }
+
+  /** Where in its stride member `i` walks as the group goes (the middle, -1: at its start). */
+  private stridePhase(i: number): number { return i < 0 ? 0 : stridePhaseOf(this.spec.seed[0], this.ranks[0] + i); }
 
   /** Whether member `i` lies at rest in the block `key` of the day (the rest stand). */
   private lies(i: number, key: number): boolean { return unit(this.spec.seed[0], i, 9 + key) < LIE_SHARE; }
@@ -192,36 +197,16 @@ export class WalkGroup {
   }
 
   /** The stretch of a walk (member at `delay` s behind the first, offsets `oFrom` to `oTo` over the walk) that holds `s` s into it. */
-  private walkPiece(plan: Plan, w: Way, s: number, delay: number, oFrom: V2, oTo: V2, r: number): Stretch {
+  private walkPiece(plan: Plan, w: Way, s: number, delay: number, oFrom: V2, oTo: V2, r: number, stood: number, phase: number): Stretch {
     const k = s / plan.walkS, last = w.points.length - 1;
     let j = 0;
     while (j < last - 1 && w.at[j + 1] / w.length <= k) j++;
     const f0 = w.length > 0 ? w.at[j] / w.length : 0, f1 = w.length > 0 ? w.at[j + 1] / w.length : 1, t0 = plan.start + delay + f0 * plan.walkS, t1 = plan.start + delay + f1 * plan.walkS;
     const p0 = add(w.points[j], lerp2(oFrom, oTo, f0)), p1 = add(w.points[j + 1], lerp2(oFrom, oTo, f1)), span = Math.max(t1 - t0, 1e-6);
-    const heading = dist(w.points[j], w.points[j + 1]) > 1e-9 ? headingOf(w.points[j], w.points[j + 1]) : plan.from.heading;
+    // (It faces the way it goes: the way's, turned by as much as its place about it shifts.)
+    const heading = dist(p0, p1) > 1e-9 ? headingOf(p0, p1) : stood;
     const far = w.length + dist(oFrom, oTo), stride = this.strideOver(far, far / plan.walkS, r), v: V2 = [(p1[0] - p0[0]) / span, (p1[1] - p0[1]) / span];
-    return dist(p0, p1) > 0 ? { p0, v, t0, t1, heading, pose: Pose.Walk, phase0: (f0 * far) / stride, stride } : { p0, v, t0, t1, heading, pose: Pose.Stand, phase0: 0 };
-  }
-
-  /** The stretch of a forage (member `i`, offset `o`, its length `r` of an adult's) that holds `local` s into it: in each `SUB_S` it stands (head
-   * down, or head up for the moments it keeps watch) and takes the whole strides of its leg that fall in it (walk-gait.ts `stepOf`), so at each
-   * one's end it is where the group's creep has come to and its legs go round whenever it moves. */
-  private foragePiece(plan: Plan, f: Creep, local: number, i: number, o: V2, r: number): Stretch {
-    const sp = this.spec, legs = f.headings.length, end = plan.start + this.bouts.boutS;
-    if (local >= legs * f.legS) return { p0: add(f.points[legs], o), v: [0, 0], t0: plan.start + plan.main.trackLocal + legs * f.legS, t1: end, heading: f.heading, pose: sp.grazes ? Pose.HeadDown : Pose.Stand, phase0: 0 };
-    const k = Math.floor(local / f.legS), s = Math.min(Math.floor((local - k * f.legS) / SUB_S), LEG_SUBS - 1);
-    const a = f.points[k], b = f.points[k + 1], legM = dist(a, b), along = (m: number): V2 => { const x = legM > 0 ? m / legM : 0; return [a[0] + (b[0] - a[0]) * x + o[0], a[1] + (b[1] - a[1]) * x + o[1]]; };
-    const base = plan.start + plan.main.trackLocal, sub0 = base + k * f.legS + s * SUB_S, heading = f.headings[k];
-    const watch = unit(sp.seed[0], k * LEG_SUBS + s, 50 + i) < vigilShare(sp.size), down = sp.grazes ? Pose.HeadDown : Pose.Stand;
-    const still = (m: number, t0: number, t1: number, up: boolean): Stretch => ({ p0: along(m), v: [0, 0], t0, t1, heading, pose: up ? Pose.Stand : down, phase0: 0 });
-    if (legM < 1e-6) return still(0, base + k * f.legS, base + (k + 1) * f.legS, false);
-    const gait = forageGait(legM, f.legS, sp.standM * r, f.walkMs), step = stepOf(gait, legM, f.legS, s, LEG_SUBS, SUB_S);
-    const into = local - k * f.legS - s * SUB_S, pause = (SUB_S - step.walkS) * unit(sp.seed[0], i, 40);
-    if (step.toM <= step.fromM) return still(step.fromM, sub0, sub0 + SUB_S, watch);
-    if (into < pause) return still(step.fromM, sub0, sub0 + pause, watch);
-    if (into >= pause + step.walkS) return still(step.toM, sub0 + pause + step.walkS, sub0 + SUB_S, false);
-    const from = along(step.fromM), to = along(step.toM);
-    return { p0: from, v: [(to[0] - from[0]) / step.walkS, (to[1] - from[1]) / step.walkS], t0: sub0 + pause, t1: sub0 + pause + step.walkS, heading, pose: Pose.Walk, phase0: step.phase0, stride: gait.stride };
+    return dist(p0, p1) > 0 ? { p0, v, t0, t1, heading, pose: Pose.Walk, phase0: (f0 * far) / stride + phase, stride } : { p0, v, t0, t1, heading, pose: Pose.Stand, phase0: 0 };
   }
 
   /** The stretch of member `i`'s way that holds `t`, by the plans of era `k`, shifted so a body stands where the era before left it. */
@@ -239,11 +224,16 @@ export class WalkGroup {
 
   private pieceOf(t: number, i: number): Stretch { return this.pieceIn(this.eras.indexOf(this.eraAt(t)), t, i); }
 
-  /** How long member `rank` is, m: a follower is young while the young's share is over its draw, the length moving over a band of it. */
-  private lengthOf(rank: number, t: number): number {
+  /** How far member `rank` is young, 0 (grown) to 1: a follower is young while the young's share is over its draw, over a band of it. */
+  youngness(rank: number, t: number): number {
     const sp = this.spec, i = rank - this.ranks[0], young = follows(i, sp.size) || sp.size === 1 ? Math.min(this.census.youngAt(t) * (sp.size === 1 ? 1 : 4 / 3), 1) : 0;
-    const x = Math.min(Math.max((young - unit(sp.seed[0], rank, 7)) / YOUNG_BAND + 0.5, 0), 1);
-    return sp.adultM + (sp.youngM - sp.adultM) * x;
+    return Math.min(Math.max((young - unit(sp.seed[0], rank, 7)) / YOUNG_BAND + 0.5, 0), 1);
+  }
+
+  /** How long member `rank` is, m: its age's length, a little more or less all its life (walk-stance.ts `lengthShareOf`). */
+  private lengthOf(rank: number, t: number): number {
+    const sp = this.spec;
+    return (sp.adultM + (sp.youngM - sp.adultM) * this.youngness(rank, t)) * lengthShareOf(sp.seed[0], rank);
   }
 
   /** Whether member `rank` shows at all at `t` (it has not gone). */
@@ -272,12 +262,12 @@ export class WalkGroup {
 
   /** The piece and the share shown of a member in change `st` at `t`, given the plan's piece `base` of it. */
   private changed(st: State, i: number, base: Stretch, r: number): { piece: Stretch; alpha: number } {
-    const fadeIn = smooth(0, 1, st.age / FADE_S), at = st.at, held = (p: V2, pose: Pose, t1: number): Stretch => ({ p0: p, v: [0, 0], t0: at, t1, heading: base.heading, pose, phase0: 0 });
+    const fadeIn = smooth(0, 1, st.age / FADE_S), at = st.at, held = (was: Stretch, pose: Pose, t1: number): Stretch => ({ p0: this.placeOf(was, at), v: [0, 0], t0: at, t1, heading: was.heading, pose, phase0: 0 });
     switch (st.change) {
       case Change.Whole: return { piece: base, alpha: 1 };
       case Change.Gone: return { piece: base, alpha: 0 };
       case Change.FadeIn: return { piece: base, alpha: fadeIn };
-      case Change.FadeOut: return { piece: held(this.placeOf(this.pieceOf(at, i), at), base.pose, at + FADE_S), alpha: 1 - fadeIn };
+      case Change.FadeOut: return { piece: held(this.pieceOf(at, i), base.pose, at + FADE_S), alpha: 1 - fadeIn };
       case Change.Born: {
         const lies = base.v[0] === 0 && base.v[1] === 0;
         return { piece: lies ? { ...base, t1: Math.min(base.t1, at + BORN_LIE_S), pose: Pose.Lie } : base, alpha: fadeIn };
@@ -291,8 +281,8 @@ export class WalkGroup {
         return { piece: { p0, v: [(reach[0] - p0[0]) / GHOST_MOST_S, (reach[1] - p0[1]) / GHOST_MOST_S], t0: at, t1: at + GHOST_MOST_S, heading: Math.atan2(st.way[1], st.way[0]), pose: Pose.Walk, phase0: 0, stride: this.strideOver(dist(p0, reach), dist(p0, reach) / GHOST_MOST_S, r) }, alpha: st.age > GHOST_MOST_S - FADE_S ? smooth(0, 1, (GHOST_MOST_S - st.age) / FADE_S) : 1 };
       }
       default: {
-        const p = this.placeOf(this.pieceOf(at, i), at), lying = st.age < DYING_S;
-        return { piece: { ...held(p, lying ? Pose.Lie : Pose.Dead, lying ? at + DYING_S : at + DEAD_S), t0: lying ? at : at + DYING_S }, alpha: st.age > DEAD_S - FADE_S ? smooth(0, 1, (DEAD_S - st.age) / FADE_S) : 1 };
+        const was = this.pieceOf(at, i), lying = st.age < DYING_S;
+        return { piece: { ...held(was, lying ? Pose.Lie : Pose.Dead, lying ? at + DYING_S : at + DEAD_S), t0: lying ? at : at + DYING_S }, alpha: st.age > DEAD_S - FADE_S ? smooth(0, 1, (DEAD_S - st.age) / FADE_S) : 1 };
       }
     }
   }
