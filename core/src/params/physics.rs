@@ -68,12 +68,16 @@ pub struct Physics {
     pub dormant: f64,
 
     // Dispersal
-    /// Standard deviation of the near scale of the dispersal kernel, m (`life::lot`)
+    /// Standard deviation of the near scale of the seeds' dispersal kernel, m (`life::lot`)
     pub kernel_near: f64,
     /// Standard deviation of the far scale of the dispersal kernel, m
     pub kernel_far: f64,
     /// Share of what disperses that lands by the far scale
     pub kernel_far_share: f64,
+    /// Chance that a young taker leaves its mother's range as it matures (`fauna::leave_lots`)
+    pub leave_share: f64,
+    /// Median distance it then jumps, in widths of its range (`fauna::leave_jump`)
+    pub leave_widths: f64,
 
     // Growth and likeness
     /// Density of living tissue, kg/m³

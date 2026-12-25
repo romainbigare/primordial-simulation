@@ -241,8 +241,8 @@ waits for the people stage: make no object before a kind exists that wants one.
 **A piece of the world is copied, with small random changes.** Matter is never copied for free.
 
 **Built in the fields:** a slot of cover puts a share of what it builds into seeds; a slot of takers grows young.
-Both carry the parent's genes after a generation's mutation, land by one dispersal kernel (`core/src/life/disperse.rs`),
-and join the most alike slot of the cell they reach (`life::kin`). Genes hold the body plan and its materials, the
+Both carry the parent's genes after a generation's mutation; a seed lands by the seeds' kernel and a young taker that
+leaves home by its own jump (`core/src/life/disperse.rs` finds the cell of both), and each joins the most alike slot of the cell they reach (`life::kin`). Genes hold the body plan and its materials, the
 reactions a kind speeds, its stores, its seeds or young, its frost hardiness or the heat it keeps, its repair.
 **Not built:** imitation (copying learned habits), which is how culture spreads.
 

@@ -13,6 +13,7 @@ pub use books::{book, Books};
 pub use chunk::Chunk;
 pub(crate) use chunk::{bounds, run, run_on};
 pub use disperse::lot;
+pub(crate) use disperse::moved_to;
 pub use kin::NO_ROOT;
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
 pub use shared::{breaking, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
