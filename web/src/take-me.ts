@@ -1,6 +1,6 @@
 // The Animals panel's three buttons (animals-panel.ts): "A hunt", "At the water", "A big herd". A press sets the world to real time,
-// searches the walk in steps, a frame's share at a time (walk/walk-seek.ts, walk/walk-budget.ts `SEEK_MS`), and flies the map to what it finds; a second press of the same
-// button goes to another. Where no hunter of an animal one can see lives, the hunt's button is grey.
+// searches the walk in steps, a frame's share at a time (walk/walk-seek.ts, walk/walk-budget.ts `SEEK_MS`), and flies the map to what it finds, to
+// stay with it; a second press of the same button goes to another. Where no hunter of an animal one can see lives, the hunt's button is grey.
 import { between } from './between';
 import { Budget, SEEK_MS } from './walk/walk-budget';
 import { SEEN_FROM_CSS_PX } from './live-lod';
@@ -8,6 +8,7 @@ import { schedule } from './schedule';
 import { seekDrink, seekHerd, seekHunt, type Seek, type Seen } from './walk/walk-seek';
 import type { Hunt } from './walk/walk-chases';
 import type { WalkSource } from './walk-source';
+import type { Timetable } from './walk/walk-timetable';
 import type { V2 } from './walk/walk-types';
 
 /** A search looks again this often, ms, and gives up after this long, ms. */
@@ -26,9 +27,17 @@ const NOT_FOUND: Record<Wish, string> = { hunt: 'No hunt to see now. Try again s
 const TAKE_LABELS: Record<Wish, string> = { hunt: 'A hunt', water: 'At the water', herd: 'A big herd' };
 const NO_HUNTERS_HERE = 'No hunters live here now';
 
-/** Fly the map to the places `points` (m from the map's corner; the first matters most) seen `wide` m across, or closer where that takes
- * fewer than `leastPerM` css px a metre. */
-export type LookAt = (points: V2[], wide: number, leastPerM?: number) => void;
+/** Fly the map to what `where` says is to be seen (m from the map's corner; of two points the first is kept in view; null: gone) and stay
+ * with it, seen `wide` m across, or closer where that takes fewer than `leastPerM` css px a metre; the first point moves at `fastMs` m/s
+ * at most. */
+export type LookAt = (where: () => V2[] | null, wide: number, leastPerM?: number, fastMs?: number) => void;
+
+/** The middle of the view of `points` (one, or two): the first, moved toward the second by half their distance, at most by `room` m along
+ * each axis. So two near ones are both about the middle, and of two far apart the first stays in view with room on the other's side. */
+export function framed(points: V2[], room: V2): V2 {
+  const [a, b = a] = points, toward = (k: 0 | 1) => a[k] + Math.min(Math.max((b[k] - a[k]) / 2, -room[k]), room[k]);
+  return [toward(0), toward(1)];
+}
 
 export class TakeMe {
   private task = 0;
@@ -74,7 +83,7 @@ export class TakeMe {
       if (this.walk.walk(t) !== table || performance.now() > until) return this.say(NOT_FOUND[wish]);
       while (budget.open()) {
         const r = budget.charge(() => seek.next(t));
-        if (r.done) return this.show(wish, r.value);
+        if (r.done) return this.show(wish, r.value, table);
         if (r.value) break;
       }
       this.task = schedule.after(STEP_MS, step);
@@ -82,19 +91,23 @@ export class TakeMe {
     step();
   }
 
-  /** Fly to what `wish` found, or say there is none. */
-  private show(wish: Wish, found: Hunt | Seen | null): void {
+  /** Fly to what `wish` found on `table`, and stay with it, or say there is none. */
+  private show(wish: Wish, found: Hunt | Seen | null, table: Timetable): void {
+    const now = () => between.now().ms / 1000;
+    // (A new ground or world makes a new timetable: what was found in the old one is gone.)
+    const at = (): V2[] | null => { const t = now(); return found && this.walk.walk(t) === table ? found.at(t) : null; };
+    const first = at();
     // (Where the only one is the one shown last, the next press shows it again.)
-    if (!found) { this.last = { ...this.last, [wish]: wish === 'hunt' ? '' : -1 }; return this.say(NOT_FOUND[wish]); }
+    if (!found || !first) { this.last = { ...this.last, [wish]: wish === 'hunt' ? '' : -1 }; return this.say(NOT_FOUND[wish]); }
     this.say('');
-    if ('hunter' in found) {
+    if ('hunterMs' in found) {
       this.last.hunt = found.id;
-      const length = Math.min(found.hunterM, found.preyM), apart = Math.hypot(found.prey[0] - found.hunter[0], found.prey[1] - found.hunter[1]);
-      this.look([found.hunter, found.prey], Math.max(HUNT_ROOM * apart, HERD_LENGTHS_SHOWN * length), DOING_PX / length);
+      const length = Math.min(found.hunterM, found.preyM), apart = Math.hypot(first[1][0] - first[0][0], first[1][1] - first[0][1]);
+      this.look(at, Math.max(HUNT_ROOM * apart, HERD_LENGTHS_SHOWN * length), DOING_PX / length, found.hunterMs);
     } else {
       this.last[wish as 'water' | 'herd'] = found.id;
       const least = (wish === 'water' ? DOING_PX : SEEN_FROM_CSS_PX) / found.lengthM;
-      this.look([found.at], Math.max(found.wideM, HERD_LENGTHS_SHOWN * found.lengthM), least);
+      this.look(at, Math.max(found.wideM, HERD_LENGTHS_SHOWN * found.lengthM), least);
     }
   }
 }

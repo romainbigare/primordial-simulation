@@ -144,11 +144,11 @@ export class HerdSet {
     if (ground && ground.liquidVersion !== this.liquidSeen && now - this.retiledAt >= RETILE_MS) { this.retiledAt = now; this.place(); }
   }
 
-  /** Where herd `d`'s bodies are now, m from the map's corner, and whether that is final (herd-places.ts `bodiesOf`): a tap on its sign and the
-   * Animals panel's Find fly there. */
-  bodiesOf(d: Herd): { at: [number, number]; made: boolean } {
+  /** Where herd `d`'s bodies are now, m from the map's corner (herd-places.ts `bodiesOf`): a tap on its sign and the Animals panel's Find
+   * fly there and stay with them. */
+  bodiesOf(d: Herd): [number, number] {
     const w = this.world, ms = between.now().ms, table = w ? this.walk(ms / 1000) : null;
-    if (!w || !table) return { at: this.at(d), made: false };
+    if (!w || !table) return this.at(d);
     return bodiesOf(table, d, d.group ? [[d.sx, d.sy]] : this.squaresAround(d), ms, w.meta.cell_m);
   }
 

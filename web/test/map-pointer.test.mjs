@@ -8,7 +8,7 @@ globalThis.window = { innerWidth: 400 };
 const stubs = {
   cost: 'export const measured = () => {};',
   schedule: 'export const schedule = { after: () => 1, cancel() {} };',
-  'map-camera': 'export const cellAt = () => -1, fit = () => {}, placeUnder = (_st, x, y) => [x / 10, y / 10], zoomAt = () => {};',
+  'map-camera': 'export const cellAt = () => -1, fit = () => {}, placeUnder = (_st, x, y) => [x / 10, y / 10], zoomAt = () => {}, cameraLetGo = st => { st.cameraLetGos = (st.cameraLetGos ?? 0) + 1; };',
 };
 const out = await build({
   stdin: { contents: "export { bindPointer } from './map-pointer.js'; export { Gesture } from './gesture.js';", resolveDir: new URL('../dist/.js', import.meta.url).pathname },

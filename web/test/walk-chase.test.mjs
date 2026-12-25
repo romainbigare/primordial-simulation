@@ -153,7 +153,12 @@ test('a hunt asked for begins at once, runs on when asked for again, and no kill
     // (Its hunter is held by the story from now.)
     assert.equal(chases.scenes.length, 1);
     assert.equal(chases.scenes[0].startS, T);
-    assert.ok(distance({ p0: first.hunter }, { p0: first.prey }) > 0 && first.hunterM > 0 && first.preyM > 0);
+    const [hunter, prey] = first.at(T);
+    assert.ok(distance({ p0: hunter }, { p0: prey }) > 0 && first.hunterM > 0 && first.preyM > 0 && first.hunterMs > 0);
+    // Where they are moves with the clock; a prey that fell lies where it fell.
+    const story = chases.scenes[0], caught = story.fallen.atS;
+    assert.notDeepEqual(first.at(story.chargeS)[0], hunter);
+    assert.deepEqual(first.at(caught + 1)[1], [story.fallen.x, story.fallen.y]);
     assert.equal(found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], ''), T + 1).id, first.id);
     assert.equal(chases.scenes.length, 1, 'a running hunt is looked at, not told again');
     const other = found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], first.id), T + 2);
@@ -168,9 +173,25 @@ test('a hunt asked for begins at once, runs on when asked for again, and no kill
 test('the largest herd is found, and a second asking finds another', () => {
   const table = month([0, 0, 3, 3], 0);
   const herd = found(walk.seekHerd(table, [0, 0], -1), 1);
-  assert.ok(herd && herd.wideM > 0 && herd.lengthM > 0, 'a herd');
+  assert.ok(herd && herd.wideM > 0 && herd.lengthM > 0 && herd.at(1).length === 1, 'a herd');
   const next = found(walk.seekHerd(table, [0, 0], herd.id), 1);
   assert.ok(next === null || next.id !== herd.id);
+});
+
+test('a drink is found where a group stands at the water within a minute, and none where there is no water', () => {
+  const river = { ...walk.OPEN_NAV, depthAt: x => (x % CELL_M > 700 && x % CELL_M < 760 ? 1 : 0), wall: (_b, x) => x % CELL_M > 700 && x % CELL_M < 760 };
+  const world = nav => walk.timetableFor(null, takersOf([0, 0, 8, 8], [[0, 4000]], WALK_MS), W, 8, 0, CELL_M, nav, 0);
+  assert.equal(found(walk.seekDrink(world(walk.OPEN_NAV), [0, 0], -1), 1), null);
+  const table = world(river);
+  let seen = null, t = 1;
+  for (; !seen && t < 4000; t += 50) seen = found(walk.seekDrink(table, [0, 0], -1), t);
+  assert.ok(seen, 'a drink');
+  // Within the minute its drinker stands still with its head down on the bank.
+  const [first] = seen.at(t);
+  let stood = null;
+  for (let u = t; !stood && u < t + 80; u++) if (Math.hypot(seen.at(u)[0][0] - seen.at(u + 1)[0][0], seen.at(u)[0][1] - seen.at(u + 1)[0][1]) === 0) stood = seen.at(u)[0];
+  assert.ok(first && stood, 'it comes to a stand');
+  assert.equal(river.depthAt(stood[0]), 0, 'on dry ground');
 });
 
 test('a fallen prey is handed over once, when it has fallen', () => {

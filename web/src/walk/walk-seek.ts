@@ -16,20 +16,24 @@ import type { SquareSlot } from '../herd-cells';
 const DRINK_WAIT_S = 60, DRINK_LEFT_S = 10;
 /** The first groups of each slot whose clocks are asked for a drink, and the groups whose ground is read for one, at most. */
 const CLOCK_GROUPS = 32, DRINKS_TRIED = 200;
+/** The slots whose clocks are asked in one step. */
+const CLOCKS_A_STEP = 64;
 
 /** A search in steps (`T`: what it finds). */
 export type Seek<T> = Generator<boolean | void, T, number>;
-/** A group to look at: its name, where it is to be seen, m from the map's corner, how far its bodies spread, m, and an adult's length. */
-export interface Seen { id: number; at: V2; wideM: number; lengthM: number }
+/** A group to look at: its name; where it is to be seen at real time `t`, m from the map's corner (null: none of it is left); how far its
+ * bodies spread, m, and an adult's length. */
+export interface Seen { id: number; at(t: number): [V2] | null; wideM: number; lengthM: number }
 
-/** The slots of the whole island, each with how far the middle of its square is from `mid`. */
-function slotsOf(table: Timetable, mid: V2): { s: SquareSlot; away: number }[] {
+/** The slots of the whole island, each with how far the middle of its square is from `mid`, read a row of squares a step. */
+function* slotsOf(table: Timetable, mid: V2): Seek<{ s: SquareSlot; away: number }[]> {
   const out: { s: SquareSlot; away: number }[] = [];
   for (let sy = 0; sy < table.cells.map.h; sy++) {
     for (let sx = 0; sx < table.w; sx++) {
       const away = Math.hypot((sx + 0.5) * table.cellM - mid[0], (sy + 0.5) * table.cellM - mid[1]);
       for (const s of table.cells.square(sy * table.w + sx)) out.push({ s, away });
     }
+    yield;
   }
   return out;
 }
@@ -38,7 +42,8 @@ function slotsOf(table: Timetable, mid: V2): { s: SquareSlot; away: number }[] {
 export function* seekHunt(table: Timetable, chases: Chases, nav: Nav, mid: V2, not: string): Seek<Hunt | null> {
   yield;
   const prey = new Map<string, number>(), away = (sx: number, sy: number) => Math.hypot((sx + 0.5) * table.cellM - mid[0], (sy + 0.5) * table.cellM - mid[1]);
-  for (const { s } of slotsOf(table, mid)) prey.set(`${s.sx}:${s.sy}:${s.row}`, s.adultKg);
+  for (const { s } of yield* slotsOf(table, mid)) prey.set(`${s.sx}:${s.sy}:${s.row}`, s.adultKg);
+  yield;
   const kills = table.cells.readings.now.takers.cells.flatMap(c => table.cells.cell(c.cell)?.kills ?? []);
   const kg = (k: (typeof kills)[number]) => prey.get(`${k.sx}:${k.sy}:${k.preyRow}`) ?? 0;
   kills.sort((a, b) => kg(b) - kg(a) || away(a.sx, a.sy) - away(b.sx, b.sy));
@@ -50,7 +55,9 @@ export function* seekHunt(table: Timetable, chases: Chases, nav: Nav, mid: V2, n
 export function* seekDrink(table: Timetable, mid: V2, not: number): Seek<Seen | null> {
   let t = yield;
   const asks: { s: SquareSlot; k: number; boutAt: number; away: number }[] = [];
-  for (const { s, away } of slotsOf(table, mid)) {
+  let n0 = 0;
+  for (const { s, away } of yield* slotsOf(table, mid)) {
+    if (++n0 % CLOCKS_A_STEP === 0) t = yield;
     const drinks = drinksADay(s);
     if (drinks <= 0 || s.walkMs <= 0) continue;
     for (let k = 0; k < Math.min(CLOCK_GROUPS, s.is); k++) {
@@ -73,7 +80,7 @@ export function* seekDrink(table: Timetable, mid: V2, not: number): Seek<Seen | 
     if (wait <= DRINK_WAIT_S && wait < soonest && standEndOf(plan) - t - wait >= DRINK_LEFT_S) {
       soonest = wait;
       // (A drinker's own place: a large group's stand is spread along the bank, far wider than a close view.)
-      best = { id: g.id, at: keyPlace(g.keyOf(g.ranks[0], t + wait), t + wait), wideM: 2 * g.reachM, lengthM: g.spec.adultM };
+      best = { id: g.id, at: now => (g.census.shown > 0 ? [keyPlace(g.keyOf(g.ranks[0], now), now)] : null), wideM: 2 * g.reachM, lengthM: g.spec.adultM };
     }
   }
   return best;
@@ -81,9 +88,9 @@ export function* seekDrink(table: Timetable, mid: V2, not: number): Seek<Seen | 
 
 /** The largest herd of an animal one can see (a slot of takers holds no other), the nearest of equals; `not` is passed over. */
 export function* seekHerd(table: Timetable, mid: V2, not: number): Seek<Seen | null> {
-  let t = yield;
+  yield;
   // (A herd is largest on open land: that bounds what its ground can make it, so the search ends where no bound beats the best.)
-  const asks = slotsOf(table, mid).flatMap(({ s, away }) => {
+  const asks = (yield* slotsOf(table, mid)).flatMap(({ s, away }) => {
     const { company, size } = groupOf(s, 1, s.preyKg);
     return company === Company.Herd && s.is > 1 ? [{ s, away, most: Math.min(size, s.is) }] : [];
   });
@@ -91,12 +98,12 @@ export function* seekHerd(table: Timetable, mid: V2, not: number): Seek<Seen | n
   let best: Seen | null = null, members = 1;
   for (const a of asks) {
     if (a.most <= members) break;
-    while (!table.readable(a.s.sx, a.s.sy)) t = yield true;
+    while (!table.readable(a.s.sx, a.s.sy)) yield true;
     const g = table.group(a.s, 0);
-    t = yield;
+    yield;
     if (!g || g.id === not || g.census.shown <= members) continue;
     members = g.census.shown;
-    best = { id: g.id, at: g.settle(t) ? g.middleAt(t) : g.home, wideM: 2 * g.reachM, lengthM: g.spec.adultM };
+    best = { id: g.id, at: now => (g.census.shown > 0 ? [g.settle(now) ? g.middleAt(now) : g.home] : null), wideM: 2 * g.reachM, lengthM: g.spec.adultM };
   }
   return best;
 }

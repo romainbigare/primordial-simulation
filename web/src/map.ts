@@ -26,7 +26,7 @@ import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
-import { fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf, wholeScreen } from './map-camera';
+import { type Place, fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, cameraLetGo, setCovered, setFill, sightAt, viewOf, wholeScreen } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
@@ -192,13 +192,13 @@ export class MapView {
   /** Centre the camera immediately at a recorded scale, in metres per CSS pixel. */
   centreOn(x: number, y: number, mpp: number): void {
     const st = this.st;
-    schedule.cancel(st.flight);
+    cameraLetGo(st);
     framePlace(st, x, y, limit(st, st.cellM / mpp), st.cv.clientWidth / 2, st.cv.clientHeight / 2);
   }
 
-  /** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
-   * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
-  lookAt(x: number, y: number, s: number, px: number, py: number): void { lookAt(this.st, x, y, s, px, py); }
+  /** Fly the camera to `place` at `s` css px a square, the place coming to rest at css px (px, py) of the map's canvas, and stay with a place
+   * that says where it is until the player acts (map-camera.ts `lookAt`). */
+  lookAt(place: Place, s: number, px: number, py: number): void { lookAt(this.st, place, s, px, py); }
 
   /** The place in the middle of the part of the map the controls leave free, squares. */
   sightAt(): [number, number] { return sightAt(this.st); }

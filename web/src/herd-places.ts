@@ -107,12 +107,12 @@ export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {
   return d.group?.settle(ms / 1000) ? d.group.middleAt(ms / 1000) : [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
 }
 
-/** Where the bodies of herd `d` are at the page's real time `ms` (performance's ms), m from the map's corner, and whether that is final: the
+/** Where the bodies of herd `d` are at the page's real time `ms` (performance's ms), m from the map's corner: the
  * middle of its group where it has one; else of the first group drawn as its animal of a slot of the walk in the square of `squares` nearest
  * the herd's mark that has one (of several slots there, the one whose home is nearest the mark: a slot's mark stands at it), else the mark's
- * own place. Final where the ground of that group is read, so it will not move. */
-export function bodiesOf(table: Timetable, d: Herd, squares: [number, number][], ms: number, cellM: number): { at: [number, number]; made: boolean } {
-  if (d.group) return { at: herdAt(d, ms, cellM), made: true };
+ * own place. */
+export function bodiesOf(table: Timetable, d: Herd, squares: [number, number][], ms: number, cellM: number): [number, number] {
+  if (d.group) return herdAt(d, ms, cellM);
   const mark: [number, number] = [d.sx * cellM + d.home[0], d.sy * cellM + d.home[1]];
   const away = ([sx, sy]: [number, number]): number => Math.hypot(sx - d.sx, sy - d.sy);
   for (const [sx, sy] of [...squares].sort((a, b) => away(a) - away(b))) {
@@ -125,9 +125,9 @@ export function bodiesOf(table: Timetable, d: Herd, squares: [number, number][],
     }
     if (!best) continue;
     const t = ms / 1000;
-    return { at: best.settle(t) ? best.middleAt(t) : best.home, made: table.readable(sx, sy) };
+    return best.settle(t) ? best.middleAt(t) : best.home;
   }
-  return { at: mark, made: false };
+  return mark;
 }
 
 /** The streams of a cell's slot the first place of its herd is drawn from (seed.ts `unit`). */

@@ -2,7 +2,7 @@
 // press where it asks; else the gesture moves the camera (gesture.ts); a tap picks a square.
 import { measured } from './cost';
 import { schedule } from './schedule';
-import { cellAt, fit, placeUnder, zoomAt } from './map-camera';
+import { cellAt, fit, cameraLetGo, placeUnder, zoomAt } from './map-camera';
 import type { MapState } from './map-state';
 
 /** Oldest camera input waiting for a submitted frame, in page milliseconds. */
@@ -65,7 +65,7 @@ export function bindPointer(st: MapState): void {
     else st.gesture.down(t.id, t.x, t.y);
   };
   cv.addEventListener('pointerdown', e => {
-    schedule.cancel(st.flight);
+    cameraLetGo(st);
     cv.setPointerCapture(e.pointerId);
     down.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     if (lifts(e) && !touch && painter < 0) return liftDown(e);

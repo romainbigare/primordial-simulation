@@ -30,6 +30,8 @@ import { WayIndex } from './way-index';
 import { Signs } from './signs';
 import { Chases } from './walk/walk-chases';
 import { AnimalsPanel } from './animals-panel';
+import { FOLLOW_MS, MOST_PX_PER_M } from './map-camera';
+import { framed } from './take-me';
 import { Flames } from './flames';
 import { Fire } from './fire';
 import { God } from './god';
@@ -223,8 +225,8 @@ export const panels = new Panels($('cv'), p => {
 /** The route uses the same map and camera as the other Explore places. */
 export const exploreRoute = new ExploreRoute(() => page.world, () => page.live?.version ?? 0, (x, y, mpp) => {
   const m = page.world?.meta;
-  if (m) map.lookAt(x, y, m.cell_m / mpp, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
-}, () => map.fit(), (x, y) => map.lookAt(x, y, map.view().s, mapBox.clientWidth / 2, mapBox.clientHeight / 2),
+  if (m) map.lookAt([x, y], m.cell_m / mpp, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
+}, () => map.fit(), (x, y) => map.lookAt([x, y], map.view().s, mapBox.clientWidth / 2, mapBox.clientHeight / 2),
   at => page.land?.tiles.channelCourse(at) ?? Promise.resolve(null));
 
 /** Find places only when the World panel opens, from the latest live table. */
@@ -255,7 +257,7 @@ function drawExplore(): void {
     button.addEventListener('click', () => {
       exploreRoute.close(); panels.close(); if (page.layer) setLayer(null);
       const side = Math.min(mapBox.clientWidth, mapBox.clientHeight);
-      map.lookAt(place.x, place.y, cell_m * side / place.width, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
+      map.lookAt([place.x, place.y], cell_m * side / place.width, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
     });
     list.append(button);
   }
@@ -263,18 +265,20 @@ function drawExplore(): void {
 }
 /** The share of the view the places the Animals panel flies to may span. */
 const PLACES_SPAN = 0.8;
-/** The Animals panel: it flies the map to a herd or what a button found, in the middle of the map's part above the panel on a phone. Of
- * places too far apart for one view, the first is in the middle. */
-export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, walkSource, (points, wide, leastPerM = 0) => {
-  if (!page.world) return;
+/** The Animals panel: it flies the map to a herd or what a button found, in the middle of the map's part above the panel on a phone, and
+ * stays with it. Of two places (a hunter and its prey) the first is kept in that part, the view's lag behind it at its fastest counted. */
+export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, walkSource, (where, wide, leastPerM = 0, fastMs = 0) => {
+  if (!page.world || !where()) return;
   const cellM = page.world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
   const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;
-  const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
-  const perM = Math.max(across / wide, leastPerM);
-  const spans = [0, 1].map(k => Math.max(...points.map(p => p[k])) - Math.min(...points.map(p => p[k])));
-  const fits = spans[0] * perM <= PLACES_SPAN * mapBox.clientWidth && spans[1] * perM <= PLACES_SPAN * bottom;
-  const [x, y] = fits ? [0, 1].map(k => (Math.max(...points.map(p => p[k])) + Math.min(...points.map(p => p[k]))) / 2) : points[0];
-  map.lookAt(x / cellM, y / cellM, cellM * perM, mapBox.clientWidth / 2, bottom / 2);
+  const perM = Math.min(Math.max(Math.min(mapBox.clientWidth, bottom) * FIND_SHARE / wide, leastPerM), MOST_PX_PER_M);
+  const half = (span: number) => Math.max(PLACES_SPAN * span / 2 / perM - fastMs * FOLLOW_MS / 1000, 0), room: [number, number] = [half(mapBox.clientWidth), half(bottom)];
+  map.lookAt(() => {
+    const points = where();
+    if (!points) return null;
+    const [x, y] = framed(points, room);
+    return [x / cellM, y / cellM];
+  }, cellM * perM, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw(), () => gear.set(0));
 map.tapped = (x, y) => {
   const tap = map.live.tapAt(x, y), herd = tap?.kind === 'sign' ? signs.herdOf(tap.id) : null;

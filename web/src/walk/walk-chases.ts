@@ -36,8 +36,9 @@ const START_STREAM = 210;
 /** A story under way: its kill's name (none for a flight), the tracks of the bodies it holds, the real times it begins, its hunter charges, is at the
  * body and leaves it (-Infinity: a flight), the hunter (a flight: none) and the member caught, its ways home and the fall of its prey. */
 interface Live { id: string; tracks: Track[]; startS: number; chargeS: number; mealS: number; eatEndS: number; hunter: Party | null; prey: Party | null; homes: Return[]; fallen: Fallen | null }
-/** A hunt to look at: its story's name, where its hunter and prey stand now, m from the map's corner, and their lengths, m. */
-export interface Hunt { id: string; hunter: V2; prey: V2; hunterM: number; preyM: number }
+/** A hunt to look at: its story's name; where its hunter and prey are at real time `t`, m from the map's corner (null: the story is let
+ * go); their lengths, m, and the hunter's sprint, m/s. */
+export interface Hunt { id: string; at(t: number): [V2, V2] | null; hunterM: number; preyM: number; hunterMs: number }
 /** A kill with its hunter and prey named: what a story is planned from. */
 interface Cast { id: string; hunter: Party; prey: Party; startS: number; awayM: number }
 /** The real time a scene ends (Infinity: a way home is not laid yet). The track of a member caught, the one that is `early`, has no
@@ -154,23 +155,25 @@ export class Chases {
       if (id === not) continue;
       // (A story told that has not begun is told again, now.)
       if (on && on.startS > t) this.forget(on);
-      else if (on && t <= on.chargeS - HUNT_LEFT_S) return this.huntOf(on, t);
+      else if (on && t <= on.chargeS - HUNT_LEFT_S) return this.huntOf(on);
       else if (this.told.has(id)) continue;
       while (!table.readable(k.sx, k.sy)) t = yield true;
       const c = yield* this.castOf(table, k, t, t, new Set());
       if (!c) continue;
       t = yield;
       const story = this.tell({ ...c, id, awayM: 0 }, nav, t, true);
-      if (story) { this.tried.set(id, t); return this.huntOf(story, t); }
+      if (story) { this.tried.set(id, t); return this.huntOf(story); }
     }
     return null;
   }
 
-  /** Where the hunter and the prey of the story `s` stand at `t`. */
-  private huntOf(s: Live, t: number): Hunt {
-    const at = (p: Party): V2 => { const key = this.keyOf(p.group, p.rank, t); return key ? keyPlace(key, t) : whereIs(p, t); };
+  /** The story `s` as a hunt to look at. */
+  private huntOf(s: Live): Hunt {
     const hunter = s.hunter!, prey = s.prey!;
-    return { id: s.id, hunter: at(hunter), prey: at(prey), hunterM: hunter.group.spec.adultM, preyM: prey.group.spec.adultM };
+    const at = (p: Party, t: number): V2 => { const key = this.keyOf(p.group, p.rank, t); return key ? keyPlace(key, t) : whereIs(p, t); };
+    // (A prey that has fallen lies where it fell: its group is where it was no more.)
+    const lies = (t: number): V2 | null => (s.fallen && t >= s.fallen.atS ? [s.fallen.x, s.fallen.y] : null);
+    return { id: s.id, at: t => (this.scenes.includes(s) ? [at(hunter, t), lies(t) ?? at(prey, t)] : null), hunterM: hunter.group.spec.adultM, preyM: prey.group.spec.adultM, hunterMs: hunter.sprintMs };
   }
 
   /** Let a story that has not begun go, its kill free to be told again. */

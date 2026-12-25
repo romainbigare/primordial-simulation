@@ -2,7 +2,7 @@
 // white lines of the treks and paths (lines.ts); under it the kinds of animal on the
 // island as cards side by side, one for each animal the takers are drawn as (animal-form.ts `pickOf`): its picture
 // (textures/animal-icons.png), its members and their mean mass, a line of its members over the frames the page has seen,
-// and Find, which flies the map to its herds one after another, nearest first, close enough to see them (a kind too small to
+// and Find, which flies the map to its herds one after another, nearest first, close enough to see them, and stays with the herd (a kind too small to
 // be seen on the map says so in its place). Above the cards, three buttons take the map to something to watch (take-me.ts). The switches
 // are kept in the browser between visits.
 import { World } from './data';
@@ -13,13 +13,9 @@ import type { HerdSet } from './herd-set';
 import { HERD_LENGTHS_SHOWN, TakeMe, type LookAt } from './take-me';
 import type { WalkSource } from './walk-source';
 import { colourOf, shortCount } from './herd-colours';
-import { schedule } from './schedule';
 
 /** Where the switches are kept in the browser. */
 const KEPT_KEY = 'ew.animal-marks';
-/** The view looks again at a herd whose bodies were not made when it flew to them: this often, ms, at most this many times, and only where they stand
- * farther from the view's middle than this share of its width. */
-const REAIM_MS = 400, REAIM_TRIES = 15, REAIM_SHARE = 4;
 /** The frames of the members' line on a card, at most. */
 const LINE_FRAMES = 120;
 /** A card's line: its box, css px. */
@@ -73,8 +69,6 @@ export class AnimalsPanel {
   /** The herds Find goes through, nearest first, and the one it showed last. */
   private found: Herd[] = [];
   private foundAt = -1;
-  /** The task that looks again at the herd the view flew to (`reaimAt`). */
-  private reaim = 0;
 
   private readonly take: TakeMe;
 
@@ -168,22 +162,10 @@ export class AnimalsPanel {
     this.changed();
   }
 
-  /** Fly the map to herd `d`, where it is now, close enough to see its animals (Find, and a tap on its mark). */
+  /** Fly the map to herd `d`, close enough to see its animals, and stay with them (Find, and a tap on its mark). */
   lookAtHerd(d: Herd): void {
     if (!this.world) return;
-    const wide = Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN), aim = this.marks.bodiesOf(d);
-    schedule.cancel(this.reaim);
-    this.look([aim.at], wide);
-    if (!aim.made) this.reaim = schedule.after(REAIM_MS, () => this.reaimAt(d, aim.at, wide, 1));
-  }
-
-  /** The herd's squares were not read when the view flew to its bodies, so where they stand was a guess: once they are made on the ground read
-   * the view flies to them again, once; not if the player moved the view away meanwhile. */
-  private reaimAt(d: Herd, from: [number, number], wide: number, tries: number): void {
-    const here = this.centre(), now = this.marks.bodiesOf(d);
-    if (Math.hypot(here[0] - from[0], here[1] - from[1]) > wide) return;
-    if (!now.made) { if (tries < REAIM_TRIES) this.reaim = schedule.after(REAIM_MS, () => this.reaimAt(d, from, wide, tries + 1)); return; }
-    if (Math.hypot(now.at[0] - here[0], now.at[1] - here[1]) > wide / REAIM_SHARE) this.look([now.at], wide);
+    this.look(() => [this.marks.bodiesOf(d)], Math.max(2 * d.radius, d.length * HERD_LENGTHS_SHOWN));
   }
 
   /** Where the view's middle is now, m from the map's corner (set by the page, `centre`). */
