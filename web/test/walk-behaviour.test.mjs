@@ -67,6 +67,26 @@ test('a day divides by the core\'s share out eating: rest in the main, feeding i
   }
 });
 
+test('the walk\'s day has no night: about 71 % of the groups are in an active window, and a drink comes as often in it as the core says', () => {
+  // 200 groups with draws of their own. The share at one moment scatters as 200 independent draws do (3 % about 71 %), so the share over
+  // many moments is held to 65 to 75 % and each moment to three times the scatter.
+  const GROUPS = 200, LIGHT_S = 0.56 * DAY, SCATTER = 3 * Math.sqrt(0.714 * 0.286 / GROUPS);
+  let x = 1;
+  const word = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0);
+  const days = Array.from({ length: GROUPS }, (_, i) => new walk.Day({ adultKg: 3 + (i % 7) * 40, seed: [word(), word()] }));
+  let sum = 0, moments = 0;
+  for (let t = 0; t < 10 * LIGHT_S; t += 977) {
+    const share = days.filter(d => d.blockOf(d.slotAt(t)).window >= 0).length / GROUPS;
+    assert.ok(Math.abs(share - 0.714) < SCATTER, `${share} active at ${t}`);
+    sum += share; moments++;
+  }
+  assert.ok(sum / moments > 0.65 && sum / moments < 0.75, `${sum / moments} active`);
+  let drinks = 0;
+  const day = days[0], bouts = Math.round((200 * LIGHT_S) / day.boutS);
+  for (let n = 0; n < bouts; n++) drinks += day.drinkBout(n, 1) ? 1 : 0;
+  assert.ok(drinks > 180 && drinks <= 202, `${drinks} drinks in 200 days of the walk`);
+});
+
 test('a drinker stands on the bank with its head toward the water, never in it', () => {
   const water = x => x % CELL_M > 700 && x % CELL_M < 760;
   const river = { ...walk.OPEN_NAV, depthAt: x => (water(x) ? 1 : 0), wall: (_b, x) => water(x) };
@@ -156,8 +176,10 @@ test('a grazer covers the core\'s forage speed on average over a forage, and a h
       for (let s = 0; s < 6 * DAY; s += 60) {
         const b = walk.boutAt(d.group, s);
         if (b.activity !== FORAGE || s < b.t0 + 2000 || s + 1620 > b.t1) continue;
-        const a = d.group.middleAt(s), z = d.group.middleAt(s + 1620);
-        return Math.hypot(z[0] - a[0], z[1] - a[1]) / 1620;
+        // (The ground covered, along the way walked: a creep turns, so its two ends are nearer than it walked.)
+        let walked = 0, a = d.group.middleAt(s);
+        for (let u = 10; u <= 1620; u += 10) { const z = d.group.middleAt(s + u); walked += Math.hypot(z[0] - a[0], z[1] - a[1]); a = z; }
+        return walked / 1620;
       }
     }
     return null;

@@ -1,14 +1,21 @@
-// The clock of a group's day (walk-spec.ts `GroupSpec`): which bout each stretch of the real clock is, and the blocks and drinks of the day. The
-// day on the page's clock has two active windows, one each side of midday, and rest in cover the rest of the time (grazers' feeding is
-// bimodal: Owen-Smith 1998, from memory). Every number here is a function of the group's seed and the clock alone.
+// The clock of a group's day (walk-spec.ts `GroupSpec`): which bout each stretch of the real clock is, and the blocks and drinks of the day.
+// The page shows the light only, so this day is the light part of a true day, from the start of the first active window to the end of the
+// last (13.4 h): two windows with a midday between them, in which a group rests in cover (grazers' feeding is bimodal: Owen-Smith 1998,
+// from memory). Every number here is a function of the group's seed and the clock alone.
 import { DAY_S } from '../between';
 import { unit } from '../seed';
-import { BLOCKS_A_DAY, GroupSpec, boutSOf } from './walk-spec';
+import { GroupSpec, boutSOf } from './walk-spec';
 
-/** The windows of the day (shares of it) in which a group is active: dawn to the morning, and the afternoon to dusk. */
+/** The windows of a true day (shares of it) in which a group is active: dawn to the morning, and the afternoon to dusk. */
 const WINDOWS = [[0.22, 0.42], [0.58, 0.78]];
-/** The share of the day the windows take. */
+/** The share of a true day the windows take: all of a kind's feeding lies in them. */
 export const WINDOWS_SHARE = 0.4;
+/** The share of a true day that is light, from the first window's start to the last one's end, and the length of the walk's day, s. */
+const LIGHT_SHARE = WINDOWS[1][1] - WINDOWS[0][0], LIGHT_S = LIGHT_SHARE * DAY_S;
+/** The windows as shares of the walk's day. */
+const ACTIVE = WINDOWS.map(([a, b]) => [(a - WINDOWS[0][0]) / LIGHT_SHARE, (b - WINDOWS[0][0]) / LIGHT_SHARE]);
+/** The blocks of the walk's day (dawn window, midday, dusk window): a group rests in one place a block. */
+const BLOCKS = 3;
 
 export class Day {
   readonly boutS: number;
@@ -18,7 +25,7 @@ export class Day {
   constructor(private spec: GroupSpec) {
     this.boutS = boutSOf(spec.adultKg);
     this.slotShift = this.boutS * unit(spec.seed[0], spec.seed[1], 96);
-    this.dayShift = DAY_S * unit(spec.seed[0], spec.seed[1], 97);
+    this.dayShift = LIGHT_S * unit(spec.seed[0], spec.seed[1], 97);
   }
 
   /** The bout that holds real time `t`. */
@@ -27,20 +34,20 @@ export class Day {
   draw(n: number, k: number): number { return unit(this.spec.seed[0] ^ Math.imul(n, 92821), this.spec.seed[1], k); }
   startOf(n: number): number { return n * this.boutS - this.slotShift; }
 
-  /** The diel block a bout is in (0 dawn window, 1 midday, 2 dusk window, 3 night) and the key of its place of rest. */
-  blockOf(n: number): { block: number; key: number; window: number } {
-    const day = (this.startOf(n) + this.boutS / 2 + this.dayShift) / DAY_S, u = day - Math.floor(day);
-    const window = WINDOWS.findIndex(([a, b]) => u >= a && u < b), block = window >= 0 ? 2 * window : u >= WINDOWS[0][1] && u < WINDOWS[1][0] ? 1 : 3;
-    return { block, window, key: BLOCKS_A_DAY * Math.floor(day - WINDOWS[0][0]) + block };
+  /** The key of the place a bout rests at, one for each block of the day, and the window the bout is in (-1: midday). */
+  blockOf(n: number): { key: number; window: number } {
+    const day = (this.startOf(n) + this.boutS / 2 + this.dayShift) / LIGHT_S, u = day - Math.floor(day);
+    const window = ACTIVE.findIndex(([a, b]) => u >= a && u < b), block = window >= 0 ? 2 * window : 1;
+    return { window, key: BLOCKS * Math.floor(day) + block };
   }
 
   /** Whether bout `n` is one of the day's drinks: each day's window and the moment in it drawn, the bout that holds the moment. */
   drinkBout(n: number, drinks: number): boolean {
-    const day = Math.floor((this.startOf(n) + this.dayShift) / DAY_S);
+    const day = Math.floor((this.startOf(n) + this.dayShift) / LIGHT_S);
     for (let d = day - 1; d <= day + 1; d++) {
       const count = Math.floor(drinks) + (unit(d, this.spec.seed[0], 149) < drinks - Math.floor(drinks) ? 1 : 0);
       for (let k = 0; k < count; k++) {
-        const [a, b] = WINDOWS[Math.floor(2 * unit(d, this.spec.seed[0], 150 + k)) % 2], moment = (d + a + (b - a) * unit(d, this.spec.seed[1], 160 + k)) * DAY_S - this.dayShift;
+        const [a, b] = ACTIVE[Math.floor(2 * unit(d, this.spec.seed[0], 150 + k)) % 2], moment = (d + a + (b - a) * unit(d, this.spec.seed[1], 160 + k)) * LIGHT_S - this.dayShift;
         if (Math.floor((moment + this.slotShift) / this.boutS) === n) return true;
       }
     }

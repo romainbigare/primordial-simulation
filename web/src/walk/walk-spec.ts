@@ -7,8 +7,6 @@ import type { Company } from './walk-kinds';
  * quarter; anchored so a 100 kg grazer feeds for about 1.5 h at a stretch). */
 const BOUT_1KG_S = 1700;
 export const BOUT_EXP = 0.25;
-/** The blocks of a day (dawn window, midday, dusk window, night): a group rests in one place a block. */
-export const BLOCKS_A_DAY = 4;
 /** A group ranges no farther than it walks in this share of one bout (the way has room for its detours). */
 const TRAVEL_REACH_SHARE = 0.1;
 /** The share of the time a forager steps: a grazer stands and steps in turn, a kind that takes prey patrols walking all the time. */

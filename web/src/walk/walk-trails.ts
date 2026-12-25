@@ -11,7 +11,7 @@ import type { SquareSlot } from '../herd-cells';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
 import { unit } from '../seed';
-import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
+import { rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { bodyWidthM } from './walk-nav-law';
 import { drinksADay } from './walk-kinds';
@@ -20,6 +20,9 @@ import { WEAR_CELL_M, type SolveInput, type SolveJob } from './walk-trail-solve'
 
 /** The days of a year. */
 const DAYS_A_YEAR = 365;
+/** The places of rest a group goes to in a true day (dawn, midday, dusk, night): the wear is of whole days, the night too, though the page
+ * shows none (walk-day.ts). */
+const RESTS_A_DAY = 4;
 /** Most slots of a square that walk trails (the busiest by members); most groups of a slot whose ways are walked one by one, and the
  * first groups of a slot they are taken from, evenly (the homes of the first groups spread over the square). */
 const SLOTS_MOST = 4;
@@ -104,7 +107,7 @@ export class TrailPlan {
   // ---- the ways ----------------------------------------------------------------------------------------------------
 
   /** The jobs of the busiest slots: for each place a slot's groups go to, their ways to it. A group goes to the bank its drinking bouts go to (`WalkGroup.bank`)
-   * (`drinksADay` a day, there and back, where it drinks), the thickest cover of the rests within its reach (`BLOCKS_A_DAY` blocks a day),
+   * (`drinksADay` a day, there and back, where it drinks), the thickest cover of the rests within its reach (`RESTS_A_DAY` a day),
    * and its slot's members that left and came by an edge go to its gate (the members a year of the ways of the last years, one way). */
   private *jobsOf(gates: Map<string, V2>, rests: Rest[]): Generator<void> {
     const slots = [...this.slots].filter(s => s.is > 0 && s.walkMs > 0).sort((a, b) => b.is - a.is || a.row - b.row).slice(0, SLOTS_MOST);
@@ -132,7 +135,7 @@ export class TrailPlan {
         const bank = shore ? this.nearestWithin(this.banks, shore.at, Infinity) : null;
         if (bank) add(bank, g, reach, 2 * drinksADay(s) * DAYS_A_YEAR, 'drink');
         const rest = this.thickestWithin(rests, g.home, reach);
-        if (rest) add(rest, g, reach, BLOCKS_A_DAY * DAYS_A_YEAR, 'rest');
+        if (rest) add(rest, g, reach, RESTS_A_DAY * DAYS_A_YEAR, 'rest');
         for (const [count, way] of [[s.ways.out, s.ways.outWay], [s.ways.into, s.ways.intoWay]] as [number, [number, number]][]) {
           const gate = count > 0 ? gates.get(gateEdgeOf(way)) : undefined;
           if (gate) add(gate, g, reach, count / s.is, 'move');
