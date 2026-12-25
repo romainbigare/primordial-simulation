@@ -8,7 +8,7 @@ import { plain } from './kit.mjs';
 const frames = new Map();
 let asked = 0, clock = 0;
 const schedule = { next: f => { frames.set(++asked, f); return asked; }, cancel: h => { frames.delete(h); } };
-const cam = new Function('schedule', 'performance', `${['view-rest', 'map-camera'].map(plain).join('\n')}\nreturn { lookAt, zoomAt, fit, cameraLetGo, viewRest, ownMotion, placeUnder, FOLLOW_MS };`)(schedule, { now: () => clock });
+const cam = new Function('schedule', 'performance', `${['view-rest', 'map-camera'].map(plain).join('\n')}\nreturn { lookAt, zoomAt, fit, setCovered, cameraLetGo, viewRest, ownMotion, placeUnder, FOLLOW_MS };`)(schedule, { now: () => clock });
 
 const run = ms => {
   for (let end = clock + ms; clock < end;) {
@@ -97,4 +97,12 @@ test('a view of two keeps both about its middle when near, the first in view whe
   assert.deepEqual(framed([[10, 10], [14, 12]], room), [12, 11]);
   assert.deepEqual(framed([[10, 10], [-90, 110]], room), [6, 16]);
   for (let d = 0; d < 20; d += 0.1) assert.ok(Math.abs(framed([[0, 0], [d + 0.1, 0]], room)[0] - framed([[0, 0], [d, 0]], room)[0]) <= 0.051);
+});
+
+test('a control that changes size under a flight from the fitted map lets nothing go', () => {
+  const st = Object.assign(map(), { fitted: true, redraw() {} });
+  cam.lookAt(st, [20, 30], 20, 200, 400);
+  cam.setCovered(st, [0, 0, 300, 0]);
+  run(2000);
+  assert.deepEqual(middle(st).map(v => Math.round(v * 100) / 100), [20, 30]);
 });

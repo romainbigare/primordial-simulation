@@ -2,7 +2,7 @@
 // rests, forages, drinks, and the straight legs of its creep. Every place is a function of the group's seed, the bout's number and the
 // ground read through the nav (walk-types.ts `Nav`).
 import { Body, Nav, V2 } from './walk-types';
-import { Layout, OPEN_LIQUID_M, Shore, bank, layoutsOf, shoreFrom } from './walk-layout';
+import { Layout, Shore, bank, layoutsOf, shoreFrom } from './walk-layout';
 import { unit } from '../seed';
 import { GroupSpec, LEG_S, rangeReachM } from './walk-spec';
 
@@ -46,7 +46,7 @@ export class Places {
 
   /** The members of the group along the bank `shore`. */
   bankOf(shore: Shore): Layout {
-    return bank(this.spec.size, this.spec.adultM, shore.heading, shore.at, (x, y) => this.nav.depthAt(x, y) >= OPEN_LIQUID_M);
+    return bank(this.spec.size, this.spec.adultM, shore.heading, shore.at, (x, y) => this.nav.pointDepth(x, y) > 0, this.nav.texelM);
   }
 
   /** Whether a group whose members stand up to `radius` m from `p` has open ground all about: `p` and points of rings of that circle. */
@@ -64,7 +64,7 @@ export class Places {
   /** The bank the group drinks at when the rings of its search start at angle `turn` rad (walk-layout.ts `shoreFrom`): one with open
    * ground inland of it that the group can walk to. */
   bankAt(turn: number): Shore | null {
-    return shoreFrom((x, y) => this.nav.depthAt(x, y), this.home, this.reach, this.spec.adultM, turn, p => this.inside(p), s => this.open(s.at) && this.inlandOf(s, this.layouts.about.radius) !== null);
+    return shoreFrom((x, y) => this.nav.texelDepth(x, y), this.home, this.reach, this.spec.adultM, turn, p => this.inside(p), s => this.open(s.at) && this.inlandOf(s, this.layouts.about.radius) !== null);
   }
 
   /** The point inland of the bank that a group whose members stand up to `radius` m from it grazes on from: the nearest of a few

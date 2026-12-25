@@ -26,7 +26,7 @@ installSound();
 $('play').onclick = togglePlay;
 $('reference-cancel').onclick = stopReference;
 $('reference-play').onclick = () => { $('reference-arrival').hidden = true; holds.drop('arrival'); };
-watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
+watchCovered([$('bar'), $('year'), document.querySelector<HTMLElement>('.world')!, $('panel-animals'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, page.world && landBox(page.world)));
 $('clearlayer').onclick = () => setLayer(null);
 /** Inspect's card, shown while its button is pressed: only then are the squares under the pointer and picked shown,

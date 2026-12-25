@@ -99,20 +99,18 @@ export class WalkNav implements Nav {
     return (1 + (BRUSH_FACTOR - 1) * t.under * (1 - beatenShare(t.wear))) / t.share;
   }
 
-  /** The depth of the liquid over the point, m: a pond's, a flood's or a river's (0 on dry ground, and where the walk's
-   * tile is not made yet). */
   known(x: number, y: number): boolean { return this.ground.texelOf(x, y) !== null; }
 
   onKept<T>(f: () => T): T { return this.ground.onKept(f); }
 
-  /** A kept navigation texel's actual liquid and cover, or null when ground is unread or outside the map.
-   * It never requests a tile. Call for a motion key or event, not for every visible frame. */
+  /** The liquid at a point where a body is, and the texel's height and cover, or null when ground is unread or outside the
+   * map. It never requests a tile. Call for a motion key or event, not for every visible frame. */
   observeAt(x: number, y: number): WalkObservation | null {
     void this.version;
     return this.ground.onKept(() => {
       const t = this.ground.texelOf(x, y);
       if (!t) return null;
-      const liquid = this.ground.liquidOf(t.lie, t.i, t.j, x, y);
+      const liquid = this.ground.pointLiquid(x, y);
       const field = this.world.field();
       return {
         height: t.lie.h[t.j * this.world.tileSide + t.i], ...liquid,
@@ -122,7 +120,13 @@ export class WalkNav implements Nav {
     });
   }
 
-  depthAt(x: number, y: number): number { return this.ground.liquidAt(x, y).depth; }
+  get texelM(): number { return this.world.texelM; }
+
+  /** The depth of the liquid a way meets in the texel that holds the point, m. */
+  texelDepth(x: number, y: number): number { return this.ground.texelLiquid(x, y).depth; }
+
+  /** The depth of the liquid at the point itself, m: what a body there stands in. */
+  pointDepth(x: number, y: number): number { return this.ground.pointLiquid(x, y).depth; }
 
   wall(b: Body, x: number, y: number): boolean { return this.nodeAt(b, x, y).share <= 0; }
 

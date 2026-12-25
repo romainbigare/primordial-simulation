@@ -8,7 +8,7 @@ import { navWorld as world, hare, deer } from './kit.mjs';
 test('a river deeper than a body stands is a wall to the small and not to the tall', () => {
   // 5 m³/s: the thread is 0.86 m deep and the water 24 m wide.
   const nav = world(5);
-  assert.ok(nav.depthAt(1000, 500) > 0.7);
+  assert.ok(nav.texelDepth(1000, 500) > 0.7);
   assert.equal(nav.wall(hare, 1000, 500), true);
   assert.equal(nav.wall(deer, 1000, 500), false);
   assert.ok(nav.speedShare(deer, 1000, 500) < 1);
@@ -17,7 +17,7 @@ test('a river deeper than a body stands is a wall to the small and not to the ta
 
 test('a channel narrower than a stride is stepped over', () => {
   const nav = world(0.001);
-  assert.ok(nav.depthAt(1000, 500) > 0);
+  assert.ok(nav.texelDepth(1000, 500) > 0);
   assert.equal(nav.wall(deer, 1000, 500), false);
   assert.equal(nav.speedShare(deer, 1000, 500), 1);
 });
@@ -47,4 +47,24 @@ test('the ways the search finds are those it found before it shared its core wit
   const nav = world(5, 128, 0, { height, under: (x, y) => 0.4 + 0.3 * Math.sin(x / 90 + y / 70) });
   const ways = [[deer, [300, 300], [1700, 700]], [deer, [400, 1000], [1600, 1900]], [hare, [200, 1800], [1800, 200]], [hare, [900, 900], [1100, 1000]], [deer, [1500, 300], [500, 1700]], [deer, [100, 100], [1900, 1900]]].map(([b, from, to]) => nav.path(b, from, to, 200));
   assert.equal(createHash('sha1').update(JSON.stringify(ways)).digest('hex'), '4dc36656edbd808500c020af604bdcc4336c8981');
+});
+
+test('the texel answers for the way, the point for the body: a narrow river fills its texels and only half its width about its line', () => {
+  // 0.01 m³/s: a river under 4 m wide in texels of 7.8 m, its line at x = 1001 m.
+  const nav = world(0.01, undefined, 0, { line: 1001 }), width = nav.observeAt(1001, 500).width;
+  assert.ok(width < nav.texelM / 2, `${width} m`);
+  const beside = 1001 + width;
+  assert.ok(nav.texelDepth(beside, 500) > 0, 'a way through the texel meets the river');
+  assert.equal(nav.pointDepth(beside, 500), 0, 'and a body a width off its line stands dry');
+  assert.ok(nav.pointDepth(1001 + width / 4, 500) > 0 && nav.pointDepth(1001 - width / 4, 500) > 0, 'on either side of the line');
+});
+
+test('where a small channel joins, a texel names it, and a point in that texel still finds the wider river about it', () => {
+  // The line at x = 1001 m; the texel that holds the point names a stream of another sample, whose line lies a little off.
+  const nav = world(0.01, undefined, 0, { line: 1001 }), w = nav.ground.world, lie = w.tile(), flow = w.flowAt;
+  w.flowAt = k => (k % w.across === 10 ? 1e-6 : flow(k));
+  const o = Math.floor(500 / w.texelM) * w.tileSide + Math.floor(1002 / w.texelM);
+  lie.code[o] += 2;
+  lie.sd[o] = -2;
+  assert.ok(nav.pointDepth(1002, 500) > 0);
 });

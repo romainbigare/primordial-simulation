@@ -21,8 +21,11 @@ const HERD_SPACING_LENGTHS = [2, 5], HERD_REST_LENGTHS = 1.5, PACK_SPACING_LENGT
 const FOLLOW_BY = 4;
 /** The radius of the disc of unit area, and the golden angle, rad. */
 const UNIT_DISC_RADIUS = 0.5641896, GOLDEN_ANGLE = 2.399963;
-/** The lengths between members standing along the bank, the most lanes a row holds, and the most steps a member takes back from the water. */
-const BANK_SPACING_LENGTHS = 1.4, BANK_LANES_MOST = 40, BANK_BACK_STEPS = 30;
+/** The lengths between members standing along the bank, and the most lanes a row holds. */
+const BANK_SPACING_LENGTHS = 1.4, BANK_LANES_MOST = 40;
+/** How far a lane at a bank looks for its water's edge (the farther of so many body lengths and so many texels), the step
+ * it looks by, m, and how close to the edge it stands: a body's length over `BANK_EDGE_SHARE`. */
+const BANK_REACH_LENGTHS = 30, BANK_REACH_TEXELS = 2, BANK_STEP_M = 0.5, BANK_EDGE_SHARE = 8;
 
 /** A cell of the grid of places is this much wider than the reach asked about, so rounding loses no member at its edge. */
 const CELL_SLACK = 1.01;
@@ -84,24 +87,31 @@ export function layoutsOf(company: Company, size: number, lengthM: number, seed:
 
 /** The members of a group at a bank `at`, the water `heading` from it: the first `BANK_LANES_MOST` side by side at the water's edge, the
  * others behind (away from the water), in lanes `BANK_SPACING_LENGTHS` lengths apart. A lane's edge is its own, as the bank does not run
- * square to the heading: from the bank's line it goes back while wet (`wet`), else on toward the water while dry, a length at a time (a
- * lane that meets no water stays in line). A member behind whose place is wet steps back till it is dry. */
-export function bank(size: number, lengthM: number, heading: number, at: V2, wet: (x: number, y: number) => boolean): Layout {
+ * square to the heading: the first of its places, back from the bank's line or on toward the water, whose mouth alone (half a length
+ * ahead) is at water (`wet`, asked of the point); a lane that meets no water stays in line. A member behind whose place is wet steps back till it is
+ * dry. Each walk goes `BANK_REACH_LENGTHS` lengths at most, `BANK_REACH_TEXELS` texels of `texelM` m where that is farther: the bank's
+ * line is found by texels, which show water well beyond its edge. */
+export function bank(size: number, lengthM: number, heading: number, at: V2, wet: (x: number, y: number) => boolean, texelM: number): Layout {
   const lanes = Math.min(size, BANK_LANES_MOST), gap = BANK_SPACING_LENGTHS * lengthM, along: V2 = [-Math.sin(heading), Math.cos(heading)], back: V2 = [-Math.cos(heading), -Math.sin(heading)];
+  const reach = Math.max(BANK_REACH_LENGTHS * lengthM, BANK_REACH_TEXELS * texelM), fine = lengthM / BANK_EDGE_SHARE;
   const place = (lane: number, behind: number): V2 => [along[0] * lane * gap + back[0] * behind, along[1] * lane * gap + back[1] * behind];
   const wetAt = (lane: number, behind: number): boolean => { const [x, y] = place(lane, behind); return wet(at[0] + x, at[1] + y); };
   const edgeOf = (lane: number): number => {
-    const inWater = wetAt(lane, 0), step = inWater ? lengthM : -lengthM;
+    // (At the water with its mouth, or in it: a body that straddles a narrow channel is in it, not past it.)
+    const touches = (behind: number): boolean => wetAt(lane, behind - lengthM / 2) || wetAt(lane, behind);
+    const inWater = touches(0), step = inWater ? BANK_STEP_M : -BANK_STEP_M;
     let behind = 0;
-    for (let k = 0; k < BANK_BACK_STEPS; k++, behind += step) {
-      if (inWater ? !wetAt(lane, behind) : wetAt(lane, behind + step)) return behind;
-    }
-    return inWater ? behind : 0;
+    while (Math.abs(behind) < reach && touches(behind) === inWater) behind += step;
+    if (touches(behind) === inWater) return inWater ? behind : 0;
+    // (Between a place that touches water and a dry one: the one that touches, once they are close.)
+    let atWater = inWater ? behind - step : behind, dry = inWater ? behind : behind - step;
+    while (Math.abs(dry - atWater) > fine) { const mid = (atWater + dry) / 2; if (touches(mid)) atWater = mid; else dry = mid; }
+    return atWater;
   };
-  return placed(gap * (Math.max(lanes, Math.ceil(size / lanes)) + BANK_BACK_STEPS), size, i => {
-    const lane = (i % lanes) - (lanes - 1) / 2, row = Math.floor(i / lanes);
-    let behind = edgeOf(lane) + row * gap;
-    for (let k = 0; k < BANK_BACK_STEPS && wetAt(lane, behind); k++) behind += lengthM;
+  return placed(gap * Math.max(lanes, Math.ceil(size / lanes)) + reach, size, i => {
+    const lane = (i % lanes) - (lanes - 1) / 2, row = Math.floor(i / lanes), edge = edgeOf(lane);
+    let behind = edge + row * gap;
+    while (behind < edge + row * gap + reach && wetAt(lane, behind)) behind += lengthM;
     return place(lane, behind);
   });
 }
@@ -119,8 +129,8 @@ export interface Shore { at: V2; heading: number }
 /** The bank a group at `home` drinks at, if open liquid lies within `reach` m: the first point of the nearest ring (the rings start at
  * angle `turn`) that is open liquid and `allowed`, backed off to dry ground in steps of half a body length of `lengthM` m, and that
  * `accept` takes; none where there is none. The one rule for where a group drinks: its bouts and the trails to its banks read it. */
-export function shoreFrom(depthAt: (x: number, y: number) => number, home: V2, reach: number, lengthM: number, turn: number, allowed: (p: V2) => boolean, accept: (shore: Shore) => boolean): Shore | null {
-  const step = Math.max(lengthM / 2, 0.25), open = (x: number, y: number) => depthAt(x, y) >= OPEN_LIQUID_M;
+export function shoreFrom(texelDepth: (x: number, y: number) => number, home: V2, reach: number, lengthM: number, turn: number, allowed: (p: V2) => boolean, accept: (shore: Shore) => boolean): Shore | null {
+  const step = Math.max(lengthM / 2, 0.25), open = (x: number, y: number) => texelDepth(x, y) >= OPEN_LIQUID_M;
   for (let r = SHORE_FIRST_M; r <= reach; r *= SHORE_GROWTH) {
     for (let a = 0; a < SHORE_ANGLES; a++) {
       const heading = turn + (2 * Math.PI * a) / SHORE_ANGLES, dir: V2 = [Math.cos(heading), Math.sin(heading)], wet: V2 = [home[0] + dir[0] * r, home[1] + dir[1] * r];

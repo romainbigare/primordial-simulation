@@ -9,7 +9,7 @@ export const UNRECORDED = { inFrame: (_name, f) => f(), calling: () => 0, called
 export const ANIMALS = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8'));
 export const BAKED = ANIMALS.entries.map(e => [e.name, e.length_m]);
 /** A map with no ground known: no wall anywhere (the walk's `Nav`, walk-types.ts). */
-const OPEN_NAV = { squares: [64, 64], version: 0, changes: 0, known: () => true, onKept: f => f(), depthAt: () => 0, canopyAt: () => 0, wall: () => false, speedShare: () => 1, path: (_b, from, to) => [from, to], clear: () => true, shot: () => null };
+const OPEN_NAV = { squares: [64, 64], version: 0, changes: 0, known: () => true, onKept: f => f(), texelM: 8, texelDepth: () => 0, pointDepth: () => 0, canopyAt: () => 0, wall: () => false, speedShare: () => 1, path: (_b, from, to) => [from, to], clear: () => true, shot: () => null };
 const WALK = new Function('ANIMALS', `${['layout', 'data', 'fields', 'earth', 'between', 'gear-law', 'map-camera', 'live-lod', 'animal-form', 'kills', 'walk/walk-types', 'seed', 'walk/walk-budget', 'walk/walk-kinds', 'walk/walk-layout', 'walk/walk-census', 'month-stage', 'herds', 'herd-cells', 'walk/walk-route', 'walk/walk-track', 'walk/walk-return', 'walk/walk-spec', 'walk/walk-day', 'walk/walk-places', 'walk/walk-bouts', 'walk/walk-gait', 'walk/walk-idle', 'walk/walk-observe', 'walk/walk-group', 'walk/walk-meal', 'walk/walk-chase', 'walk/walk-chases', 'way-index', 'walk/walk-holes', 'walk/walk-reach', 'walk/walk-homes', 'walk/walk-lots', 'walk/walk-seek', 'walk/walk-sight', 'walk/walk-lattice', 'walk/walk-trail-lines', 'walk/walk-trails', 'walk/walk-timetable', 'herd-places'].map(plain).join('\n')}\nreturn { Day, HERD_CELL, HERD_SLOT, HERD_CELL_WORDS, HERD_SLOT_WORDS, layoutsOf, bank, drawnKind, lotOf, WayIndex, wanderAt, WANDER_SLOT_S, strideM, slowWalkMs, wholeStrideM, forageGait, stepOf, GRAVITY, herdsOfSquare, boutSOf, marksOfSquare, coarseHerds, cellsOfSquares, CellStore, TakerCells, slotRows, indexOf, readTakers, sameHerds, herdAt, bodiesOf, pickOf, pickOfSlot, herdSize, groupOf, browseShare, drinksADay, forageShare, canMove, keptShare, planChase, chargeM, eaterPlace, VIEW_SOUTH, Chases, seekHunt, seekHerd, seekDrink, Timetables, firstGroupOf, homeTry, HOME_TRIES, STALK_MOST_S, Holes, inShape, standing, victimsIn };`);
 /** The walk's modules as the page holds them. `herdsOf`: the herds of every square of a map `w` x `h`; `boutAt`: the bout of group `g` that holds `t`, as its walk to its ground (activity -1), then what it is, with when it starts and ends. */
 export const walkOf = () => {
@@ -44,13 +44,13 @@ const SIDE = 256, CELL = 2000, TEXEL = CELL / SIDE, SAMPLE = 125, ACROSS = CELL 
 const LAWS = { channel_width: 7.2, channel_width_exp: 0.5, channel_depth: 0.3, channel_depth_exp: 0.4, flood: 5, station: 0.26 };
 /** One square of 2 km on the walk's ground: level, or rising `rise` (rise over run) to the east, or of the heights `height(x, y)` m; its undergrowth
  * `under(x, y)` closes; a river along x = 1000 m from the top to row `until` of texels, carrying `q` m³/s. */
-export function navWorld(q = 0, until = SIDE, rise = 0, { under = () => 0, height = null } = {}) {
+export function navWorld(q = 0, until = SIDE, rise = 0, { under = () => 0, height = null, line = 1000 } = {}) {
   const n = SIDE * SIDE, lie = { x: 0, y: 0, texel: TEXEL, h: new Float32Array(n), sd: new Float32Array(n).fill(6e4), code: new Uint16Array(n), pond: new Int16Array(n).fill(-1) };
   const own = t => Math.floor((t + 0.5) * (TEXEL / SAMPLE));
   for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) lie.h[j * SIDE + i] = height ? height((i + 0.5) * TEXEL, (j + 0.5) * TEXEL) : rise * (i + 0.5) * TEXEL;
   for (let j = 0; j < until; j++) for (let i = 0; i < SIDE; i++) {
     const o = j * SIDE + i;
-    lie.sd[o] = (i + 0.5) * TEXEL - 1000;
+    lie.sd[o] = (i + 0.5) * TEXEL - line;
     lie.code[o] = 1 + (8 - own(i) + STEP_MOST) + (2 * STEP_MOST + 1) * STEP_MOST;
   }
   return new NAV.WalkNav({

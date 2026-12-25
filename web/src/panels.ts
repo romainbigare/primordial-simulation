@@ -80,18 +80,20 @@ export class Panels {
 const EDGES = ['top', 'right', 'bottom', 'left'];
 
 /** Tell `covered` how far the controls `els` cover each edge of the window (css px: top, right, bottom, left), now and
- * whenever one changes size, shows or hides. Each control names the edge it stands at in its css `--covers`. */
+ * whenever one changes size, shows or hides, a sheet that opens or closes (its class, then its slide's end) included. Each
+ * control names the edge it stands at in its css `--covers`; one not visible covers nothing. */
 export function watchCovered(els: HTMLElement[], covered: (edges: [number, number, number, number]) => void): void {
   const measure = () => {
     const edges: [number, number, number, number] = [0, 0, 0, 0];
     for (const el of els) {
-      const r = el.getBoundingClientRect(), k = EDGES.indexOf(getComputedStyle(el).getPropertyValue('--covers').trim());
-      if (!r.width || !r.height || k < 0) continue;
+      const r = el.getBoundingClientRect(), style = getComputedStyle(el), k = EDGES.indexOf(style.getPropertyValue('--covers').trim());
+      if (!r.width || !r.height || k < 0 || style.visibility === 'hidden') continue;
       edges[k] = Math.max(edges[k], [r.bottom, innerWidth - r.left, innerHeight - r.top, r.right][k]);
     }
     covered(edges);
   };
   const watch = new ResizeObserver(measure);
-  els.forEach(el => watch.observe(el));
+  const turned = new MutationObserver(measure);
+  els.forEach(el => { watch.observe(el); turned.observe(el, { attributes: true, attributeFilter: ['class'] }); el.addEventListener('transitionend', measure); });
   addEventListener('resize', measure);
 }

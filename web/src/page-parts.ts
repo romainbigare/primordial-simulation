@@ -266,20 +266,19 @@ function drawExplore(): void {
 }
 /** The share of the view the places the Animals panel flies to may span. */
 const PLACES_SPAN = 0.8;
-/** The Animals panel: it flies the map to a herd or what a button found, in the middle of the map's part above the panel on a phone, and
- * stays with it. Of two places (a hunter and its prey) the first is kept in that part, the view's lag behind it at its fastest counted. */
+/** The Animals panel: it flies the map to a herd or what a button found, in the middle of the part of the map the controls leave free,
+ * and stays with it. Of two places (a hunter and its prey) the first is kept in that part, the view's lag behind it at its fastest counted. */
 export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, walkSource, (where, wide, leastPerM = 0, fastMs = 0) => {
   if (!page.world || !where()) return;
-  const cellM = page.world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
-  const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;
-  const perM = Math.min(Math.max(Math.min(mapBox.clientWidth, bottom) * FIND_SHARE / wide, leastPerM), MOST_PX_PER_M);
-  const half = (span: number) => Math.max(PLACES_SPAN * span / 2 / perM - fastMs * FOLLOW_MS / 1000, 0), room: [number, number] = [half(mapBox.clientWidth), half(bottom)];
+  const cellM = page.world.meta.cell_m, free = map.freePart();
+  const perM = Math.min(Math.max(Math.min(free.w, free.h) * FIND_SHARE / wide, leastPerM), MOST_PX_PER_M);
+  const half = (span: number) => Math.max(PLACES_SPAN * span / 2 / perM - fastMs * FOLLOW_MS / 1000, 0), room: [number, number] = [half(free.w), half(free.h)];
   map.lookAt(() => {
     const points = where();
     if (!points) return null;
     const [x, y] = framed(points, room);
     return [x / cellM, y / cellM];
-  }, cellM * perM, mapBox.clientWidth / 2, bottom / 2);
+  }, cellM * perM, free.x + free.w / 2, free.y + free.h / 2);
 }, () => map.redraw(), () => gear.set(0));
 map.tapped = (x, y) => {
   const tap = map.live.tapAt(x, y), herd = tap?.kind === 'sign' ? signs.herdOf(tap.id) : null;
