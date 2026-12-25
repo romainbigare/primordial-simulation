@@ -171,13 +171,13 @@ P0, A1, A2, A3, B1 to B6, C1, C2, D1 and D1b are merged; their sections are dele
 
 ---
 
-### D2. Eaters of the dead (Rust, laws, built, left out for now by the owner)
+### D2. Eaters of the dead (Rust, laws, tried, left out for now by the owner)
 
 **The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
 month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
 pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
 
-**What the runs say** (branch `wip/animals-d1b-d2`, not merged; 36 runs of 60 years each, seeds 1 to 12, three starts a seed).
+**What the runs say** (the code is not kept; 36 runs of 60 years each, seeds 1 to 12, three starts a seed).
 
 | | Before D1b | With D1b (merged) | D1b and D2 | D2's part by chance alone |
 |---|---|---|---|---|
