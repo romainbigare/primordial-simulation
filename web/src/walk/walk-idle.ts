@@ -19,7 +19,9 @@ const RAMP_SLOTS = 2;
 /** A step shorter than this many hip heights is no step (a stride that short is a shuffle of the legs): the body glides to the next point standing. */
 const STEP_LEAST_HIPS = 0.3;
 /** The share of the distance kept that a wander moves away to (neighbours' own wander is not where this reads it), and the passes of the move. */
-const KEEP_MARGIN = 1.3, PUSH_PASSES = 2;
+export const KEEP_MARGIN = 1.3;
+/** The passes of that move. */
+const PUSH_PASSES = 2;
 /** How many slots back a body looks for the last step whose way it still faces. */
 const FACE_LOOKBACK = 4;
 /** The stream of draws a wander reads (seed.ts), and what the draws of a member and of a bout are mixed by. */
@@ -43,15 +45,29 @@ export interface WanderLeg { p0: V2; v: V2; t0: number; t1: number; heading: num
 const blend = (a: number, b: number, x: number): number => a + (b - a) * x;
 const cubic = (x: number): number => x * x * (3 - 2 * x);
 
-/** The noise (-1..1 each way) at lattice point `j` for axis `axis` of the wander `w`. */
-const lattice = (w: Wander, j: number, axis: number): number => 2 * unit(w.seed ^ Math.imul(w.salt, MIX_BOUT), j, WANDER_STREAM + axis) - 1;
+/** The noise (-1..1 each way) at lattice point `j` for axis `axis` of the field of `seed` and `salt`. */
+const lattice = (seed: number, salt: number, j: number, axis: number): number => 2 * unit(seed ^ Math.imul(salt, MIX_BOUT), j, WANDER_STREAM + axis) - 1;
+
+/** The smooth random field a body strays by, `at` cells along it: a point of the unit disc, a function of the seed, the salt and `at` alone. */
+export function driftAt(seed: number, salt: number, at: number): V2 {
+  const j = Math.floor(at), e = cubic(at - j);
+  let [x, y] = [blend(lattice(seed, salt, j, 0), lattice(seed, salt, j + 1, 0), e), blend(lattice(seed, salt, j, 1), lattice(seed, salt, j + 1, 1), e)];
+  const long = Math.hypot(x, y);
+  if (long > 1) { x /= long; y /= long; }
+  return [x, y];
+}
+
+/** How far the body at `p` moves away from a neighbour at `q` to keep `keepM` m clear: the whole of what the gap lacks where the neighbour
+ * stays, half of it where the neighbour moves aside too. */
+export function shove(p: V2, q: V2, keepM: number, stays: boolean): V2 {
+  const dx = p[0] - q[0], dy = p[1] - q[1], d = Math.hypot(dx, dy), gap = (keepM - d) * (stays ? 1 : 0.5);
+  if (gap <= 0) return [0, 0];
+  return d > 1e-6 ? [(gap * dx) / d, (gap * dy) / d] : [gap, 0];
+}
 
 /** Slot point `k` of `n` slots, m: the place at the ends, else the place and the noise there (held to the disc), by `free` where the ground there is open to the body. */
 function pointOf(w: Wander, k: number, n: number, free: (x: number, y: number) => boolean): V2 {
-  const ramp = cubic(Math.min(1, k / RAMP_SLOTS, (n - k) / RAMP_SLOTS)), at = k * NOISE_STEP, j = Math.floor(at), e = cubic(at - j);
-  let [x, y] = [blend(lattice(w, j, 0), lattice(w, j + 1, 0), e), blend(lattice(w, j, 1), lattice(w, j + 1, 1), e)];
-  const long = Math.hypot(x, y);
-  if (long > 1) { x /= long; y /= long; }
+  const ramp = cubic(Math.min(1, k / RAMP_SLOTS, (n - k) / RAMP_SLOTS)), [x, y] = driftAt(w.seed, w.salt, k * NOISE_STEP);
   let [px, py] = [x * w.rangeM, y * w.rangeM];
   if (ramp > 0 && w.crowd.length > 0) {
     // (Moved from each neighbour that stands nearer than the distance kept, as far as the gap lacks, or half of it where the neighbour moves aside too; then
@@ -59,9 +75,8 @@ function pointOf(w: Wander, k: number, n: number, free: (x: number, y: number) =
     const t = w.t0 + k * WANDER_SLOT_S, keep = KEEP_MARGIN * w.keepM;
     for (let pass = 0; pass < PUSH_PASSES; pass++) {
       for (const nb of w.crowd) {
-        const q = nb.at(t), [dx, dy] = [w.place[0] + px * ramp - q[0], w.place[1] + py * ramp - q[1]], d = Math.hypot(dx, dy), gap = (keep - d) * (nb.stays ? 1 : 0.5);
-        if (gap <= 0) continue;
-        [px, py] = d > 1e-6 ? [px + (gap * dx) / (d * ramp), py + (gap * dy) / (d * ramp)] : [px + gap / ramp, py];
+        const [ax, ay] = shove([w.place[0] + px * ramp, w.place[1] + py * ramp], nb.at(t), keep, nb.stays);
+        px += ax / ramp; py += ay / ramp;
       }
     }
   }

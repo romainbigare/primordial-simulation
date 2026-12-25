@@ -241,7 +241,7 @@ test('after a census only the members in a change are told their keys again by t
 test('a member keeps clear of the same neighbours, in the same order, as a look at its whole group finds: herds of 5, 50 and 300', () => {
   for (const size of [5, 50, 300]) {
     for (const seed of [[3, 4], [90, 7]]) {
-      const { about, rest } = walk.layoutsOf(1, size, 1.5, seed, 0.4), shore = walk.bank(size, 1.5, 0.3, [100, 100], (x, y) => x + y > 210, 8);
+      const { about, rest } = walk.layoutsOf(1, size, 1.5, seed, 0.4), shore = walk.bank(size, 1.5, 0.3, [100, 100], (x, y) => x + y > 210, 8, { turn: i => 0.1 * (i % 7) - 0.3, gap: i => 1.1 + 0.2 * (i % 5) });
       for (const layout of [about, rest, shore]) {
         for (const reach of [4.5, 7.5]) {
           for (let i = 0; i < size; i += 3) {
@@ -255,15 +255,16 @@ test('a member keeps clear of the same neighbours, in the same order, as a look 
   }
 });
 
-test('each lane at a bank stands with its mouth at the water and its body dry: from far off, from in it, and astride a narrow channel', () => {
+test('each lane at a bank stands with its mouth, the way it faces, at the water and its body dry: from far off, from in it, and astride a narrow channel', () => {
   // The water heading is east: water lies from x = x0 to x1, the bank's line at x = 100.
   for (const [x0, x1] of [[108, 140], [90, 140], [99.4, 100.2]]) {
     const wet = x => x > x0 && x < x1, L = 1.5;
-    const layout = walk.bank(6, L, 0, [100, 100], x => wet(x), 8);
+    const turn = i => 0.26 * i - 0.65, layout = walk.bank(6, L, 0, [100, 100], x => wet(x), 8, { turn, gap: () => 1.5 });
     for (let i = 0; i < 6; i++) {
-      const x = 100 + layout.at(i)[0];
+      const x = 100 + layout.at(i)[0], mouth = x + (L / 2) * Math.cos(layout.turn(i));
+      assert.equal(layout.turn(i), turn(i));
       assert.ok(!wet(x) && x < x0 + 0.01, `body dry, this side of the water ${x0}: at ${x}`);
-      assert.ok(wet(x + L / 2), `mouth in it ${x0}: at ${x}`);
+      assert.ok(wet(mouth), `mouth in it ${x0}: at ${x}`);
     }
   }
 });

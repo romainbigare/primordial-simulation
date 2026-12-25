@@ -6,7 +6,9 @@
 // is walk-day.ts, the ground of the bouts walk-places.ts.
 import { Activity, Body, Nav, V2 } from './walk-types';
 import { Company, KindOf, canMove, drinksADay, foragePace, forageShare } from './walk-kinds';
-import { Layout, Shore, layoutsOf, regroupM } from './walk-layout';
+import { Layout, Shore, layoutsOf, regroupM, withTurns } from './walk-layout';
+import { Stance, lengthShareOf, turnOf } from './walk-stance';
+import { Forage } from './walk-forage';
 import { unit } from '../seed';
 import { Day, WINDOWS_SHARE } from './walk-day';
 import { Creep, PATH_BUDGET_MS, Places, TAU } from './walk-places';
@@ -28,14 +30,14 @@ const STAND_DEPTH = 2;
 
 /** A way of straight legs: its points and the length at each. */
 export interface Way { points: V2[]; at: number[]; length: number }
-/** Where members stand at a bout's end, and which way they face. */
+/** Where members stand at a bout's end, the group's way there and, by the layout, how far each is turned from it. */
 export interface Place { at: V2; layout: Layout; heading: number }
 /** What a bout is apart from the walk to it: its activity, the key of the place it rests at (its block of the day), where the walk ends
- * and how the members stand there, which way they face, the creep (a forage, and a drink after its stand), when the creep begins, s into
+ * and how the members stand there, the group's way, the creep (a forage, and a drink after its stand) and how its members walk it, when the creep begins, s into
  * the bout, and where and how the bout ends. A drink: how long the stand takes, the regroup after it, the layout after. */
 interface Main {
-  activity: Activity; key: number; enter: V2; layout: Layout; heading: number; track: Creep | null; trackLocal: number; exit: Place;
-  drink: { heading: number; regroupS: number; after: Layout; inland: V2 } | null;
+  activity: Activity; key: number; enter: V2; layout: Layout; heading: number; track: Creep | null; forage: Forage | null; trackLocal: number; exit: Place;
+  drink: { regroupS: number; after: Layout; inland: V2 } | null;
 }
 /** A bout planned: its number, when it starts, its main, the place the bout before ended at, the walk between them, how long that takes
  * the first member and the last. */
@@ -94,24 +96,36 @@ export class Bouts {
     return main;
   }
 
-  /** A rest at `there`: the members lie or stand as they did, in the rest layout. */
+  /** `layout` with each member turned as it stands in bout `n`. */
+  private stances(layout: Layout, n: number, stand: Stance): Layout {
+    const { seed, ranks } = this.spec;
+    return withTurns(layout, i => turnOf(seed[0], ranks[0] + i, n, stand));
+  }
+
+  /** A rest at `there`: the members lie or stand each its own way, in the rest layout. */
   private restMain(n: number, key: number, there: V2): Main {
-    const heading = this.day.draw(n, 99) * TAU, layout = this.places.layouts.rest;
-    return { activity: Activity.Rest, key, enter: there, layout, heading, track: null, trackLocal: this.boutS, exit: { at: there, layout, heading }, drink: null };
+    const heading = this.day.draw(n, 99) * TAU, layout = this.stances(this.places.layouts.rest, n, Stance.Rest);
+    return { activity: Activity.Rest, key, enter: there, layout, heading, track: null, forage: null, trackLocal: this.boutS, exit: { at: there, layout, heading }, drink: null };
   }
 
   /** A forage from `start` (or, with a `shore`, a drink at the bank first and the walk inland to `start` after it), the creep as long as
    * the bout leaves after the walk, the drink and the regroup. */
   private trackMain(n: number, key: number, activity: Activity, shore: Shore | null, start: V2): Main {
     const sp = this.spec, kind = this.kind(), about = this.places.layouts.about, speed = sp.walkMs > 0 ? Math.max(kind.walkMs, 0) : 0;
-    const creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S, bankLayout = shore ? this.places.bankOf(shore) : about;
+    const creepM = Math.min(foragePace(kind), sp.stepDuty * speed) * LEG_S, bankLayout = shore ? this.places.bankOf(shore, n) : this.stances(about, n, Stance.Graze);
     const drinkS = activity === Activity.Drink ? Math.min(DRINK_1KG_S * Math.pow(Math.max(sp.adultKg, 1e-6), BOUT_EXP), DRINK_MOST_SHARE * this.boutS) : 0;
     const regroupS = shore ? (regroupM(bankLayout, about) + Math.hypot(start[0] - shore.at[0], start[1] - shore.at[1])) / (REGROUP_SHARE * Math.max(speed, 1e-3)) : 0;
     const trackLocal = TRAVEL_MOST_SHARE * this.boutS + drinkS + regroupS, legs = Math.max(0, Math.floor((this.boutS - trackLocal) / LEG_S)), track = this.places.creep(n, start, legs, creepM, speed);
+    const forage = new Forage(sp, track, about, n, this.places.openAt);
+    // (Each member faces at the bout's end the way of its own last step, else as it stood before the first.)
+    const left = withTurns(about, i => {
+      const rank = sp.ranks[0] + i, before = track.heading + turnOf(sp.seed[0], rank, n, Stance.Graze);
+      return forage.lastWay(i, sp.standM * lengthShareOf(sp.seed[0], rank), before) - track.heading;
+    });
     return {
-      activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading: shore ? shore.heading : track.heading, track, trackLocal,
-      exit: { at: track.points[track.points.length - 1], layout: about, heading: track.heading },
-      drink: shore ? { heading: shore.heading, regroupS, after: about, inland: start } : null,
+      activity, key, enter: shore ? shore.at : start, layout: bankLayout, heading: shore ? shore.heading : track.heading, track, forage, trackLocal,
+      exit: { at: track.points[track.points.length - 1], layout: left, heading: track.heading },
+      drink: shore ? { regroupS, after: about, inland: start } : null,
     };
   }
 
