@@ -28,7 +28,7 @@ test('members of a resting, a drinking and a grazing group face different ways',
   assert.ok(facings(g, rest.start + rest.travelS + 30) >= 5, 'at rest');
   const drink = planOf(g, DRINK), at = drink.start + drink.travelS + 5;
   const off = ranks(g).map(r => turn(g.keyOf(r, at).heading, drink.main.heading));
-  assert.ok(facings(g, at) >= 2 && Math.max(...off) > 0.4 && Math.max(...off) <= 0.65 + 1e-9, `at the water, at most ${Math.max(...off)} rad off`);
+  assert.ok(facings(g, at) >= 2 && Math.max(...off) > 0.4 && Math.max(...off) <= 0.85 + 1e-9, `at the water, at most ${Math.max(...off)} rad off`);
   const graze = foraging(g), from = graze.start + graze.main.trackLocal;
   assert.ok(facings(g, from - 30) >= 4, 'grazing before the creep');
   assert.ok([200, 300, 400].some(s => facings(g, from + s) >= 3), 'creeping');

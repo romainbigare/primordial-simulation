@@ -1,8 +1,8 @@
 // How a group's members stand about its middle: a herd grazes spread out and rests close, a pack keeps close, a body alone stands on
-// the middle, a group at the water stands along the bank. A member's offset is a function of its rank alone, so it never moves as the
-// count changes. The members of a group follow each other by fours: of every four, the first leads and the others stand within a few
-// lengths of it (a mother and her young, a pair at a time), so a body born stands up beside a member that is there. No two places are
-// nearer than a body's length, however a body is turned (walk-stance.ts).
+// the middle, a group at the water stands along the bank. A member's offset is a function of its rank and of the size of a full
+// group, so it never moves as members come and go. The members of a group follow each other by fours: of every four, the first leads
+// and the others stand within a few lengths of it (a mother and her young, a pair at a time), so a body born stands up beside a member
+// that is there. No two places are nearer than a body's length, however a body is turned (walk-stance.ts).
 import { unit } from '../seed';
 import { shove } from './walk-idle';
 import { Company } from './walk-kinds';

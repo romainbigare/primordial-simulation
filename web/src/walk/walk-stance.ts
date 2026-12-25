@@ -10,11 +10,10 @@ const REST_TURN_MOST = 2.4;
 /** The most a grazer that has not stepped yet stands turned from the group's way, rad. */
 const GRAZE_TURN_MOST = 2;
 /** The most a drinker stands turned from the way to the water, rad: enough that the 8 headings of the sprites show it. */
-const DRINK_TURN_MOST = 0.65;
+const DRINK_TURN_MOST = 0.85;
 /** The lengths from a lane at the water to the next, least and most: wider than a body turned `DRINK_TURN_MOST` reaches to its side. */
 const LANE_GAP_LENGTHS = [1.1, 1.9];
-/** A member's length is its age's times 1 and up to this share either way (the spread of adult body length of one sex is a
- * few in a hundred: McKellar and Hendry 2009). */
+/** A member's length is its age's times 1 and up to this share either way. */
 const LENGTH_SPREAD = 0.07;
 /** The streams of the draws (seed.ts `unit`). */
 const TURN_STREAM = 220, LANE_STREAM = 221, SIZE_STREAM = 222, STRIDE_STREAM = 223;
