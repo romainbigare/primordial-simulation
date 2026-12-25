@@ -21,7 +21,7 @@ export function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [numbe
 }
 
 /** A worker making tiles: whether it has been asked for a tile it has not answered, and the memory it said it holds. */
-export interface TileWorker { worker: Worker; ready: boolean; busy: boolean; memory: number }
+export interface TileWorker { worker: Worker; ready: boolean; busy: boolean; memory: number; threads: number }
 
 export class TileBuilds {
   /** The ground's version: how many times the world's samples were built anew and handed to the workers (`rebuild`); a

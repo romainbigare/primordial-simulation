@@ -152,7 +152,8 @@ workers only where a page is *cross-origin isolated*: it came with two headers, 
 page's service worker adds them, so a first visit loads the page twice before the world starts. The worker answers loads
 of the page alone, each asked of the server again, and keeps nothing: a new version shows at once. Where a page is not
 isolated the world runs on one thread, and the debug log's `session` line says why (`isolated`, `why_not_isolated`); its
-`perf` lines say how many threads the world runs on (`world_threads`), as the cost line of the World panel does. A page
+`perf` lines say how many threads the world runs on (`world_threads`), as the cost line of the World panel does, and how
+many make a ground tile (`ground_threads`). A page
 that is isolated loads nothing from another address that does not allow it: keep every file of the page beside it. The
 picture tool's own server sends the two headers.
 

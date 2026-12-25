@@ -86,6 +86,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
   },
   screens: map.screens, renderState: compact => ({ ...map.renderState(compact), walk_groups: walkSource.groupsHeld }), composed: () => map.composed, plates: () => map.gauges(),
   stats: () => page.live?.stats ?? null,
+  groundThreads: () => page.land?.tiles.threads() ?? null,
   resources: () => page.drawing?.resources(),
   gpu: () => page.drawing && { name: page.drawing.about() },
   snapshot: () => {

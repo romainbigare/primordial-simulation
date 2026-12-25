@@ -360,7 +360,8 @@ The history is the same on any number of threads and for any count of chunks (`c
 - **Results do not depend on who made them.** A loop puts each result in the place of its item; sums are then added on
   the leader, in the order of the items.
 - **The page and `ew` run the same pool.** In `ew` the helpers are the system's threads (`--threads`). In the page they
-  are Web Workers on the world's memory (`web/src/pool.ts`, `pool-helper.ts`; how many: `poolSize`). A page that may
+  are Web Workers on the memory of the worker that leads them (`web/src/pool.ts`, `pool-helper.ts`; how many:
+  `poolSize`). The world's worker leads one pool, and each ground's worker (8.4) leads one of its own. A page that may
   share no memory (`web/src/isolated.ts`) runs the same module with no helper.
 
 - The cells are cut into `Config::chunks` runs of neighbouring cells. Life's month runs one task per chunk; a chunk
@@ -368,6 +369,9 @@ The history is the same on any number of threads and for any count of chunks (`c
   an order fixed by the data, never by which thread ends first.
 - Flow's air step, its runoff and the parts of its cells, Change and the flames use the pool too.
 - The tape's recorder uses the same pool, and every sum is added in the order of the data.
+- A tile of the ground (`view::Ground`) uses the pool: the channels' lines it lacks are laid side by side, its field of
+  the channels is made band by band of rows, and its shore and planes row by row. Each texel is written by one thread,
+  from the lines in their order, so a tile is the same to the last bit (`view/tests/ground.rs`).
 
 ---
 
@@ -456,7 +460,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   messages between ticks; what says how the world runs (the gear, a hold) acts at once, every command that reads or
   changes the world waits in one queue till the job ends and then runs in the order asked, and frames are posted only
   between jobs (`web/src/worker.ts`). With nothing to do it sleeps till the next month comes due. One or two more
-  workers, each with its own core, make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
+  workers, each with its own core and the helpers of its own pool (7.4), make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
   a tile goes to the card whole. A touch screen has one worker and a plate reads the ground two depths coarser (`GROUND_STEP`: one tile
   serves 16 plates), so a zoom asks for the few tiles a worker makes in a level's time. A snapshot opens and steps on; "Save the world" writes one back.
 - **A tape:** the page also plays a run's `world.ewf.gz`; its map is drawn from its squares, with no ground tiles.

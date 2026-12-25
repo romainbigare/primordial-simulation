@@ -76,14 +76,14 @@ export class GroundTiles {
   get navEdits(): number { return this.nav.edits; }
 
   /** `version`: the version of the world's samples `ground` is made of. */
-  constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (affected: ((tile: PlateAt) => boolean) | null) => void, error: (text: string) => void) {
+  constructor(source: string, helper: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (affected: ((tile: PlateAt) => boolean) | null) => void, error: (text: string) => void) {
     this.nav = new NavTiles(meta, map, () => this.next());
     this.uploads = new TileUpload(meta);
     this.previewed = NaN;
     this.reader = new GroundReader(meta, map, this.kept);
     this.pages = new Pages(meta, map, this.kept, k => this.uploads.onCard(k.layer) !== undefined);
     this.url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-    this.workers = startWorkers(this.url, wasm, ground, {
+    this.workers = startWorkers(this.url, helper, wasm, ground, {
       error: text => { this.courses.forEach(resolve => resolve(null)); this.courses.clear(); error(text); },
       course: (id, text) => {
         const resolve = this.courses.get(id); this.courses.delete(id);
@@ -218,6 +218,8 @@ export class GroundTiles {
   count(): number { return this.kept.size; }
   /** The bytes of each worker's core's memory, as it last said. */
   memory(): number[] { return this.workers.map(w => w.memory); }
+  /** The threads that share a tile's loops, as the workers last said: of the worker with the most. */
+  threads(): number { return Math.max(...this.workers.map(w => w.threads)); }
 
   /** Ask each worker that is free for the next tile of the queue, the first in need first: a worker is asked for one tile at a
    * time, so an ask is made at the moment its worker is free, from the demand of that moment, and a tile the view left is never
