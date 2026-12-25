@@ -126,31 +126,29 @@ pub fn sense(w: &mut World) {
     w.life.sense = table;
 }
 
-/// The cells a slot that walks (`hop::wanders`) can reach in a month: its own and those within `hop::HOPS` steps of it, each
-/// step to a neighbour that is tried (`hop::Spread::tried`) by the widest spread of a hop among the slots that reach the
-/// cell it steps from (each hop spreads from the spreads `now` held after the hop before). The cover of the others is not
-/// looked at: no hop of the month ends there.
+/// The cells a slot that walks (`hop::wanders`) can reach in a month: its own and those within `hop::HOPS` hops of it,
+/// each hop across to a cell that has a share of the members (`Level::spread`) at the widest spreading of a hop among the
+/// slots that reach the cell it leaves (each hop spreads from the spreadings `now` held after the hop before). The cover
+/// of the others is not looked at: no hop of the month ends there.
 fn reached(w: &World) -> Vec<bool> {
     let cells = w.mesh.cells();
-    let none = f64::NEG_INFINITY;
     let widest = |i: usize| {
         let f = &w.life.cells[i].fauna;
-        f.held().filter(|&x| hop::wanders(w, i, &f.genes[x])).map(|x| hop::Spread::of(&f.genes[x]).0).fold(none, f64::max)
+        f.held().filter(|&x| hop::wanders(w, i, &f.genes[x])).map(|x| hop::spreading(&f.genes[x])).fold(0.0, f64::max)
     };
     let mut at: Vec<f64> = (0..cells.n()).map(widest).collect();
-    let mut now = vec![none; cells.n()];
+    let mut now = vec![0.0; cells.n()];
     for _ in 0..hop::HOPS {
         now.copy_from_slice(&at);
-        for c in (0..cells.n()).filter(|&c| now[c] > none) {
-            let (links, around) = cells.around(c);
-            for (&l, &k) in links.iter().zip(around) {
-                if hop::Spread(now[c]).tried(cells.dist()[l as usize]) {
+        for c in (0..cells.n()).filter(|&c| now[c] > 0.0) {
+            cells.spread(c, now[c], |k, _, share| {
+                if share > 0.0 {
                     at[k as usize] = at[k as usize].max(now[c]);
                 }
-            }
+            });
         }
     }
-    at.into_iter().map(|s| s > none).collect()
+    at.into_iter().map(|d| d > 0.0).collect()
 }
 
 /// The living mass of all the takers of `f`, kg (parts' molar masses `mm`).

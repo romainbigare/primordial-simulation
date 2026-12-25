@@ -128,11 +128,11 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B6 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D1, D1b, D2 |
+| Core (Rust) | D2, D1b |
 | Page | C1, C2, C3, C4 |
 
 ---
@@ -212,59 +212,42 @@ P0, A1, A2, A3 and B1 to B6 are merged; their sections are deleted. Two lanes, o
 
 ---
 
-### D1. The walk and the gut, repaired (Rust, laws)
+### D1b. The young leave home (Rust, laws, after D2)
 
-**The owner decided:** repairs 1 and 2 now; repair 3 is studied first (D1b). The study of six seeds found the causes; its code and scripts are on the
-branch `wip/animals-d1` (`study/d1/`), which is never merged.
+**What the study found** (six seeds, 60 years; branch `wip/animals-d1b`, never merged). Today 8 % of the young change cell and half of them go under 51 m, the same for every
+kind. The measured rule is a median of 7 times the width of the home range (Bowman, Jaeger and Fahrig 2002, read only in search summaries). Not all young leave: 0.4 (eaters of
+plants) and 0.6 (hunters) are a judgement from a few species, not a measured rule.
 
-**Repair 1. The walk crosses a border at its true rate.** Today the law weighs a step by the way between the middles of two cells, as if every member
-stood in the middle of its cell. A step of 390 m to a middle 2 km away has almost no weight, so a kind of 60 kg never leaves.
-- *The idea.* The members stand all over their cell. A wandering of spread σ a hop (each way across the map) is a spreading of D = σ² / 2 a hop, so the share of
-  cell a that crosses its border to cell k in a hop is r_k = D · width / (dist · area of a). `Level` holds `width`, `dist` and `area`. In a hop the share 1 − e^(−R)
-  leaves, R = Σ r_k, shared by r_k; the rest stays. These shares are the A_k of the choice (`options`), times e^(worth) as now. It gives the
-  same spread for any size of cells, and with no taste an even crowd stays even.
-- *What goes.* `Spread::cost`, `STEP_CUT`, the Gaussian of the middles. `wanders` and `reached` (`sense.rs`) ask the same rate. One function gives the share.
-- *To look at.* `SHARE_LEAST` keeps a slot home if under a thousandth of it would leave. For a kind of 100 000 members that is 100 members. Measure how often it
-  alone holds a slot, and try the bound by members instead (`LOT_LEAST`). Report it; the lead decides.
+| | Today | Distance alone | Distance and share |
+|---|---|---|---|
+| Land with an animal one can see, year 40 | 28 to 31 % | 61 to 62 % | 43 to 46 % |
+| 60 kg hunter alive at year 60, runs | 15 of 18 | 7 of 12 | 10 of 12 |
+| 400 kg kind at year 60, members | 80 to 176 | 38 to 56 | 33 to 37 |
+| 3 kg kind, 1000 or more at year 60, runs | 1 of 18 | 4 of 12 | 6 of 12 |
 
-**Repair 2. The gut uses the liquid its own burning makes.** Today the splitting of walls takes its liquid from the ground alone, so a full gut starves on frozen ground.
-- *The idea.* The month's burning gives liquid as it goes (`gut.burn`, its outputs). The splitting may use what the ground holds plus what the burning gives; the
-  ground is lessened by the rest alone. Read the numbers from the reactions, never write them.
-- *The proof to give.* The ground's liquid never goes under zero, also where the air offers too little gas to burn, and where the group holds no fuel.
-- The false comment ("the ground holds it but in a drought") goes.
+Far-going young thin the prey: where the hunters live it falls from 11.8 to 6.3 t a km² with the distance alone, so fewer hunters can hold a range, and one without a range has no young.
 
-**Checks.** Tests: the spread of a month is 10^`ROAM` m on cells of two sizes and on mixed sizes; an even crowd with no taste stays even; a gut on frozen ground splits walls and
-the books close. Then the six seeds, 60 years, against the base and its noise (the study's scripts): land that holds a seen animal, hunters, plants, drift, time.
-The owner's page world at years 20 and 40, looked at. `tape/tests/ranges.rs` measured again in its own commit if the key numbers move.
+**What the owner chose.** Distance and share together, never the distance alone. A maturing young leaves with a chance, jumps by a kernel whose median is 7 times the width of its
+own range, and stays home where the point is not land. One rule for every kind: no branch on hunter or eater, so the share is one number or a gene, and that form needs its own six
+seeds before it is merged. Then the owner's world.
 
-**Done when.** In the six seeds the numbers are as good as the study's trial of both (seen land about 26 %, the 60 kg hunters alive at year 60 in at least 4 of 6), drift
-under 1e-9, one law one commit.
-
----
-
-### D1b. How far the young go (a study, no law changes)
-
-**The question.** Today the young of a mouse and of a hunter both go as far as seeds do. Real mammals go some times the width of their home range. The trial (7 times, all young)
-gave three times more seen land, but the 60 kg hunters became uncertain.
-
-**Steps.** On top of D1. (1) What share of the young leaves, and how far, by mass, for eaters of plants and for hunters: measured numbers with their sources; say which were
-read only in a summary. (2) The front of a kind that spreads into empty land, km a year, against measured ones. (3) Runs of the six seeds with the share that leaves, and with the
-distance, each alone. (4) Why far-going young hurt the 60 kg hunters: too few to meet, or young lost on land that cannot feed them? (5) What the 5 kg hunter needs, if it shows.
-
-**Done when.** The owner has a page of numbers and one advice. **Never** a number set so that a run looks nice.
+**Open.** The 3 kg kind starves even with no hunters: it covers about 94 % of its need. Why it cannot pay the rest is not known.
 
 ---
 
 ### D2. Eaters of the dead (Rust, laws, after D1)
 
-**The idea.** The core already books dead bodies as remains (`Books::dead`), and an eater takes from layers (`take::layers`). A layer "fresh remains of takers" makes eating the dead a part of the same law: found by search, handled, digested. No new kind of rule.
+**The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
+month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
+pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
 
-**Steps**
-1. Design first, one page for the lead: where fresh remains are held, how fast they go to the soil, which gene lets a kind eat them, what it costs the kind.
-2. Watch the size of the saved world and the cost of `scheme` (one more layer for each cell).
-3. Tell the page which cells have eaters at remains, as the kills are told now. Then the scene of C1 can show them at the bodies of C2.
+**What to expect.** A small extra food for hunters, and an eater one can see at a body. Not more hunters: they lack only about 2 % of what they burn. The dead are under 1 % of
+what all the animals burn.
 
-**Done when.** The books close (drift under 1e-9), the runs of D1 are not worse, and one can see an eater come to a body.
+**Steps.** (1) The law, with the books, the saved world and the undo. (2) Two records a month for the page: the natural deaths of animals big enough to draw, and who ate at the
+dead. (3) After C2: the page draws these bodies in its one home for bodies, and C1's scene brings the eater to them.
+
+**Done when.** The books close (drift under 1e-9), the runs of D1 are not worse than their noise, and one can see an eater come to a body.
 
 ---
 

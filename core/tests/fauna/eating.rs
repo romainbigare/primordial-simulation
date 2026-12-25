@@ -1,8 +1,10 @@
 //! What a taker reaches and takes and the time eating costs.
 
 use crate::support::{eater, scheme, start, ENERGY};
+use crate::support::{FED_KG, MANY};
 use pcore::fauna::{self, take};
 use pcore::life::Parts;
+use pcore::store::{Class, Node};
 use pcore::units::DAY;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
@@ -223,5 +225,72 @@ fn a_mouth_cuts_what_its_jaw_can_rupture() {
         );
         assert_eq!(pcore::contract::cut(&w, 0.5 * d, widest), 1.0, "a frame thinner than d was not taken whole");
         last = share;
+    }
+}
+
+/// What a month of the 400 kg kind, with no store, did on the cover of the mildest land cell, its ground holding no
+/// molten liquid (`frozen`, with soft solid lying to drink; else dry, emptied of its liquid): of its members the number
+/// that died unpaid. `split` whether its gut splits walls; `gas` whether its air holds the gas it burns with. The books
+/// are asserted kept and the ground's liquid not overdrawn.
+fn a_month_on_dry_ground(frozen: bool, split: bool, gas: bool) -> f64 {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let ground = p.liquid * w.mesh.cells().n() + i;
+    if frozen {
+        testkit::hold_ground(&mut w, i, 250.0);
+    } else {
+        testkit::set_amount(&mut w, Node::ground(i), p.liquid, 0.0);
+    }
+    if !gas {
+        let rx = &w.chem.reactions[p.burn];
+        let gases: Vec<usize> = rx.inputs.iter().map(|q| q.0 as usize).filter(|k| !p.sub.contains(k)).collect();
+        let j = w.mesh.up(i, 0, pcore::AIR);
+        // The air as a body sees it is the air node and what the cells under it hold aside for it (`World::a_seen`).
+        let held: Vec<Node> =
+            std::iter::once(Node::air(j)).chain(w.mesh.level(pcore::AIR).children(j).iter().map(|&c| Node::aside(c as usize))).collect();
+        gases.into_iter().for_each(|k| held.iter().for_each(|&x| testkit::set_amount(&mut w, x, k, 0.0)));
+    }
+    // What stands where the taker lives, and the air as it sees it, as these changes left them.
+    pcore::contract::surroundings(&mut w);
+    (w.life.env[i][1], w.life.env[i][3]) = (0.0, if frozen { 0.05 } else { 0.0 });
+    let molten = w.in_cell(i, |w, d| {
+        let l = pcore::contract::liquid(w, d, i);
+        l.open + l.pores
+    });
+    assert!(molten == 0.0, "{molten} mol of molten liquid on the ground");
+    let mut genes = TAKER_KINDS[3].genes;
+    if !split {
+        genes[fauna::ENZYME] = -9.0;
+    }
+    assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, 0.0)));
+    let books = Books::now(&w);
+    let (before, rounded) = (w.store.amounts(Class::Ground)[ground], w.counts.rounded[0]);
+    testkit::takers_month(&mut w, i);
+    books.assert_kept(&w, 1e-9);
+    let (after, clamped) = (w.store.amounts(Class::Ground)[ground], w.counts.rounded[0] - rounded);
+    println!("the ground's liquid {before:.6e} mol before, {after:.6e} after, {clamped:.1e} mol set to zero");
+    assert!(after >= 0.0 && clamped < 1e-3, "{after} mol of liquid on the ground, {clamped} mol below zero");
+    w.counts.takers_died[pcore::life::SPENT as usize]
+}
+
+/// The gut splits walls with the liquid its own burning gives (laws.md 3b): on ground that holds no molten liquid,
+/// frozen or dry, with no store, a gut that splits walls pays for far more of its members than one that splits none.
+#[test]
+fn a_gut_on_frozen_ground_splits_walls_and_lives() {
+    for frozen in [true, false] {
+        let (unpaid, whole) = (a_month_on_dry_ground(frozen, true, true), a_month_on_dry_ground(frozen, false, true));
+        println!("frozen {frozen}: {unpaid:.3e} of {MANY} unpaid; of a gut that splits none, {whole:.1}");
+        assert!(unpaid < 1e-9 && whole > 0.1 * MANY, "{unpaid} unpaid, {whole} of a gut that splits none");
+    }
+}
+
+/// With little gas and no molten liquid the gut's splitting never overdraws the ground (laws.md 3b): what the burning
+/// cannot give it does not take, and the books are kept.
+#[test]
+fn a_gut_short_of_gas_does_not_overdraw_a_dry_ground() {
+    for frozen in [true, false] {
+        a_month_on_dry_ground(frozen, true, false);
     }
 }

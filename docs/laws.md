@@ -1809,9 +1809,14 @@ its own mass):
   the soft solid for its aside node with its latent heat (`contract::vapour`). Fetched liquid is taken from the far cell
   after every chunk ran and given to the cell it was carried to (`contract::fetched`); the potential energy of the world's
   matter changes by what each stack gains or loses, booked once for each cell from its net mol (`flow::gain`).
-- **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, with the ground's key liquid) up to
+- **Digestion** (`gut::digest`): the gut splits walls into fuel (reaction 13, which takes the key liquid) up to
   capacity × living mass × pace, slowed by what it took that slows the splitting (23 in chemistry 0;
-  `Reaction::inhibited`, per kg of what it took). It burns first the fuel it took and split, then body matter it took
+  `Reaction::inhibited`, per kg of what it took). The burnings of the month give the key liquid as they go, so the
+  splitting uses what the ground holds molten and what that burning gives, and the ground is lessened by the rest
+  alone. The splitting makes the fuel the burning needs and the burning gives the liquid the splitting takes: where the
+  ground is short of it, the gut splits the most walls whose liquid, less what is then really burnt (of the fuel there
+  is, with the gas the air offers), the ground holds (`gut::wet_split`). So a gut on frozen ground splits walls, and the
+  ground is never overdrawn. It burns first the fuel it took and split, then body matter it took
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
   walls and other solids to the ground; unburnt matter to growth. The fuel and body matter that sat inside cells with walls
   (`take::bite`: a layer that holds walls; carried with the gut contents of prey a kill takes) are the gut's only as far as
@@ -1820,7 +1825,8 @@ its own mass):
   before the wall is digested (cell solubles are nearly fully digestible where the walls are 40 to 60% digested in grazers,
   `split_open` 0.5; Van Soest 1994; Lucas 2004). The rest goes to the ground with the
   walls it did not split. A short gut with no splitting gets little of a leaf; a prey's body has no walls and is open to
-  every gut. `Gut::digestible` reads the same, so the heat of digesting follows.
+  every gut. `Gut::digestible` reads the same, with the walls split up to the gut's capacity, so the heat of digesting
+  follows.
 - **Deaths** (`month::settle`, `month::die`), each on what the one before left: unpaid (`SPENT`); 1 − e^(−wear) (`AGE`),
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
@@ -1862,10 +1868,18 @@ its own mass):
     dispersal, the cells its members walk to, mutation.
 - **Movement** (`fauna::hop`, `fauna::sense`, `land::send`). Nothing is written for one behaviour: a slot walks by what it
   can sense, in weights its genes give, and pays for the walk. Integrated step selection (Fortin et al. 2005; Avgar et
-  al. 2016): a member makes `HOPS` hops a month, each a step to one of its cell's neighbours or none. From cell a it
-  stays with the weight e^(s_a) and steps to neighbour k with A_k e^(s_k), A_k = exp(−d² / (2 σ²)), d the distance
-  between the cells' centres and σ = 10^`ROAM` / √`HOPS` (so the month's spread, 10^`ROAM` m, does not depend on the
-  hops; `ROAM` is how far a member can range, not a drift of its home). The worth of a cell is s = `FORAGE` ln (F +
+  al. 2016): a member makes `HOPS` hops a month, each ending in its cell or one of its cell's neighbours. The members
+  stand all over their cell, and their wandering is a spreading of q = σ² / 2 a hop, σ = 10^`ROAM` / √`HOPS` m the
+  spread of a hop each way across the map. So with no taste the share r_k f of them crosses to neighbour k: r_k = q ·
+  width / (distance between the centres × area of their cell) (none across a corner), f = (1 − e^(−R)) / R, R = Σ r of
+  the one of the two cells that has the greater (`space::Level::spread`); the rest, at least e^(−R) of their own R, stays.
+  As much crosses a border one way as the other, so with no taste an even crowd stays even on cells of any size. Taste
+  weighs these shares: from cell a a member stays with the weight A_a e^(s_a) and steps to neighbour k with A_k e^(s_k),
+  A the shares with no taste; the share toward a cell of no weight counts in A_a, as at a border that cannot be crossed.
+  Where a cell is wide against a hop, the month's spread is 10^`ROAM` m each way whatever the size of the cells and the
+  number of hops. A hop crosses one border at most, so of σ² it keeps the share (1 − e^(−R)) / R: on the land's 2 km
+  squares the spread of the widest starting kind (10^3.46 m) is 0.79 of that. (`ROAM` is how
+  far a member can range, not a drift of its home.) The worth of a cell is s = `FORAGE` ln (F +
   `FORAGE_LEAST`) + `CROWD` ln C + `WARM` T / `WARM_STEP` − `FEAR` ln (1 + D / `DANGER_REF`), plus `FAITH` times how full its store is (what the slots' stores hold over the most they store, 0 to 1,
   `satiety::fullness`) for the cell the member began the month in, at every hop (its memory of its range: a member's wanderings return to it, and it leaves for a cell only that
   much worthier than its own, Fagan et al. 2013; `FAITH` 0 is a walk with no range; a fed member keeps its range and an empty one
@@ -1881,13 +1895,12 @@ its own mass):
   the member (those with `STRENGTH` times their member mass at least its member mass, of another starting kind: the
   landscape of fear, Laundré and others 2010; `FEAR` 0 does not care). A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
-  is carried through the hops on the cells reached; a hop whose weight for its length is under `STEP_CUT` is not tried,
-  so a slot none of whose first steps is tried (a small kind) stays, at no cost. A share under `SHARE_LEAST` stays, and so does a
-  whole slot when `HOPS` times the most that can leave in the first hop, Σ_k A_k e^(s_k − s_a), is under it (the chain is
-  not run: with `FAITH` most slots stay). All is seen as the month started, in a table made once before the cells' month
+  is carried through the hops on the cells reached. A share under `SHARE_LEAST` stays, and so does a
+  whole slot when `HOPS` times the most that can leave in the first hop, Σ_k A_k e^(s_k) / (A_a e^(s_a)), is under it
+  (the chain is not run: with `FAITH` most slots stay). All is seen as the month started, in a table made once before the cells' month
   (`fauna::sense`: per cell the takers' mass, its groups that take prey with the heaviest prey a member of each subdues
   and its mass a m² (`Threat`), and the slots as the slot rule reads them, and the cover's layers as
-  `take::Fodder` for the cells a slot that walks can reach in `HOPS` links; the ground's temperature, snow and land are
+  `take::Fodder` for the cells a slot that walks can reach in `HOPS` borders crossed; the ground's temperature, snow and land are
   read where they are), so a slot sees its neighbours though chunks cannot read each other's cells. The
   walk is work: `c_move` (m / `move_ref`)^`move_exp` J per kg and m over the distance each member hops in all, paid with the walk to the liquid
   (`Plan::way`, `burnt`), so unpaid work is `SPENT` deaths. The members then leave after growth: of each group, adults

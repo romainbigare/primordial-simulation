@@ -89,6 +89,38 @@ fn faith_keeps_members_in_their_range() {
     assert!(free > 0.5 && kept < 0.1 * free, "{free} sent at faith 0, {kept} at the kind's faith");
 }
 
+/// What would cross to a cell a kind cannot enter stays (laws.md 3b): a kind with no taste in a land cell beside the
+/// open liquid sends the members the hops' shares give (`Level::spread`), the shares toward cells with no land staying
+/// where they are, not shared among the other ways.
+#[test]
+fn a_coast_keeps_what_would_cross_it() {
+    let w0 = testkit::living(16, 12);
+    let cells = w0.mesh.cells();
+    let land = |i: usize| pcore::contract::land(&w0, i) > 0.0;
+    let i = (0..cells.n()).find(|&i| land(i) && cells.around(i).1.iter().any(|&j| !land(j as usize))).expect("a coast");
+    let mut genes = TAKER_KINDS[3].genes;
+    (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, 0.0, 0.0, 0.0);
+    // The spreading of one of the four hops of a month, m²: its variance each way is a quarter of the month's.
+    let d = 10f64.powf(2.0 * genes[ROAM] as f64) / 8.0;
+    let mut members = vec![0.0; cells.n()];
+    members[i] = 1.0;
+    for _ in 0..4 {
+        let mut next = vec![0.0; cells.n()];
+        for a in (0..cells.n()).filter(|&a| members[a] > 0.0) {
+            cells.spread(a, d, |c, _, share| next[if land(c as usize) { c as usize } else { a }] += members[a] * share);
+        }
+        members = next;
+    }
+    let mut w = w0.clone();
+    w.life.env[i][1] = 1.0;
+    let full = w.cfg.phys.store_most * fauna::adult(&genes);
+    assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, full)));
+    pcore::step(&mut w);
+    let (sent, law) = (w.counts.takers_moved[0] / MANY, 1.0 - members[i]);
+    println!("share sent from a coast cell: {sent:.4}, the hops' shares with the liquid's staying {law:.4}");
+    assert!((sent - law).abs() < 0.02 * law, "{sent} sent, {law} by the shares");
+}
+
 /// A member that walks takes its kind's crowding with it (laws.md 3b): a lone slot, with every cell round it empty, finds
 /// an empty cell as crowded as its own, so a weight on the crowd (`CROWD` -4) sends no more of its members away than no
 /// weight does. The members start with a full store, so none starves in the month: what is sent is what walks (a hungry
