@@ -604,13 +604,17 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      plates' time on top**: a frame at rest, so a card with a large fixed time (the live layers, the effects) still draws
      plates, and a card dear a pixel settles at small batches.
      How much the plates may add, and the least a batch holds, follow how urgent they are. **Awaited** plates are what the
-     player waits for: a screen that lacks plates (`map-plan.ts` `awaited`). They may add five
+     player waits for: a screen that lacks plates (`map-plan.ts` `lacking`). They may add five
      frames at rest, and a batch of them holds two plates at least (about 80 ms at 600 ms a megapixel, beside which a batch's
      fixed cost is small), so the card gives them most of its time for the few batches they take. All others (a season, an
      event, a mark or a trail drawn again where it changed, plates ahead of the view) hold a quarter of a plate's rows at
-     least, about 10 ms on a card of 600 ms a megapixel: the frames come first. What the plates may add falls to half a
-     frame as the camera moves fast (`CameraMotion.pace`, the same reading as the look ahead). The room starts at two
-     plates and is at most eight.
+     least, about 10 ms on a card of 600 ms a megapixel: the frames come first.
+     **While the camera moves, the frames come first** as far as the screen allows (`framesFirst`, 0 to 1): the camera's
+     pace (`CameraMotion.pace`, the same reading as the look ahead) times the share of the screen's cells at most one level
+     soft, since one level soft is fine while the fingers move. That far the least of a batch of awaited plates falls from
+     two plates to a quarter of a plate's rows. A version shown that has waited `MONTH_WAIT_MS` is waited for as at rest.
+     What the plates may add falls to a quarter of a frame by the pace alone. The room starts at two plates and is at most
+     eight.
      The screen's time is smoothed over the batches with no plates, and starts at one frame. While plates always wait,
      a late batch of about the least says it too (a frame less than its time: it could not hold less), and any batch that
      landed sooner than it lowers it. An effect that begins (clouds) makes it old: batches are late, the room falls to its

@@ -116,7 +116,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
   // Size the canvas first, so a resize and the screen drawn at it share the batch.
   if (versions.shown) sizeCanvas(st, sc);
-  const work = timed(BOOK.frame.support, () => sendWork(st, gpu));
+  const work = timed(BOOK.frame.support, () => sendWork(st, gpu, speed, now));
   const screen = st.dirty || !!(versions.shown && moved);
   if (screen) {
     st.dirty = false;

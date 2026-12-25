@@ -15,7 +15,7 @@ export const MOVE_REST_MS = 120;
 /** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
 export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
 
-/** How fast the camera moves, as the share of the way from the rest target to the moving target that the time of a step and a batch's landing are cut (job-budget.ts `JobBudget`, camera-motion.ts `pace`). */
+/** How fast the camera moves, as the share of the way from the rest target to the moving target that the time of a step and a batch's landing are cut and the frames come first (job-budget.ts `JobBudget`, camera-motion.ts `pace`). */
 export function pace(st: MapState): number { return st.motion.pace(performance.now(), st.cv.clientWidth, st.cv.clientHeight); }
 
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */

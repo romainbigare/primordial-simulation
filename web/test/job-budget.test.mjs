@@ -9,7 +9,7 @@ const F = 1000 / 60, PLATE = P.PLATE_SIDE ** 2, LEAST = 64 * P.PLATE_SIDE, AWAIT
 function play(b, { fixed, perMp }, pace, awaited = false, n = 80) {
   const held = [], frames = [], lates = [];
   for (let i = 0; i < n; i++) {
-    const px = b.holds(awaited), f = Math.ceil((fixed + px * perMp / 1e6) / F);
+    const px = b.holds(b.least(awaited, P.framesFirst(pace, 0, false))), f = Math.ceil((fixed + px * perMp / 1e6) / F);
     lates.push(b.landed(px, f * F, b.landingMs(pace, awaited), 1, true));
     held.push(px); frames.push(f);
   }
@@ -21,13 +21,19 @@ test('a batch may land in one frame while the view moves fast and in two at rest
   const b = new P.JobBudget();
   assert.ok(b.landingMs(1, false) > F && b.landingMs(1, false) < 2 * F);
   assert.ok(b.landingMs(0, false) > 2 * F && b.landingMs(0, false) < 3 * F);
-  assert.equal(b.landingMs(0.5, false), (b.landingMs(0, false) + b.landingMs(1, false)) / 2);
+  assert.ok(Math.abs(b.landingMs(0.5, false) - (b.landingMs(0, false) + b.landingMs(1, false)) / 2) < 1e-9);
 });
 
 test('awaited plates may take about 100 ms at rest, and no longer than others while the view moves fast', () => {
   const b = new P.JobBudget();
   assert.ok(b.landingMs(0, true) > 90 && b.landingMs(0, true) < 120);
   assert.ok(Math.abs(b.landingMs(1, true) - b.landingMs(1, false)) < 1e-9);
+});
+
+test('a frame is in time within 25 ms while the view moves fast and 41.7 ms at rest', () => {
+  const b = new P.JobBudget();
+  assert.ok(Math.abs(b.frameMs(1) - 25) < 1e-9);
+  assert.ok(Math.abs(b.frameMs(0) - 2.5 * F) < 1e-9);
 });
 
 test('the room starts at two plates, grows for a batch half full in time, shrinks for a late one and never under its least', () => {
@@ -44,11 +50,33 @@ test('the room starts at two plates, grows for a batch half full in time, shrink
   assert.equal(b.room, LEAST);
 });
 
-test('a batch of awaited plates holds two plates at least, however small the room', () => {
+/** A budget whose room fell to its least. */
+function starved() {
   const b = new P.JobBudget();
   for (let i = 0; i < 20; i++) b.landed(b.room, 2 * F, b.landingMs(1, false), 1, true);
-  assert.equal(b.holds(false), LEAST);
-  assert.equal(b.holds(true), AWAITED);
+  return b;
+}
+/** What a batch of awaited plates holds at the camera's `pace`, the share `far` of the screen more than one level soft, the month `overdue` or not. */
+const awaitedHolds = (b, pace, far, overdue = false) => b.holds(b.least(true, P.framesFirst(pace, far, overdue)));
+
+test('a batch of awaited plates holds two plates at least at rest, however small the room', () => {
+  const b = starved();
+  assert.equal(b.holds(b.least(false, 0)), LEAST);
+  assert.equal(awaitedHolds(b, 0, 0), AWAITED);
+});
+
+test('at full pace over a screen at most one level soft, awaited plates hold no more than others', () => {
+  assert.equal(awaitedHolds(starved(), 1, 0), LEAST);
+});
+
+test('a screen half more than one level soft lies half way; a bare one is as at rest', () => {
+  const b = starved();
+  assert.equal(awaitedHolds(b, 1, 0.5), (LEAST + AWAITED) / 2);
+  assert.equal(awaitedHolds(b, 1, 1), AWAITED);
+});
+
+test('a month past its longest wait is waited for as at rest', () => {
+  assert.equal(awaitedHolds(starved(), 1, 0, true), AWAITED);
 });
 
 test('a batch with no plates, and a late one the page\'s thread took most of, leave the room and the rate alone', () => {
@@ -81,7 +109,7 @@ test('a screen with no plates says how long the card\'s screen takes: the limit 
   const b = new P.JobBudget(), start = b.landingMs(0, false);
   for (let i = 0; i < 100; i++) b.landed(0, 3 * F, b.landingMs(0, false), 1, true);
   assert.ok(Math.abs(b.landingMs(0, false) - start - 2 * F) < 0.1);
-  assert.equal(b.frameMs(0), start, 'the frame the live layers are judged by stays');
+  assert.ok(Math.abs(b.frameMs(0) - start) < 1e-9, 'the frame the live layers are judged by stays');
   b.landed(PLATE, F, b.landingMs(0, false), 1, true);
   assert.ok(b.landingMs(0, false) < start + 2 * F - 1, 'a batch with plates that landed sooner than the screen is taken to take lowers it');
 });

@@ -87,8 +87,11 @@ class Run {
     if (!this.job) this.send(sc, !resting);
   }
 
+  /** What the screen lacks (map-plan.ts `lacking`). */
+  lacking(sc) { return P.softness(this.g, sc, p => this.store.best(p)); }
+
   /** Whether every cell in view has a plate at the depth asked (map-plan.ts `viewSharp`). */
-  sharpView(sc) { return P.cellsInView(this.g, sc, P.levelsAt(this.g, sc.cam.s * sc.dpr).fine).every(p => this.store.best(p) !== null); }
+  sharpView(sc) { return this.lacking(sc).soft === 0; }
 
   /** The season drawn aside is given up, due again (map-clock.ts `dropPending`). */
   letGo() {
@@ -160,8 +163,8 @@ class Run {
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) { this.submit(0, pace, false, []); return; }
-    const awaited = !this.sharpView(sc);
-    let left = this.budget.holds(awaited), used = 0;
+    const { soft, far } = this.lacking(sc), awaited = soft > 0;
+    let left = this.budget.holds(this.budget.least(awaited, P.framesFirst(pace, far, P.monthTurn(false, this.waited())))), used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (done.length && !this.cur && left < SLIVER_ROWS * P.PLATE_SIDE) break;

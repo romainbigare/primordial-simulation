@@ -2,7 +2,7 @@
 // and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
-import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
+import { cellsInView, copiesOf, immediatePlate, softness, type Screen, type Softness } from './plate-choice';
 import { orderSources } from './plate-sources';
 import { rankOf } from './plate-rank';
 import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, resizeGrid, isBase, levelsAt, squaresOfPlate } from './plate-grid';
@@ -80,12 +80,12 @@ export function current(st: MapState, g: Grid, p: PlateAt): boolean {
 /** Whether every cell of the screen `sc` has a plate at the depth asked: what the player looks at is sharp. A plate with a part out of date is as sharp as a fresh one (the trails the animals wear change
  * the plates under them all the time they walk, and they are drawn again), so this is not `current`. */
 export function viewSharp(st: MapState, g: Grid, sc: Screen): boolean {
-  return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(p => st.store.best(p) !== null);
+  return softness(g, sc, p => st.store.best(p)).soft === 0;
 }
 
-/** Whether the player waits for the plates to draw: those the screen lacks. A plate that is out of date (a mark, a trail) is drawn again where it changed, and nobody waits for it. */
-export function awaited(st: MapState): boolean {
-  return st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc);
+/** What the screen of the plan lacks (none before there is a plan): the player waits for those plates. A plate that is out of date (a mark, a trail) is drawn again where it changed, and nobody waits for it. */
+export function lacking(st: MapState): Softness {
+  return st.grid && st.plan ? softness(st.grid, st.plan.sc, p => st.store.best(p)) : { soft: 0, far: 0 };
 }
 
 /** The places of the plates kept that have a part out of date: they are drawn again. */

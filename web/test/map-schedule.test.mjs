@@ -37,7 +37,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     detailUpload: () => (layers > 0 ? (layers--, commands.push('detail'), 1000) : 0),
     pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: (_st, _gpu, d) => (d.begun = true), decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
     readClasses: st => { commands.push('readback'); st.asked.length = 0; return Promise.resolve(); },
-    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, awaited: () => false,
+    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, lacking: () => ({ soft: 0, far: 0 }), between: { epoch: 0 }, monthTurn: sharp => sharp,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
   const source = ['pace', 'debug-screens', 'beat', 'trace', 'cost', 'batch-log', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
@@ -54,7 +54,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
-      current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false,
+      current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false, waited: () => 0,
       fading() { return this.fade; },
       endFade() { if (!this.fade) return false; this.fade = false; this.shown = { id: 2, look: 'layer,' }; return true; },
       alive: () => [1], of: v => ({ id: v }),
