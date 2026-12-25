@@ -133,24 +133,7 @@ P0, A1, A2, A3, B1 to B6, C1, C2, D1 and D1b are merged; their sections are dele
 | Lane | Order |
 |---|---|
 | Core (Rust) | nothing left: the owner leaves D2 out for now |
-| Page | C3, C4 |
-
----
-
-### C3. A day without a night (page, small)
-
-**Why.** The page always shows daylight. But each group has a secret 24 hour day of its own (`walk-day.ts`, `dayShift`), and is active for 40 % of it. So 6 groups of 10 rest at any time, and it looks like few animals do things.
-
-**The new idea.** *The page shows the light part of the day only, so the animals' clock has only the light part.* The two active windows (0.22 to 0.42 and 0.58 to 0.78) lie in a light part from 0.22 to 0.78. So 71 % of the groups are active at a time.
-
-**Steps**
-1. In `walk-day.ts` make the day run from the first window's start to the last window's end. `DAY_S` of the walk becomes that part of a day (13.4 hours). The block "night" goes away, with all code that reads it.
-2. Drinks: the count of drinks in a day stays the core's, now in 13.4 hours. So one sees about 1.8 times more drinking.
-3. Do not make the walk faster. Speeds stay true.
-4. Change `docs/handover.md` 10.4: say that the night is not shown and why.
-5. Look at what else reads the share of the day (`WINDOWS_SHARE`, trails, wear, `walk-observe`). The paths and their wear must not change: they are for the whole day.
-
-**Done when.** Test: over 200 groups, 65 to 75 % are active at any time. The trail tests give the same lines.
+| Page | C4 |
 
 ---
 
