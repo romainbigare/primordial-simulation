@@ -132,7 +132,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D2, D1b |
+| Core (Rust) | D1b, then D2 judged again on top of it |
 | Page | C1, C2, C3, C4 |
 
 ---
@@ -212,7 +212,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### D1b. The young leave home (Rust, laws, after D2)
+### D1b. The young leave home (Rust, laws, before D2 is merged)
 
 **What the study found** (six seeds, 60 years; branch `wip/animals-d1b`, never merged). Today 8 % of the young change cell and half of them go under 51 m, the same for every
 kind. The measured rule is a median of 7 times the width of the home range (Bowman, Jaeger and Fahrig 2002, read only in search summaries). Not all young leave: 0.4 (eaters of
@@ -235,19 +235,28 @@ seeds before it is merged. Then the owner's world.
 
 ---
 
-### D2. Eaters of the dead (Rust, laws, after D1)
+### D2. Eaters of the dead (Rust, laws, built, waits for D1b)
 
 **The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
 month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
 pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
 
-**What to expect.** A small extra food for hunters, and an eater one can see at a body. Not more hunters: they lack only about 2 % of what they burn. The dead are under 1 % of
-what all the animals burn.
+**What the runs say** (branch `wip/animals-d2`, not merged; 18 runs of 60 years against 18, and 6 where no one eats the dead).
+
+| | Base | With D2 | No one eats | Chance alone |
+|---|---|---|---|---|
+| 3 kg kind alive at year 40, runs | 11 of 18 | 1 of 18 | 3 of 6 | 0.0009 |
+| 60 kg eaters at year 40 | 22 800 | 16 800 | 19 800 | 0.009 |
+| 60 kg hunter alive at year 60, runs | 15 of 18 | 9 of 18 | 5 of 6 | 0.075 |
+
+The dead feed the hunters in years 24 to 28: twice as many 60 kg hunters, each killing less, all together killing more. The small prey ends about ten years sooner, then the hunters
+fall below the base. That is a true effect (prey pressed by hunters that something else feeds), not a fault of the code. The 3 kg kind also ends in 16 of 18 base runs by year 60,
+so the weak point is that kind. D1b strengthens it (1 of 18 to 6 of 12), so D2 is judged again on top of D1b, by the same table. No number of D2 is tuned to pass.
 
 **Steps.** (1) The law, with the books, the saved world and the undo. (2) Two records a month for the page: the natural deaths of animals big enough to draw, and who ate at the
 dead. (3) After C2: the page draws these bodies in its one home for bodies, and C1's scene brings the eater to them.
 
-**Done when.** The books close (drift under 1e-9), the runs of D1 are not worse than their noise, and one can see an eater come to a body.
+**Done when.** The books close (drift under 1e-9), the runs of D1b are not worse than their noise, and one can see an eater come to a body.
 
 ---
 
