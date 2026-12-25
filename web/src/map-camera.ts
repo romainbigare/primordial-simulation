@@ -42,6 +42,12 @@ export function wholeScreen(st: MapState): { x: number; y: number; w: number; h:
   return { x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: st.cv.clientWidth / cam.s, h: st.cv.clientHeight / cam.s };
 }
 
+/** The part of the map the controls over it leave free, css px of its canvas. */
+export function freePart(st: MapState): { x: number; y: number; w: number; h: number } {
+  const [top, right, bottom, left] = st.covered;
+  return { x: left, y: top, w: st.cv.clientWidth - left - right, h: st.cv.clientHeight - top - bottom };
+}
+
 /** The player acted on the map, or the view is sent elsewhere: the flight under way, and what the view stays with, are let go. */
 export function cameraLetGo(st: MapState): void {
   schedule.cancel(st.flight);
@@ -50,7 +56,7 @@ export function cameraLetGo(st: MapState): void {
 
 export function fit(st: MapState): void {
   cameraLetGo(st);
-  const [top, right, bottom, left] = st.covered, freeW = st.cv.clientWidth - left - right, freeH = st.cv.clientHeight - top - bottom;
+  const { x: left, y: top, w: freeW, h: freeH } = freePart(st);
   const [x0, y0, x1, y1] = st.fillScreen && st.focus ? st.focus : [0, 0, st.w, st.h];
   const k = st.fillScreen ? Math.min(freeW / (x1 - x0), freeH / (y1 - y0)) || 1 : st.fitScale();
   st.cam = { s: k, ox: left + freeW / 2 - ((x0 + x1) / 2) * k, oy: top + freeH / 2 - ((y0 + y1) / 2) * k };
@@ -83,6 +89,8 @@ export function framePlace(st: MapState, x: number, y: number, s: number, px: nu
  * then stays with, at that scale, until it is let go (`cameraLetGo`). */
 export function lookAt(st: MapState, place: Place, s: number, px: number, py: number): void {
   cameraLetGo(st);
+  // (Sent elsewhere, the view is no longer the fit: a control that changes size under way fits nothing anew.)
+  st.fitted = false;
   const from = { ...st.cam }, to = limit(st, s), t0 = performance.now(), at = typeof place === 'function' ? place : () => place;
   const [fx, fy] = placeUnder(st, px, py);
   let was = t0;
@@ -113,8 +121,8 @@ export function lookAt(st: MapState, place: Place, s: number, px: number, py: nu
 
 /** The place in the middle of the part of the map the controls leave free, squares. */
 export function sightAt(st: MapState): [number, number] {
-  const [top, right, bottom, left] = st.covered;
-  return placeUnder(st, (left + st.cv.clientWidth - right) / 2, (top + st.cv.clientHeight - bottom) / 2);
+  const { x, y, w, h } = freePart(st);
+  return placeUnder(st, x + w / 2, y + h / 2);
 }
 
 /** The place under css px (x, y) of the map's canvas, squares. */

@@ -392,7 +392,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .gear .gname { max-width: 50px; color: var(--on-play); font-size: 9px; font-weight: 700; letter-spacing: -.1px; }
   .pace-mark { position: fixed; top: calc(var(--top) + 48px); left: calc(var(--edge) + 16px); }
   .tl .play { width: 40px; height: 40px; }
-  .world { position: fixed; top: var(--top); right: var(--edge); width: var(--world-btn); height: var(--world-btn); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .world { --covers: top; position: fixed; top: var(--top); right: var(--edge); width: var(--world-btn); height: var(--world-btn); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); box-shadow: var(--shadow); }
   .world[aria-expanded="true"] { background: var(--accent); }
   /* The debug log's buttons stand left of World, as it does: Stop next to it, Flag beyond. */
   .dbg { position: fixed; top: var(--top); right: calc(var(--edge) + var(--world-btn) + var(--gap)); flex-direction: row-reverse; gap: var(--gap); }
@@ -403,6 +403,8 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .date small { font-size: 14px; }
   .date small::before { content: "· "; }
   .panel { top: auto; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 75dvh; border-radius: 22px 22px 0 0; padding-top: 22px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateY(24px); transform-origin: bottom; }
+  /* (The Animals sheet covers the map: what it flies to lies above it.) */
+  #panel-animals { --covers: bottom; }
   .panel::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); z-index: 2; }
   .split .scroll { margin-bottom: calc(-16px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   #inspect-card { --covers: none; top: calc(var(--top) + var(--world-btn) + var(--gap)); left: var(--edge); width: auto; max-height: 40dvh; }

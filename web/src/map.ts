@@ -26,7 +26,7 @@ import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
-import { type Place, fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, cameraLetGo, setCovered, setFill, sightAt, viewOf, wholeScreen } from './map-camera';
+import { type Place, fit, framePlace, freePart, moving, limit, lookAt, viewMoved, placeUnder, resize, cameraLetGo, setCovered, setFill, sightAt, viewOf, wholeScreen } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
@@ -184,6 +184,9 @@ export class MapView {
   /** Draw the map out to the screen's edges and fit it to `focus` (squares: x0, y0, x1, y1; null: the whole map), or
    * not (`fill` false: the map on the page, fitted whole). */
   setFill(fill: boolean, focus: [number, number, number, number] | null): void { setFill(this.st, fill, focus); }
+
+  /** The part of the map the controls leave free, css px of its canvas. */
+  freePart(): { x: number; y: number; w: number; h: number } { return freePart(this.st); }
 
   /** The controls over the map now cover its edges `covered` (css px: top, right, bottom, left); a fitted map fits
    * anew. */
