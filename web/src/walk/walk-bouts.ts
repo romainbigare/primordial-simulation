@@ -1,6 +1,6 @@
 // A group's bouts, planned: what each is (a rest, a forage or a drink), where the group goes for it and the walk there (walk-group.ts
-// plays it as keys). In an active window a bout is a forage with the chance that makes the day's feeding the share of it the core says
-// the kind is out eating; one bout a day (more where the core says so) is a drink where open liquid is in reach: the group walks to the
+// plays it as keys). In an active window a bout is a forage with the chance that makes the feeding the share of a true day the core
+// says the kind is out eating (all of it in the light the walk's day shows, walk-day.ts); one bout a day (more where the core says so) is a drink where open liquid is in reach: the group walks to the
 // bank, stands head down there and goes on grazing from it. Where one bout ends is a function of that bout alone (so any moment can be
 // asked at once): a forage ends where its creep has come to, a rest where it lies, a drink where its creep ends. The clock of the day
 // is walk-day.ts, the ground of the bouts walk-places.ts.
@@ -71,7 +71,7 @@ export class Bouts {
   private shoreOf(n: number): Shore | null { return this.places.bankAt(TAU * this.day.draw(n, 140)); }
 
   /** What bout `n` is: a drink in the day's moments where there is a bank (and the kind drinks), a forage in the active windows by
-   * the chance that makes the kind's feeding its share of the day, else a rest; a cold body that cannot move rests. */
+   * the chance that makes the kind's feeding its share of a true day, else a rest; a cold body that cannot move rests. */
   private activityOf(n: number): { activity: Activity; shore: Shore | null } {
     const kind = this.kind(), { window } = this.day.blockOf(n);
     if (!canMove(kind) || window < 0) return { activity: Activity.Rest, shore: null };
