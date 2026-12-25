@@ -132,7 +132,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D2; D1b if the owner says yes |
+| Core (Rust) | D2, D1b |
 | Page | C1, C2, C3, C4 |
 
 ---
@@ -212,7 +212,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### D1b. The young leave home (Rust, laws, waits for the owner's choice)
+### D1b. The young leave home (Rust, laws, after D2)
 
 **What the study found** (six seeds, 60 years; branch `wip/animals-d1b`, never merged). Today 8 % of the young change cell and half of them go under 51 m, the same for every
 kind. The measured rule is a median of 7 times the width of the home range (Bowman, Jaeger and Fahrig 2002, read only in search summaries). Not all young leave: 0.4 (eaters of
@@ -227,7 +227,7 @@ plants) and 0.6 (hunters) are a judgement from a few species, not a measured rul
 
 Far-going young thin the prey: where the hunters live it falls from 11.8 to 6.3 t a km² with the distance alone, so fewer hunters can hold a range, and one without a range has no young.
 
-**If the owner says yes.** Distance and share together, never the distance alone. A maturing young leaves with a chance, jumps by a kernel whose median is 7 times the width of its
+**What the owner chose.** Distance and share together, never the distance alone. A maturing young leaves with a chance, jumps by a kernel whose median is 7 times the width of its
 own range, and stays home where the point is not land. One rule for every kind: no branch on hunter or eater, so the share is one number or a gene, and that form needs its own six
 seeds before it is merged. Then the owner's world.
 
