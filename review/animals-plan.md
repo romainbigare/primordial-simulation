@@ -237,14 +237,17 @@ seeds before it is merged. Then the owner's world.
 
 ### D2. Eaters of the dead (Rust, laws, after D1)
 
-**The idea.** The core already books dead bodies as remains (`Books::dead`), and an eater takes from layers (`take::layers`). A layer "fresh remains of takers" makes eating the dead a part of the same law: found by search, handled, digested. No new kind of rule.
+**The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
+month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
+pays for each day), from none at 0 to all at 1. Rot is a loss rate of the layer, by temperature, in the same steps. What is left after that month goes to the ground.
 
-**Steps**
-1. Design first, one page for the lead: where fresh remains are held, how fast they go to the soil, which gene lets a kind eat them, what it costs the kind.
-2. Watch the size of the saved world and the cost of `scheme` (one more layer for each cell).
-3. Tell the page which cells have eaters at remains, as the kills are told now. Then the scene of C1 can show them at the bodies of C2.
+**What to expect.** A small extra food for hunters, and an eater one can see at a body. Not more hunters: they lack only about 2 % of what they burn. The dead are under 1 % of
+what all the animals burn.
 
-**Done when.** The books close (drift under 1e-9), the runs of D1 are not worse, and one can see an eater come to a body.
+**Steps.** (1) The law, with the books, the saved world and the undo. (2) Two records a month for the page: the natural deaths of animals big enough to draw, and who ate at the
+dead. (3) After C2: the page draws these bodies in its one home for bodies, and C1's scene brings the eater to them.
+
+**Done when.** The books close (drift under 1e-9), the runs of D1 are not worse than their noise, and one can see an eater come to a body.
 
 ---
 
