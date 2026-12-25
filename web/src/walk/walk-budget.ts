@@ -9,6 +9,10 @@ const FRAME_MS = 16;
 /** The ms of work a frame may take: as a rule, and while a stroke of a tool is under way (the stroke's own work fills the frame). */
 const PLAN_MS = 8, STROKE_PLAN_MS = 2;
 
+/** The ms of work a frame may take for a search the player pressed a button for (walk-seek.ts), over the walk's own: the player waits
+ * for its answer, and it lasts a few frames. */
+export const SEEK_MS = 32;
+
 /** The ms of work one frame may take, while a stroke is under way or not. */
 export const planShare = (stroke: boolean): number => (stroke ? STROKE_PLAN_MS : PLAN_MS);
 

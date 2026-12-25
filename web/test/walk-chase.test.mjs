@@ -137,6 +137,42 @@ test('a kill joined late is the same story: the same hunter at the same place', 
   }
 });
 
+/** A search of walk-seek.ts run to its end at real time `t` (the ground is all read). */
+const found = (seek, t) => {
+  let r = seek.next(t);
+  while (!r.done) r = seek.next(t);
+  return r.value;
+};
+
+test('a hunt asked for begins at once, runs on when asked for again, and no kill is told twice', () => {
+  const kills = 4;
+  for (const [x, y] of SPOTS) {
+    const box = [x, y, x + 3, y + 3], table = month(box, kills), chases = new walk.Chases(), T = 1;
+    const first = found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], ''), T);
+    if (!first) continue;
+    // (Its hunter is held by the story from now.)
+    assert.equal(chases.scenes.length, 1);
+    assert.equal(chases.scenes[0].startS, T);
+    assert.ok(distance({ p0: first.hunter }, { p0: first.prey }) > 0 && first.hunterM > 0 && first.preyM > 0);
+    assert.equal(found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], ''), T + 1).id, first.id);
+    assert.equal(chases.scenes.length, 1, 'a running hunt is looked at, not told again');
+    const other = found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], first.id), T + 2);
+    assert.ok(other === null || other.id !== first.id);
+    const after = found(walk.seekHunt(table, chases, walk.OPEN_NAV, [0, 0], ''), chases.scenes.find(s => s.id === first.id).mealS + 1);
+    assert.ok(after === null || after.id !== first.id, 'a kill past its catch is not told again');
+    return;
+  }
+  throw new Error('no hunt');
+});
+
+test('the largest herd is found, and a second asking finds another', () => {
+  const table = month([0, 0, 3, 3], 0);
+  const herd = found(walk.seekHerd(table, [0, 0], -1), 1);
+  assert.ok(herd && herd.wideM > 0 && herd.lengthM > 0, 'a herd');
+  const next = found(walk.seekHerd(table, [0, 0], herd.id), 1);
+  assert.ok(next === null || next.id !== herd.id);
+});
+
 test('a fallen prey is handed over once, when it has fallen', () => {
   const { seen } = storied(0.2, 40);
   assert.equal(seen.chases.takeFallen(0).length, 0);

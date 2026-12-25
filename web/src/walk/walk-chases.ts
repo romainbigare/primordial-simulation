@@ -1,7 +1,7 @@
 // Which kills of the world's frames are played as stories, and the stories under way: the one place the walk asks whether a body is in
 // one (`Chases.keyOf`). A kill is one story on the page's real clock, its stalk, chase and meal (walk-chase.ts), and the page may join it
 // at any point. What happens is a function of the kill, the ground and the clock, never of the view or of when the page looked: its
-// start is drawn over the month of real time after its month's list came, its hunter is the one the counts give (kills.ts), and its prey is
+// start is drawn over the month of real time after its month's list came, or is at once where the player asks to see it (`wished`), its hunter is the one the counts give (kills.ts), and its prey is
 // the member of the prey's slot nearest that hunter at the start. A story's ways home are laid when they are wanted, a frame at a time
 // (`serve`).
 import type { BodyRef, MotionKey, Nav, V2 } from './walk-types';
@@ -13,12 +13,15 @@ import { MONTH_MS } from '../gear-law';
 import { unit, seedOf } from '../seed';
 import { EAT_MOST_S, STALK_MOST_S, CHASE_MOST_S, fleeTrack, homesOf, huntReachM, planChase } from './walk-chase';
 import type { Fallen } from './walk-meal';
-import { Party, Track, placeOf, trackKey, whereIs } from './walk-track';
+import { Party, Track, placeOf, keyPlace, trackKey, whereIs } from './walk-track';
 import type { Return } from './walk-return';
 import type { Budget } from './walk-budget';
 
 /** The stories that run before their meal (each needs searches of the ground), at most, and those at their meal. */
 const STALKS_MOST = 3, MEALS_MOST = 12;
+/** A story under way is shown to the player who asks for a hunt only while its hunter's charge is at least this far off, s: a view flown
+ * to later is left by the chase as it comes. */
+const HUNT_LEFT_S = 10;
 /** A month of real time, s: the starts of a month's kills are drawn over it. */
 const MONTH_S = MONTH_MS / 1000;
 /** A scene is dropped this long after it ends, s; a kill tried is remembered this long, s. */
@@ -30,9 +33,11 @@ const PREY_MOST = 4096;
 /** The stream of the draws of a story's start. */
 const START_STREAM = 210;
 
-/** A story under way: its kill's name (none for a flight), the tracks of the bodies it holds, the real times its hunter is at the body and
- * leaves it (-Infinity: a flight), and the member caught. */
-interface Live { id: string; tracks: Track[]; mealS: number; eatEndS: number; prey: Party | null }
+/** A story under way: its kill's name (none for a flight), the tracks of the bodies it holds, the real times it begins, its hunter charges, is at the
+ * body and leaves it (-Infinity: a flight), the hunter (a flight: none) and the member caught, its ways home and the fall of its prey. */
+interface Live { id: string; tracks: Track[]; startS: number; chargeS: number; mealS: number; eatEndS: number; hunter: Party | null; prey: Party | null; homes: Return[]; fallen: Fallen | null }
+/** A hunt to look at: its story's name, where its hunter and prey stand now, m from the map's corner, and their lengths, m. */
+export interface Hunt { id: string; hunter: V2; prey: V2; hunterM: number; preyM: number }
 /** A kill with its hunter and prey named: what a story is planned from. */
 interface Cast { id: string; hunter: Party; prey: Party; startS: number; awayM: number }
 /** The real time a scene ends (Infinity: a way home is not laid yet). The track of a member caught, the one that is `early`, has no
@@ -49,6 +54,8 @@ export class Chases {
   private tracks = new Map<string, Track>();
   private scenes: Live[] = [];
   private tried = new Map<string, number>();
+  /** The kills whose story was told (their prey is caught in it, so none is told twice). */
+  private told = new Set<string>();
   private making: Generator<void, void, number> | null = null;
   /** The prey of the stories that have not been handed to the bodies that lie (`takeFallen`). */
   private fallen: Fallen[] = [];
@@ -59,7 +66,7 @@ export class Chases {
 
   /** All is let go (a new world). */
   clear(): void {
-    this.tracks.clear(); this.tried.clear(); this.scenes = []; this.homes = []; this.fallen = []; this.making = null;
+    this.tracks.clear(); this.tried.clear(); this.told.clear(); this.scenes = []; this.homes = []; this.fallen = []; this.making = null;
     this.revision++;
   }
 
@@ -74,15 +81,16 @@ export class Chases {
   flee(runners: Party[], from: V2, t: number, nav: Nav): void {
     const free = runners.filter(p => !this.busy(placeOf(p.group, p.rank), t)).slice(0, FLEE_MOST);
     const actors = free.map(p => ({ p, a: fleeTrack(nav, p, from, t) }));
-    this.add({ id: `flee:${t}:${from[0]}:${from[1]}`, tracks: actors.map(x => x.a.tr), mealS: -Infinity, eatEndS: -Infinity, prey: null }, homesOf(nav, actors), t);
+    this.add({ id: `flee:${t}:${from[0]}:${from[1]}`, tracks: actors.map(x => x.a.tr), startS: t, chargeS: -Infinity, mealS: -Infinity, eatEndS: -Infinity, hunter: null, prey: null, homes: [], fallen: null }, homesOf(nav, actors), t);
   }
 
   private add(scene: Live, homes: Return[], t: number): void {
     if (!scene.tracks.length) return;
     for (const tr of scene.tracks) this.tracks.set(tr.place, tr);
+    scene.homes = homes.map(h => ({ ...h, madeS: t }));
     this.scenes.push(scene);
     this.revision++;
-    this.homes.push(...homes.map(h => ({ ...h, madeS: t })));
+    this.homes.push(...(scene.homes as (Return & { madeS: number })[]));
     this.homes.sort((a, b) => a.dueS - b.dueS);
   }
 
@@ -134,6 +142,45 @@ export class Chases {
     while (table.budget.open()) {
       if (table.budget.charge(() => this.making!.next(t)).done) { this.making = null; return; }
     }
+  }
+
+  /** The hunt the player asked for (walk-seek.ts): of `kills`, the best first, the first that runs well before its charge or can be told now, its
+   * story begun at once; `not` names one to pass over. Each step is given the real time it is done at, and yields true while it waits for
+   * the ground of a kill's square. None: no kill can be a scene now. */
+  *wished(table: Timetable, kills: readonly KillScene[], nav: Nav, not: string): Generator<boolean | void, Hunt | null, number> {
+    let t = yield;
+    for (const k of kills) {
+      const id = idOf(table.w, k), on = this.scenes.find(s => s.id === id);
+      if (id === not) continue;
+      // (A story told that has not begun is told again, now.)
+      if (on && on.startS > t) this.forget(on);
+      else if (on && t <= on.chargeS - HUNT_LEFT_S) return this.huntOf(on, t);
+      else if (this.told.has(id)) continue;
+      while (!table.readable(k.sx, k.sy)) t = yield true;
+      const c = yield* this.castOf(table, k, t, t, new Set());
+      if (!c) continue;
+      t = yield;
+      const story = this.tell({ ...c, id, awayM: 0 }, nav, t, true);
+      if (story) { this.tried.set(id, t); return this.huntOf(story, t); }
+    }
+    return null;
+  }
+
+  /** Where the hunter and the prey of the story `s` stand at `t`. */
+  private huntOf(s: Live, t: number): Hunt {
+    const at = (p: Party): V2 => { const key = this.keyOf(p.group, p.rank, t); return key ? keyPlace(key, t) : whereIs(p, t); };
+    const hunter = s.hunter!, prey = s.prey!;
+    return { id: s.id, hunter: at(hunter), prey: at(prey), hunterM: hunter.group.spec.adultM, preyM: prey.group.spec.adultM };
+  }
+
+  /** Let a story that has not begun go, its kill free to be told again. */
+  private forget(s: Live): void {
+    s.tracks.forEach(tr => { if (this.tracks.get(tr.place) === tr) this.tracks.delete(tr.place); });
+    this.scenes = this.scenes.filter(x => x !== s);
+    this.homes = this.homes.filter(h => !s.homes.includes(h));
+    this.fallen = this.fallen.filter(f => f !== s.fallen);
+    this.told.delete(s.id);
+    this.revision++;
   }
 
   /** The steps of `consider`, each given the real time it is done at. The kills are cast in the order of their data, so which hunter has
@@ -196,17 +243,22 @@ export class Chases {
     return best;
   }
 
-  /** Plan the story of cast `c` and hold it, where it is still running at real time `t` and there is room for it. */
-  private tell(c: Cast, nav: Nav, t: number): void {
+  /** Plan the story of cast `c` and hold it, where it is still running at real time `t` and there is room for it (a story `wished` for is
+   * told whatever runs); the story held, or none. */
+  private tell(c: Cast, nav: Nav, t: number, wished = false): Live | null {
+    if (this.told.has(c.id)) return null;
     const members = (p: Party): Party[] => Array.from({ length: p.group.ranks[1] - p.group.ranks[0] }, (_, i) => ({ ...p, rank: p.group.ranks[0] + i }))
       .filter(m => m.rank !== p.rank && m.group.visible(m.rank, t) && !this.busy(placeOf(m.group, m.rank), t));
-    if (this.running(t, true) >= STALKS_MOST && this.running(t, false) >= MEALS_MOST) return;
+    if (!wished && this.running(t, true) >= STALKS_MOST && this.running(t, false) >= MEALS_MOST) return null;
     const plan = planChase({ nav, from: Math.min(t, c.startS), start: c.startS, hunter: c.hunter, pack: members(c.hunter), prey: c.prey, herd: members(c.prey) });
-    if (!plan || plan.eatEndS <= t) return;
+    if (!plan || plan.eatEndS <= t) return null;
     const before = t < plan.mealS;
-    if (this.running(t, before) >= (before ? STALKS_MOST : MEALS_MOST)) return;
-    this.add({ id: c.id, tracks: plan.tracks, mealS: plan.mealS, eatEndS: plan.eatEndS, prey: c.prey }, plan.homes, t);
+    if (!wished && this.running(t, before) >= (before ? STALKS_MOST : MEALS_MOST)) return null;
+    const story: Live = { id: c.id, tracks: plan.tracks, startS: c.startS, chargeS: plan.chargeS, mealS: plan.mealS, eatEndS: plan.eatEndS, hunter: c.hunter, prey: c.prey, homes: [], fallen: plan.fallen };
+    this.add(story, plan.homes, t);
+    this.told.add(c.id);
     this.fallen.push(plan.fallen);
+    return story;
   }
 
   /** The stories under way at `t` that are (`before`) on their way to the body, else at their meal. */
@@ -222,7 +274,7 @@ export class Chases {
       if (s.prey) s.prey.group.census.born(s.prey.rank - s.prey.group.ranks[0], t);
     }
     if (gone.length) { this.scenes = this.scenes.filter(s => !past(s)); this.revision++; }
-    for (const [id, at] of this.tried) if (t > at + REMEMBER_S) this.tried.delete(id);
+    for (const [id, at] of this.tried) if (t > at + REMEMBER_S) { this.tried.delete(id); this.told.delete(id); }
   }
 
   /** Whether the body at `place` is in a scene still under way at `t`. */

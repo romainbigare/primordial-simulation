@@ -9,6 +9,9 @@ import type { Plan } from './walk-bouts';
 /** The planned stationary drink's interval, s on the real clock, and elapsed time in it. */
 export interface Drinking { start: number; end: number; elapsed: number }
 
+/** The real time a drink's stand at the bank ends: the group regroups then. */
+export const standEndOf = (plan: Plan): number => plan.start + plan.main.trackLocal - plan.main.drink!.regroupS;
+
 /** The visible point of a key at time `now`, m. */
 export function motionPoint(key: MotionKey, now: number): V2 {
   const elapsed = Math.max(0, Math.min(now, key.t1) - key.t0);
@@ -25,7 +28,7 @@ export function mouthPoint(key: MotionKey, now: number): V2 {
 export function drinkingIn(plan: Plan, key: MotionKey, now: number): Drinking | null {
   const drink = plan.main.drink;
   if (plan.activity !== Activity.Drink || !drink || key.pose !== Pose.HeadDown || key.alpha <= 0 || Math.hypot(...key.v) > 0) return null;
-  const start = Math.max(plan.start, key.t0), end = Math.min(key.t1, plan.start + plan.main.trackLocal - drink.regroupS);
+  const start = Math.max(plan.start, key.t0), end = Math.min(key.t1, standEndOf(plan));
   return now >= start && now < end ? { start, end, elapsed: now - start } : null;
 }
 

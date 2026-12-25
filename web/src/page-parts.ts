@@ -261,14 +261,21 @@ function drawExplore(): void {
   }
   box.hidden = list.childElementCount === 0;
 }
-/** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
-export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, (x, y, wide) => {
+/** The share of the view the places the Animals panel flies to may span. */
+const PLACES_SPAN = 0.8;
+/** The Animals panel: it flies the map to a herd or what a button found, in the middle of the map's part above the panel on a phone. Of
+ * places too far apart for one view, the first is in the middle. */
+export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, walkSource, (points, wide, leastPerM = 0) => {
   if (!page.world) return;
   const cellM = page.world.meta.cell_m, sheet = $('panel-animals'), r = sheet.getBoundingClientRect();
   const bottom = PHONE.matches && panels.isOpen(sheet) ? r.top : mapBox.clientHeight;
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
-  map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
-}, () => map.redraw());
+  const perM = Math.max(across / wide, leastPerM);
+  const spans = [0, 1].map(k => Math.max(...points.map(p => p[k])) - Math.min(...points.map(p => p[k])));
+  const fits = spans[0] * perM <= PLACES_SPAN * mapBox.clientWidth && spans[1] * perM <= PLACES_SPAN * bottom;
+  const [x, y] = fits ? [0, 1].map(k => (Math.max(...points.map(p => p[k])) + Math.min(...points.map(p => p[k]))) / 2) : points[0];
+  map.lookAt(x / cellM, y / cellM, cellM * perM, mapBox.clientWidth / 2, bottom / 2);
+}, () => map.redraw(), () => gear.set(0));
 map.tapped = (x, y) => {
   const tap = map.live.tapAt(x, y), herd = tap?.kind === 'sign' ? signs.herdOf(tap.id) : null;
   if (herd) animalsPanel.lookAtHerd(herd);

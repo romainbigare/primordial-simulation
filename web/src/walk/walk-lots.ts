@@ -19,12 +19,15 @@ const FIRST_GROUPS = 64;
  * bodies their homes are judged by, and how far from its home a body of any of them may go (`roamM`, m). */
 export interface Lot { s: SquareSlot; company: Company; size: number; members: number; count: number; sq: number; bodies: [Body, Body]; roamM: number }
 
+/** The first word of the draws of slot `s`'s groups in its square: group `k` draws from it and `k` (`specOf`). */
+export const lotSeedOf = (s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>): number => lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff;
+
 /** The groups of slot `s` on land `open` (0 closed to 1 open). */
 export function lotOf(s: SquareSlot, open: number): Lot {
   const { company, size } = groupOf(s, open, s.preyKg), members = Math.max(s.top.was, s.top.is);
   const body = (shape: number): Body => ({ kg: s.adultKg, lengthM: s.adultM * shape, standM: 0, perMJ: s.perMJ, walkMs: s.walkMs, restW: s.restW });
   const roamM = s.range * HOME_ROAM_REACH + reachMostM(company, size, s.adultM * Math.max(...s.shapes));
-  return { s, company, size, members, count: Math.ceil(members / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff, bodies: [body(s.shapes[0]), body(s.shapes[1])], roamM };
+  return { s, company, size, members, count: Math.ceil(members / size), sq: lotSeedOf(s), bodies: [body(s.shapes[0]), body(s.shapes[1])], roamM };
 }
 
 /** The body an adult of group `k` of `lot` has where its home is judged: that of its animal, standing no height (no liquid at all
@@ -37,7 +40,7 @@ const drawsFirst = (s: Pick<SquareSlot, 'share'>, sq: number, k: number): boolea
 /** The first group of slot `s`, among its first `FIRST_GROUPS`, that is drawn as the animal the slot's first (`first`) or second is
  * (0 where none is). */
 export function firstGroupOf(s: Pick<SquareSlot, 'sx' | 'sy' | 'row' | 'share'>, first: boolean): number {
-  const sq = lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff;
+  const sq = lotSeedOf(s);
   for (let k = 0; k < FIRST_GROUPS; k++) if (drawsFirst(s, sq, k) === first) return k;
   return 0;
 }

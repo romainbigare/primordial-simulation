@@ -23,6 +23,7 @@ import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, addItem } from './live-source
 import type { Lod } from './live-lod';
 import type { SpriteHost, SpriteView } from './sprite-layer';
 import { packMotion } from './sprite-keys';
+import type { Nav } from './walk/walk-types';
 import { WalkNav } from './walk/walk-nav';
 import { navOf } from './walk/walk-nav-of';
 import { Timetable, Timetables } from './walk/walk-timetable';
@@ -141,6 +142,12 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.trails.use(table);
     return table;
   }
+
+  /** The kills' stories the walk plays (a hunt asked for is told by them, walk-seek.ts). */
+  get stories(): Chases { return this.chases; }
+
+  /** The ground the groups walk over now (none while there is no land). */
+  ground(): Nav | null { const land = this.landOf(); return land && this.nav(land); }
 
   /** The ground the groups walk over (walk-nav.ts), one for each land. */
   private nav(land: Land): WalkNav {
