@@ -56,8 +56,10 @@ on every machine: seed 1, size 32, band 20,65, takers from year 10, one thread, 
 
 | Instructions | From year 12 | From year 40 |
 |---|---|---|
-| Month | 1.67 billion | 0.53 billion |
-| Month and view | 1.88 billion | 0.70 billion |
+| Month | 2.95 billion | 1.32 billion |
+| Month and view | 3.25 billion | 1.57 billion |
+
+The count follows how many cells hold takers.
 
 Make the snapshots with `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 41 --snapshots-at 12,40`.
 Build with `CARGO_PROFILE_FAST_DEBUG=1 cargo build --profile fast -p cli`, with `#[inline(never)]` on `fauna::sense` for the
