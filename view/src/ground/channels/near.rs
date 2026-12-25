@@ -1,11 +1,35 @@
 //! The channels near a window, and the field each lays on its texels.
 
+use super::field::Band;
 use super::*;
 use crate::ground::bends::{Bends, Reaches};
 use crate::ground::lines::LineBook;
 use crate::ground::shore::drowned;
 use crate::ground::valley::{carve, VALLEY_M};
+use pcore::par;
 use pcore::space::network::NONE;
+
+/// The bands of rows a window's field is cut into for each thread: enough that the last to end is a small one, though the
+/// lines crowd some rows.
+const BANDS_A_THREAD: usize = 4;
+
+/// A line that may reach a window: its sample, the widest it is on these texels, m, how far it reaches, samples, and
+/// whether it is drawn on them and has a valley about it.
+struct Candidate {
+    q: usize,
+    own: f64,
+    reach: f64,
+    carves: bool,
+    shown: bool,
+}
+
+/// A line near a window as its bands take it: the line, where its pieces begin among those of all the window's lines,
+/// and the rows it can tell a texel anything in, samples.
+struct Laying<'a> {
+    line: &'a Near,
+    first: usize,
+    rows: [f64; 2],
+}
 
 impl<'a> Channels<'a> {
     /// The channels `r`, their pieces starting as `bends` holds, the lines of `strips` carrying their wetness index,
@@ -26,6 +50,32 @@ impl<'a> Channels<'a> {
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
     /// (`wetness::BANK`), and how far a valley reaches, samples (none on texels no finer than the samples).
     fn near(&self, win: &Window, texel: f64) -> (Vec<Near>, f64) {
+        let (candidates, reach_valley) = self.candidates(win, texel);
+        // (The lines the book does not hold yet are laid side by side; then they are taken in the candidates' order.)
+        let lines = par::map_n(candidates.len(), par::UNCOUNTED, |i| self.line(candidates[i].q));
+        let (metres, k) = (self.r.metres, win.k);
+        let mut near = Vec::new();
+        for (Candidate { q, own, reach, carves, shown }, drawn) in candidates.into_iter().zip(lines) {
+            let Some(drawn) = drawn else { continue };
+            let native = self.r.bed_of(q).0 / 2.0;
+            let claims = (native / metres + CLAIM_TEXELS * k).min(reach);
+            if let Some(forks) = self.forks {
+                if let Some(indices) = forks.via.get(&q) {
+                    for &i in indices {
+                        let source = forks.entries[i].from as usize;
+                        if let Some(branch) = self.connector(source, q, &drawn) {
+                            near.push(Near { q, drawn: branch, scale: own.max(texel) / metres, reach, claims, carves: false, shown });
+                        }
+                    }
+                }
+            }
+            near.push(Near { q, drawn, scale: own.max(texel) / metres, reach, claims, carves, shown });
+        }
+        (near, reach_valley)
+    }
+
+    /// The samples whose line may reach the window `win` (`near`), in the order of the samples, and how far a valley reaches.
+    fn candidates(&self, win: &Window, texel: f64) -> (Vec<Candidate>, f64) {
         let (s, metres, k) = (self.r.s, self.r.metres, win.k);
         let reach_valley = if k < 1.0 { VALLEY_M / metres } else { 0.0 };
         // The reach of a line in samples, no farther than a texel may name its sample by its step from its own.
@@ -49,7 +99,7 @@ impl<'a> Channels<'a> {
         let window = SPAN + reach_of(self.most).1.max(reach_valley).ceil() as i64 + 1;
         let lo = |t0: i64| (t0 as f64 * k).floor() as i64 - window;
         let hi = |t0: i64, n: usize| ((t0 + n as i64) as f64 * k).floor() as i64 + window;
-        let mut near = Vec::new();
+        let mut found = Vec::new();
         for r in lo(win.y0).max(0)..=hi(win.y0, win.high).min(s.down as i64 - 1) {
             for c in lo(win.x0).max(0)..=hi(win.x0, win.wide).min(s.across as i64 - 1) {
                 let q = r as usize * s.across + c as usize;
@@ -75,32 +125,10 @@ impl<'a> Channels<'a> {
                 if win.texels(edge(0, true), edge(0, false), 0).is_empty() || win.texels(edge(1, true), edge(1, false), 1).is_empty() {
                     continue;
                 }
-                if let Some(drawn) = self.line(q) {
-                    let native = self.r.bed_of(q).0 / 2.0;
-                    let claims = (native / metres + CLAIM_TEXELS * k).min(reach);
-                    if let Some(forks) = self.forks {
-                        if let Some(indices) = forks.via.get(&q) {
-                            for &i in indices {
-                                let source = forks.entries[i].from as usize;
-                                if let Some(branch) = self.connector(source, q, &drawn) {
-                                    near.push(Near {
-                                        q,
-                                        drawn: branch,
-                                        scale: own.max(texel) / metres,
-                                        reach,
-                                        claims,
-                                        carves: false,
-                                        shown,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                    near.push(Near { q, drawn, scale: own.max(texel) / metres, reach, claims, carves, shown });
-                }
+                found.push(Candidate { q, own, reach, carves, shown });
             }
         }
-        (near, reach_valley)
+        (found, reach_valley)
     }
 
     /// Connect the source and via to points on the exact channel polylines both tiles draw.
@@ -160,45 +188,58 @@ impl<'a> Channels<'a> {
         Some(std::sync::Arc::new(Drawn { line }))
     }
 
-    /// Keep two distinct drainage paths per texel. A nearer piece on the same path replaces its predecessor;
-    /// a nearer piece on a different path moves the old winner into the second slot. The monthly discharge is
-    /// unknown when laying tiles, so neither channel excludes the other from its bed.
+    /// The field of the lines near the window `win` on it, its bands of rows made side by side: a texel's numbers are a
+    /// function of the lines and its place alone, each line taken in their order.
     pub(in crate::ground) fn field(&self, win: Window) -> Field {
         let (near, reach_valley) = self.near(&win, win.k * self.r.metres);
+        // Each line with where its pieces begin among those of all the lines (what a texel names its piece by) and the rows,
+        // samples, past which it is nothing to a texel: its box widened by all it reaches.
+        let mut first = 0;
+        let laid: Vec<Laying> = near
+            .iter()
+            .map(|l| {
+                let (top, foot) = l.drawn.line.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v.p[1]), b.max(v.p[1])));
+                let widest = if l.carves { l.reach.max(reach_valley) } else { l.reach }.max(crate::ground::wetness::BANK);
+                let laying = Laying { line: l, first, rows: [top - widest, foot + widest] };
+                first += l.drawn.line.len().saturating_sub(1);
+                laying
+            })
+            .collect();
+        let bands = if par::threads() > 1 { BANDS_A_THREAD * par::threads() } else { 1 };
+        let mut f = Field::blank(win.wide * win.high);
+        let mut parts = f.bands(win, win.high.div_ceil(bands).max(1));
+        par::each_init(&mut parts, par::UNCOUNTED, || (), |_, band| self.lay(band, &laid, reach_valley));
+        f.list_pieces(&near, &laid.iter().map(|l| l.first).collect::<Vec<_>>());
+        f
+    }
+
+    /// Keep two distinct drainage paths per texel of the band, of the lines `laid` (`Laying`), a texel naming its piece by its
+    /// line's first and its place in the line; a nearer piece on the same path replaces its predecessor,
+    /// and one on a different path moves the old winner into the second slot. The monthly discharge is
+    /// unknown when laying tiles, so neither channel excludes the other from its bed.
+    fn lay(&self, f: &mut Band, laid: &[Laying], reach_valley: f64) {
+        let win = &f.win.clone();
         let n = win.wide * win.high;
         let heads = |q: usize| self.r.s.main[q] == NONE || !self.strips[self.r.s.main[q] as usize];
+        let here: Vec<&Laying> = laid.iter().filter(|l| !win.texels(l.rows[0], l.rows[1], 1).is_empty()).collect();
         let bank = crate::ground::wetness::bank_lines(
-            &win,
-            near.iter()
+            win,
+            here.iter()
+                .map(|l| l.line)
                 .filter(|l| banks_read(win.k) && self.strips[l.q])
                 .map(|l| (l.q, heads(l.q), l.drawn.line.iter().map(|v| v.p).collect())),
         );
-        let mut f = Field {
-            pieces: Vec::new(),
-            dist: vec![NO_CHANNEL_M; n],
-            seg: vec![usize::MAX; n],
-            sample: vec![NONE; n],
-            valley: vec![0.0; n],
-            weight: vec![0.0; n],
-            mouth: vec![[0.0; 2]; n],
-            bank,
-            other: vec![NONE; n],
-            other_seg: vec![usize::MAX; n],
-            other_dist: vec![NO_CHANNEL_M; n],
-        };
+        f.bank.copy_from_slice(&bank);
         let mut reached = Reached { place: vec![u32::MAX; n], found: Vec::new() };
         let mut best = vec![f64::INFINITY; n];
         let mut second = vec![f64::INFINITY; n];
-        // (Each line's pieces, and each one's place in the field's list once a texel holds it: the room serves them all.)
-        let (mut pieces, mut listed) = (Vec::new(), Vec::new());
-        for l in near.iter().filter(|l| l.shown) {
+        let mut pieces = Vec::new();
+        for &&Laying { line: l, first, .. } in here.iter().filter(|l| l.line.shown) {
+            let line = &l.drawn.line;
             let head = self.bends.head(l.q);
             let (width, depth) = self.r.bed_of(l.q);
-            let line = &l.drawn.line;
             pieces.clear();
             pieces.extend(line.windows(2).map(|w| Piece { a: w[0].p, b: w[1].p, narrow: 1.0 }));
-            listed.clear();
-            listed.resize(pieces.len(), usize::MAX);
             // What a texel tells its lines apart by, at distance `d` from this one, samples: it never falls as `d` grows,
             // so the line's nearest piece is the one that scores the least.
             let score = |d: f64| {
@@ -206,7 +247,7 @@ impl<'a> Channels<'a> {
                 let core = ((d - HALF_DIAGONAL * win.k).max(0.0) - width / (2.0 * self.r.metres)).min(0.0);
                 core + (d - l.claims).max(0.0) / l.scale + NEAREST_TIE * d
             };
-            nearest(&win, (&pieces, l.reach), score, &mut reached, |i, at, found| {
+            nearest(win, (&pieces, l.reach), score, &mut reached, |i, at, found| {
                 let mouth = drowned(width, depth, found.near.sqrt() * self.r.metres);
                 if mouth[0] > f.mouth[i][0] {
                     f.mouth[i] = mouth;
@@ -215,12 +256,8 @@ impl<'a> Channels<'a> {
                     return;
                 }
                 let n = found.piece;
-                if listed[n] == usize::MAX {
-                    listed[n] = f.pieces.len();
-                    f.pieces.push([line[n], line[n + 1]]);
-                }
                 let side = to_segment(at, pieces[n].a, pieces[n].b).0;
-                let held = (l.q as u32, side * (found.won.sqrt() * self.r.metres), listed[n]);
+                let held = (l.q as u32, side * (found.won.sqrt() * self.r.metres), first + n);
                 let same = f.sample[i] != NONE && self.bends.head(f.sample[i] as usize) == head;
                 if found.score < best[i] {
                     if !same {
@@ -232,10 +269,9 @@ impl<'a> Channels<'a> {
                 }
             });
             if l.carves {
-                carve(&mut f, &win, self.r.s, l.q, &l.drawn.line, reach_valley);
+                carve((f.valley, f.weight), win, self.r.s, l.q, &l.drawn.line, reach_valley);
             }
         }
-        f
     }
 }
 
