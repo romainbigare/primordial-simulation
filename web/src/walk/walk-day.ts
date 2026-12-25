@@ -22,7 +22,7 @@ export class Day {
   private readonly slotShift: number;
   private readonly dayShift: number;
 
-  constructor(private spec: GroupSpec) {
+  constructor(private spec: Pick<GroupSpec, 'adultKg' | 'seed'>) {
     this.boutS = boutSOf(spec.adultKg);
     this.slotShift = this.boutS * unit(spec.seed[0], spec.seed[1], 96);
     this.dayShift = LIGHT_S * unit(spec.seed[0], spec.seed[1], 97);

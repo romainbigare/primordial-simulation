@@ -8,7 +8,7 @@ globalThis.window = { innerWidth: 400 };
 const stubs = {
   cost: 'export const measured = () => {};',
   schedule: 'export const schedule = { after: () => 1, cancel() {} };',
-  'map-camera': 'export const cellAt = () => -1, fit = () => {}, placeUnder = (_st, x, y) => [x / 10, y / 10], zoomAt = () => {};',
+  'map-camera': 'export const cellAt = () => -1, fit = () => {}, placeUnder = (_st, x, y) => [x / 10, y / 10], zoomAt = st => { st.zooms = (st.zooms ?? 0) + 1; }, cameraLetGo = st => { st.cameraLetGos = (st.cameraLetGos ?? 0) + 1; };',
 };
 const out = await build({
   stdin: { contents: "export { bindPointer } from './map-pointer.js'; export { Gesture } from './gesture.js';", resolveDir: new URL('../dist/.js', import.meta.url).pathname },
@@ -103,5 +103,15 @@ test('a finger at the edge of the screen aims nothing', () => {
     m.send('pointerdown', 1, x, 100);
     m.send('pointerup', 1, x, 100);
     assert.deepEqual(m.names(), []);
+  }
+});
+
+test('a pointer down lets go what the view stays with, whatever it then does, and the wheel zooms', () => {
+  for (const how of ['lift', 'stroke', null]) {
+    const m = map(how);
+    m.send('pointerdown', 1, 100, 100);
+    assert.equal(m.st.cameraLetGos, 1, `${how}`);
+    m.send('wheel', 1, 100, 100);
+    assert.equal(m.st.zooms, 1);
   }
 });

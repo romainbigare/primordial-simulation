@@ -89,7 +89,7 @@ test('a slot mark stands at the home of the first group of its animal, and bodie
   for (const d of marks) {
     const first = t.group(slot, walk.firstGroupOf(slot, d.animal === slot.first));
     assert.deepEqual([d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]], first.home);
-    assert.deepEqual(walk.bodiesOf(t, d, [[2, 3]], 0, CELL_M), { at: walk.herdAt({ ...d, group: first }, 0, CELL_M), made: true });
+    assert.deepEqual(walk.bodiesOf(t, d, [[2, 3]], 0, CELL_M), walk.herdAt({ ...d, group: first }, 0, CELL_M));
   }
   assert.equal(t.held, 0);
 });

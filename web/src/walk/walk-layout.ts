@@ -82,16 +82,27 @@ export function layoutsOf(company: Company, size: number, lengthM: number, seed:
   };
 }
 
-/** Members standing along the bank at `at`, facing `heading` (rad, toward the water): in rows along the bank, the first nearest it, the
- * others behind (away from the water), in lanes `BANK_SPACING_LENGTHS` lengths apart; a member whose place is wet (`wet`) steps back
- * from the water, a length at a time, till it is dry. */
+/** The members of a group at a bank `at`, the water `heading` from it: the first `BANK_LANES_MOST` side by side at the water's edge, the
+ * others behind (away from the water), in lanes `BANK_SPACING_LENGTHS` lengths apart. A lane's edge is its own, as the bank does not run
+ * square to the heading: from the bank's line it goes back while wet (`wet`), else on toward the water while dry, a length at a time (a
+ * lane that meets no water stays in line). A member behind whose place is wet steps back till it is dry. */
 export function bank(size: number, lengthM: number, heading: number, at: V2, wet: (x: number, y: number) => boolean): Layout {
   const lanes = Math.min(size, BANK_LANES_MOST), gap = BANK_SPACING_LENGTHS * lengthM, along: V2 = [-Math.sin(heading), Math.cos(heading)], back: V2 = [-Math.cos(heading), -Math.sin(heading)];
+  const place = (lane: number, behind: number): V2 => [along[0] * lane * gap + back[0] * behind, along[1] * lane * gap + back[1] * behind];
+  const wetAt = (lane: number, behind: number): boolean => { const [x, y] = place(lane, behind); return wet(at[0] + x, at[1] + y); };
+  const edgeOf = (lane: number): number => {
+    const inWater = wetAt(lane, 0), step = inWater ? lengthM : -lengthM;
+    let behind = 0;
+    for (let k = 0; k < BANK_BACK_STEPS; k++, behind += step) {
+      if (inWater ? !wetAt(lane, behind) : wetAt(lane, behind + step)) return behind;
+    }
+    return inWater ? behind : 0;
+  };
   return placed(gap * (Math.max(lanes, Math.ceil(size / lanes)) + BANK_BACK_STEPS), size, i => {
     const lane = (i % lanes) - (lanes - 1) / 2, row = Math.floor(i / lanes);
-    let back_ = row * gap;
-    for (let k = 0; k < BANK_BACK_STEPS && wet(at[0] + along[0] * lane * gap + back[0] * back_, at[1] + along[1] * lane * gap + back[1] * back_); k++) back_ += lengthM;
-    return [along[0] * lane * gap + back[0] * back_, along[1] * lane * gap + back[1] * back_];
+    let behind = edgeOf(lane) + row * gap;
+    for (let k = 0; k < BANK_BACK_STEPS && wetAt(lane, behind); k++) behind += lengthM;
+    return place(lane, behind);
   });
 }
 

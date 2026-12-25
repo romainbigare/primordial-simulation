@@ -11,6 +11,7 @@ import { unit } from '../seed';
 import { smooth } from '../earth';
 import { Change, Census, FADE_S, ARRIVE_S, BORN_LIE_S, DYING_S, DEAD_S, GHOST_MOST_S, WALK_IN_SHARE, State } from './walk-census';
 import { Bouts, Plan, Way, Kept } from './walk-bouts';
+import { standEndOf } from './walk-observe';
 import { Creep } from './walk-places';
 import { GroupSpec, SUB_S, LEG_SUBS } from './walk-spec';
 import { forageGait, slowWalkMs, stepOf, strideM, wholeStrideM } from './walk-gait';
@@ -155,7 +156,7 @@ export class WalkGroup {
     }
     const trackAt = plan.start + m.trackLocal;
     if (m.drink && local < m.trackLocal) {
-      const regroupAt = plan.start + m.trackLocal - m.drink.regroupS, ofTrack = o(m.drink.after);
+      const regroupAt = standEndOf(plan), ofTrack = o(m.drink.after);
       if (t < regroupAt) return { p0: arrived, v: [0, 0], t0: at, t1: regroupAt, heading: m.drink.heading, pose: Pose.HeadDown, phase0: 0 };
       const to = add(m.drink.inland, ofTrack), far = dist(arrived, to);
       return { p0: arrived, v: [(to[0] - arrived[0]) / m.drink.regroupS, (to[1] - arrived[1]) / m.drink.regroupS], t0: regroupAt, t1: trackAt, heading: m.track!.heading, pose: Pose.Walk, phase0: 0, stride: this.strideOver(far, far / m.drink.regroupS, r) };

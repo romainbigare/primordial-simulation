@@ -165,6 +165,10 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .seg { display: flex; gap: 2px; margin-left: auto; padding: 3px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .25); }
 .seg button { min-width: 34px; height: 28px; border: 0; border-radius: 8px; background: none; font-weight: 600; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.take { display: flex; gap: 8px; margin: 0 0 10px; }
+.take button { flex: 1; min-height: 44px; padding: 4px 6px; border: 0; border-radius: var(--r-sm); background: var(--hover); font-weight: 600; font-size: 13px; line-height: 16px; }
+.take button:disabled { color: var(--muted); opacity: .6; }
+.takenote { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 .asum { display: flex; justify-content: space-between; gap: var(--gap); margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .asum .clear { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; }
 .akinds { display: flex; gap: 10px; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; }

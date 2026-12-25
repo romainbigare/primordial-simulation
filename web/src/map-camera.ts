@@ -1,6 +1,7 @@
 // The camera: what part of the map the screen shows, where a pointer lands on it, and the moves that set it (fit, zoom, a
 // flight to a place).
 import { schedule } from './schedule';
+import { ownMotion, setOwnMotion } from './view-rest';
 import type { MapState } from './map-state';
 import type { View } from './map-types';
 
@@ -20,6 +21,13 @@ export function pace(st: MapState): number { return st.motion.pace(performance.n
 
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */
 const LOOK_MS = 900;
+/** A view that stays with a place closes on it with this time constant, ms, so it lags a steady motion by that much of it. */
+export const FOLLOW_MS = 250;
+/** A view that stays with a place draws no new frame while the place is nearer its rest than this, css px. */
+const FOLLOW_LEAST_PX = 0.5;
+
+/** A place a flight goes to: a point, squares, or what says where it is now (null: it is gone, and the camera stops where it is). */
+export type Place = readonly [number, number] | (() => readonly [number, number] | null);
 
 /** The part of the map in view. */
 export function viewOf(st: MapState): View {
@@ -34,8 +42,14 @@ export function wholeScreen(st: MapState): { x: number; y: number; w: number; h:
   return { x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: st.cv.clientWidth / cam.s, h: st.cv.clientHeight / cam.s };
 }
 
-export function fit(st: MapState): void {
+/** The player acted on the map, or the view is sent elsewhere: the flight under way, and what the view stays with, are let go. */
+export function cameraLetGo(st: MapState): void {
   schedule.cancel(st.flight);
+  setOwnMotion(false);
+}
+
+export function fit(st: MapState): void {
+  cameraLetGo(st);
   const [top, right, bottom, left] = st.covered, freeW = st.cv.clientWidth - left - right, freeH = st.cv.clientHeight - top - bottom;
   const [x0, y0, x1, y1] = st.fillScreen && st.focus ? st.focus : [0, 0, st.w, st.h];
   const k = st.fillScreen ? Math.min(freeW / (x1 - x0), freeH / (y1 - y0)) || 1 : st.fitScale();
@@ -64,19 +78,37 @@ export function framePlace(st: MapState, x: number, y: number, s: number, px: nu
   st.fitted = false; viewMoved(st); st.invalidate();
 }
 
-/** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
- * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
-export function lookAt(st: MapState, x: number, y: number, s: number, px: number, py: number): void {
-  schedule.cancel(st.flight);
-  const from = { ...st.cam }, to = limit(st, s), t0 = performance.now();
+/** Fly the camera to `place` at `s` css px a square (as `limit` allows), the place coming to rest at css px (px, py) of the map's canvas; the
+ * flight eases over `LOOK_MS`, its scale on a log scale, toward where the place is at each frame. A place that says where it is, the view
+ * then stays with, at that scale, until it is let go (`cameraLetGo`). */
+export function lookAt(st: MapState, place: Place, s: number, px: number, py: number): void {
+  cameraLetGo(st);
+  const from = { ...st.cam }, to = limit(st, s), t0 = performance.now(), at = typeof place === 'function' ? place : () => place;
   const [fx, fy] = placeUnder(st, px, py);
-  const step = () => {
-    const t = Math.min(1, (performance.now() - t0) / LOOK_MS), e = t * t * (3 - 2 * t);
-    const k = from.s * (to / from.s) ** e, cx = fx + (x - fx) * e, cy = fy + (y - fy) * e;
-    framePlace(st, cx, cy, k, px, py);
-    if (t < 1) st.flight = schedule.next(step);
+  let was = t0;
+  const stay = () => {
+    const aim = at(), now = performance.now();
+    if (!aim) return cameraLetGo(st);
+    const [x, y] = placeUnder(st, px, py), dx = aim[0] - x, dy = aim[1] - y;
+    if (Math.hypot(dx, dy) * st.cam.s >= FOLLOW_LEAST_PX) {
+      const k = 1 - Math.exp(-(now - was) / FOLLOW_MS);
+      setOwnMotion(true);
+      framePlace(st, x + dx * k, y + dy * k, st.cam.s, px, py);
+    }
+    was = now;
+    st.flight = schedule.next(stay);
   };
-  st.flight = schedule.next(step);
+  const fly = () => {
+    const aim = at();
+    if (!aim) return;
+    was = performance.now();
+    const t = Math.min(1, (was - t0) / LOOK_MS), e = t * t * (3 - 2 * t);
+    const k = from.s * (to / from.s) ** e, cx = fx + (aim[0] - fx) * e, cy = fy + (aim[1] - fy) * e;
+    framePlace(st, cx, cy, k, px, py);
+    if (t < 1) st.flight = schedule.next(fly);
+    else if (typeof place === 'function') st.flight = schedule.next(stay);
+  };
+  st.flight = schedule.next(fly);
 }
 
 /** The place in the middle of the part of the map the controls leave free, squares. */
@@ -107,9 +139,9 @@ export function cellAt(st: MapState, px: number, py: number): number {
   return x >= 0 && y >= 0 && x < st.w && y < st.h ? y * st.w + x : -1;
 }
 
-/** The view moved now. */
+/** The view moved now (by a hand or a flight: `moving`), or on its own, after what it stays with. */
 export function viewMoved(st: MapState): void {
-  st.movedAt = performance.now();
+  if (!ownMotion()) st.movedAt = performance.now();
   st.painterMoved();
 }
 
@@ -117,6 +149,7 @@ export function viewMoved(st: MapState): void {
 export function limit(st: MapState, s: number): number { return Math.min(Math.max(s, st.fitScale() * LEAST_ZOOM), MOST_PX_PER_M * st.cellM); }
 
 export function zoomAt(st: MapState, px: number, py: number, k: number): void {
+  cameraLetGo(st);
   const c = st.cam, s = limit(st, c.s * k);
   c.ox = px - ((px - c.ox) / c.s) * s; c.oy = py - ((py - c.oy) / c.s) * s; c.s = s;
   st.fitted = false; viewMoved(st); st.invalidate();
