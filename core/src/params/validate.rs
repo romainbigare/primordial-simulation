@@ -205,6 +205,10 @@ impl Config {
                 p.kernel_near, p.kernel_far, p.kernel_far_share
             )
         })?;
+        // A young taker leaves its range by a chance and jumps a distance (`fauna::leave_jump`).
+        require((0.0..=1.0).contains(&p.leave_share) && p.leave_widths >= 0.0 && p.leave_widths.is_finite(), || {
+            format!("leave_share ({}) must be from 0 to 1 and leave_widths ({}) at least 0", p.leave_share, p.leave_widths)
+        })?;
         let light = p.light_yield;
         require(light > 0.0 && light <= 1.0, || format!("light_yield ({light}) must be above 0 and at most 1"))
     }

@@ -5,6 +5,7 @@ mod body;
 mod eating;
 mod harm;
 mod hunting;
+mod leaving;
 mod prey;
 mod support;
 mod upkeep;

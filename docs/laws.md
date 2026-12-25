@@ -1864,8 +1864,15 @@ its own mass):
     and the 26 of the key liquid growth gave out from the cell's ground, and gives 118 of fuel; its 3 of the nitrogen
     mineral and 1 of the salt go to the ground. It costs the work of building, `c_copy` a kg of the matter, burnt from
     the fuel it made (the liquid and the gas the cell offers limit it). What the store cannot hold goes to the ground.
-  - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, births,
-    dispersal, the cells its members walk to, mutation.
+  - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, the
+    young that leave home, births, the cells its members walk to, mutation.
+- **Leaving home** (`grow::grow`, `deliver::disperse`). A young that matures leaves home for good with a chance
+  `leave_share`, the same for every kind, before the adults bear. It jumps from a point drawn evenly over its cell, in
+  an even direction, a distance drawn from an exponential whose median is `leave_widths` times the width of its home
+  range, √π 10^`ROAM` m, the side of a square as large as the disc of its month's wandering (the median dispersal
+  distance of mammals is about that many widths: Bowman, Jaeger and Fahrig 2002). Where the point it comes to is off the
+  map or on no land, or in its own cell, it stays in its cell. Under `N_WHOLE` maturing young each draws for itself;
+  else the share `leave_share` of them leaves in 8 lots, each with its own jump (`leave_lots`, `leave_to`).
 - **Movement** (`fauna::hop`, `fauna::sense`, `land::send`). Nothing is written for one behaviour: a slot walks by what it
   can sense, in weights its genes give, and pays for the walk. Integrated step selection (Fortin et al. 2005; Avgar et
   al. 2016): a member makes `HOPS` hops a month, each ending in its cell or one of its cell's neighbours. The members
@@ -1921,9 +1928,9 @@ its own mass):
   under 1), so in the hop it leaves first, to a cell with room; with none it stays. Its walk is paid as any walk, and
   what leaves goes by `land::send`, so the books stay. Nothing kills a floater but the causes of the month. The room
   is seen as the month started, in the table of `fauna::sense`.
-- **Lots leave** (`land::disperse`, `land::send`, `fauna::deliver`): a lot is members of one group of one slot going to a
-  cell, with their amounts and heat. Young that mature go in lots (one per member under `N_WHOLE`, else 8) drawn by the
-  seeds' kernel (`life::lot`); walkers go by the movement above. Lots for another cell wait in the outbox and land after
+- **Lots leave** (`deliver::disperse`, `deliver::send`, `fauna::deliver`): a lot is members of one group of one slot going to a
+  cell, with their amounts and heat. Young that leave home go as above, walkers by the movement above. Lots for another
+  cell wait in the outbox and land after
   every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).

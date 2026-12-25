@@ -6,6 +6,7 @@
 //! paid by burning the fuel, then body matter. Building is limited by the rate of living (West, Brown and Enquist 2001).
 
 use super::body::Body;
+use super::deliver::disperse;
 use super::gut::{burn, Gut};
 use super::{adult, sub, Fauna, BODY, CHILD, FS, NF, N_WHOLE, STORE, YOUNG};
 use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
@@ -26,15 +27,12 @@ pub(super) struct Surplus {
 /// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
 const MOTHERS: f64 = 0.5;
 
-/// What a slot's month of growth made: its newborns, the mol of body matter they hold and of store they carry, and its young that matured
-/// and the mol of each part they took to its adults.
+/// What a slot's month of growth bore: its newborns, the mol of body matter they hold and of store they carry.
 #[derive(Default)]
 pub(super) struct Grown {
     pub(super) born: f64,
     pub(super) born_body: f64,
     pub(super) stored: f64,
-    pub(super) matured: f64,
-    pub(super) moved: [f64; NF],
 }
 
 /// The most living mass a member like `b` builds a s, kg: the power its body's network delivers, Kleiber's rest
@@ -73,15 +71,16 @@ pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Opti
     }
 }
 
-/// Slot `x` of `f` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
+/// Slot `x` of `f` in cell `i` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
 /// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
 /// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it
 /// falls short, by burning body matter it took (`Gut::burn_matter`), and the body matter comes from the share `YOUNG` of
 /// what it took and did not burn. First its young grow, each at most at `growing`; of them the share that
 /// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
 /// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
-/// young's amounts; then its adults that hold a range (`Surplus::holding`) bear newborns of `CHILD` of their mass, each adult at most at the share `bearing`
-/// of its cap.
+/// young's amounts, and of those that matured the ones that leave go at once (`disperse`); then its adults that hold
+/// a range (`Surplus::holding`) bear newborns of `CHILD` of their mass, each adult at most at the share `bearing` of its
+/// cap.
 /// Below `N_WHOLE` the young that mature are a binomial draw from `r` and the newborns the whole part of what was built
 /// and one more by a draw on the rest, so a draw never makes matter; a count that falls below `N_WHOLE` becomes whole
 /// (`whole`). What is left of the pot goes back to the stores up to their most; the body matter left fills what room
@@ -90,7 +89,7 @@ pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Opti
 pub(super) fn grow(
     w: &World,
     (p, gut): (&Parts, &Gut),
-    (f, x, bodies): (&mut Fauna, usize, (&Body, &Body)),
+    (f, x, i, bodies): (&mut Fauna, usize, usize, (&Body, &Body)),
     surplus: &Surplus,
     (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64),
 ) -> Grown {
@@ -147,12 +146,12 @@ pub(super) fn grow(
         let n = f.n[young];
         let matured = if n < N_WHOLE { r.binomial(n as u32, share) as f64 } else { n * share };
         let part = matured / n;
-        for q in 0..NF {
-            let moved = f.mol[young][q] * part;
-            (f.mol[young][q], f.mol[old][q]) = (f.mol[young][q] - moved, f.mol[old][q] + moved);
-            out.moved[q] = moved;
+        let moved: [f64; NF] = std::array::from_fn(|q| f.mol[young][q] * part);
+        for (q, &m) in moved.iter().enumerate() {
+            (f.mol[young][q], f.mol[old][q]) = (f.mol[young][q] - m, f.mol[old][q] + m);
         }
-        (f.n[young], f.n[old], out.matured) = (n - matured, f.n[old] + matured, matured);
+        (f.n[young], f.n[old]) = (n - matured, f.n[old] + matured);
+        disperse(w, (f, x, i), (matured, &moved), r);
     }
     // The adults bear newborns, each at the share `bearing` of its cap, paying their building and their burning before
     // birth (`unborn`).
