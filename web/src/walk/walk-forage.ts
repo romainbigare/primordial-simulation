@@ -20,7 +20,7 @@ export const GRAZE_WANDER_LENGTHS = 1.5;
 export const KEEP_LENGTHS = 1;
 /** The metres of creep, in body lengths, over which a member's own way turns (a cell of its noise), and over which it leaves its place
  * and returns to it. */
-const WAY_CELL_LENGTHS = 3, WAY_RAMP_LENGTHS = 4;
+const WAY_CELL_LENGTHS = 2, WAY_RAMP_LENGTHS = 4;
 
 /** A stretch of a member's forage: from `p0` at real time `t0` at velocity `v` until `t1`; `stride` m where it walks. */
 export interface ForageLeg { p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose; phase0: number; stride?: number }
