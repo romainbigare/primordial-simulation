@@ -32,7 +32,7 @@ of a second; a smooth picture has 16 ms for everything. **Css pixel** = the brow
 | Why so few animals? | Three reasons. (a) At year 40 only 155 of about 517 land cells hold any animal. (b) Most of the animals are mice. (c) The animals' day has 24 real hours and they rest for 60 % of it. | B1, C3, D1 |
 | Can we see hunters and prey? | Rarely. The hunt scene is built and works, but the page mostly picks mouse hunts. Also, at a normal close view (0.2 m a css pixel) a hunt of a visible animal should come about once in 40 minutes at a random place. So we also need a button that goes to one. | C1, C4 |
 | Drinking at the river? | It is built (they walk to water, drink, make ripples). But an animal drinks only once in 1.5 to 5 days, on a real 24 hour clock. | C3, C4 |
-| Eating carcasses? | Only the hunter eats, and only right after a chase you watched. No carcass stays, no other animal comes. | C2, then D2 |
+| Eating carcasses? | Only the hunter eats, and only right after a chase you watched. No carcass stays, no other animal comes. | C2 (D2 is left out for now) |
 | Do animals slow the edit tools? | Yes, in two places (point 4 above). | B2, B3 |
 
 ## 3. What the owner decided
@@ -41,7 +41,7 @@ of a second; a smooth picture has 16 ms for everything. **Css pixel** = the brow
 |---|---|---|
 | **Q1** | The animals' day on the page has no night. | C3 |
 | **Q2** | An Opus agent studies why animals live in few places and why hunters die out, then proposes. The owner sees the numbers before a law changes. | D1 |
-| **Q3** | Some animals may eat dead bodies (a new law), after D1. | D2 |
+| **Q3** | Some animals may eat dead bodies (a new law): built and measured, left out for now, for what it costs the small prey and the hunters. | D2 |
 | **Q4** | The simulation uses several cores of the phone. "This is about time we use it. Let's make it work." An Opus agent builds it. | A3 |
 
 All other packages go to Sonnet agents. At most two agents work at a time.
@@ -132,7 +132,7 @@ P0, A1, A2, A3, B1 to B6, C1, C2, D1 and D1b are merged; their sections are dele
 
 | Lane | Order |
 |---|---|
-| Core (Rust) | D2 waits for the owner's choice |
+| Core (Rust) | nothing left: the owner leaves D2 out for now |
 | Page | C3, C4 |
 
 ---
@@ -171,7 +171,7 @@ P0, A1, A2, A3, B1 to B6, C1, C2, D1 and D1b are merged; their sections are dele
 
 ---
 
-### D2. Eaters of the dead (Rust, laws, built, waits for the owner's choice)
+### D2. Eaters of the dead (Rust, laws, built, left out for now by the owner)
 
 **The design.** Every dead animal goes into its cell's pool of fresh bodies (fat, body matter, heat), whatever killed it; a kill is still eaten whole by its hunters. The next
 month the pool is one more layer of the take: found as prey is, with no chase and no fight. How much of it an animal can open is its `STRENGTH` (the pull of its muscle, which it
