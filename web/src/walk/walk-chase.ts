@@ -1,6 +1,6 @@
 // A kill as the walk plays it, on the page's real clock (docs/laws.md "The walk's kills", roadmap 5.9): the hunter stalks the prey at
 // its walking speed along the way of most cover the ground allows, charges from a few of its lengths, and runs it down at its top sprint
-// (`SlotLife.sprintMs`) while the prey flees at its own; at the catch the prey falls and lies (`Fallen`), the hunter (and its pack) eats beside it, the rest of the
+// (`SlotLife.sprintMs`) while the prey flees at its own; at the catch the prey falls and lies (`Fallen`), the hunter (and its pack) eats at it (walk-meal.ts), the rest of the
 // prey's group flees a short way and watches, and then every body walks back to where its group's timetable has it. Every number
 // of a body's place is a function of real time alone (a chase lasts seconds at every play speed), and no body goes faster than the
 // gait its slot's core numbers give (`SlotLife.walkMs`, `sprintMs`). `planChase` makes the legs of every body of one scene; which kills
@@ -11,10 +11,8 @@ import { Actor, Party, Track, begin, keyPlace, whereIs } from './walk-track';
 import { Return, WAY_BUDGET_MS, returnOf } from './walk-return';
 import { unit } from '../seed';
 import { Ramp, Route, STEADY, advance, apart, arcAt, headingAt, pointAt, routeOf, timeAlong } from './walk-route';
+import { Fallen, PACK_MOST, fallOf, eaterPlace } from './walk-meal';
 
-/** The prey where it fell: its place (m), the way it lay down (radians, 0 = east, clockwise toward south), its animal and length, the
- * real time it fell and the time the hunter leaves it. From the fall it is a body that lies (source-slain.ts), no longer the scene's to draw. */
-export interface Fallen { x: number; y: number; heading: number; ent: number; len: number; atS: number; leftS: number }
 /** A scene: its tracks, the ways home still to lay, when the hunter charges, how long the chase lasts to the prey's fall, s, and how long the meal lasts, s,
  * and the real times the hunter is at the body and leaves it. */
 interface ChasePlan { tracks: Track[]; homes: Return[]; chargeS: number; chaseS: number; eatS: number; mealS: number; eatEndS: number; fallen: Fallen }
@@ -53,8 +51,8 @@ const FLEE_S = 4, WATCH_S = [10, 30];
 /** A flight turns off its way by up to these radians when its way is closed, looks at the ground every so many metres, and a way is
  * given up when under so many metres long. */
 const FLIGHT_TURNS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, Math.PI], FLIGHT_SAMPLE_M = 4, FLIGHT_LEAST_M = 1;
-/** A hunter of a pack stands this many lengths from the next about the kill; a pack is at most this many hunters. */
-const CHASE_SPACING_LENGTHS = 1.5, PACK_MOST = 8;
+/** A hunter of a pack charges this many of its lengths from the next. */
+const CHASE_SPACING_LENGTHS = 1.5;
 /** The pack arrives this many seconds after the one that kills, one after another. */
 const PACK_LAG_S = 0.5;
 const baseOf = (p: Party, t: number) => p.group.keyOf(p.rank, t);
@@ -99,21 +97,21 @@ function stalk(nav: Nav, body: Body, from: V2, prey: V2, reach: number): Route |
   return best?.r ?? null;
 }
 
-/** The hunter that does not kill goes after the prey with the pack: stalks to a place beside the charge, charges to a place beside the
- * kill so as to arrive `lag` s after the kill, and stands head down there until `eatEnd`. */
-function chaseWith(inp: ChaseIn, p: Party, i: number, charge: V2, kill: V2, chargeS: number, arriveS: number, eatEnd: number): Actor | null {
+/** Hunter `i` of the pack goes after the prey: stalks to a place beside the charge, charges to its place at the fallen body so as to arrive `lag` s after the
+ * killer, and stands head down there until it is left. */
+function chaseWith(inp: ChaseIn, p: Party, i: number, charge: V2, fallen: Fallen, chargeS: number, arriveS: number): Actor | null {
   const { nav } = inp, body = p.group.body, k = baseOf(p, inp.start), len = k.lengthM, side = (i % 2 ? 1 : -1) * Math.ceil((i + 1) / 2) * CHASE_SPACING_LENGTHS * len;
-  const perp = towards(charge, kill), n: V2 = [-perp[1], perp[0]];
-  const from = keyPlace(k, inp.start), to: V2 = [charge[0] + n[0] * side, charge[1] + n[1] * side], feed: V2 = [kill[0] + n[0] * side - perp[0] * len, kill[1] + n[1] * side - perp[1] * len];
-  if (nav.wall(body, to[0], to[1]) || nav.wall(body, feed[0], feed[1])) return null;
-  const in1 = apart(from, to) < 1e-3 ? [from] : nav.path(body, from, to, WAY_BUDGET_MS), run = nav.path(body, to, feed, WAY_BUDGET_MS);
+  const perp = towards(charge, [fallen.x, fallen.y]), from = keyPlace(k, inp.start), to: V2 = [charge[0] - perp[1] * side, charge[1] + perp[0] * side];
+  const feed = eaterPlace(fallen, i + 1, k.animal, len);
+  if (nav.wall(body, to[0], to[1]) || nav.wall(body, feed.at[0], feed.at[1])) return null;
+  const in1 = apart(from, to) < 1e-3 ? [from] : nav.path(body, from, to, WAY_BUDGET_MS), run = nav.path(body, to, feed.at, WAY_BUDGET_MS);
   if (!in1 || !run) return null;
   const a = begin(p, inp.start, inp.start), { b } = a, walk = routeOf(in1, body, nav), rush = routeOf(run, body, nav);
   b.go(walk, advance(walk, p.group.spec.walkMs, STEADY, b.t, 0), Pose.Walk);
   const wait = Math.max(chargeS, arriveS + PACK_LAG_S * (i + 1) - timeAlong(rush, p.sprintMs)) - b.t;
-  if (wait > 0) b.hold(wait, Pose.Stand, Math.atan2(kill[1] - to[1], kill[0] - to[0]));
+  if (wait > 0) b.hold(wait, Pose.Stand, Math.atan2(fallen.y - to[1], fallen.x - to[0]));
   b.go(rush, advance(rush, p.sprintMs, STEADY, b.t, 0), Pose.Run);
-  b.hold(Math.max(eatEnd - b.t, EAT_LEAST_S), Pose.HeadDown, Math.atan2(kill[1] - feed[1], kill[0] - feed[0]));
+  b.hold(Math.max(fallen.leftS - b.t, EAT_LEAST_S), Pose.HeadDown, feed.heading);
   return a;
 }
 
@@ -158,28 +156,36 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   for (let t = chargeS; t < lastS; t += CATCH_STEP_S) if (arcAt(ahead, t, gap) - arcAt(behind, t, 0) <= contact) { catchS = t; break; }
   const preyPieces = catchS < lastS ? preyRuns(catchS) : ahead, fall = arcAt(preyPieces, catchS, gap);
   const hunterPieces = catchS < lastS ? hunterRuns(catchS) : [...behind, ...advance(hRoute, hunter.sprintMs, STEADY, lastS, arcAt(behind, lastS, 0), Math.max(fall - contact, arcAt(behind, lastS, 0)))];
-  const arriveS = hunterPieces.length ? hunterPieces[hunterPieces.length - 1].t1 : chargeS, fallS = Math.max(catchS, chargeS + REACT_S);
-  // The meal: the prey's mass (a young one weighs less by its length cubed) shared by those that eat, at the rate of a body's own mass.
-  const preyKg = pGroup.spec.adultKg * (baseOf(prey, start).lengthM / pGroup.spec.adultM) ** 3, eaters = Math.min(inp.pack.length, PACK_MOST) + 1;
-  const eatS = Math.min(Math.max(Math.min(preyKg, FILL_SHARE * hGroup.spec.adultKg * eaters) / (eaters * EAT_RATE * hGroup.spec.adultKg), EAT_LEAST_S), EAT_MOST_S);
-  const eatEnd = arriveS + eatS, killAt = pointAt(hRoute, fall), tracks: Track[] = [];
-  // The hunter that kills.
+  const fallS = Math.max(catchS, chargeS + REACT_S);
+  // The prey is thrown on by the speed it is caught at, and lies there.
+  const speed = preyPieces.length && preyPieces[preyPieces.length - 1].t1 >= fallS ? preyPieces[preyPieces.length - 1].speed : 0;
+  const side = unit(prey.group.id, prey.rank, 710) < 0.5 ? 1 : -1;
+  const fallen = fallOf(pRoute, fall, speed, headingAt(pRoute, fall), side, { ent: baseOf(prey, start).animal, len: baseOf(prey, start).lengthM, atS: fallS, leftS: 0 });
+  // The hunter that kills runs on to its place at the body, slowing to a stand (half its sprint over the way, as a body that sheds its speed evenly).
   const h = begin(hunter, start, start);
   h.b.go(way, advance(way, hGroup.spec.walkMs, STEADY, start, 0), Pose.Walk);
   h.b.go(hRoute, hunterPieces, Pose.Run);
-  h.b.hold(eatEnd - h.b.t, Pose.HeadDown, headingAt(hRoute, fall));
-  // The prey: as its timetable has it until the hunter charges, then it stands, gallops and falls where it is caught, and lies dead.
+  const meal = eaterPlace(fallen, 0, h.tr.animal, h.tr.lengthM), last = routeOf([h.b.p, meal.at], hBody, nav);
+  h.b.go(last, advance(last, hunter.sprintMs / 2, STEADY, h.b.t, 0), Pose.Run);
+  const arriveS = h.b.t;
+  // The meal: the prey's mass (a young one weighs less by its length cubed) shared by those that eat, at the rate of a body's own mass.
+  const preyKg = pGroup.spec.adultKg * (baseOf(prey, start).lengthM / pGroup.spec.adultM) ** 3, eaters = Math.min(inp.pack.length, PACK_MOST) + 1;
+  const eatS = Math.min(Math.max(Math.min(preyKg, FILL_SHARE * hGroup.spec.adultKg * eaters) / (eaters * EAT_RATE * hGroup.spec.adultKg), EAT_LEAST_S), EAT_MOST_S);
+  const eatEnd = arriveS + eatS, tracks: Track[] = [];
+  fallen.leftS = eatEnd;
+  h.b.hold(eatS, Pose.HeadDown, meal.heading);
+  // The prey: as its timetable has it until the hunter charges, then it stands and gallops until it is caught.
   const q = begin(prey, inp.from, chargeS);
   q.tr.early = true;
   q.b.hold(REACT_S, Pose.Stand, Math.atan2(charge[1] - pc[1], charge[0] - pc[0]));
   q.b.go(pRoute, preyPieces, Pose.Run);
-  const fallen: Fallen = { x: q.b.p[0], y: q.b.p[1], heading: headingAt(pRoute, fall), ent: q.tr.animal, len: q.tr.lengthM, atS: q.b.t, leftS: eatEnd };
-  // (The track holds its member unseen until the scene is let go, so no group draws it.)
+  if (fallS > q.b.t) q.b.hold(fallS - q.b.t, Pose.Stand);
+  // (From its fall it is a body that lies, source-slain.ts: the track holds its member unseen until the scene is let go, so no group draws it.)
   q.b.hold(eatEnd - q.b.t, Pose.Dead, fallen.heading, 0);
   tracks.push(h.tr, q.tr);
   // The pack follows the hunter; the rest of the prey's group flees and watches. Each group then goes home.
   const back = [{ p: hunter, a: h }];
-  inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const a = chaseWith(inp, p, i, charge, killAt, chargeS, arriveS, eatEnd); if (a) { back.push({ p, a }); tracks.push(a.tr); } });
+  inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const a = chaseWith(inp, p, i, charge, fallen, chargeS, arriveS); if (a) { back.push({ p, a }); tracks.push(a.tr); } });
   for (const p of inp.herd) { const a = fleeTrack(nav, p, charge, chargeS); back.push({ p, a }); tracks.push(a.tr); }
   return { tracks, homes: homesOf(nav, back), chargeS, chaseS: fallS - chargeS, eatS, mealS: arriveS, eatEndS: eatEnd, fallen };
 }

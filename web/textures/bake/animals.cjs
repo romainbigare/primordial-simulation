@@ -39,7 +39,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { SIZES, ALIGN, PACK_WIDTH, largestSize, boxAt, premultiplied, halved, cropped, shelved, tableChunk, png, roundTo } = require('./animal-pack.cjs');
+const { SIZES, ALIGN, PACK_WIDTH, largestSize, boxAt, premultiplied, halved, cropped, shelved, tableChunk, png, roundTo, mealEnds } = require('./animal-pack.cjs');
 const [listFile, MODELS, OUT, ...only] = process.argv.slice(2);
 // The most frames of a walk or a run.
 const CYCLE_MOST = 8;
@@ -229,10 +229,12 @@ function writePacks(a, made, poses, folder) {
     const a = { e, frame, side_m, unit, cells, probeSide: PROBE };
     const made = await bakeAnimal(p, a), pose = posesOf(sets);
     const cost = writePacks(a, made, pose, iconOnly ? 'icons' : 'animals');
+    const top = made.sizes[made.sizes.length - 1], cell = (name, heading) => { const k = pose[POSES.indexOf(name)].first * HEADINGS.length + heading; return { px: made.pixels[k][top], ...made.at[k].find(b => b.size === top).box }; };
+    const ends = iconOnly ? { muzzle: 0, muzzleUp: 0, flank: 0, lift: 0 } : mealEnds(cell(pose[POSES.indexOf('head_down')].frames ? 'head_down' : 'stand', HEADINGS.indexOf(90)), cell('dead', HEADINGS.indexOf(180)), made.frameOf(top), frame.foot * made.frameOf(top), side_m / made.frameOf(top) / e.length_m);
     const summary = {
       name: e.name, length_m: e.length_m, graze: !!e.graze, sizes: made.sizes, cells: iconOnly ? 0 : cells.length, poses: Object.fromEntries(POSES.map((n, k) => [n, iconOnly ? { first: 0, frames: 0 } : pose[k]])),
       packs: iconOnly ? {} : Object.fromEntries(Object.keys(PACKS).filter(k => cost[k]).map(k => [k, rangesOf(pose, k)])), cost: iconOnly ? {} : cost,
-      side_m, foot: frame.foot, high: frame.height * unit, lie: (frame.lie * unit) || (frame.height * unit), dead: frame.dead * unit,
+      side_m, ...ends, foot: frame.foot, high: frame.height * unit, lie: (frame.lie * unit) || (frame.height * unit), dead: frame.dead * unit,
     };
     fs.writeFileSync(doneFile, JSON.stringify(summary));
     summaries.push(summary);
@@ -245,7 +247,7 @@ function writePacks(a, made, poses, folder) {
   delete named.animals;
   fs.writeFileSync(path.join(OUT, 'strips.json'), JSON.stringify(named, null, 1) + '\n');
   const cellsN = summaries.reduce((n, s) => n + s.cells, 0), firsts = summaries.map((s, i) => summaries.slice(0, i).reduce((n, o) => n + o.cells, 0));
-  fs.writeFileSync(path.join(OUT, 'animals.json'), JSON.stringify({ entries: summaries.map((s, i) => ({ name: s.name, length_m: s.length_m, graze: s.graze, first: firsts[i], cells: s.cells, sizes: s.sizes, poses: s.poses, packs: s.packs, cost: s.cost })) }) + '\n');
+  fs.writeFileSync(path.join(OUT, 'animals.json'), JSON.stringify({ entries: summaries.map((s, i) => ({ name: s.name, length_m: s.length_m, graze: s.graze, first: firsts[i], cells: s.cells, sizes: s.sizes, poses: s.poses, packs: s.packs, cost: s.cost, muzzle: s.muzzle, muzzleUp: s.muzzleUp, flank: s.flank, lift: s.lift })) }) + '\n');
   const f = (v, d) => v.toFixed(d);
   const poseTable = (name, key) => `const ${name.toUpperCase()}_TABLE: array<i32, ${summaries.length * POSES.length}> = array<i32, ${summaries.length * POSES.length}>(${summaries.flatMap(s => POSES.map(n => s.poses[n][key])).join(', ')});\n`;
   fs.writeFileSync(path.join(OUT, 'animals.wgsl'), [

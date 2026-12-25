@@ -14,6 +14,8 @@ const PAD = 2, ALIGN = 4, PACK_WIDTH = 1024;
 const CLOSEST_M = 0.01, TEXELS_A_PIXEL = 1;
 // A texel is solid where its cover is at least this (`premultiplied`).
 const SOLID = 250;
+// A texel is covered where its cover is at least this (half: the edge of the animal).
+const COVERED = 128;
 // The chunk of the PNG that holds the pack's table (a private, ancillary, safe-to-copy chunk, which no decoder reads): its name.
 const CHUNK = 'anBx';
 
@@ -68,6 +70,27 @@ function halved(px, w, h) {
     out[o + 3] = (px[t[0] + 3] + px[t[1] + 3] + px[t[2] + 3] + px[t[3] + 3] + 2) >> 2;
   }
   return out.subarray(0, 4 * w2 * (h / 2));
+}
+
+/** Where the sprite of a meal has its ends, as shares of the animal's length (`perTexel` of it a texel of a frame `F` texels wide whose foot row is `foot`), from
+ * two cells of the finest size ({ px, lo, size }). Of the animal head down, facing east: `muzzle`, how far ahead of its middle its muzzle is (the cover's last
+ * column), and `muzzleUp`, how high over its foot the sprite draws it (the middle row of that column). Of the animal lying dead, facing north: `flank`, how far
+ * from its middle the side of the body is (half the mean width of its cover, row by row: the trunk, not the tips of the legs), and `lift`, how high over its
+ * foot the body is drawn (the mean row of its cover). */
+function mealEnds(down, dead, F, foot, perTexel) {
+  const covered = (cell, x, y) => cell.px[4 * (y * cell.size[0] + x) + 3] >= COVERED;
+  let front = 0, tip = [], area = 0, rows = 0, atRows = 0;
+  for (let x = down.size[0] - 1; x >= 0 && !tip.length; x--) for (let y = 0; y < down.size[1]; y++) if (covered(down, x, y)) { tip.push(y); front = x + 1; }
+  for (let y = 0; y < dead.size[1]; y++) {
+    let n = 0;
+    for (let x = 0; x < dead.size[0]; x++) if (covered(dead, x, y)) n++;
+    if (n) { area += n; rows++; atRows += n * (y + 0.5); }
+  }
+  const round = v => Math.round(v * 1000) / 1000, up = (cell, row) => round((foot - cell.lo[1] - row) * perTexel);
+  return {
+    muzzle: round((down.lo[0] + front - F / 2) * perTexel), muzzleUp: up(down, (tip[0] + tip[tip.length - 1] + 1) / 2),
+    flank: round((area / rows / 2) * perTexel), lift: up(dead, atRows / area),
+  };
 }
 
 /** The rectangle [x, y, w, h] of image `px` (width `w`). */
@@ -133,4 +156,4 @@ function png(width, height, rgba, table) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk(CHUNK, table), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-module.exports = { SIZES, PAD, ALIGN, PACK_WIDTH, CHUNK, largestSize, boxAt, premultiplied, halved, cropped, shelved, tableChunk, png, roundTo };
+module.exports = { SIZES, PAD, ALIGN, PACK_WIDTH, CHUNK, largestSize, boxAt, premultiplied, halved, cropped, shelved, tableChunk, png, roundTo, mealEnds };

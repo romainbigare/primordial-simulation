@@ -54,7 +54,7 @@ export class Census {
   private seen = -Infinity;
   /** The members named dead, by rank, and the real time each was named. */
   private named: ReadonlyMap<number, number> = NO_NAMES;
-  /** The members born again, by rank, and the real time each was. */
+  /** The members born again whose birth is under way, by rank, and the real time each was. */
   private risen = new Map<number, number>();
   /** Counts the censuses: what the draw's rows are told by. */
   revision = 0;
@@ -87,6 +87,7 @@ export class Census {
    * (then at once). */
   settle(t: number, gapS: number, paused: boolean): void {
     this.seen = t;
+    for (const [rank, at] of this.risen) if (t - at >= BORN_LIE_S) this.risen.delete(rank);
     while (this.steps.length > 0 && t > this.steps[0].t + OVERLAY_S) { this.base = this.steps[0].to; this.steps.shift(); }
     const f = this.want;
     if (f.n === this.shown && f.young === this.young[1]) return;

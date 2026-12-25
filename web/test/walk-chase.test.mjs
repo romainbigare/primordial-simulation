@@ -3,7 +3,7 @@
 // `node --test test/walk-chase.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { walkOf, takersOf } from './kit.mjs';
+import { walkOf, takersOf, ANIMALS } from './kit.mjs';
 
 const walk = walkOf();
 /** The poses (walk-types.ts `Pose`, a const enum the compiled modules inline). */
@@ -71,10 +71,15 @@ test('a chase lasts seconds, ends with the prey dead and the hunter eating besid
   const dead = prey.legs.find(l => l.pose === POSE.Dead), eating = hunter.legs.find(l => l.pose === POSE.HeadDown);
   assert.ok(dead && eating, 'it lies dead; the hunter eats');
   const { fallen } = plan, run = prey.legs.filter(l => l.pose === POSE.Run).at(-1), end = [run.p0[0] + run.v[0] * (run.t1 - run.t0), run.p0[1] + run.v[1] * (run.t1 - run.t0)];
-  assert.ok(Math.hypot(fallen.x - end[0], fallen.y - end[1]) < 1e-6 && Math.abs(fallen.atS - run.t1) < 1e-9, 'it lies where and when its run ended');
-  assert.ok(Math.abs(fallen.heading - run.heading) < 0.5 && fallen.leftS === plan.eatEndS, 'the way it ran; left when the hunter goes');
+  assert.ok(Math.hypot(fallen.from[0] - end[0], fallen.from[1] - end[1]) < 1e-6 && Math.abs(fallen.atS - run.t1) < 1e-9, 'it is caught where and when its run ended');
+  // It flies on as far as a body that sheds its speed evenly goes, along its way, and lies a quarter turn from the way it ran.
+  const on = [fallen.x - end[0], fallen.y - end[1]], far = Math.hypot(...on);
+  assert.ok(far <= PREY_RUN * fallen.seconds / 2 + 1e-9 && far > 0, `it slides ${far} m`);
+  assert.ok((on[0] * run.v[0] + on[1] * run.v[1]) / (far * Math.hypot(...run.v)) > 0.99, 'along its way');
+  assert.ok(Math.abs(Math.cos(fallen.heading - run.heading)) < 0.4 && fallen.leftS === plan.eatEndS, 'broadside to it; left when the hunter goes');
   assert.ok(prey.legs.every(l => l.t0 < fallen.atS || l.alpha === 0), 'and from then the scene draws it no more');
-  assert.ok(Math.hypot(dead.p0[0] - eating.p0[0], dead.p0[1] - eating.p0[1]) < 4 * hunter.lengthM, 'the hunter eats beside the prey');
+  const at = walk.eaterPlace(fallen, 0, hunter.animal, hunter.lengthM);
+  assert.ok(Math.hypot(at.at[0] - eating.p0[0], at.at[1] - eating.p0[1]) < 1e-6 && eating.heading === at.heading, 'the hunter eats at its place at the body');
   assert.ok(eating.t1 - eating.t0 >= 20, 'a meal takes a while');
   assert.ok(hunter.legs.some(l => l.t0 >= eating.t1 && l.pose === POSE.Walk), 'the hunter walks back to its timetable');
   assert.ok(Number.isFinite(hunter.end), 'and is its timetable\'s again');
@@ -137,4 +142,21 @@ test('a fallen prey is handed over once, when it has fallen', () => {
   assert.equal(seen.chases.takeFallen(0).length, 0);
   assert.ok(seen.chases.takeFallen(1e4).length > 0);
   assert.equal(seen.chases.takeFallen(1e4).length, 0);
+});
+
+test('an eater stands with its muzzle at the body, on the side it takes', () => {
+  const f = { x: 100, y: 200, heading: Math.PI / 2, turns: 0.25, ent: 5, len: 1.2 }, { muzzle, muzzleUp } = ANIMALS.entries[3], { flank, lift } = ANIMALS.entries[5];
+  const south = muzzleUp * 1.4 - lift * 1.2;
+  for (let i = 0; i < 7; i++) {
+    const { at, heading } = walk.eaterPlace(f, i, 3, 1.4);
+    // The muzzle, ahead of its place as it faces: on the outline of the body, north and south shortened as the sprites show them.
+    const dx = at[0] - f.x, dy = (at[1] - south - f.y) / walk.VIEW_SOUTH, away = Math.hypot(dx, dy);
+    const m = [dx + Math.cos(heading) * muzzle * 1.4, dy + Math.sin(heading) * muzzle * 1.4];
+    const along = m[0] * Math.cos(f.heading) + m[1] * Math.sin(f.heading), across = -m[0] * Math.sin(f.heading) + m[1] * Math.cos(f.heading);
+    assert.ok(Math.abs(Math.hypot(along / 0.6, across / (flank * 1.2)) - 1) < 1e-9, `eater ${i}`);
+    assert.ok(away > muzzle * 1.4, 'it stands off the body');
+  }
+  // The killer came the way the body was run down (west to east here): it stands west of it, at its flank.
+  const first = walk.eaterPlace(f, 0, 3, 1.4);
+  assert.ok(first.at[0] < f.x && Math.abs(first.at[1] - south - f.y) < 1e-9);
 });

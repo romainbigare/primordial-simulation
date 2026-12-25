@@ -15,7 +15,7 @@ import { slainBodies } from './body-slain';
 import { inFrame } from './cost';
 import { Stage, Steps } from './month-stage';
 import { Body, CAUSE, Flight, Laid, NO_STROKE, isLaid, letGo } from './body-types';
-import type { Fallen } from './walk/walk-chase';
+import type { Fallen } from './walk/walk-meal';
 import { seedOf, unit } from './seed';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
@@ -36,10 +36,6 @@ const MARGIN_SQUARES = 1;
 const DRIFT_STEP_S = 4, DRIFT_REMAKE = 0.75;
 /** A body that lies is made again this often, real s: its decay and the changes the page makes to it are told to the card. */
 const LIE_REMAKE_S = 0.5;
-/** A body handed over by a chase shows in full at once: it is dated this many real s back, past the fade a new body comes in with
- * (lib/body_marks.wgsl `APPEAR_S`). */
-const HANDED_AGE_S = 1;
-
 /** The decay of body `b` at world time `worldS`, 0 (whole) to 1 (gone). */
 export function decayOf(b: Body, worldS: number): number {
   const days = Math.max(worldS - b.worldS, 0) / DAY_S;
@@ -90,7 +86,9 @@ export function bodyKey(b: Body, at: KeyTime, d: DeadKey, out: Float32Array): nu
   d.t0 = nowS + wait; d.t1 = d.t0 + left;
   d.angle = flying ? b.angle - yaw * (1 - air!.u) : place.angle; d.turn = flying ? (yaw * (1 - air!.u)) / left : (to.angle - place.angle) / step;
   d.z0 = flying ? air!.z : 0; d.vz = flying ? riseOf(air!.z, left) : 0; d.roll = flying ? (2 * Math.PI * rolls * (1 - air!.u)) / left : 0;
-  d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = Math.max(decayOf(b, worldS), sunkOf(b, now)); d.bornS = nowS - (now - b.born) / 1000 / rate; d.draw = b.seed;
+  d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = Math.max(decayOf(b, worldS), sunkOf(b, now)); d.draw = b.seed;
+  // (A body that flew was on the map, alive, before it lay: it has been there all along and does not appear.)
+  d.bornS = f ? -Infinity : nowS - (now - b.born) / 1000 / rate;
   d.leaf = b.look === 'tree' ? b.leaf : null;
   return packDead(out, d, at.cellM, nowS) - (drifting ? (1 - DRIFT_REMAKE) * step : 0);
 }
@@ -141,13 +139,16 @@ export class SlainSource implements LiveSource {
     if (!view) return;
     const { nowS, worldS } = view;
     const down = this.walk.chases.takeFallen(nowS);
-    if (down.length) this.place(down.map(f => this.fallenBody(f, worldS)));
+    if (down.length) this.place(down.map(f => this.fallenBody(f, nowS, worldS)));
     for (const b of this.kept) if (b.eatenUntilS !== undefined && nowS < b.eatenUntilS) b.worldS = worldS;
   }
 
-  /** The body of the fallen prey `f`, as it lay down: its place, heading (a body's is clockwise from north), animal and length. */
-  private fallenBody(f: Fallen, worldS: number): Body {
-    return { id: 0, x: f.x, y: f.y, ent: f.ent, len: f.len, angle: f.heading + Math.PI / 2, cause: 'hunted', born: scene.ms() - 1000 * HANDED_AGE_S * scene.rate, worldS, stroke: NO_STROKE, seed: unit(seedOf(Math.round(f.x), Math.round(f.y)), 1), drift: null, frozen: null, flight: null, look: 'animal', leaf: [0, 0, 0], sinks: false, eatenUntilS: f.leftS };
+  /** The body of the caught prey `f` at real time `nowS`: where it comes to lie (a body's angle is clockwise from north), and the flight there from
+   * where it was caught, timed from its catch. */
+  private fallenBody(f: Fallen, nowS: number, worldS: number): Body {
+    const rate = scene.rate, t0 = scene.ms() - (nowS - f.atS) * 1000 * rate;
+    const flight = { x0: f.from[0], y0: f.from[1], x1: f.x, y1: f.y, t0, seconds: f.seconds * rate, apexM: f.apexM, turns: f.turns };
+    return { id: 0, x: f.x, y: f.y, ent: f.ent, len: f.len, angle: f.heading + Math.PI / 2, cause: 'hunted', born: t0, worldS, stroke: NO_STROKE, seed: unit(seedOf(Math.round(f.x), Math.round(f.y)), 1), drift: null, frozen: null, flight, look: 'animal', leaf: [0, 0, 0], sinks: false, eatenUntilS: f.leftS };
   }
 
   /** The takers `records` died of the edits of stroke `stroke`: of the bodies a tool laid for a group, as many as its record says died are kept and the rest
