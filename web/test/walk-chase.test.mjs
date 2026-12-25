@@ -160,3 +160,34 @@ test('an eater stands with its muzzle at the body, on the side it takes', () => 
   const first = walk.eaterPlace(f, 0, 3, 1.4);
   assert.ok(first.at[0] < f.x && Math.abs(first.at[1] - south - f.y) < 1e-9);
 });
+
+/** A lone body of a group of its own at `at`, drifting at `v` m/s, `lengthM` m long, that walks at `walkMs`. */
+const lone = (id, at, v, lengthM, walkMs) => ({
+  id, square: id, slot: id, ranks: [0, 1], body: {},
+  spec: { sx: 0, sy: 0, walkMs, standM: lengthM / 2, adultM: lengthM, adultKg: 40 * lengthM ** 3 },
+  keyOf: (_rank, t) => ({ p0: [at[0] + v[0] * (t - 1000), at[1] + v[1] * (t - 1000)], v, t0: t, t1: t + 1, heading: 0, pose: POSE.Stand, phase0: 0, stride: 1, animal: 3, lengthM, alpha: 1 }),
+});
+
+test('the hunter is at its prey when it falls, whatever their speeds and sizes, alone or in a pack', () => {
+  let scenes = 0;
+  for (const [hunterMs, preyMs] of [[6, 18], [12, 16], [14, 14], [18, 12], [30, 8]]) {
+    for (const len of [0.4, 1.4, 3]) {
+      for (const drift of [[0, 0], [0.3, 0.2]]) {
+        for (const mates of [0, 3]) {
+          const hunters = lone(1, [0, 0], [0, 0], len, 1.5), prey = lone(2, [60, 20], drift, len * 0.8, 1.5), far = i => lone(3 + i, [-3 * i, 3 * i], [0, 0], len, 1.5);
+          const plan = walk.planChase({ nav: walk.OPEN_NAV, from: 1000, start: 1000, hunter: { group: hunters, rank: 0, sprintMs: hunterMs },
+            pack: Array.from({ length: mates }, (_, i) => ({ group: far(i), rank: 0, sprintMs: hunterMs })), prey: { group: prey, rank: 0, sprintMs: preyMs }, herd: [] });
+          const what = `hunter ${hunterMs} m/s, prey ${preyMs} m/s, ${len} m, ${mates} mates, drift ${drift[0]}`;
+          assert.ok(plan, `a scene: ${what}`);
+          scenes++;
+          const { atS, from } = plan.fallen, l = plan.tracks[0].legs.find(q => atS >= q.t0 && atS <= q.t1), at = [l.p0[0] + l.v[0] * (atS - l.t0), l.p0[1] + l.v[1] * (atS - l.t0)];
+          const gap = Math.hypot(at[0] - from[0], at[1] - from[1]);
+          // (The contact is the hunter's length; the gap is looked at every 0.02 s.)
+          assert.ok(gap <= len + 0.02 * hunterMs, `${gap.toFixed(2)} m from its prey at the fall: ${what}`);
+          assert.ok(plan.chaseS <= 10.02 && plan.chargeS - 1000 <= walk.STALK_MOST_S + 0.5, what);
+        }
+      }
+    }
+  }
+  assert.equal(scenes, 60);
+});

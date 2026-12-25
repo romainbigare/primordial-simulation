@@ -173,7 +173,7 @@ export class Chases {
     // (A group's first key plans it: one group a step.)
     group.keyOf(hunter.rank, startS);
     now = yield;
-    const prey = yield* this.preyNear(table, preySlot, whereIs(hunter, startS), huntReachM(hunterSlot.walkMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), k.preyStood, startS, now, claimed);
+    const prey = yield* this.preyNear(table, preySlot, whereIs(hunter, startS), huntReachM(hunterSlot.walkMs, hunterSlot.sprintMs, preySlot.sprintMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), k.preyStood, startS, now, claimed);
     return prey && { hunter, prey, startS };
   }
 
