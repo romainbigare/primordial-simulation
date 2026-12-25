@@ -59,6 +59,8 @@ export interface DebugPage extends PlateSource {
   /** Current displayed depth, without scanning the tile queue. */
   depth(): number | null;
   stats(): Stats | null;
+  /** The threads that make a ground tile (null: no ground). */
+  groundThreads(): number | null;
   /** The GPU's name; null: none. */
   gpu(): { name: string } | null;
   /** The live world as a snapshot file of `ew run` (its gzip) and its year; null: no live world. */

@@ -6,7 +6,7 @@
 //! samples and the lines alone.
 
 use super::bends::ease;
-use super::channels::{to_segment, Field, Window};
+use super::channels::{to_segment, Window};
 use super::lines::Vertex;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
@@ -66,12 +66,12 @@ fn floor_at([start, own, end]: [f64; 3], t: f64) -> f64 {
     }
 }
 
-/// Add to `f` over `win` the valley of the line `pts` of sample `q` of `s`, which reaches `reach` samples: each of
+/// Add to the sums `valley` and `weighed` of the texels of `win` (`channels::Field`) the valley of the line `pts` of sample `q` of `s`, which reaches `reach` samples: each of
 /// its straight pieces gives each texel within reach the weight of its floor at the texel's nearest point of it, as
 /// much as it is long (over `PIECE_SHARE` of the reach), and that floor's height so weighted. A texel's floor is so
 /// the mean of the line's floors about it, the nearer the heavier: smooth across the ground, with no step where the
 /// nearest point of a line that bends leaps from one limb to the other.
-pub(super) fn carve(f: &mut Field, win: &Window, s: &Samples, q: usize, pts: &[Vertex], reach: f64) {
+pub(super) fn carve((valleys, weights): (&mut [f64], &mut [f64]), win: &Window, s: &Samples, q: usize, pts: &[Vertex], reach: f64) {
     let floor = floor(s, q);
     let mut a = pts[0];
     for (n, &b) in pts.iter().enumerate().skip(1) {
@@ -86,7 +86,7 @@ pub(super) fn carve(f: &mut Field, win: &Window, s: &Samples, q: usize, pts: &[V
                 break;
             }
             let row = win.texel(*across.start(), y).1..=win.texel(*across.end(), y).1;
-            let cells = f.valley[row.clone()].iter_mut().zip(&mut f.weight[row]);
+            let cells = valleys[row.clone()].iter_mut().zip(&mut weights[row]);
             for (x, (valley, weighed)) in across.clone().zip(cells) {
                 let (_, d2, t) = to_segment(win.texel(x, y).0, a.p, b.p);
                 if d2 < reach * reach {

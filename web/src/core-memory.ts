@@ -1,5 +1,5 @@
 // The memory of an instance of the core (ew.wasm). The module takes a shared memory, handed in when it starts, so that
-// the helpers of the world's pool (pool.ts) run on the world's. A browser makes a shared memory for any page; only a page
+// the helpers of a pool (pool.ts) run on their leader's. A browser makes a shared memory for any page; only a page
 // that is cross-origin isolated may hand it to another worker (isolated.ts), and elsewhere it serves the one worker that
 // made it. (No import here: the build and the tools of `web/look` read this file as it stands.)
 

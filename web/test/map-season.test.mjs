@@ -305,10 +305,12 @@ test('a generation whose version was let go is made anew, though nothing was pub
 });
 
 test('the view is sharp where every cell in view has a plate at the depth asked, one with a part due too', () => {
-  const viewSharp = new Function('cellsInView', 'levelsAt',
-    `${plain('map-plan').match(/function viewSharp[\s\S]*?\n}/)[0]}\nreturn viewSharp;`)(() => ['a', 'b'], () => ({ fine: 3 }));
+  const part = (name, fn) => plain(name).match(new RegExp(`function ${fn}\\b[\\s\\S]*?\\n}`))[0];
+  const viewSharp = new Function('cellsInView', 'levelsAt', 'parentOf',
+    `${part('plate-choice', 'softness')}\n${part('map-plan', 'viewSharp')}\nreturn viewSharp;`)(() => ['a', 'b'], () => ({ fine: 3 }), p => p);
   const kept = new Set(['a', 'b']), st = { store: { best: p => kept.has(p) ? 0 : null, fresh: () => false } }, sc = { cam: { s: 1 }, dpr: 1 };
-  assert.equal(viewSharp(st, {}, sc), true);
+  const g = { meta: { depths: [0] } };
+  assert.equal(viewSharp(st, g, sc), true);
   kept.delete('b');
-  assert.equal(viewSharp(st, {}, sc), false);
+  assert.equal(viewSharp(st, g, sc), false);
 });

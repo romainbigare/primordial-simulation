@@ -360,7 +360,8 @@ The history is the same on any number of threads and for any count of chunks (`c
 - **Results do not depend on who made them.** A loop puts each result in the place of its item; sums are then added on
   the leader, in the order of the items.
 - **The page and `ew` run the same pool.** In `ew` the helpers are the system's threads (`--threads`). In the page they
-  are Web Workers on the world's memory (`web/src/pool.ts`, `pool-helper.ts`; how many: `poolSize`). A page that may
+  are Web Workers on the memory of the worker that leads them (`web/src/pool.ts`, `pool-helper.ts`; how many:
+  `poolSize`). The world's worker leads one pool, and each ground's worker (8.4) leads one of its own. A page that may
   share no memory (`web/src/isolated.ts`) runs the same module with no helper.
 
 - The cells are cut into `Config::chunks` runs of neighbouring cells. Life's month runs one task per chunk; a chunk
@@ -368,6 +369,9 @@ The history is the same on any number of threads and for any count of chunks (`c
   an order fixed by the data, never by which thread ends first.
 - Flow's air step, its runoff and the parts of its cells, Change and the flames use the pool too.
 - The tape's recorder uses the same pool, and every sum is added in the order of the data.
+- A tile of the ground (`view::Ground`) uses the pool: the channels' lines it lacks are laid side by side, its field of
+  the channels is made band by band of rows, and its shore and planes row by row. Each texel is written by one thread,
+  from the lines in their order, so a tile is the same to the last bit (`view/tests/ground.rs`).
 
 ---
 
@@ -456,7 +460,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   messages between ticks; what says how the world runs (the gear, a hold) acts at once, every command that reads or
   changes the world waits in one queue till the job ends and then runs in the order asked, and frames are posted only
   between jobs (`web/src/worker.ts`). With nothing to do it sleeps till the next month comes due. One or two more
-  workers, each with its own core, make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
+  workers, each with its own core and the helpers of its own pool (7.4), make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
   a tile goes to the card whole. A touch screen has one worker and a plate reads the ground two depths coarser (`GROUND_STEP`: one tile
   serves 16 plates), so a zoom asks for the few tiles a worker makes in a level's time. A snapshot opens and steps on; "Save the world" writes one back.
 - **A tape:** the page also plays a run's `world.ewf.gz`; its map is drawn from its squares, with no ground tiles.
@@ -604,20 +608,25 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      plates' time on top**: a frame at rest, so a card with a large fixed time (the live layers, the effects) still draws
      plates, and a card dear a pixel settles at small batches.
      How much the plates may add, and the least a batch holds, follow how urgent they are. **Awaited** plates are what the
-     player waits for: a screen that lacks plates (`map-plan.ts` `awaited`). They may add five
+     player waits for: a screen that lacks plates (`map-plan.ts` `lacking`). They may add five
      frames at rest, and a batch of them holds two plates at least (about 80 ms at 600 ms a megapixel, beside which a batch's
      fixed cost is small), so the card gives them most of its time for the few batches they take. All others (a season, an
      event, a mark or a trail drawn again where it changed, plates ahead of the view) hold a quarter of a plate's rows at
-     least, about 10 ms on a card of 600 ms a megapixel: the frames come first. What the plates may add falls to half a
-     frame as the camera moves fast (`CameraMotion.pace`, the same reading as the look ahead). The room starts at two
-     plates and is at most eight.
+     least, about 10 ms on a card of 600 ms a megapixel: the frames come first.
+     **While the camera moves, the frames come first** as far as the screen allows (`framesFirst`, 0 to 1): the camera's
+     pace (`CameraMotion.pace`, the same reading as the look ahead) times the share of the screen's cells at most one level
+     soft, since one level soft is fine while the fingers move. That far the least of a batch of awaited plates falls from
+     two plates to a quarter of a plate's rows. A version shown that has waited `MONTH_WAIT_MS` is waited for as at rest.
+     What the plates may add falls to a quarter of a frame by the pace alone. The room starts at two plates and is at most
+     eight.
      The screen's time is smoothed over the batches with no plates, and starts at one frame. While plates always wait,
      a late batch of about the least says it too (a frame less than its time: it could not hold less), and any batch that
      landed sooner than it lowers it. An effect that begins (clouds) makes it old: batches are late, the room falls to its
      least, which still draws, and the screen's time follows from those batches and from the first with no plates.
      The live layers are judged by the frame's own limit, not by this one (`frameMs`).
      A plate is its marks' cells decided first (each counts the pixels it draws), then the rows of its part; a part's pixels are what it counts, and a plate begun as a copy counts `COPIED_PX` more for the copy and its passes, so many small parts go in one batch. A late batch whose time the
-     page's thread mostly took says nothing of the card. The ratio of the landed batches' time to their plate pixels is the
+     page's thread mostly took says nothing of the card; the thread's wait in the submit is the card's time, not the
+     thread's (an iPhone's thread waits there while its card is busy). The ratio of the landed batches' time to their plate pixels is the
      one reading of how long a screenful takes (`screenMs`: the catch-up, the order of source windows, the gauges).
    - **The clock says how much the page's thread copies** (`targetMs`). Ground tiles, detail levels and animals' sprite
      cells are copies the thread makes. Each kind that waits sends a piece in every batch, and more go while the time of a

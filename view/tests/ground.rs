@@ -419,3 +419,31 @@ fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
         errs.len()
     );
 }
+
+/// The tiles of the ground are the same to the last bit however many threads share their loops (`pcore::par`): at coarse
+/// and fine depths, the map's corners among them, and tiles that hold ponds and channels.
+#[test]
+fn a_tile_is_the_same_on_one_thread_and_on_three() {
+    let tiles = |threads: usize| {
+        // (A ground of its own, so each count of threads lays the channels' lines itself.)
+        let (g, depths) = ground();
+        pcore::par::on_threads(threads, || {
+            while pcore::par::threads() < threads {
+                std::thread::yield_now();
+            }
+            let mut made = Vec::new();
+            for depth in [*depths.start(), depths.start() + 3, depths.start() + 6, *depths.end()] {
+                let across = ((SIDE_SQUARES << depth) / TILE) as i64;
+                for (x, y) in [(0, 0), (across / 2, across / 2), (across / 3, across / 2), (across - 1, across - 1)] {
+                    made.push(g.tile(depth, x.max(0), y.max(0)));
+                }
+            }
+            made
+        })
+    };
+    let (one, three) = (tiles(1), tiles(3));
+    assert!(one == three, "a tile differs");
+    // The tiles hold what the threads make: ponds and channels (the second plane's first two numbers).
+    let holds = |k: usize| one.iter().any(|t| (0..SIDE * SIDE).any(|i| t[SIDE * SIDE * TEXEL + i * SECOND + k] != 0));
+    assert!(holds(0) && holds(1), "no channel or no pond in the tiles");
+}
