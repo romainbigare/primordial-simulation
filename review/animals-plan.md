@@ -128,53 +128,12 @@ Hunters are placed in year 20. That is also the year the player first sees the w
 
 ### The order
 
-P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
+P0, A1, A2, A3, B1 to B6, C1, C2 and D1 are merged; their sections are deleted. Two lanes, one agent in each. In a lane, one package goes after the other.
 
 | Lane | Order |
 |---|---|
 | Core (Rust) | D1b, then D2 judged again on top of it |
-| Page | C1, C2, C3, C4 |
-
----
-
-### C1. Hunts you can see (page, medium, after B1 to B4)
-
-**Why.** B1 gives the places of the list to hunts of visible prey. But a scene still starts only if the prey stands in view at the right moment, and only 3 scenes may run.
-
-**The new idea.** *A kill is a whole story: stalk, chase, meal. The page may join it at any point.* A hunt you did not see start is shown at its meal. That costs no search: the body lies there and the hunter stands and eats.
-
-**Files.** `web/src/walk/walk-chases.ts`, `walk-chase.ts`, `walk-census.ts`.
-
-**Steps**
-1. When the view comes to a place, look at the kills of the last and this month in it. Each hunter has at most one kill at a time. If its meal would still last, show the meal. The chase and the meal come from the same plan.
-2. A kill of this month whose prey is in view plays from the start, as now.
-3. Choose the largest prey first, then the nearest to the middle of the view.
-4. The number of scenes: at most 3 chases (they need searches) but up to 12 meals.
-5. Never invent: each scene is a kill the core wrote. Members and counts are the core's.
-
-**Checks.** `walk-chase`, `walk-observe`. A new test: the same kill joined late gives the same place and the same hunter as the full scene at the same time.
-
-**Done when.** At year 25, in a cell with 5 kg hunters, the picture tool finds a hunt or a meal of a visible animal in the cell at least 8 times out of 10.
-
----
-
-### C2. One home for all dead bodies (page, medium)
-
-**Why.** Today a body killed by a tool is held by `SlainSource` (it lies, dries, goes away). A body killed by a hunter is held by the chase and fades when the meal ends. Two ways for one idea.
-
-**The new idea.** *All dead animals live in `SlainSource`.* The chase hands its prey over at the moment of death. The hunter eats beside it. After the meal the body stays and goes by the same decay as all others.
-
-**Steps**
-1. The chase ends the prey's track at the kill and gives the body (place, angle, animal, length) to `SlainSource.place`, with cause "hunted".
-2. The body must not start to decay while an eater stands at it. Then it goes by the world's clock like the rest: 28 days, about 18 seconds at real time.
-3. How much of the body is left after the meal: what the hunters ate, read from the core's numbers if they are there. Do not make up a number.
-4. Delete the fade of the dead prey in `walk-chase.ts`.
-5. `BODIES_KEPT` (256) is for all bodies together. When it is full, hunted bodies out of view go first, so an edit never loses its bodies.
-6. The undo of a stroke does not touch hunted bodies.
-
-**Checks.** `body-slain`, `walk-chase`, `blow`. Pictures: the kill, the meal, the rest, on grass and on snow. The body does not jump or turn when it is handed over.
-
-**Done when.** One place in the code draws and ages all dead animals.
+| Page | C3, C4 |
 
 ---
 
@@ -195,7 +154,7 @@ P0, A1, A2, A3 and B1 to B6 and D1 are merged; their sections are deleted. Two l
 
 ---
 
-### C4. "Take me there" (page, small to medium, after C1)
+### C4. "Take me there" (page, small to medium)
 
 **Why.** Animals live on a third of the land and hunts are rare. A player should not have to search 2000 km².
 
