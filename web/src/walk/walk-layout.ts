@@ -21,7 +21,7 @@ const HERD_SPACING_LENGTHS = [2, 5], HERD_REST_LENGTHS = 1.5, PACK_SPACING_LENGT
 const FOLLOW_BY = 4;
 /** The radius of the disc of unit area, and the golden angle, rad. */
 const UNIT_DISC_RADIUS = 0.5641896, GOLDEN_ANGLE = 2.399963;
-/** The lengths between members standing along the bank, the most lanes a row holds, and the most steps a member takes back from the water. */
+/** The lengths between members standing along the bank, and the most lanes a row holds. */
 const BANK_SPACING_LENGTHS = 1.4, BANK_LANES_MOST = 40;
 /** How far a lane at a bank looks for its water's edge (the farther of so many body lengths and so many texels), the step
  * it looks by, m, and how close to the edge it stands: a body's length over `BANK_EDGE_SHARE`. */
