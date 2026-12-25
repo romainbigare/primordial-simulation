@@ -625,7 +625,8 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      least, which still draws, and the screen's time follows from those batches and from the first with no plates.
      The live layers are judged by the frame's own limit, not by this one (`frameMs`).
      A plate is its marks' cells decided first (each counts the pixels it draws), then the rows of its part; a part's pixels are what it counts, and a plate begun as a copy counts `COPIED_PX` more for the copy and its passes, so many small parts go in one batch. A late batch whose time the
-     page's thread mostly took says nothing of the card. The ratio of the landed batches' time to their plate pixels is the
+     page's thread mostly took says nothing of the card; the thread's wait in the submit is the card's time, not the
+     thread's (an iPhone's thread waits there while its card is busy). The ratio of the landed batches' time to their plate pixels is the
      one reading of how long a screenful takes (`screenMs`: the catch-up, the order of source windows, the gauges).
    - **The clock says how much the page's thread copies** (`targetMs`). Ground tiles, detail levels and animals' sprite
      cells are copies the thread makes. Each kind that waits sends a piece in every batch, and more go while the time of a

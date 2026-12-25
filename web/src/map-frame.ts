@@ -132,10 +132,11 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
     });
   }
   if (!screen && !work.kinds.length) return false;
-  const fence = timed('map batch submit ms', () => gpu.submit());
+  // (A thread that waits in the submit, as an iPhone's does while its card is busy, waits for the card: that time is the card's.)
+  const made = performance.now(), fence = timed('map batch submit ms', () => gpu.submit());
   spend(BOOK.batch.sent, 1);
   const at = performance.now();
-  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: at - began, screen, note: batchNote(st, at - now, screen) };
+  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: made - began, screen, note: batchNote(st, at - now, screen) };
   if (!screen || !versions.shown) return false;
   if (moved) {
     st.submittedView = { ox, oy, s };

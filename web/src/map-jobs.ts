@@ -33,7 +33,7 @@ export interface Drew { version: number; aside: boolean; px: number; whole: bool
 /** What a batch holds besides the screen: whether its plates are awaited and the least plate pixels it may hold (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
  * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun and how many of them as a copy, the cells of marks decided, and the ground tiles and bytes sent; `draws` says which plates the pixels went to. */
 export interface Work { awaited: boolean; least: number; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
-/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it, whether it holds a screen, and the log's note of it. */
+/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it (its wait in the submit is the card's time), whether it holds a screen, and the log's note of it. */
 export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean; note: BatchNote }
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
