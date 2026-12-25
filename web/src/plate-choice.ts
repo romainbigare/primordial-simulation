@@ -3,7 +3,7 @@
 // soft. How sharp each part of it is shown is the focus field's (plate-focus.ts). Pure: no GPU, no DOM.
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
-import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate, isBase } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, parentOf, squaresOfPlate, isBase } from './plate-grid';
 import { PLATE_CHAIN } from './layout';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
@@ -96,6 +96,16 @@ export function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | 
 export function choose(g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
   const lv = levelsAt(g, sc.cam.s * sc.dpr);
   return visible(g, sc, lv.fine).map(({ at, copy }) => ({ at, copy, resident: sourceOf(g, at, slotOf) }));
+}
+
+/** What the screen lacks, as shares of its cells in view at the depth asked: `soft`, those with no plate held at that depth; `far`, those with none at their parent's either, so more than one level soft. */
+export interface Softness { soft: number; far: number }
+/** The softness of the screen `sc`, the plates held being those `best` names. */
+export function softness(g: Grid, sc: Screen, best: (p: PlateAt) => number | null): Softness {
+  const fine = levelsAt(g, sc.cam.s * sc.dpr).fine, cells = cellsInView(g, sc, fine);
+  const soft = cells.filter(p => best(p) === null);
+  const far = soft.filter(p => fine === g.meta.depths[0] || best(parentOf(p)) === null);
+  return { soft: soft.length / Math.max(cells.length, 1), far: far.length / Math.max(cells.length, 1) };
 }
 
 /** The part of the screen a cell takes, css px (west, north, east, south), cut to the map and the screen; empty where

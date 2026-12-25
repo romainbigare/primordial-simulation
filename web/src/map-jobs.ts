@@ -9,13 +9,16 @@ import { PLATE_SIDE, type Grid, type PlateAt, plateRect } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { DECIDED_CELL_PX } from './deciding';
+import { framesFirst } from './job-budget';
 import { readClasses, readWindow } from './map-readback';
 import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { type Slot, placeKey } from './plate-store';
+import { between } from './between';
+import { monthTurn } from './map-season';
 import { behind, momentOf } from './map-version';
-import { type Plan, awaited, plateRank, spares } from './map-plan';
+import { type Plan, lacking, plateRank, spares } from './map-plan';
 import { type BatchNote, slowBatch } from './batch-log';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
@@ -27,10 +30,10 @@ export type JobKind = 'plate' | 'ground' | 'detail' | 'animals' | 'readback';
 export interface Made { slot: number; at: PlateAt; version: number }
 /** Plate pixels of one plate drawn in a batch: of which version, whether aside (else in place of the plate kept), and whether they made it whole (read by look/hits.mjs). */
 export interface Drew { version: number; aside: boolean; px: number; whole: boolean }
-/** What a batch holds besides the screen: whether its plates are awaited (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
+/** What a batch holds besides the screen: whether its plates are awaited and the least plate pixels it may hold (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
  * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun and how many of them as a copy, the cells of marks decided, and the ground tiles and bytes sent; `draws` says which plates the pixels went to. */
-export interface Work { awaited: boolean; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
-/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it, whether it holds a screen, and the log's note of it. */
+export interface Work { awaited: boolean; least: number; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
+/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it (its wait in the submit is the card's time), whether it holds a screen, and the log's note of it. */
 export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean; note: BatchNote }
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
@@ -47,14 +50,16 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Send the work that waits, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
-export function sendWork(st: MapState, gpu: HeldGpu): Work {
-  const work: Work = { awaited: awaited(st), px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, copied: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
+/** Send the work that waits in the frame of `now`, at the camera's speed `speed`, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
+export function sendWork(st: MapState, gpu: HeldGpu, speed: number, now: number): Work {
+  const { soft, far } = lacking(st), awaited = soft > 0;
+  const least = st.budget.least(awaited, framesFirst(speed, far, monthTurn(false, st.versions.waited(between.epoch, now))));
+  const work: Work = { awaited, least, px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, copied: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
   gpu.begin();
-  uploads(st, gpu, work);
+  uploads(st, gpu, speed, work);
   const began = performance.now(), read = readJob(st, gpu);
   if (read) { read.catch(error => reportError(error)); sent('readback', began); }
-  if (st.plan) drawPlates(st, gpu, st.plan, work);
+  if (st.plan) drawPlates(st, gpu, st.plan, speed, work);
   return work;
 }
 
@@ -65,8 +70,8 @@ function sent(kind: JobKind, began: number): void {
 }
 
 /** The copies the page's thread makes: a piece of each kind that waits, then more while the time of a step lasts, the ground first (in view before ahead). */
-function uploads(st: MapState, gpu: HeldGpu, work: Work): void {
-  const began = performance.now(), target = st.budget.targetMs(pace(st));
+function uploads(st: MapState, gpu: HeldGpu, speed: number, work: Work): void {
+  const began = performance.now(), target = st.budget.targetMs(speed);
   const kinds = [['ground', () => groundPiece(st, gpu, work)], ['detail', () => detailUpload(1)], ['animals', () => st.live.upload(gpu, 1)]] as const;
   for (let round = 0, more = true; more; round++) {
     more = false;
@@ -116,7 +121,7 @@ function timeBatch(st: MapState, batch: Batch, now: number): void {
   const ms = now - batch.at, late = st.budget.landed(batch.px, ms, batch.allowed, batch.thread, batch.screen);
   slowBatch(batch, ms);
   // (A batch the page's thread took most of says nothing of the card.)
-  if (batch.thread <= ms / 2) st.live.budget.landed(ms > batch.due, batch.px > st.budget.least(batch.awaited), st.live.playing, now);
+  if (batch.thread <= ms / 2) st.live.budget.landed(ms > batch.due, batch.px > batch.least, st.live.playing, now);
   if (batch.kinds.length) spend(BOOK.landed[Math.min(Math.max(st.frames - batch.frame, 1), BOOK.landed.length) - 1], 1);
   if (batch.px) {
     spend(BOOK.batch.landed, 1); spend(BOOK.batch.ms, ms);
@@ -214,10 +219,10 @@ function drew(st: MapState, work: Work, d: PlateDrawing, px: number, whole: bool
 }
 
 /** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun (copied, where it can start from the one before: `COPIED_PX`), then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then the rows of its part drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
-function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
+function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, speed: number, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
-  const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.holds(work.awaited);
+  const began = performance.now(), target = st.budget.targetMs(speed), room = st.budget.holds(work.least);
   while (room - work.px >= PLATE_SIDE) {
     // (The first plate of a batch is drawn past its beginning, however long that took.)
     if ((work.drawn || work.cells) && performance.now() - began >= target) break;

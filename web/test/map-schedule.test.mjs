@@ -5,11 +5,12 @@ import { plain } from './kit.mjs';
 
 function fixture(coastMode = 'baseline', wet = false) {
   const queue = [], commands = [];
-  let peak = 0, lost = false, months = 0, uploads = 0, polls = 0, layers = 0, cells = 0;
+  let submitMs = 0, peak = 0, lost = false, months = 0, uploads = 0, polls = 0, layers = 0, cells = 0;
   const samples = [];
   const gpu = {
     sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
     submit() {
+      for (const until = performance.now() + submitMs; performance.now() < until;);
       const job = { commands: commands.splice(0), done: false };
       queue.push(job);
       peak = Math.max(peak, gpu.behind());
@@ -37,7 +38,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     detailUpload: () => (layers > 0 ? (layers--, commands.push('detail'), 1000) : 0),
     pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: (_st, _gpu, d) => (d.begun = true), decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
     readClasses: st => { commands.push('readback'); st.asked.length = 0; return Promise.resolve(); },
-    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, awaited: () => false,
+    inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, lacking: () => ({ soft: 0, far: 0 }), between: { epoch: 0 }, monthTurn: sharp => sharp,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
   const source = ['pace', 'debug-screens', 'beat', 'trace', 'cost', 'batch-log', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
@@ -54,7 +55,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
-      current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false,
+      current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false, waited: () => 0,
       fading() { return this.fade; },
       endFade() { if (!this.fade) return false; this.fade = false; this.shown = { id: 2, look: 'layer,' }; return true; },
       alive: () => [1], of: v => ({ id: v }),
@@ -70,7 +71,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     frame(camera) { st.frames++; if (camera !== undefined) { st.camera = camera; st.dirty = true; } plates(st, gpu, st.grid); },
     wants: () => wantsFrame(st), land: () => { for (const s of queue) s.done = true; },
     lose: () => { lost = true; }, restore: () => { lost = false; MapState.prototype.resetWork.call(st, true); },
-    reset: () => MapState.prototype.resetWork.call(st), partial: f => { partial = f; },
+    reset: () => MapState.prototype.resetWork.call(st), partial: f => { partial = f; }, waitInSubmit: ms => { submitMs = ms; },
   };
 }
 
@@ -151,6 +152,17 @@ test('a batch holds a piece of every upload that waits and the plates, whatever 
   m.frame(1);
   assert.deepEqual(m.queue[0].commands, [['ground', 5], 'detail', ['plate', 5], ['screen', 1, 1]]);
   assert.deepEqual(m.st.sent.kinds, ['ground', 'detail', 'animals', 'plate']);
+});
+
+test('the page\'s thread waiting in the submit waits for the card: the budget is not told it as the thread\'s own time', () => {
+  const m = fixture();
+  m.waitInSubmit(60);
+  m.frame(1);
+  m.land();
+  m.frame(2);
+  const [, ms, , thread] = m.samples[0];
+  assert.ok(ms >= 60, `${ms} ms to land`);
+  assert.ok(thread < ms / 2, `${thread} ms of the thread's own`);
 });
 
 test('the uploads go on while the thread\'s time for a step lasts', () => {

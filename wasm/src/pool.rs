@@ -1,6 +1,6 @@
-//! The pool of the live world (`pcore::par::Pool`): the world's worker leads it, and each helper is a Web Worker with an
-//! instance of this module on the same memory (web/src/pool-helper.ts). A page whose browser shares no memory between
-//! workers starts no helper, and the world's loops run on its one thread.
+//! The pool of an instance of this module (`pcore::par::Pool`): its worker leads it (the world's, or one of the
+//! ground's), and each helper is a Web Worker with an instance on the same memory (web/src/pool-helper.ts). A page whose
+//! browser shares no memory between workers starts no helper, and the loops run on the leader alone.
 
 use pcore::par::{self, Pool};
 use std::sync::{Arc, OnceLock};
@@ -11,7 +11,7 @@ fn pool() -> &'static Arc<Pool> {
     POOL.get_or_init(Default::default)
 }
 
-/// The calling thread, which steps the world, leads the pool: its loops are shared with each helper from when that
+/// The calling thread leads the pool: its loops are shared with each helper from when that
 /// helper starts.
 #[no_mangle]
 pub extern "C" fn pool_lead() {
@@ -30,13 +30,13 @@ pub extern "C" fn pool_help() {
     pool().help();
 }
 
-/// The calling helper trapped in a loop (`Pool::broke`): the world's worker traps in its turn, and tells the page.
+/// The calling helper trapped in a loop (`Pool::broke`): the leader traps in its turn, and tells the page.
 #[no_mangle]
 pub extern "C" fn pool_broke() {
     pool().broke();
 }
 
-/// The threads that share the world's loops now: the world's worker and the helpers that started.
+/// The threads that share the loops now: the leader and the helpers that started.
 #[no_mangle]
 pub extern "C" fn pool_threads() -> u32 {
     par::threads() as u32

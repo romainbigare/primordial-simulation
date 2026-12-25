@@ -54,7 +54,8 @@ Kinds:
   loaded), detail_side (the side, texels, of the set drawn; 0: none);
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU), world_stage_ms and world_stage (the
   longest stage of a job of the core in the worker's last second, and its name: the longest the worker kept the page
-  waiting); world_mb, js_heap_mb;
+  waiting); world_mb, js_heap_mb; ground_threads (the threads that make a
+  ground tile, 1 where the page shares no memory);
   path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
   data textures); walk_groups (in render: the groups of animals that exist, also in the interrupted report's samples);

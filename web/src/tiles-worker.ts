@@ -2,11 +2,13 @@
 // `tile`, `rock`), which needs no world, so the world steps in its own worker while tiles are made. The ground is that of a
 // new island (`ground`, from its seed), or of the parts of a saved world's ground handed in (`ground_of_parts`), made again on the samples the
 // world builds from the relief the page hands in (`ground_built`), its shore drawn at the levels its ponds' liquid
-// stands at (`ground_stood`). One worker (`answer` at `init`) sends the rock: whole
+// stands at (`ground_stood`). The worker leads a pool of helpers on its memory, as the world's worker does (pool.ts), which
+// share the loops of a tile. One worker (`answer` at `init`) sends the rock: whole
 // once ready, and after each build the band of rows of it the build may have changed (`rock_rows`). It runs as a separate
 // script, built into the page as text (build.mjs), started from a Blob by ground.ts, and makes one tile at a time, as
 // the page asks, in the order it asks.
-import { copied, startCore } from './core-memory';
+import { copied } from './core-memory';
+import { startPooled } from './pool';
 import { SHAPE_CODE } from './shape';
 import type { GroundOf } from './ground';
 
@@ -21,11 +23,13 @@ interface Core {
   ground_built(): number;
   ground_stood(): number;
   ground_linked(): number;
+  /** The threads that share a tile's loops now (wasm/src/pool.rs). */
+  pool_threads(): number;
   ground_course(x: number, y: number): number;
   out_len(): number;
 }
 type Command =
-  | { cmd: 'init'; wasm: ArrayBuffer; room: number; ground: GroundOf; answer: boolean }
+  | { cmd: 'init'; wasm: ArrayBuffer; room: number; helper: string; ground: GroundOf; answer: boolean }
   | { cmd: 'course'; id: number; at: [number, number] }
   | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
   | { cmd: 'built'; forks: ArrayBuffer | null; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
@@ -50,7 +54,7 @@ async function handle(m: Command): Promise<void> {
   if (stopped) return host.postMessage({ kind: 'error', text: stopped }, []);
   try {
     if (m.cmd === 'init') {
-      core = startCore<Core>(await WebAssembly.compile(m.wasm), m.room);
+      core = startPooled<Core>(await WebAssembly.compile(m.wasm), m.room, m.helper);
       const g = m.ground;
       // The parts of a saved world's ground handed in (`input`), or the seed's: the core answers nothing, or why it refused it.
       let at: number;
@@ -76,8 +80,8 @@ async function handle(m: Command): Promise<void> {
       const t0 = performance.now(), at = core.tile(m.depth, m.x, m.y);
       if (core.out_len() === 0) throw new Error(`The ground has no tiles of depth ${m.depth}.`);
       const data = new Uint16Array(copied(core.memory, at, core.out_len()).buffer);
-      // With the time it took, ms, and the bytes of the core's memory, for the page's cost line.
-      host.postMessage({ kind: 'tile', nav: m.nav, depth: m.depth, x: m.x, y: m.y, data, gen: m.gen, ms: performance.now() - t0, memory: core.memory.buffer.byteLength }, [data.buffer]);
+      // With the time it took, ms, the bytes of the core's memory and the threads of its pool, for the page's cost line and log.
+      host.postMessage({ kind: 'tile', nav: m.nav, depth: m.depth, x: m.x, y: m.y, data, gen: m.gen, ms: performance.now() - t0, memory: core.memory.buffer.byteLength, threads: core.pool_threads() }, [data.buffer]);
     } else if (m.cmd === 'built' && core) {
       // The ground made again on the samples the world built (`ground_built`), where a relief came, then its shore
       // drawn at its ponds' levels (`ground_stood`), where they came: a byte a square, 1 where its tiles changed, or why

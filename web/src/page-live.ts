@@ -171,7 +171,7 @@ function landOf(w: World): Land | null {
   const m = w.meta, live = page.live;
   if (!page.coreWasm || !m.tiles || !m.laws || !m.samples || m.square_depth === undefined) return null;
   const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], shape: m.shape ?? 'One' };
-  const tiles = new GroundTiles($('tiles-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.samples, m.tiles, live?.version ?? 0, affected => {
+  const tiles = new GroundTiles($('tiles-src').textContent ?? '', $('pool-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.samples, m.tiles, live?.version ?? 0, affected => {
     if (affected) map.groundChanged(affected);
     map.invalidate();
     page.land?.tell(page.live);

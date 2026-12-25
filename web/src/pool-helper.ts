@@ -1,8 +1,8 @@
-// A helper of the world's pool (pool.ts): a worker that runs the loops the world's worker opens (`pool_help`, core/src/par),
-// on an instance of the core of its own over the world's memory. It runs as a separate script, built into the page as text
-// (build.mjs), and never returns to its messages: the world's worker ends it.
+// A helper of a pool (pool.ts): a worker that runs the loops the pool's leader opens (`pool_help`, core/src/par), on an
+// instance of the core of its own over the leader's memory. It runs as a separate script, built into the page as text
+// (build.mjs), and never returns to its messages: it ends with its leader.
 
-/** What a helper starts with: the core compiled, the world's memory, and the top of the stack kept for it there, over
+/** What a helper starts with: the core compiled, the leader's memory, and the top of the stack kept for it there, over
  * which its thread-locals lie. */
 export interface HelperStart { compiled: WebAssembly.Module; memory: WebAssembly.Memory; top: number }
 
@@ -17,7 +17,7 @@ self.onmessage = (e: MessageEvent<HelperStart>) => {
   try {
     core.pool_help();
   } catch (err) {
-    // (A trap unwinds nothing: the world's worker must be told, or it waits for this helper for ever.)
+    // (A trap unwinds nothing: the leader must be told, or it waits for this helper for ever.)
     core.pool_broke();
     throw err;
   }

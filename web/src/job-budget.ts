@@ -2,7 +2,8 @@
 // is the plate pixels a batch may hold, and needs no price of a pixel. A batch may take what a screen with no plates takes
 // on this card (`base`) and its plates' time on top; how much that is, and the least it holds, follow how urgent its
 // plates are: AWAITED ones are what the player waits for (a screen that lacks plates); the rest
-// (a season, an event, a mark or a trail drawn again, plates ahead of the view) nobody waits for, and the frames come first. The page's thread, whose copies and steps are timed
+// (a season, an event, a mark or a trail drawn again, plates ahead of the view) nobody waits for, and the frames come first. While the camera moves over a screen at most
+// one level soft, the frames come before awaited plates too (`framesFirst`). The page's thread, whose copies and steps are timed
 // exactly, has a time target instead (`targetMs`).
 import { PLATE_SIDE } from './plate-grid';
 
@@ -10,17 +11,19 @@ import { PLATE_SIDE } from './plate-grid';
 export const RENDER_FRAME_MS = 1000 / 60;
 /** The time a step of the page's thread may take while the view moves fast and at rest, ms: a quarter of a frame, and more than half of one, since at rest nothing moves to be late. */
 const TARGET_MOVING_MS = 4, TARGET_REST_MS = 10;
-/** The time a batch's plates may add to the screen's, ms, while the view moves fast and at rest: none but the step of a fence while it moves, a frame at rest.
- * A fence is looked at once a frame, so landing times are steps of a frame: each limit lies half way between two steps. */
-const PLATES_MOVING_MS = 0.5 * RENDER_FRAME_MS, PLATES_REST_MS = 1.5 * RENDER_FRAME_MS;
+/** The time a batch's plates may add to the screen's, ms, while the view moves fast and at rest: a quarter of a frame while it moves (about 4 ms), a frame and a half at rest.
+ * A fence is looked at once a frame: where landing times are steps of a frame, each limit lies between two steps; where the page's thread waits in the submit they are not, and the moving limit is what the plates cost a frame. */
+const PLATES_MOVING_MS = 0.25 * RENDER_FRAME_MS, PLATES_REST_MS = 1.5 * RENDER_FRAME_MS;
 /** The same for awaited plates at rest, ms: five frames, so the card gives them most of its time for the few batches they take. */
 const PLATES_AWAITED_MS = 5.5 * RENDER_FRAME_MS;
+/** The time a frame is in time within while the view moves fast and at rest, ms, whatever this card's screen takes: a frame and a half, and two and a half, each between two steps of the display. */
+const FRAME_MOVING_MS = 1.5 * RENDER_FRAME_MS, FRAME_REST_MS = 2.5 * RENDER_FRAME_MS;
 /** The time a screen with no plates is taken to take before one has landed, ms. */
 const BASE_START_MS = RENDER_FRAME_MS;
 /** What `room` is multiplied by when a batch at least half full landed in time, and when one landed late. */
 const ROOM_GROW = 1.25, ROOM_SHRINK = 0.7;
 /** The plate pixels a batch holds at least (a quarter of a plate's rows: about 10 ms at 600 ms a megapixel, short beside a frame), at least where its plates
- * are awaited, which it also holds at the start (two plates, about 80 ms at 600 ms a megapixel: under the awaited limit, and a batch's fixed cost of some ms is small beside it), and at most. */
+ * are awaited and the camera rests, which it also holds at the start (two plates, about 80 ms at 600 ms a megapixel: under the awaited limit, and a batch's fixed cost of some ms is small beside it), and at most. */
 export const ROOM_LEAST = 64 * PLATE_SIDE, ROOM_AWAITED = 2 * PLATE_SIDE ** 2, ROOM_MOST = 8 * PLATE_SIDE ** 2;
 /** The ms a pixel of plates is thought to take before a batch has landed. */
 const START_MS_PER_PX = 1e-4;
@@ -35,6 +38,10 @@ function platesMs(pace: number, awaited: boolean): number {
   return rest - (rest - PLATES_MOVING_MS) * pace;
 }
 
+/** How far smooth motion comes before sharp plates when a batch is made, 0 to 1: the camera's `pace`, less by the share `far` of the screen more than one level soft (one level soft is fine while it moves);
+ * none where the month is `overdue` (the version shown has waited past its longest wait: that month is waited for like a bare screen). */
+export function framesFirst(pace: number, far: number, overdue: boolean): number { return overdue ? 0 : pace * (1 - far); }
+
 export class JobBudget {
   /** The plate pixels the card has shown it takes in a batch's time. */
   room = ROOM_AWAITED;
@@ -47,17 +54,17 @@ export class JobBudget {
   /** The ms a step of the page's thread may take, by the camera's speed `pace` (0 at rest to 1: map-camera.ts `pace`). */
   targetMs(pace: number): number { return TARGET_REST_MS - (TARGET_REST_MS - TARGET_MOVING_MS) * pace; }
 
-  /** The least a batch may hold, its plates `awaited` or not. */
-  least(awaited: boolean): number { return awaited ? ROOM_AWAITED : ROOM_LEAST; }
+  /** The least a batch may hold, its plates `awaited` or not, the frames coming `first` as far as that (`framesFirst`). */
+  least(awaited: boolean, first: number): number { return awaited ? ROOM_AWAITED - (ROOM_AWAITED - ROOM_LEAST) * first : ROOM_LEAST; }
 
-  /** The plate pixels the next batch may hold, its plates `awaited` or not. */
-  holds(awaited: boolean): number { return Math.max(this.room, this.least(awaited)); }
+  /** The plate pixels the next batch may hold, `least` at the least. */
+  holds(least: number): number { return Math.max(this.room, least); }
 
   /** The ms a batch sent at `pace`, its plates `awaited` or not, may take to be seen landed. */
   landingMs(pace: number, awaited: boolean): number { return this.base + platesMs(pace, awaited); }
 
-  /** The ms a frame sent at `pace` is in time within, whatever this card's screen takes: what the live layers are judged by (frame-budget.ts). */
-  frameMs(pace: number): number { return BASE_START_MS + platesMs(pace, false); }
+  /** The ms a frame sent at `pace` is in time within: what the live layers are judged by (frame-budget.ts). */
+  frameMs(pace: number): number { return FRAME_REST_MS - (FRAME_REST_MS - FRAME_MOVING_MS) * pace; }
 
   /** A batch of `px` plate pixels was seen landed `ms` after the frame that sent it, `allowed` ms being its limit and `thread` the ms the page's thread took to make it; `screen`: it held the screen. Whether it was late. A batch with plates says how many the card takes; a late one that the page's thread took most of says nothing. */
   landed(px: number, ms: number, allowed: number, thread: number, screen: boolean): boolean {

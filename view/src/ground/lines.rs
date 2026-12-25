@@ -8,7 +8,7 @@ use super::channels::{to_segment, Channels};
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The texels, m, a channel's line is laid with, whatever tile it is laid into: the finest the ground draws (`FINEST_M`). The line is one
 /// polyline for the whole map: a tile of any texel measures its texels against it, so the water, the banks, the ground and every plant's
@@ -55,23 +55,27 @@ pub(in crate::ground) struct LineBook {
 
 impl LineBook {
     /// The line of sample `k` for tiles of `depth`: as the book holds it, else as `lay` makes it, which the book then holds (it lets go of all
-    /// it holds when it holds `LINES_KEPT`).
+    /// it holds when it holds `LINES_KEPT`). The book is locked to look and to put, not while a line is laid, so the threads of a tile lay
+    /// lines side by side; a line is a function of the place alone, so of two laid at once the first put stands for both.
     fn line(&self, k: usize, depth: u8, lay: impl FnOnce() -> Option<Drawn>) -> Option<Laid> {
-        let mut held = self.held.lock().expect("the book of lines is held by one thread at a time");
-        if let Some(line) = held.get(&(k, depth)) {
+        if let Some(line) = self.held().get(&(k, depth)) {
             return line.clone();
         }
         let line = lay().map(Arc::new);
+        let mut held = self.held();
         if held.len() >= LINES_KEPT {
             held.clear();
         }
-        held.insert((k, depth), line.clone());
-        line
+        held.entry((k, depth)).or_insert(line).clone()
+    }
+
+    fn held(&self) -> MutexGuard<'_, HashMap<(usize, u8), Option<Laid>>> {
+        self.held.lock().expect("the book of lines is held by one thread at a time")
     }
 
     /// Let go of every line (the ground's channels changed).
     pub(in crate::ground) fn clear(&self) {
-        self.held.lock().expect("the book of lines is held by one thread at a time").clear();
+        self.held().clear();
     }
 }
 
