@@ -6,20 +6,19 @@ import type { MapState } from './map-state';
 import { contributingSlots, drawCells } from './plate-focus';
 import { overlaps, squaresOfPlate } from './plate-grid';
 
-/** A blow's mark as it was named: the tool, its middle and reach (squares), its seed, and the times (performance.now, ms) it was named and its blow meets the ground. */
-export interface NamedMark { tool: 'stomp' | 'flick'; at: [number, number]; reachSq: number; seed: number; namedMs: number; atMs: number }
+/** A blow's mark as it was named, or named again as its path grew: the tool, the squares it changes by it (west, north, east, south), the places its path has, its seed, and the times (performance.now, ms) it was named and its blow meets the ground. */
+export interface NamedMark { tool: 'stomp' | 'flick'; under: [number, number, number, number]; places: number; seed: number; namedMs: number; atMs: number }
 
-/** Whether every plate the screen reads under mark `m` holds it (while a fade runs, the plates of both versions). False where the screen shows none of the mark's place. */
+/** Whether every plate the screen reads under mark `m` holds it, as long as it was named (while a fade runs, the plates of both versions). False where the screen shows none of the mark's place. */
 export function markSeen(st: MapState, m: NamedMark): boolean {
   const g = st.grid, field = st.sharp.field;
   if (!g || !field || !st.versions.shown) return false;
-  const under: [number, number, number, number] = [m.at[0] - m.reachSq, m.at[1] - m.reachSq, m.at[0] + m.reachSq, m.at[1] + m.reachSq];
   let cells = 0;
   for (const incoming of st.versions.fading() ? [false, true] : [false]) {
     for (const c of drawCells(g, field, shownSlots(st, g, incoming))) {
-      if (!overlaps(squaresOfPlate(g, c.at), under)) continue;
+      if (!overlaps(squaresOfPlate(g, c.at), m.under)) continue;
       const slots = contributingSlots(c);
-      if (!slots.length || !slots.every(slot => st.store.slot(slot)?.marks?.some(b => b.seed === m.seed))) return false;
+      if (!slots.length || !slots.every(slot => st.store.slot(slot)?.marks?.some(b => b.seed === m.seed && b.path.length >= m.places))) return false;
       cells++;
     }
   }

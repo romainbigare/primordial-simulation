@@ -28,7 +28,7 @@ export interface Brushed {
 export const UNCHANGED = 'Unchanged';
 /** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */
 export const AT_MOST = 'AtMost';
-/** The reason a swipe gave (`GodTool.reason`) when the hand did not move fast enough to throw anything. */
+/** The reason a swipe gave (`GodTool.reason`) when the finger was lifted where it came down: it did nothing. */
 export const NO_SWIPE = 'NoSwipe';
 /** The reason of a wave whose sea lies beyond the reach of its run-up (`Editor.runUp` answers none). */
 export const TOO_FAR = 'TooFar';
@@ -73,7 +73,7 @@ export interface GodTool {
   code: number; row(): number;
   /** How its stroke runs (`Run`; god-run.ts holds what each kind does). */
   run: Run;
-  /** How a touch acts on the map with it: `finger`, the finger itself acts, on its lift, and two fingers move the map;
+  /** How a touch acts on the map with it: `finger`, the finger itself acts (a tap at its lift, a swipe while it moves), and two fingers move the map;
    * `sight`, as a brush (a phone's finger moves the map and the big button acts at the sight). */
   touch: 'finger' | 'sight';
   /** How to use it with a finger, where that differs from `hint`. */
@@ -140,7 +140,7 @@ export interface WavesRun { kind: 'waves'; amount(): number; every: number }
 export interface ShowerRun { kind: 'shower'; surge: number }
 
 /** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the press is let go) or a swipe
- * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). A tap acts when its press is let go,
+ * ('swipe': Flick, a fingertip that sweeps where the pointer goes, while it goes there). A tap acts when its press is let go,
  * and held still it grows (god.ts). `sizeM(grown)`: the size of what strikes, `grown` sizes above the one set, no further than
  * the largest, m (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
  * lies where it will strike. */

@@ -73,14 +73,14 @@ export interface PlatesScene { cameras: CameraOfPlates[]; zoom?: { centre: [numb
 /** A thing of the small tools' layer: its place (m from the scene's origin), when it starts (s, 0 by default) and how long it shows, s; and what its kind says: a boot's `sizeM` (the sole's length) and `turn`
  * (radians clockwise from east), a gust's `angle`, `sweepM`, `widthM` and `throwM`, a rain of soil's `halfWidthM`, `halfM`, `angle` and `throwM` (negative: water), and the `seed` its random details are drawn from. */
 export interface BlowItemScene {
-  at: [number, number]; t0?: number; lifeS?: number; seed?: number; sizeM?: number; turn?: number; angle?: number; sweepM?: number; widthM?: number; throwM?: number; halfWidthM?: number; halfM?: number;
+  at: [number, number]; t0?: number; lifeS?: number; seed?: number; sizeM?: number; turn?: number; angle?: number; sweepM?: number; widthM?: number; throwM?: number; runS?: number; share?: number; halfWidthM?: number; halfM?: number;
 }
 
 /** The small god tools (the `blow` layer, `blow.ts`): boots, gusts and rains of soil, each as the page's events make them (`tool-events.ts`). */
 export interface BlowScene {
   boots?: BlowItemScene[]; gusts?: BlowItemScene[]; clods?: BlowItemScene[];
   /** Where a blow not yet struck would strike (`BlowAim`): only its shadow. */
-  aim?: { finger?: boolean; at: [number, number]; sizeM?: number; turn?: number; angle?: number; trackM?: number };
+  aim?: { finger?: boolean; at: [number, number]; sizeM?: number; turn?: number };
 }
 
 /** The Meteor shower (the `meteor` layer, `shower.ts`): landings (`age` s at time 0) and bodies falling, places in m from the scene's origin; the wind, m/s. */

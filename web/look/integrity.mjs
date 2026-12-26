@@ -50,9 +50,9 @@ try {
     await trees(join(out, 'trees'), { world: { step: 0 }, scenes: [scene], flags: { views: '0.3' }, px: 400, s, at: forest, say, reusePage });
     const rows = JSON.parse(readFileSync(join(out, 'trees', 'trees.json'), 'utf8'));
     const outside = rows.reduce((sum, r) => sum + r.trees.filter(t => {
-      const sh = r.shape, dx = t.x - sh.x, dy = t.y - sh.y, c = Math.cos(sh.turn), sn = Math.sin(sh.turn);
-      const along = dx * c + dy * sn, cross = -dx * sn + dy * c;
-      return Math.hypot(Math.max(Math.abs(along) - Math.max(sh.lengthM - sh.widthM, 0) / 2, 0), cross) > sh.widthM / 2;
+      const { path: [[ax, ay], [bx, by]], widthM } = r.shape, wx = bx - ax, wy = by - ay;
+      const along = Math.min(Math.max(((t.x - ax) * wx + (t.y - ay) * wy) / (wx * wx + wy * wy || 1), 0), 1);
+      return Math.hypot(t.x - ax - along * wx, t.y - ay - along * wy) > widthM / 2;
     }).length, 0);
     return { status: rows.length && !outside && !reusePage.errors.length ? 'review' : 'fail', queries: rows.length, counts: rows.map(r => r.count), outside, errors: [...reusePage.errors] };
   });

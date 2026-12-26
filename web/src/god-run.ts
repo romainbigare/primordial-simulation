@@ -9,7 +9,6 @@ import type { Stroke } from './god-paint';
 import type { Blow } from './blow';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
-import { swipeOf } from './swipe';
 import { strokeSeed } from './tool-events';
 
 /** A tool with a rate and no tap (`HeldRun.tapS`) paints only once held this long, ms: a tap does nothing. */
@@ -29,6 +28,8 @@ export interface RunHost {
   moved(st: Stroke): void;
   /** Launch a wave of the stroke at `now` (ms). */
   launch(st: Stroke, now: number): void;
+  /** What a css px of the map takes on the ground, m. */
+  mPerPx(): number;
   /** Draw the water of a lake being dug in its ring, from the stroke's place. */
   fill(st: Stroke): void;
   /** The flames a stroke's settling burnt, for the map's fire (events.ts). */
@@ -41,8 +42,8 @@ export interface Driver {
   begin(h: RunHost, st: Stroke): void;
   /** A frame while the stroke is held (at `now`, ms), after the brush followed the sight. */
   tick(h: RunHost, st: Stroke, now: number): void;
-  /** The pointer of the stroke moved: the brush is where it moved to. */
-  move(h: RunHost, st: Stroke): void;
+  /** The pointer of the stroke moved at `ms`: the brush is where it moved to. */
+  move(h: RunHost, st: Stroke, ms: number): void;
   /** The stroke is let go: its last paint. False: it did nothing, and no settling follows. */
   end(h: RunHost, st: Stroke): boolean;
   /** The core's answers to its paints, of a kind that has its own (`brushed`), and to its event's settling (`settled`). */
@@ -120,18 +121,17 @@ const showerRun: Driver = {
 };
 
 const blowRun: Driver = {
-  // (A tap strikes where its stroke begins, as the press is let go; a swipe, when the stroke ends.)
-  begin(h, st) { const run = blowOf(st.tool)!; if (run.gesture === 'tap') h.blow.stomp(st.id, strokeSeed(st.id), st.began / 1000, st.now, run.sizeM(st.grown)); },
-  tick() {},
-  move() {},
+  // (A tap strikes where its stroke begins, as the press is let go; a fingertip comes down there and sweeps where the pointer goes, while it goes.)
+  begin(h, st) {
+    const run = blowOf(st.tool)!, seed = strokeSeed(st.id);
+    if (run.gesture === 'tap') h.blow.stomp(st.id, seed, st.began / 1000, st.now, run.sizeM(st.grown)); else h.blow.touch(st.id, seed, st.now, st.began);
+  },
+  tick(h, st, now) { h.blow.hold(st.id, now); },
+  move(h, st, ms) { h.blow.drag(st.id, st.now, ms, h.mPerPx()); },
   end(h, st) {
-    const run = blowOf(st.tool)!;
-    if (run.gesture === 'tap') return true;
-    // (The hand's last moments say the way and the speed; a hand that rested throws nothing, and the stroke did nothing.)
-    const swipe = swipeOf(st.beats, st.letGo);
-    if (!swipe) { h.said(st.tool.reason(NO_SWIPE)); return false; }
-    h.blow.flick(st.id, strokeSeed(st.id), st.letGo / 1000, st.from, swipe.way, swipe.speed);
-    return true;
+    if (blowOf(st.tool)!.gesture === 'tap' || h.blow.lift(st.id)) return true;
+    h.said(st.tool.reason(NO_SWIPE));
+    return false;
   },
   // (The core's answer to a blow says who died (`Brushed.slain`, taken by the events); it changed the ground.)
   brushed(h) { h.page.redraw(); },

@@ -95,6 +95,8 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     return changed || swapped;
   });
   if (shown) {
+    // (What waited for this version begins its own in the same frame, so its plates are in this frame's batch: a scrape follows the finger.)
+    refresh(st);
     if (versions.shown) focusStep(st, g, sc, now);
     timed(BOOK.frame.plan, () => replan(st, g, sc));
     st.dirty = true;

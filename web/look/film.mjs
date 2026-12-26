@@ -31,10 +31,10 @@ const FRAME_MS = 700;
 const CALM = 3, SLOW_MS = 60000;
 /** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
 const MONTH_SHOWN_S = 1.2;
-/** The moves a swipe is made of. */
 /** A swipe through a herd starts this far west of its middle, m (a close swipe throws only tens of m). */
 const SWIPE_LEAD_M = 6;
-const SWIPE_STEPS = 6;
+/** The hand of a swipe is seen at a place each this many ms. */
+const SWIPE_MOVE_MS = 15;
 
 /** The times (s since the stroke began) of a film's pictures: `n` evenly from `from` to `to`. */
 const evenly = (n, to, from = 0) => Array.from({ length: n }, (_, k) => +(from + (to - from) * k / Math.max(n - 1, 1)).toFixed(3));
@@ -160,14 +160,18 @@ async function play(s, page, at, scene0, mpp, { times, from, months, pair, aim: 
       e.events.fx.events.add({ kind: 'clods', stroke: 900001, at: sink.to, t0S: real, lifeS: 2.2, size: sink.len / 2, seed: 7, a: 0, b: 0, c: -1 });
     }, scene.sink);
   } else await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
-  // A swipe is the hand moving on from the press (`scene.swipe`: the css px it moves by east and south and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
-  if (scene.swipe) {
-    const px = await page.evaluate(() => window.__ew.god.view.drawnAt[2]);
-    for (let k = 1; k <= SWIPE_STEPS; k++) {
-      await holdAt(page, origin + k * scene.swipe[2] / SWIPE_STEPS);
-      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + k * scene.swipe[0] / px / SWIPE_STEPS, scene.at[1] + k * scene.swipe[1] / px / SWIPE_STEPS]);
+  // A swipe is the hand moving on from the press (`scene.swipe`: the css px it moves by east and south, the ms it takes, and the css px a wave on the way goes to each side), seen every `SWIPE_MOVE_MS`, the clock held at each:
+  // `hand(ms)` plays the moves till then.
+  const [east = 0, south = 0, lasts = 0, wave = 0] = scene.swipe ?? [], far = Math.hypot(east, south), px = await page.evaluate(() => window.__ew.god.view.drawnAt[2]);
+  let moved = 0;
+  const hand = async ms => {
+    while (moved < lasts && origin + moved + SWIPE_MOVE_MS <= ms) {
+      moved = Math.min(moved + SWIPE_MOVE_MS, lasts);
+      const k = moved / lasts, side = (wave * Math.sin(2 * Math.PI * k)) / far;
+      await holdAt(page, origin + moved);
+      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + (k * east - side * south) / px, scene.at[1] + (k * south + side * east) / px]);
     }
-  }
+  };
   const out = [], items = [];
   let ended = !!scene.sink;
   const take = async (label, ms, dt, paired = false) => {
@@ -184,6 +188,7 @@ async function play(s, page, at, scene0, mpp, { times, from, months, pair, aim: 
   };
   const dt = times.length > 1 ? times[1] - times[0] : 1;
   for (const t of times) {
+    await hand(origin + 1000 * Math.min(t, scene.hold));
     if (!ended && t > scene.hold) { ended = true; await holdAt(page, origin + 1000 * scene.hold); await endStroke(page, say, scene.loop ? origin + 1000 * t : null); }
     if (t >= from) await take(`t=${t.toFixed(2)} s`, origin + 1000 * t, dt, true);
     else await frame(page, origin + 1000 * t, null, say, scene.loop);

@@ -13,18 +13,17 @@ struct Blow {
   corner: vec4f,
   // How many rains of soil show; what is aimed (0 none, 1 a boot, 2 a fingertip); how many poses the boot is baked in; (unused).
   more: vec4f,
-  // The aim: its place, m from the origin, its size, m, and its turn (radians clockwise from east); and of a fingertip the track's
-  // length, m, and whether the hand has a way (1: its angle is the turn).
+  // The aim: its place, m from the origin, its size, m, and its turn (radians clockwise from east).
   aim: vec4f,
-  aim_track: vec4f,
   // Of each boot: where its sole's middle is, m from the origin, its sole's length, m, its turn; its age, s, how long it falls,
   // how long it shows, and its number.
   boot: array<vec4f, BOOTS_MOST>,
   boot_time: array<vec4f, BOOTS_MOST>,
-  // Of each gust: where its strip begins, m from the origin, its angle, the length swept, m; the fingertip's width, m, how far it throws,
-  // m, its age, s, and its number.
+  // Of each gust, a leg of the fingertip's path: where it begins, m from the origin, its angle, the length swept, m; the fingertip's width, m, how far it throws,
+  // m, its age, s, and its number; how long the fingertip took over it, s, and the share of its spray and leaves that shows (a short leg tears up less).
   gust: array<vec4f, GUSTS_MOST>,
   gust_b: array<vec4f, GUSTS_MOST>,
+  gust_c: array<vec4f, GUSTS_MOST>,
   // Of each rain of soil: where, m from the origin, its half width and half length, m; its angle, how far it throws (0: it is thrown
   // out from the shape), its age and how long it shows, s; and its number.
   clod: array<vec4f, CLODS_MOST>,

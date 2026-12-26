@@ -15,8 +15,8 @@ const SHARES = [0, 0.4, 0.7, 1];
 const MONTHS = [10, 11, 12, 1];
 /** The months of a year, by their place from 0. */
 const NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** The programs made besides the ground bench's (ground.mjs `KEEP`): the ground's variant for dry plates, and the plants' marks and the trees' depth, which draw the crowns. The page makes no other (ground.mjs `programs`). */
-const TREES = ['land_dry', 'marks', 'reach', 'cover', 'trees_query'];
+/** The programs made besides the ground bench's (ground.mjs `KEEP`): the plants' marks and the trees' depth, which draw the crowns. The page makes no other (ground.mjs `programs`). */
+const TREES = ['marks', 'reach', 'cover', 'trees_query'];
 /** How far the month shown may stand from the share the clock is held at before the picture is called wrong (season.ts `u`). */
 const U_WITHIN = 0.02;
 

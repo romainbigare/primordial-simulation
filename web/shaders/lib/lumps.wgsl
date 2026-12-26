@@ -1,6 +1,6 @@
 // The lumps of earth that Stomp and Flick throw and the drops of water where they strike liquid: where each is now, as
-// its picture (blow_soil.wgsl) and its shadow (blow_soil_shadow.wgsl) share it. The finger is never seen: a front runs along the
-// strip it sweeps, and where it passes the turf is torn up, soil and clods thrown up and out to both sides. A body that falls,
+// its picture (blow_soil.wgsl) and its shadow (blow_soil_shadow.wgsl) share it. The finger is never seen: where it
+// passes along its path the turf is torn up, soil and clods thrown up and out to both sides. A body that falls,
 // or a boot's press, raises a rain of soil: lumps of earth with turf, each flying its own arc, spinning, its shadow on the
 // ground, landing and lying a while; where a thrown body falls in water, the same as water (a throw below 0). Each lump is one
 // instance: the gusts' `SPRAY` places (those that are dust stand empty), then `LUMPS_SHAPED` places of each rain.
@@ -10,8 +10,8 @@
 
 // A clod is this wide at most, m, for a blow of 30 m, and this share of it at least; one under `CRUMB_M` (its radius) is mostly a crumb of soil. A shadow is read of the picture with its height squashed by this share.
 const THROWN_M = 2.4; const THROWN_LEAST = 0.1; const CRUMB_M = 0.22; const FOOT_SQUASH = 1.1;
-// The gust's front takes this long along its strip, s, and its spray flies this long.
-const GUST_WAVE_S = 0.3; const SPRAY_S = 2.4;
+// A gust's spray flies this long, s.
+const SPRAY_S = 2.4;
 
 // A lump as the vertex stage finds it: the ground place under it, m from the origin, its lowest point over the ground, m, its
 // radius, m, its shape and turn of the atlas, how much of it shows, and whether it is water.
@@ -82,7 +82,7 @@ fn rain_lump(k: i32, i: i32) -> Lump {
 
 // The clod `i` of the spray of the gust `k` (every third place is a puff of dust, blow_dust.wgsl).
 fn spray_lump(k: i32, i: i32) -> Lump {
-  if (i % 3 == 1) { return no_lump(); }
+  if (i % 3 == 1 || f32(i) >= blow.gust_c[k].y * f32(SPRAY)) { return no_lump(); }
   let q = blow.gust[k];
   let h = blow.gust_b[k];
   let angle = q.z;
@@ -96,7 +96,7 @@ fn spray_lump(k: i32, i: i32) -> Lump {
   let r4 = pick(seed, i, 34);
   let r5 = pick(seed, i, 35);
   let r6 = pick(seed, i, 36);
-  let t = h.z - GUST_WAVE_S * r1;
+  let t = h.z - blow.gust_c[k].x * r1;
   if (t < 0.0 || t > SPRAY_S) { return no_lump(); }
   let d = dir_of(angle);
   let side = vec2f(-d.y, d.x);

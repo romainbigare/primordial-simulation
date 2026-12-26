@@ -113,16 +113,16 @@ export function mostWhy(cells: Brushed['cells']): string {
 export const radiusText = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
 
 /** A button held for a stroke: `start` when pressed (true: a stroke began, and the button keeps the pointer till it
- * lifts), `drag` with where the finger is (css px) as it lands and moves on the button (a swipe's hand, swipe.ts), `end` when
+ * lifts), `drag` with where the finger is (css px) and when (ms) as it lands and moves on the button, `end` when
  * let go or lost. */
-export function holdButton(start: () => boolean, end: () => void, drag: (x: number, y: number) => void): HTMLButtonElement {
+export function holdButton(start: () => boolean, end: () => void, drag: (x: number, y: number, ms: number) => void): HTMLButtonElement {
   const b = make('button', 'hold');
   b.addEventListener('pointerdown', e => {
     if (!start()) return;
     b.setPointerCapture(e.pointerId); b.classList.add('held');
-    drag(e.clientX, e.clientY);
+    drag(e.clientX, e.clientY, e.timeStamp);
   });
-  b.addEventListener('pointermove', e => { if (b.classList.contains('held')) drag(e.clientX, e.clientY); });
+  b.addEventListener('pointermove', e => { if (b.classList.contains('held')) drag(e.clientX, e.clientY, e.timeStamp); });
   const up = () => { if (!b.classList.contains('held')) return; b.classList.remove('held'); end(); };
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, up);
   b.addEventListener('contextmenu', e => e.preventDefault());

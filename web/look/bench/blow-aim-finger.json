@@ -1,1 +1,1 @@
-{"name": "aim-finger", "camera": {"center": [0, 0], "mpp": [0.2], "px": 390}, "background": {"color": "#4f5a3c", "grid": 5}, "blow": {"aim": {"finger": true, "at": [0, 0], "sizeM": 7, "angle": 0.5, "trackM": 30}}, "times": [0]}
+{"name": "aim-finger", "camera": {"center": [0, 0], "mpp": [0.2], "px": 390}, "background": {"color": "#4f5a3c", "grid": 5}, "blow": {"aim": {"finger": true, "at": [0, 0], "sizeM": 7}}, "times": [0]}

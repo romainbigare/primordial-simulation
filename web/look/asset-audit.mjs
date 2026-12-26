@@ -68,7 +68,7 @@ try {
     await page.waitForFunction(() => window.__ew.map.st.gpu.ready('trees_query'), null, { timeout: 600000, polling: 500 });
     const result = await page.evaluate(async ({ at, diameter }) => {
       const e = window.__ew, cell = e.world.meta.cell_m;
-      const shape = { x: at[0] * cell, y: at[1] * cell, turn: 0, lengthM: diameter, widthM: diameter };
+      const shape = { path: [[at[0] * cell, at[1] * cell]], widthM: diameter };
       return { shape, trees: await e.map.treesIn(shape), memory: e.map.st.gpu.memory(), year: e.world.meta.frames[0].year };
     }, { at: scene.at, diameter });
     report.scenes.push({ name: scene.name, about: scene.about, at: scene.at, ...result, ...summarize(result.trees) });

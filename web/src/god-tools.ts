@@ -13,7 +13,7 @@
 // from the core's own reasons. A new tool is one more entry of `godClasses`, with the `Run` of its stroke (god-types.ts).
 import type { IconName } from './icons';
 import { BRUSH } from './layout';
-import { FINGER_M } from './blow';
+import { FINGER_M } from './sweep';
 import { AT_MOST, NO_SWIPE, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
@@ -237,10 +237,10 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   const flick: GodTool = {
     icon: 'flick', label: 'Flick', pic: 'flick', ink: '#d8b24a', code: -1, row: () => -1, touch: 'finger', run: { kind: 'blow', gesture: 'swipe', sizeM: () => FINGER_M },
     about: 'A giant finger flicks things away',
-    hint: 'Swipe the map: press, drag fast and let go. A giant finger sweeps the way you swipe and throws the animals and trees on its way, farther the faster you swipe. The ground is scraped. Right-drag moves the map.', verb: 'Drag to flick',
-    touchHint: 'Swipe the map to flick: drag fast and lift your finger. Two fingers move the map.',
+    hint: 'Press and drag on the map. A giant finger goes where you go and throws the animals and trees on its way, farther the faster you move. The ground is scraped all along. Right-drag moves the map.', verb: 'Drag to flick',
+    touchHint: 'Swipe the map: a giant finger goes where your finger goes. The faster you move, the farther things fly. Two fingers move the map.',
     why: () => '',
-    reason: why => (why === NO_SWIPE ? 'Swipe faster. Press, drag fast and let go: the finger flicks the way you swipe.' : why),
+    reason: why => (why === NO_SWIPE ? 'Press and drag: the giant finger goes where you go.' : why),
   };
   return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor, flood, stomp, flick];
 }

@@ -10,7 +10,7 @@ import { BOLT_STROKES } from './jolt';
 import { SHOWER_FADE_S } from './meteor';
 import { BOLT_ANGLE_STREAM, BOLT_S, LEAVES_RADII, LEAVES_Z, cellOf, stormEase } from './storm';
 import { unit } from './seed';
-import { GUST_LEAD_S, type ToolEvent, type ToolEventKind, type ToolEvents } from './tool-events';
+import { type ToolEvent, type ToolEventKind, type ToolEvents } from './tool-events';
 
 /** A falling body is drawn this many heights of the view up the screen over where it lands when it comes into the
  * view's sky, and this many off to the side it comes from (the map's angled view stands height up the screen). */
@@ -85,9 +85,8 @@ export function waveSpec(events: ToolEvents, nowS: number, sq: number): WaveSpec
 }
 
 /** Where a blow would strike before it does (god.ts `aim`): at `at` (squares) a boot of sole `sizeM` m long turned `turn`
- * (radians clockwise from east), or a fingertip `sizeM` m wide with the strip it would sweep along `way` (a unit vector) for
- * `trackM` m (none: `way` is null). Only its shadow is drawn. */
-export interface BlowAim { finger: boolean; at: [number, number]; sizeM: number; turn: number; way: [number, number] | null; trackM: number }
+ * (radians clockwise from east), or a fingertip `sizeM` m wide. Only its shadow is drawn. */
+export interface BlowAim { finger: boolean; at: [number, number]; sizeM: number; turn: number }
 
 /** The blows at `nowS`: each boot coming down, pressing and lifting; each gust along a strip; each rain of soil; and where a blow would
  * strike (`aim`). */
@@ -97,8 +96,8 @@ export function blowSpec(events: ToolEvents, nowS: number, sq: number, aim: Blow
   const m = (p: [number, number]): [number, number] => [p[0] * sq, p[1] * sq];
   return {
     boots: boots.map(e => ({ at: m(e.at), sizeM: e.size, turn: e.a, fallS: e.c ?? 0, age: events.ageS(e, nowS), lifeS: e.lifeS, seed: e.seed & 1023 })),
-    gusts: gusts.map(e => ({ at: m(e.at), angle: e.a, sweepM: e.b, widthM: e.size, throwM: e.c ?? 0, age: events.ageS(e, nowS) - GUST_LEAD_S, seed: e.seed & 1023 })),
+    gusts: gusts.map(e => ({ at: m(e.at), angle: e.a, sweepM: e.b, widthM: e.size, throwM: e.c ?? 0, age: events.ageS(e, nowS), runS: e.runS ?? 0, share: e.share ?? 1, seed: e.seed & 1023 })),
     clods: soil.map(e => ({ at: m(e.at), halfWidthM: e.size, halfM: e.b, angle: e.a, throwM: e.c ?? 0, age: events.ageS(e, nowS), lifeS: e.lifeS, seed: e.seed & 1023 })),
-    aim: aim && { finger: aim.finger, at: m(aim.at), sizeM: aim.sizeM, turn: aim.turn, angle: aim.way && Math.atan2(aim.way[1], aim.way[0]), trackM: aim.trackM },
+    aim: aim && { finger: aim.finger, at: m(aim.at), sizeM: aim.sizeM, turn: aim.turn },
   };
 }

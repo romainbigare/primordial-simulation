@@ -7,16 +7,16 @@ import type { Point } from './stroke';
 
 /** What an event is: a body falling (`rock`), a landing's blast (`impact`), a lightning bolt (`bolt`), a storm's cell
  * (`cell`, with the wind east and south in m/s in a and b), a wave front or ring (`front`), the heat a brush holds (`heat`), a boot coming down, pressing and lifting
- * (`boot`), the wind of a flick along its strip (`gust`), the soil a blow throws up and rains down (`clods`). */
-export type ToolEventKind = 'impact' | 'bolt' | 'front' | 'cell' | 'heat' | 'rock' | 'boot' | 'gust' | 'clods';
+ * (`boot`), the soil, dust and leaves a fingertip throws along a leg of its way (`gust`), the fingertip heard and felt as it goes (`swish`), the soil a blow throws up and rains down (`clods`). */
+export type ToolEventKind = 'impact' | 'bolt' | 'front' | 'cell' | 'heat' | 'rock' | 'boot' | 'gust' | 'swish' | 'clods';
 
 /** An event of stroke `stroke`, at `at` (squares) from `t0S`; it shows `lifeS` s after it began, or, of an event that is
  * held open (`endS` Infinity until `ToolEvents.end`), after it ended. `size`: its radius, m; `seed`: a word its random
  * details are drawn from (seed.ts `unit`); `a`, `b`, `c`: what its kind says (tool-specs.ts; `c` is 0 where a kind says
- * nothing). */
+ * nothing); of a gust `runS`, how long the fingertip took over its leg, s, and `share`, the share of its soil that flies. */
 export interface ToolEvent {
   kind: ToolEventKind; stroke: number; at: Point; t0S: number; lifeS: number; size: number; seed: number; a: number; b: number;
-  c?: number;
+  c?: number; runS?: number; share?: number;
   endS?: number;
 }
 
@@ -34,9 +34,6 @@ export interface ToolEvents {
   /** How long event `e` has shown at `nowS`, s, on its own clock. */
   ageS(e: ToolEvent, nowS: number): number;
 }
-
-/** The fingertip meets the first of its strip this long after the swipe is let go, s (the page's jolt and the blow's moment count from it). */
-export const GUST_LEAD_S = 0.16;
 
 /** When event `e` is spent, s. */
 export const stopS = (e: ToolEvent): number => (e.endS ?? e.t0S) + e.lifeS;

@@ -12,6 +12,7 @@ test('each strike sounds once, at its moment, however the frames fall', () => {
   const events = toolEvents(s => s);
   events.add(event('boot', { c: 0.32 }));
   events.add(event('gust'));
+  events.add(event('swish'));
   events.add(event('impact', { size: 75 }));
   events.add(event('clods'));
   events.add(event('front', { lifeS: 6, size: 1000 }));

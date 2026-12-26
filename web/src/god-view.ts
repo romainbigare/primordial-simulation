@@ -16,8 +16,6 @@ export const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2, SIZE
 const FINGER_RING_PX = 56;
 /** A wave's arrow is this long, css px, and stands off the brush's middle by the brush's radius, at most `ARROW_OFF_PX`. */
 const ARROW_PX = 34, ARROW_OFF_PX = 90;
-/** A throw's arrow is as long as the strip the finger sweeps, within these, css px. */
-const THROW_ARROW_PX = [32, 140] as const;
 /** A distance `m` (m) in words, roughly. */
 const roughly = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 /** The radii a tool that takes no brush smaller than `least` m may have. */
@@ -54,14 +52,6 @@ export class GodView {
     const tail = by(off + 6 + ARROW_PX), head = by(off + 6);
     drawArrow(ctx, tail, head, ink);
     drawArrowTag(ctx, tail, head, `about ${roughly(shore.inlandM)} inland`);
-  }
-
-  /** The side a throw goes to: an arrow from the fingertip at `at` (squares) along `way` (a unit vector, east and south),
-   * as long as the strip of `trackM` m it sweeps. */
-  throwing(ctx: CanvasRenderingContext2D, at: [number, number], way: [number, number], trackM: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
-    const px = Math.min(Math.max((trackM / squareM) * s, THROW_ARROW_PX[0]), THROW_ARROW_PX[1]);
-    const from: [number, number] = [ox + at[0] * s, oy + at[1] * s];
-    drawArrow(ctx, from, [from[0] + way[0] * px, from[1] + way[1] * px], ink);
   }
 
   /** The brush at its true size at the sight or under the cursor, with its size just after one was picked (and always

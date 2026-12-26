@@ -1,3 +1,24 @@
-{"name": "blow-flick", "camera": {"center": [20, 0], "mpp": [0.3, 0.1, 0.05], "px": 400}, "background": {"color": "#4f5a3c", "grid": 5},
- "blow": {"gusts": [{"at": [0, 0], "angle": 0, "sweepM": 40, "widthM": 7, "throwM": 100, "t0": 0.16, "seed": 5}], "clods": [{"at": [20, 0], "halfWidthM": 3.5, "halfM": 20, "angle": 0, "throwM": 100, "t0": 0.16, "lifeS": 3.2, "seed": 5}]},
- "times": [0.3, 0.5, 0.8, 1.2, 1.8, 2.6]}
+{"name": "blow-flick", "camera": {"center": [22, 0], "mpp": [0.3, 0.1, 0.05], "px": 400}, "background": {"color": "#4f5a3c", "grid": 5},
+ "blow": {"gusts": [
+  {"at": [0, 0], "angle": 0.723, "sweepM": 2.67, "widthM": 7, "throwM": 44, "t0": 0.05, "runS": 0.012, "share": 0.222, "seed": 5},
+  {"at": [2.0, 1.76], "angle": 0.698, "sweepM": 2.61, "widthM": 7, "throwM": 44, "t0": 0.062, "runS": 0.012, "share": 0.217, "seed": 6},
+  {"at": [4.0, 3.44], "angle": 0.646, "sweepM": 2.5, "widthM": 7, "throwM": 44, "t0": 0.074, "runS": 0.011, "share": 0.209, "seed": 7},
+  {"at": [6.0, 4.95], "angle": 0.564, "sweepM": 2.37, "widthM": 7, "throwM": 44, "t0": 0.085, "runS": 0.011, "share": 0.197, "seed": 8},
+  {"at": [8.0, 6.21], "angle": 0.447, "sweepM": 2.22, "widthM": 7, "throwM": 44, "t0": 0.096, "runS": 0.01, "share": 0.185, "seed": 9},
+  {"at": [10.0, 7.17], "angle": 0.294, "sweepM": 2.09, "widthM": 7, "throwM": 44, "t0": 0.106, "runS": 0.009, "share": 0.174, "seed": 10},
+  {"at": [12.0, 7.78], "angle": 0.111, "sweepM": 2.01, "widthM": 7, "throwM": 44, "t0": 0.116, "runS": 0.009, "share": 0.168, "seed": 11},
+  {"at": [14.0, 8.0], "angle": -0.085, "sweepM": 2.01, "widthM": 7, "throwM": 44, "t0": 0.125, "runS": 0.009, "share": 0.167, "seed": 12},
+  {"at": [16.0, 7.83], "angle": -0.271, "sweepM": 2.08, "widthM": 7, "throwM": 44, "t0": 0.134, "runS": 0.009, "share": 0.173, "seed": 13},
+  {"at": [18.0, 7.27], "angle": -0.428, "sweepM": 2.2, "widthM": 7, "throwM": 44, "t0": 0.143, "runS": 0.01, "share": 0.183, "seed": 14},
+  {"at": [20.0, 6.36], "angle": -0.55, "sweepM": 2.35, "widthM": 7, "throwM": 44, "t0": 0.153, "runS": 0.011, "share": 0.195, "seed": 15},
+  {"at": [22.0, 5.14], "angle": -0.636, "sweepM": 2.49, "widthM": 7, "throwM": 44, "t0": 0.164, "runS": 0.011, "share": 0.207, "seed": 16},
+  {"at": [24.0, 3.66], "angle": -0.692, "sweepM": 2.6, "widthM": 7, "throwM": 44, "t0": 0.175, "runS": 0.012, "share": 0.216, "seed": 17},
+  {"at": [26.0, 2.0], "angle": -0.721, "sweepM": 2.66, "widthM": 7, "throwM": 44, "t0": 0.187, "runS": 0.012, "share": 0.222, "seed": 18},
+  {"at": [28.0, 0.24], "angle": -0.724, "sweepM": 2.67, "widthM": 7, "throwM": 44, "t0": 0.199, "runS": 0.012, "share": 0.222, "seed": 19},
+  {"at": [30.0, -1.52], "angle": -0.703, "sweepM": 2.62, "widthM": 7, "throwM": 44, "t0": 0.211, "runS": 0.012, "share": 0.218, "seed": 20},
+  {"at": [32.0, -3.22], "angle": -0.655, "sweepM": 2.52, "widthM": 7, "throwM": 44, "t0": 0.223, "runS": 0.011, "share": 0.21, "seed": 21},
+  {"at": [34.0, -4.75], "angle": -0.577, "sweepM": 2.39, "widthM": 7, "throwM": 44, "t0": 0.235, "runS": 0.011, "share": 0.199, "seed": 22},
+  {"at": [36.0, -6.05], "angle": -0.465, "sweepM": 2.24, "widthM": 7, "throwM": 44, "t0": 0.246, "runS": 0.01, "share": 0.186, "seed": 23},
+  {"at": [38.0, -7.06], "angle": -0.317, "sweepM": 2.1, "widthM": 7, "throwM": 44, "t0": 0.256, "runS": 0.01, "share": 0.175, "seed": 24}
+ ]},
+ "times": [0.1, 0.2, 0.3, 0.5, 0.8, 1.4]}

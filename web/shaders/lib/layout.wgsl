@@ -173,10 +173,12 @@ const BURN_RAGGED = 0.45;
 const TRAIL_SEGS = 64;
 // The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
 const BLOW_SEGS = 16;
+// The most places of the paths of their scrapes the ground reads at once (lib/blows.wgsl, blow-book.ts).
+const BLOW_PLACES = 192;
 // The most boots the programs of the small god tools hold (lib/air_blow.wgsl, air-blow.ts).
 const BOOTS_MOST = 16;
-// The most gusts they hold (lib/air_blow.wgsl, air-blow.ts).
-const GUSTS_MOST = 16;
+// The most gusts they hold: a flick makes one for each leg of the finger's path (lib/air_blow.wgsl, air-blow.ts).
+const GUSTS_MOST = 64;
 // The most rains of soil they hold (lib/air_blow.wgsl, air-blow.ts).
 const CLODS_MOST = 128;
 // The puffs of dust a boot drives out (blow_dust.wgsl, air-blow.ts).
@@ -184,9 +186,9 @@ const BOOT_PUFFS = 44;
 // The puffs of dust a body raises where it lands (blow_dust.wgsl, air-blow.ts).
 const LANDING_PUFFS = 5;
 // The places of a gust's spray, every third a puff of dust and the others lumps (blow_dust.wgsl, blow_soil.wgsl, air-blow.ts).
-const SPRAY = 72;
+const SPRAY = 36;
 // The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts).
-const GUST_LEAVES = 40;
+const GUST_LEAVES = 16;
 // The lumps of a rain of soil thrown from a shape (blow_soil.wgsl, air-blow.ts).
 const LUMPS_SHAPED = 64;
 // The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl).

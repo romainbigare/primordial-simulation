@@ -3,16 +3,15 @@
 // and the brush drawn at its true size (god-draw.ts, god-view.ts), and presses, moves and lets go. What a press starts goes
 // on in the world by itself (events.ts): it moves no time here. With a mouse the brush is where the pointer is; on a phone
 // it stands at a sight in the middle of the map (`GodPage.aim`) and a stroke lasts while the tool's big button is held. A
-// tool that acts at a finger's lift (`GodTool.touch`) is aimed by the finger on the map itself (map-pointer.ts).
+// tool the finger itself works (`GodTool.touch`) acts under the finger on the map (map-pointer.ts): a tap at its lift, a swipe while it moves.
 
 import { blowOf, type Editor, type GodClass, type GodPage, type GodTool, type Probe } from './god-types';
 import { holdButton } from './god-controls';
 import { GodMenu } from './god-menu';
-import { bootTurn, SWEEP_SHARE } from './blow';
+import { bootTurn } from './blow';
 import { Pointer } from './god-pointer';
 import { schedule } from './schedule';
-import { THROW_MOST_M, swipeOf, throwOf, type Beat } from './swipe';
-import { handBeat } from './god-paint';
+import { THROW_MOST_M } from './finger';
 import type { Point } from './stroke';
 import { strokeSeed } from './tool-events';
 import type { BlowAim } from './tool-specs';
@@ -27,10 +26,10 @@ const SEEN_LEAST_PX = 6;
  * than this, css px, holds still. */
 const GROW_MS = 600, STILL_PX = 8;
 
-/** A press that has not acted yet: where it came down and is (squares), its points, m, whether it is the finger itself on
+/** A press of a tap tool that has not acted yet: where it is (squares), whether it is the finger itself on
  * the map (`ring`) or the button at the sight (`sight`), and since when and where it has held still, with the sizes it had
  * grown by then. */
-interface Aiming { from: Point; at: Point; beats: Beat[]; ring: boolean; sight: boolean; still: { at: Point; since: number; grown: number } }
+interface Aiming { at: Point; ring: boolean; sight: boolean; still: { at: Point; since: number; grown: number } }
 
 export class God {
   private tool: GodTool | null = null;
@@ -43,15 +42,14 @@ export class God {
   private holdButton: HTMLButtonElement;
   private menu: GodMenu;
   private view = new GodView();
-  /** A press aiming a tool that acts when it is let go (null: none): a finger on the map with a `finger` tool, and every
-   * press of a tap tool; and the wake at which what it aims next grows. */
+  /** A press aiming a tap tool, which acts when it is let go (null: none); and the wake at which what it aims next grows. */
   private finger: Aiming | null = null;
   private growth = 0;
 
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes; `events`: what goes on. */
   constructor(readonly page: GodPage, editor: () => Editor | null, classes: GodClass[], private events: WorldEvents) {
     // (The button starts a stroke at the sight, on a phone alone.)
-    this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end(), (x, y) => events.thumb(x, y));
+    this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end(), (x, y, ms) => events.thumb(x, y, ms));
     this.pointer = new Pointer({ editor, aiming: () => this.aiming(), drawnAt: () => this.view.drawnAt, toolOn: () => this.tool !== null, redraw: () => page.wake(), answered: (was, p) => this.answered(was, p) });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     events.hand = {
@@ -67,9 +65,15 @@ export class God {
   /** The tool on and its brush's radius, m; null: none. */
   brushNow(): { tool: string; radius_m: number } | null { return this.tool ? { tool: this.tool.label, radius_m: this.radius } : null; }
 
-  /** Whether a tool is on, and whether a finger acts with it on the map itself, at its lift. */
+  /** Whether a tool is on. */
   toolOn(): boolean { return this.tool !== null; }
-  liftsToAct(): boolean { return this.tool?.touch === 'finger'; }
+
+  /** What a pointer of kind `type` does on the map itself: it moves the map (`pan`), its stroke acts while it goes on, or it acts at its lift. A phone's finger moves the map, but with a `finger` tool. */
+  how(type: string): 'pan' | 'stroke' | 'lift' {
+    if (!this.tool) return 'pan';
+    if (type === 'touch' && this.tool.touch === 'finger') return blowOf(this.tool)?.gesture === 'tap' ? 'lift' : 'stroke';
+    return this.aiming() ? 'pan' : 'stroke';
+  }
 
   /** God mode closed, or the world went away: the brush is let go and the tool put away. What goes on in the world goes on. */
   leave(): void {
@@ -111,18 +115,18 @@ export class God {
     if (!was || was.cell !== p.cell || was.fire !== p.fire || was.land !== p.land || was.patches !== p.patches) { this.show(); this.page.wake(); }
   }
 
-  /** A stroke of the tool on starting at (x, y) squares, true; false if no tool is on (the map moves). Of a finger that
-   * acts at its lift (`lift`), and of a tap tool however it is pressed, it is only aimed: nothing begins till `end`. */
+  /** A stroke of the tool on starting at (x, y) squares, true; false if no tool is on (the map moves). A tap tool, however it is pressed (`lift`: by a
+   * finger on the map), is only aimed: nothing begins till `end`. */
   start(x: number, y: number, lift = false, ms = performance.now()): boolean {
     if (!this.tool) return false;
     this.cancel(); this.end();
     this.says.why = '';
-    if (lift || blowOf(this.tool)?.gesture === 'tap') {
+    if (blowOf(this.tool)?.gesture === 'tap') {
       const aim = this.page.aim();
-      this.finger = { from: [x, y], at: [x, y], beats: [], ring: lift, sight: !lift && aim !== null, still: { at: [x, y], since: ms, grown: 0 } };
+      this.finger = { at: [x, y], ring: lift, sight: !lift && aim !== null, still: { at: [x, y], since: ms, grown: 0 } };
       this.move(x, y, ms);
       this.grow(ms);
-    } else { this.pointer.at = [x, y]; this.blows(this.tool, [x, y], []); this.page.wake(); }
+    } else { this.pointer.at = [x, y]; this.blows(this.tool, [x, y], ms); this.page.wake(); }
     return true;
   }
 
@@ -144,19 +148,17 @@ export class God {
       const s = this.view.drawnAt?.[2] ?? 1;
       f.at = [x, y];
       if (Math.hypot(x - f.still.at[0], y - f.still.at[1]) * s > STILL_PX) { f.still = { at: [x, y], since: ms, grown: this.grown(f, ms) }; this.grow(ms); }
-      handBeat(f.beats, x * s, y * s, this.page.squareM() / s, ms);
-    } else this.events.move([x, y]);
+    } else this.events.move([x, y], ms);
     this.page.wake();
   }
 
-  /** The brush is let go (nothing where it is not down); a press that aimed acts: a tap where it was lifted (the button's,
-   * at the sight), with the size it grew to, a swipe from where it came down, along its last points. */
+  /** The brush is let go (nothing where it is not down); a press that aimed acts where it was lifted (the button's,
+   * at the sight), with the size it grew to. */
   end(ms = performance.now()): void {
     const f = this.finger, t = this.tool;
     this.drop();
     if (!f || !t) { this.events.up(); return; }
-    const at = blowOf(t)?.gesture === 'swipe' ? f.from : (f.sight && this.page.aim()) || f.at;
-    if (this.blows(t, at, f.beats, ms, this.grown(f, ms))) this.events.up(ms);
+    if (this.blows(t, (f.sight && this.page.aim()) || f.at, ms, this.grown(f, ms))) this.events.up(ms);
     this.page.wake();
   }
 
@@ -173,9 +175,9 @@ export class God {
     schedule.cancel(this.growth);
   }
 
-  /** The one way an act of tool `t` begins, at `at` (squares), with the hand's points `beats`: false where it is not
+  /** The one way an act of tool `t` begins, at `at` (squares): false where it is not
    * taken. */
-  private blows(t: GodTool, at: Point, beats: Beat[], ms = performance.now(), grown = 0): boolean {
+  private blows(t: GodTool, at: Point, ms = performance.now(), grown = 0): boolean {
     const run = blowOf(t);
     if (run?.gesture === 'tap' && this.events.blow.falling() >= BOOTS_IN_AIR_MOST) { this.says.note = 'Three boots are in the air. Wait for one to land.'; this.show(); return false; }
     if (run) {
@@ -184,7 +186,7 @@ export class God {
       this.says.note = px < SEEN_LEAST_PX ? `Zoom in to see the ${run.gesture === 'tap' ? 'boot' : 'throw'}.` : '';
       this.show();
     }
-    this.events.down(t, at, ms, beats, grown);
+    this.events.down(t, at, ms, grown);
     return true;
   }
 
@@ -196,8 +198,6 @@ export class God {
     if (aim && stroke) this.pointer.at = aim;
     this.view.drawnAt = [ox, oy, s];
     if (this.finger?.ring && this.tool) this.view.ring(ctx, this.finger.at, this.tool, ox, oy, s);
-    const throwing = this.aim(now);
-    if (throwing?.way && this.tool) this.view.throwing(ctx, throwing.at, throwing.way, throwing.trackM, this.tool.ink, ox, oy, s, this.page.squareM());
     if (!this.tool || !this.pointer.at) return;
     this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, now, ox, oy, s }, this.page);
     if (this.tool.run.kind !== 'waves' || stroke) return;
@@ -209,19 +209,17 @@ export class God {
   private why(): string { return this.says.why || this.tool!.why(this.pointer.probe); }
 
   /** Where a blow would strike, for the effects to lay its shadow there (null: no tool of that kind, or no place yet): of a
-   * tap, the boot's sole as the stroke to come will turn it, at the brush; of a swipe, the fingertip at the brush and,
-   * while the hand moves, the strip it would sweep the way the hand goes (as far as the hand's speed would throw). */
+   * tap, the boot's sole as the stroke to come will turn it, at the brush; of a swipe, the fingertip where the brush is,
+   * and, while it sweeps, where the hand is. */
   aim(now: number): BlowAim | null {
     const t = this.tool, run = t && blowOf(t), held = this.events.stroke, finger = this.finger;
     if (!run) return null;
     if (run.gesture === 'tap') {
       const at = (finger?.sight && this.page.aim()) || finger?.at || (held ? null : this.pointer.at);
-      return at ? { finger: false, at, sizeM: run.sizeM(finger ? this.grown(finger, now) : 0), turn: bootTurn(strokeSeed(this.events.nextStroke)), way: null, trackM: 0 } : null;
+      return at ? { finger: false, at, sizeM: run.sizeM(finger ? this.grown(finger, now) : 0), turn: bootTurn(strokeSeed(this.events.nextStroke)) } : null;
     }
-    const at = finger?.from ?? held?.from ?? this.pointer.at, beats = finger?.beats ?? held?.beats;
-    if (!at) return null;
-    const swipe = beats ? swipeOf(beats, now) : null;
-    return { finger: true, at, sizeM: run.sizeM(), turn: 0, way: swipe?.way ?? null, trackM: swipe ? SWEEP_SHARE * throwOf(swipe.speed) : 0 };
+    const at = held?.now ?? this.pointer.at;
+    return at && { finger: true, at, sizeM: run.sizeM(), turn: 0 };
   }
 
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether there is an event to

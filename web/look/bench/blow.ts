@@ -28,9 +28,9 @@ class BenchBlow implements BenchLive {
     const b = this.scene.blow!, ctx = this.ctx;
     return {
       boots: shown(b.boots, t, i => i.lifeS ?? 1.5, ctx).map(i => ({ at: i.at, sizeM: i.sizeM ?? 30, turn: i.turn ?? 0, fallS: 0.32, age: i.age, lifeS: i.lifeS ?? 1.5, seed: i.seed ?? 1 })),
-      gusts: shown(b.gusts, t, i => i.lifeS ?? 3.2, ctx).map(i => ({ at: i.at, angle: i.angle ?? 0, sweepM: i.sweepM ?? 40, widthM: i.widthM ?? 7, throwM: i.throwM ?? 100, age: i.age, seed: i.seed ?? 1 })),
+      gusts: shown(b.gusts, t, i => i.lifeS ?? 3.2, ctx).map(i => ({ at: i.at, angle: i.angle ?? 0, sweepM: i.sweepM ?? 40, widthM: i.widthM ?? 7, throwM: i.throwM ?? 100, age: i.age, runS: i.runS ?? 0.1, share: i.share ?? 1, seed: i.seed ?? 1 })),
       clods: shown(b.clods, t, i => i.lifeS ?? 3, ctx).map(i => ({ at: i.at, halfWidthM: i.halfWidthM ?? 5.5, halfM: i.halfM ?? 15, angle: i.angle ?? 0, throwM: i.throwM ?? 0, age: i.age, lifeS: i.lifeS ?? 3, seed: i.seed ?? 1 })),
-      aim: b.aim ? { finger: b.aim.finger ?? false, at: [ctx.origin[0] + b.aim.at[0], ctx.origin[1] + b.aim.at[1]], sizeM: b.aim.sizeM ?? 30, turn: b.aim.turn ?? 0, angle: b.aim.angle ?? null, trackM: b.aim.trackM ?? 0 } : null,
+      aim: b.aim ? { finger: b.aim.finger ?? false, at: [ctx.origin[0] + b.aim.at[0], ctx.origin[1] + b.aim.at[1]], sizeM: b.aim.sizeM ?? 30, turn: b.aim.turn ?? 0 } : null,
     };
   }
 

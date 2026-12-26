@@ -13,7 +13,7 @@ export interface Cue { kind: CueKind; at: Point; strength: number }
  * and none more quietly than `WEAKEST`. */
 const FULL_M: Partial<Record<ToolEvent['kind'], number>> = { impact: 300, boot: 30, front: 1000 };
 const WEAKEST = 0.35;
-const CUE_OF: Partial<Record<ToolEvent['kind'], CueKind>> = { boot: 'boot', gust: 'flick', front: 'wave', impact: 'impact', bolt: 'thunder' };
+const CUE_OF: Partial<Record<ToolEvent['kind'], CueKind>> = { boot: 'boot', swish: 'flick', front: 'wave', impact: 'impact', bolt: 'thunder' };
 
 /** The strikes of the events whose moment came after `sinceS` and by `nowS` (s). */
 export function cuesOf(events: ToolEvents, nowS: number, sinceS: number): Cue[] {

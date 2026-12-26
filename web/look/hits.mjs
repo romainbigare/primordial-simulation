@@ -14,15 +14,15 @@ import { findForest } from './forest.mjs';
  * code takes some 20 s here; without them a flick finds no tree, and nothing else of the map's logic changes). */
 const TREE_PROGRAMS = ['marks', 'reach', 'trees_query'];
 /** The programs made whole with `--true yes`: the ground's, so the pictures show the marks on it, and the flick's. */
-const TRUE_PROGRAMS = [...KEEP, ...TREE_PROGRAMS, 'land_dry', 'cover', 'plate_copy', 'touch_layers'];
+const TRUE_PROGRAMS = [...KEEP, ...TREE_PROGRAMS, 'cover', 'touch_layers'];
 /** With `--true yes`, the map is pictured when the pretend card has done this much work since a blow's contact, ms. */
 const PICTURE_AT_MS = [100, 500, 2000];
 /** The owner's phone: its screen (css px), its pixels a css pixel, the ms a megapixel of plates takes close up and the fixed ms of a batch's screen. */
 const SCREEN = [390, 675], DPR = 2, MS_PER_MP = 650, SCREEN_MS = 15;
 /** The owner's view (squares, and metres a css pixel of the blows' and the shower's views) and the shower's brush, m. */
 const AT = [21.37, 14.83], CLOSE_MPP = 0.2, OWNER_MPP = 0.335, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000;
-/** Blows come this far apart, ms; a flick is a swipe of this many css px in this many moves this far apart, ms. */
-const BLOW_EVERY_MS = 3000, SWIPE_PX = 200, SWIPE_MOVES = 6, SWIPE_MOVE_MS = 30;
+/** Blows come this far apart, ms; a flick is a swipe of this many css px, one wave this many css px to each side, in this many moves this far apart, ms. */
+const BLOW_EVERY_MS = 3000, SWIPE_PX = 240, SWIPE_WAVE_PX = 60, SWIPE_MOVES = 60, SWIPE_MOVE_MS = 10;
 /** The longest wait for all to be quiet after a scenario's last blow, ms (past it the scenario is told not quiet). */
 const QUIET_MOST_MS = 45000;
 /** The shower's: its fires and the months after may keep the map at work for long, so what it did is counted over a fixed tail, ms. */
@@ -130,16 +130,16 @@ const stomp = (page, at) => page.evaluate(async ([x, y]) => {
   e.god.end();
 }, at);
 
-/** A swipe of the Flick tool from the square `at` to the east, as a finger moves. */
-const flick = (page, at) => page.evaluate(async ([x, y, px, moves, every]) => {
-  const e = window.__ew, sq = px / e.map.st.cam.s / moves;
-  e.god.pick(e.godTool('Flick')); e.god.start(x, y, true);
+/** A swipe of the Flick tool from the square `at` to the east in one wave, as a finger moves: a point at each `every` ms of the page's clock, those due at once where the page's thread was held. */
+const flick = (page, at) => page.evaluate(async ([x, y, px, wave, moves, every]) => {
+  const e = window.__ew, sq = 1 / e.map.st.cam.s, from = performance.now();
+  e.god.pick(e.godTool('Flick')); e.god.start(x, y, false, from);
   for (let i = 1; i <= moves; i++) {
-    await new Promise(ok => setTimeout(ok, every));
-    e.god.move(x + i * sq, y);
+    if (performance.now() < from + i * every) await new Promise(ok => setTimeout(ok, every));
+    e.god.move(x + (i / moves) * px * sq, y + Math.sin(2 * Math.PI * i / moves) * wave * sq, from + i * every);
   }
   e.god.end();
-}, [...at, SWIPE_PX, SWIPE_MOVES, SWIPE_MOVE_MS]);
+}, [...at, SWIPE_PX, SWIPE_WAVE_PX, SWIPE_MOVES, SWIPE_MOVE_MS]);
 
 /** The shower held for `SHOWER_HELD_MS` over the square `at`. */
 const shower = (page, at) => page.evaluate(async ([x, y, radius, held]) => {

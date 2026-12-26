@@ -5,8 +5,7 @@
 import type { Point } from './stroke';
 import type { Shape, Victim } from './walk/walk-reach';
 
-/** The shape a blow reaches (an oriented rectangle with rounded ends, its middle `x`, `y` in m from the map's corner) and the member it
- * reaches: the walk's `Shape` and `Victim`. */
+/** The shape a blow reaches (a path, m from the map's corner, and a width) and the member it reaches: the walk's `Shape` and `Victim`. */
 export type { Shape, Victim };
 
 
@@ -27,8 +26,8 @@ export interface BlowBody {
   flight: Flight | null; look: 'animal' | 'tree';
 }
 
-/** The shape of a blow's mark, known when the hand lets go: its middle (squares) and what the core is asked for it. */
-export type MarkAsk = Pick<BlowAsk, 'kind' | 'at' | 'turn' | 'lengthM' | 'widthM' | 'depthM' | 'seed'>;
+/** A blow's mark: what the core is asked for it. */
+export type MarkAsk = Pick<BlowAsk, 'kind' | 'path' | 'widthM' | 'depthM' | 'seed'>;
 
 /** What a blow asks of the walk and the bodies of the page. */
 export interface BlowPorts {
@@ -36,7 +35,7 @@ export interface BlowPorts {
   reach(shape: Shape, tS: number): Victim[];
   /** The trees that stand inside `shape` on the map as it shows now (none where the page cannot say), answered once the card has drawn the question. */
   trees(shape: Shape): Promise<TreeStand[]>;
-  /** Name the mark of the blow of stroke `stroke` when the hand lets go (blow-book.ts): the map shows it from its contact, `contactS` (s), the core confirms it. */
+  /** Name the mark of the blow of stroke `stroke` (blow-book.ts), and name it again as its path grows: the map shows it from its contact, `contactS` (s), the core confirms it. */
   name(stroke: number, mark: MarkAsk, contactS: number): void;
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day, but the `spared` (those named dead). */
   flee(at: [number, number], radiusM: number, tS: number, spared: Victim[]): void;
@@ -46,12 +45,21 @@ export interface BlowPorts {
   lay(bodies: BlowBody[]): void;
 }
 
-/** What a blow asks of the core (wasm `stomp` and `flick`): the shape (its middle in squares), how deep it presses, the stroke's
+/** What a blow asks of the core (wasm `stomp` and `flick`): the path of its middle (squares) and its width, how deep it presses, the stroke's
  * seed, who stood in it (the members of a group of a cell, and of a flick where each lies, squares) and, of a flick, where the
  * tall plants it tore up are carried to (squares). The answer is the brush's (`Brushed`): the takers that died, `slain`. */
 export interface BlowAsk {
   kind: 'stomp' | 'flick';
-  at: Point; turn: number; lengthM: number; widthM: number; depthM: number; seed: number;
+  path: Point[]; widthM: number; depthM: number; seed: number;
   victims: { cell: number; group: number; members: number; lies: Point | null }[];
   to: Point | null;
+}
+
+/** What a blow asks of god mode: the squares' side (m), the page's census and bodies, the core's blow, and whether a square is
+ * land. */
+export interface BlowHooks {
+  squareM(): number;
+  ports(): BlowPorts;
+  strike(stroke: number, ask: BlowAsk): void;
+  landAt(at: Point): boolean;
 }

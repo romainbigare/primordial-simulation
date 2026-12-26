@@ -1,5 +1,5 @@
 // Stomp and Flick, a layer of the live layer (live-pass.ts, lib/air_blow.wgsl, blow.ts): a boot coming down, pressing and
-// lifting; the wind of a fingertip along its strip; soil thrown up that rains down; and, before a blow, only its shadow.
+// lifting; the soil and dust of a fingertip along its way; soil thrown up that rains down; and, before a blow, only its shadow.
 // Each kind of thing has a small program of its own (blow_boot, blow_soil, blow_dust, blow_leaves) that draws every thing
 // as one instance, a quad its vertex stage places: this layer only writes the events and asks for the draws, in the order
 // what lies on the ground covers what is under it. The shadows of the boots, the lumps and the aim go first into a picture of their own, the darkest of them at
@@ -22,14 +22,14 @@ declare const BOOT: { mpp: number; solemetres: number; size: [number, number]; p
 declare const CLODS: { size: [number, number]; cell: number; rpx: number; variants: number; tumbles: number; puffs: number; foot: number[][]; dust: { y: number; size: number } };
 
 /** What the blows show (tool-specs.ts `blowSpec`), places in m from the map's corner: each boot (its sole's middle, the sole's length, m, its turn, its
- * age, how long it falls and shows, s, its number); each gust (where its strip begins, its angle, the length swept, the fingertip's width, how far it throws,
- * its age, its number); each rain of soil (where, its half width and half length, m, its angle, how far it throws, its age and how long it shows, its
- * number); and where a blow would strike (its place, size, turn; of a fingertip the track's length, m, and its angle, null while the hand has no way). */
+ * age, how long it falls and shows, s, its number); each gust, a leg of the fingertip's way (where it begins, its angle, the length swept, the fingertip's width, how far it throws,
+ * its age, how long the fingertip took over it, s, the share of its soil that flies, its number); each rain of soil (where, its half width and half length, m, its angle, how far it throws, its age and how long it shows, its
+ * number); and where a blow would strike (its place, size, turn). */
 export interface BlowSpec {
   boots: { at: [number, number]; sizeM: number; turn: number; fallS: number; age: number; lifeS: number; seed: number }[];
-  gusts: { at: [number, number]; angle: number; sweepM: number; widthM: number; throwM: number; age: number; seed: number }[];
+  gusts: { at: [number, number]; angle: number; sweepM: number; widthM: number; throwM: number; age: number; runS: number; share: number; seed: number }[];
   clods: { at: [number, number]; halfWidthM: number; halfM: number; angle: number; throwM: number; age: number; lifeS: number; seed: number }[];
-  aim: { finger: boolean; at: [number, number]; sizeM: number; turn: number; angle: number | null; trackM: number } | null;
+  aim: { finger: boolean; at: [number, number]; sizeM: number; turn: number } | null;
 }
 
 /** The most poses the boot is baked in. */
@@ -71,7 +71,7 @@ function soilReach(c: BlowSpec['clods'][number]): number {
 function onScreen(a: AirFrame, spec: BlowSpec): BlowSpec {
   const seen = <T>(list: T[], box: (e: T) => Box, most: number) => list.filter(e => a.rect(box(e)) !== null).slice(-most);
   const boot = (b: BlowSpec['boots'][number]) => boxAround(b.at, BOOT_REACH * b.sizeM);
-  const aim = spec.aim && a.rect(boxAround(spec.aim.at, spec.aim.finger ? spec.aim.sizeM + spec.aim.trackM : BOOT_REACH * spec.aim.sizeM)) ? spec.aim : null;
+  const aim = spec.aim && a.rect(boxAround(spec.aim.at, spec.aim.finger ? spec.aim.sizeM : BOOT_REACH * spec.aim.sizeM)) ? spec.aim : null;
   return { boots: seen(spec.boots, boot, BOOTS_MOST), gusts: seen(spec.gusts, gustBox, GUSTS_MOST), clods: seen(spec.clods, c => boxAround(c.at, soilReach(c)), CLODS_MOST), aim };
 }
 
@@ -193,15 +193,15 @@ export class BlowLayer implements LiveLayer {
   private uniforms(a: AirFrame, spec: BlowSpec): ArrayBuffer {
     const { origin, corner, mpp } = a, { boots, gusts, clods } = spec;
     const at = (p: [number, number]) => a.at(p), aim = spec.aim;
-    const u = new Uniforms(5 + 2 * BOOTS_MOST + 2 * GUSTS_MOST + 3 * CLODS_MOST + 2 * POSES_MOST + 3 + FEET_VEC4S);
+    const u = new Uniforms(4 + 2 * BOOTS_MOST + 3 * GUSTS_MOST + 3 * CLODS_MOST + 2 * POSES_MOST + 3 + FEET_VEC4S);
     u.vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], boots.length, gusts.length)
       .vec4(clods.length, aim ? (aim.finger ? 2 : 1) : 0, BOOT.poses.length)
-      .vec4(...(aim ? [...at(aim.at), aim.sizeM, aim.finger ? (aim.angle ?? 0) : aim.turn] : []))
-      .vec4(aim ? aim.trackM : 0, aim && aim.angle !== null ? 1 : 0);
+      .vec4(...(aim ? [...at(aim.at), aim.sizeM, aim.turn] : []));
     for (let k = 0; k < BOOTS_MOST; k++) { const b = boots[k]; u.vec4(...(b ? [...at(b.at), b.sizeM, b.turn] : [])); }
     for (let k = 0; k < BOOTS_MOST; k++) { const b = boots[k]; u.vec4(...(b ? [b.age, b.fallS, b.lifeS, b.seed] : [])); }
     for (let k = 0; k < GUSTS_MOST; k++) { const g = gusts[k]; u.vec4(...(g ? [...at(g.at), g.angle, g.sweepM] : [])); }
     for (let k = 0; k < GUSTS_MOST; k++) { const g = gusts[k]; u.vec4(...(g ? [g.widthM, g.throwM, g.age, g.seed] : [])); }
+    for (let k = 0; k < GUSTS_MOST; k++) { const g = gusts[k]; u.vec4(...(g ? [g.runS, g.share] : [])); }
     for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [...at(c.at), c.halfWidthM, c.halfM] : [])); }
     for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [c.angle, c.throwM, c.age, c.lifeS] : [])); }
     for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [c.seed] : [])); }

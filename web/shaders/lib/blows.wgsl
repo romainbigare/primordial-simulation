@@ -4,32 +4,13 @@
 // hollow with its squeezed-up rim, a torn furrow with its banks, a mound of clods) that the ground's relief takes in (ground_surface.wgsl
 // `land_ground`: its slope is shaded by the one sun, its self-shadow is a horizon as the tiles' is), and the share of the cover it tears bare or
 // lays flat (live_spots.wgsl `blown`). A mark wears off with its `age`, 0 fresh .. 1 worn away (the core ages it by the rain): its hollow fills,
-// its edges slump, its tread softens, and the cover comes back. Points are in metres; a mark's own axes are its `turn` (radians from east towards
-// south) and across it.
-
-// The marks of the place drawn (web/src/blow-book.ts `binds`: those that reach the plate's own rectangle): the first vec4's x is how many; each
-// then takes three: its centre as a whole multiple of 1024 m (west, north) and the rest of it, m (so a pixel's place from it is exact at any
-// distance from the map's corner); its turn, age, length and width, m; its depth, m, its kind, its seed and how far from its middle it changes the ground, m
-// (web/src/blow-book.ts `reachM`). `BLOW_SEGS` of them are read at once.
-struct Blows { segs: array<vec4f, 1 + 3 * BLOW_SEGS> }
-@group(0) @binding(44) var<uniform> blows: Blows;
+// its edges slump, its tread softens, and the cover comes back. Points are in metres. A mark is a path and a width. A print's and a heap's path is
+// one straight line: their own axes are its `turn` (radians from east towards south) and across it, from its middle. A scrape's path bends as the
+// finger went: its axes are the map's, from where the path begins (its `turn` is 0), and every place of it is told by the way (blow_way.wgsl `Way`): how far along the path and how far
+// across it the place lies.
 
 // The noise streams of the marks' own detail.
 const BLOW_NOISE = 480;
-
-struct Blow { turn: f32, age: f32, len: f32, wid: f32, depth: f32, kind: i32, seed: f32, reach: f32 }
-fn blow_count() -> i32 { return min(i32(blows.segs[0].x), BLOW_SEGS); }
-fn blow_of(k: i32) -> Blow {
-  let b = blows.segs[2 + 3 * k];
-  let c = blows.segs[3 + 3 * k];
-  return Blow(b.x, b.y, b.z, b.w, c.x, i32(c.y), c.z, c.w);
-}
-// The place of the point `origin` + `local` in the own axes of mark k (m along, m across, from its middle).
-fn blow_local(k: i32, origin: vec2f, local: vec2f, turn: f32) -> vec2f {
-  let a = blows.segs[1 + 3 * k];
-  let d = (origin - a.xy) + (local - a.zw);
-  return vec2f(dot(d, vec2f(cos(turn), sin(turn))), dot(d, vec2f(-sin(turn), cos(turn))));
-}
 // A mark's own noise at `l` over cells `size` m across, its stream `k` away from `BLOW_NOISE`, from its seed: -1..1.
 fn blow_noise(l: vec2f, size: f32, b: Blow, k: i32) -> f32 { return noise(l / size + 200.0 * vec2f(fract(b.seed * 0.618034), fract(b.seed * 0.754878)), BLOW_NOISE + k).x; }
 
@@ -109,21 +90,15 @@ const LUMP_CELLS = vec3f(2.0, 0.9, 0.45); const LUMP_TALL = 0.5; const LUMP_EDGE
 const LUMP_STREAM = vec3i(20, 30, 40);
 struct Lump { h: f32, bare: f32, grass: f32 }
 
-// How deep a finger's furrow is at `x` m along it, 0..1 of its depth: nothing where the finger meets the ground, deepest just after (it dips in over
-// `3 b.depth` and at least `SCRAPE_DIP` of the length), shallowing to `SCRAPE_END` of that at the end.
-const SCRAPE_END = 0.25; const SCRAPE_DIP = 0.08;
-fn scrape_dig(x: f32, b: Blow) -> f32 {
-  let dip = max(3.0 * b.depth, SCRAPE_DIP * b.len);
-  return ease(-0.5 * b.len, -0.5 * b.len + dip, x) * mix(1.0, SCRAPE_END, ease(-0.5 * b.len + dip, 0.5 * b.len, x));
-}
-// A finger's furrow: a stadium `b.len` long and `b.wid` wide along the throw, narrowed to the width a round tip of a finger cuts at the depth there (its
+// How deep a finger's furrow is at `x` m along its path, 0..1 of its depth: nothing where the fingertip meets the ground, all of it half a width on
+// (`SCRAPE_DIP`), and over the last `SCRAPE_TAIL` widths, where the finger lifts, shallowing to `SCRAPE_END`. `scrape_tail`: how far into that end `x` lies, 0..1.
+const SCRAPE_END = 0.25; const SCRAPE_DIP = 0.5; const SCRAPE_TAIL = 1.5;
+fn scrape_tail(x: f32, b: Blow) -> f32 { let tip = b.len - 0.5 * b.wid; return ease(tip - min(SCRAPE_TAIL * b.wid, 0.5 * b.len), tip, x); }
+fn scrape_start(x: f32, b: Blow) -> f32 { return ease(-0.5 * b.wid, (SCRAPE_DIP - 0.5) * b.wid, x); }
+fn scrape_dig(x: f32, b: Blow) -> f32 { return scrape_start(x, b) * mix(1.0, SCRAPE_END, scrape_tail(x, b)); }
+// A finger's furrow: all ground within half the width of its path, narrowed to the width a round tip of a finger cuts at the depth there (its
 // half width as the root of the depth): how far inside its outline a point lies (negative outside), m.
-fn scrape_sd(l: vec2f, b: Blow) -> f32 {
-  let half = 0.5 * vec2f(b.len, b.wid);
-  let q = abs(l) - half + vec2f(half.y);
-  let sd = -(length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - half.y);
-  return sd - half.y * (1.0 - sqrt(scrape_dig(l.x, b)));
-}
+fn scrape_sd(w: Way, b: Blow) -> f32 { return 0.5 * b.wid * sqrt(scrape_dig(w.along, b)) - abs(w.across); }
 // The half size of a heap's mound at `l`: narrow where it began, wide downstream.
 const HEAP_FAN = 0.6;
 fn heap_half(l: vec2f, b: Blow) -> vec2f { return 0.5 * vec2f(b.len, b.wid * (0.55 + HEAP_FAN * ease(-0.5 * b.len, 0.5 * b.len, l.x))); }
@@ -133,9 +108,10 @@ fn heap_half(l: vec2f, b: Blow) -> vec2f { return 0.5 * vec2f(b.len, b.wid * (0.
 const SCRAPE_THROW = vec2f(1.3, 0.1); const THROW_REACH = 3.2; const SCRAPE_FLOOR_LUMPS = 0.2; const HEAP_THROW = 3.0;
 fn lump_density(p: vec2f, b: Blow) -> f32 {
   if (b.kind == MARK_SCRAPE) {
-    let sd = scrape_sd(p, b);
+    let w = way_of(p, b);
+    let sd = scrape_sd(w, b);
     let out = max(-sd, 0.0);
-    let near = exp(-out / (SCRAPE_THROW.x * b.depth + SCRAPE_THROW.y * b.wid)) * (0.5 + 1.2 * ease(-0.2 * b.len, 0.5 * b.len, p.x));
+    let near = exp(-out / (SCRAPE_THROW.x * b.depth + SCRAPE_THROW.y * b.wid)) * (0.8 + 0.9 * scrape_tail(w.along, b));
     return min(near, 1.0) * select(1.0, SCRAPE_FLOOR_LUMPS, sd > 0.0) * (1.0 - ease(0.7 * THROW_REACH * b.depth, THROW_REACH * b.depth, out));
   }
   let half = heap_half(p, b);
@@ -182,21 +158,26 @@ fn lump_sizes(l: vec2f, rates: vec3f, b: Blow, e: f32) -> Lump {
   return best;
 }
 
-// The grooves the finger's nails cut in the furrow's floor: `GROOVES` of them along the throw, each its own across the width, wandering a little, `GROOVE_M` wide:
+// The grooves the finger's nails cut in the furrow's floor: `GROOVES` of them along its path, each its own across the width, wandering a little, `GROOVE_M` wide:
 // 0 on the floor .. -1 in a groove's bottom.
 const GROOVES = 3; const GROOVE_M = 0.25; const GROOVE_WANDER_M = 0.3;
-fn grooves(l: vec2f, b: Blow) -> f32 {
+fn grooves(w: Way, b: Blow) -> f32 {
   var cut = 0.0;
   for (var i = 0; i < GROOVES; i++) {
-    let at = (unit(vec2i(i, i32(b.seed)), BLOW_NOISE + 12) - 0.5) * 0.6 * b.wid + GROOVE_WANDER_M * blow_noise(vec2f(l.x, 17.0 * f32(i)), 4.0, b, 10);
-    let across = (l.y - at) / GROOVE_M;
+    let at = (unit(vec2i(i, i32(b.seed)), BLOW_NOISE + 12) - 0.5) * 0.6 * b.wid + GROOVE_WANDER_M * blow_noise(vec2f(w.along, 17.0 * f32(i)), 4.0, b, 10);
+    let across = (w.across - at) / GROOVE_M;
     cut -= exp(-across * across);
   }
   return cut;
 }
 
-// A finger's gouge. The furrow is a trench with a floor and steep walls (`SCRAPE_WALL` of its depth in run), deepest just after the finger meets the ground (it
-// dips in over `3 b.depth`) and shallowing to `SCRAPE_END` of that at its end, where it also narrows; its floor is grooved along the throw by the finger's tips
+// How much of what a mark does beside its outline is left at `sd` (how far inside the outline, m: negative outside): all of it near, and nothing where the mark's reach ends, eased
+// from `BLOW_ENDS` of the way, so neither its bank nor its shadow is cut there.
+const BLOW_ENDS = 0.4;
+fn blow_ends(sd: f32, b: Blow) -> f32 { return 1.0 - ease(BLOW_ENDS, 1.0, -sd / (b.reach - 0.5 * b.wid)); }
+
+// A finger's gouge. The furrow is a trench with a floor and steep walls (`SCRAPE_WALL` of its depth in run) along the whole path of the finger, as deep all the way
+// but where the finger meets the ground and where it lifts (`scrape_dig`), where it also narrows; its floor is grooved along the path by the finger's tips
 // and crumbled. The turf it tore up is rolled into a bank along both sides, its crest `SCRAPE_BANK` of the depth high (`SCRAPE_BERM` more at the far end) one
 // skirt (`SCRAPE_BANK_WIDE` of the depth and a hand) from the trench's lip, where the ground stands `SCRAPE_LIP` of that; the grass stays on its top, a soil
 // face looks into the trench. Clods and lumps of turf are thrown beside it and beyond its end (`lump_density`).
@@ -204,11 +185,11 @@ const SCRAPE_WALL = 0.9; const SCRAPE_BANK = 0.9; const SCRAPE_BANK_WIDE = 0.5; 
 const SCRAPE_CRUMBS = 0.1; const SCRAPE_RATES = vec3f(0.15, 0.3, 0.4);
 fn scrape_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec4f {
   let d = b.depth * (1.0 - 0.85 * b.age);
-  let sd = scrape_sd(l, b) + 0.04 * b.wid * blow_noise(l, 0.45 * b.wid, b, 0) + 0.12 * d * blow_noise(l, 0.5 * b.depth + 0.05, b, 1);
-  let dig = scrape_dig(l.x, b);
-  let start = ease(-0.5 * b.len, -0.5 * b.len + max(3.0 * b.depth, SCRAPE_DIP * b.len), l.x);
-  let end = ease(0.3 * b.len, 0.5 * b.len, l.x);
-  let cut = d * dig;
+  let w = way_of(l, b);
+  let sd = scrape_sd(w, b) + 0.04 * b.wid * blow_noise(l, 0.45 * b.wid, b, 0) + 0.12 * d * blow_noise(l, 0.5 * b.depth + 0.05, b, 1);
+  let start = scrape_start(w.along, b);
+  let end = scrape_tail(w.along, b);
+  let cut = d * scrape_dig(w.along, b);
   let run = max(SCRAPE_WALL * (1.0 + 2.0 * b.age) * cut, 0.05);
   var roll = 1.0;
   var lump = Lump(0.0, 0.0, 0.0);
@@ -216,13 +197,13 @@ fn scrape_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec4f {
   if (fine) {
     roll += 0.35 * blow_noise(l, 1.0, b, 2) * shows_at(1.0, e);
     lump = lump_sizes(l, SCRAPE_RATES, b, e);
-    floor_h = ease(0.5 * run, 1.5 * run, sd) * cut * (SCRAPE_GROOVES * grooves(l, b) * shows_at(GROOVE_M, e) + SCRAPE_CRUMBS * (blow_noise(l, 0.4, b, 4) * shows_at(0.4, e) + 0.5 * blow_noise(l, 0.13, b, 5) * shows_at(0.13, e)));
+    floor_h = ease(0.5 * run, 1.5 * run, sd) * cut * (SCRAPE_GROOVES * grooves(w, b) * shows_at(GROOVE_M, e) + SCRAPE_CRUMBS * (blow_noise(l, 0.4, b, 4) * shows_at(0.4, e) + 0.5 * blow_noise(l, 0.13, b, 5) * shows_at(0.13, e)));
   }
   let crest = SCRAPE_BANK * d * (0.4 + 0.6 * start) * (1.0 + SCRAPE_BERM * end) * (1.0 - 0.6 * b.age) * roll;
   let skirt = (SCRAPE_BANK_WIDE * b.depth + 0.15) * (1.0 + end);
   let x = max(-sd, 0.0) / skirt;
   let lip = SCRAPE_LIP * crest;
-  let bank = lip + (crest - lip) * x * exp(1.0 - x);
+  let bank = (lip + (crest - lip) * x * exp(1.0 - x)) * blow_ends(sd, b);
   let inside = lip - (lip + cut) * ease(0.0, run, sd);
   let h = select(bank, inside, sd >= 0.0) + floor_h + lump.h * (1.0 - b.age);
   return vec4f(h, sd, lump.bare, lump.grass);
@@ -284,15 +265,16 @@ fn blows_relief(origin: vec2f, local: vec2f, e: f32) -> BlowRelief {
     if (k >= n) { break; }
     let b = blow_of(k);
     let l = blow_local(k, origin, local, b.turn);
-    if (length(l) > b.reach) { continue; }
+    if (!blow_reaches(k, b, l)) { continue; }
     let step = max(0.6 * e, 0.004);
-    let h0 = blow_h(l, b, e, true).x;
+    let hs = blow_h(l, b, e, true);
+    let h0 = hs.x;
     let g = vec2f(blow_h(l + vec2f(step, 0.0), b, e, true).x - h0, blow_h(l + vec2f(0.0, step), b, e, true).x - h0) / step;
     let c = cos(b.turn);
     let s = sin(b.turn);
     out.h += h0;
     out.slope += vec2f(c * g.x - s * g.y, s * g.x + c * g.y);
-    out.horizon = max(out.horizon, blow_horizon(l, b, e, h0));
+    out.horizon = max(out.horizon, blow_horizon(l, b, e, h0) * blow_ends(hs.y, b));
   }
   return out;
 }
@@ -334,7 +316,7 @@ fn blows_on(origin: vec2f, local: vec2f, e: f32) -> vec3f {
     if (k >= n) { break; }
     let b = blow_of(k);
     let l = blow_local(k, origin, local, b.turn);
-    if (length(l) > b.reach) { continue; }
+    if (!blow_reaches(k, b, l)) { continue; }
     out = max(out, blow_cover(l, b, blow_h(l, b, e, true)));
   }
   return out;
@@ -356,7 +338,7 @@ fn blows_foot(origin: vec2f, local: vec2f) -> BlowFoot {
     if (k >= n) { break; }
     let b = blow_of(k);
     let l = blow_local(k, origin, local, b.turn);
-    if (length(l) > b.reach || blow_stands(origin + local, b.age)) { continue; }
+    if (blow_stands(origin + local, b.age) || !blow_reaches(k, b, l)) { continue; }
     let hs = blow_h(l, b, 1.0e3, false);
     let c = cos(b.turn);
     let s = sin(b.turn);

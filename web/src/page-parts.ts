@@ -205,7 +205,7 @@ flash.style.display = 'none';
 map.shake = () => (page.live !== null ? events.shake() : [0, 0]);
 map.overlay = pageOverlay({ slots, god, events, flash, live: () => page.live !== null, godShown: () => page.live !== null && godOn() });
 map.paint = {
-  on: () => godOn() && god.toolOn(), how: type => (!godOn() || !god.toolOn() ? 'pan' : type === 'touch' && god.liftsToAct() ? 'lift' : god.aiming() ? 'pan' : 'stroke'),
+  on: () => godOn() && god.toolOn(), how: type => (godOn() ? god.how(type) : 'pan'),
   start: (x, y, lift, ms) => page.live !== null && godOn() && god.start(x, y, lift, ms), move: (x, y, ms) => god.move(x, y, ms), end: ms => god.end(ms), cancel: () => god.cancel(),
 };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });

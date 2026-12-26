@@ -12,13 +12,13 @@ const { markSeen } = new Function('shownSlots', 'drawCells', 'contributingSlots'
   (_g, at) => [at.x, at.y, at.x + 1, at.y + 1],
   (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
 
-const MARK = { at: [1, 0.5], reachSq: 0.2, seed: 5 };
+const MARK = { under: [0.8, 0.3, 1.2, 0.7], places: 3, seed: 5 };
 const screen = (cells, marks, fading = false) => ({
-  grid: {}, sharp: { field: { cells } }, versions: { shown: {}, fading: () => fading }, store: { slot: n => ({ marks: marks[n] === 1 ? [{ seed: 5 }] : [{ seed: 4 }] }) },
+  grid: {}, sharp: { field: { cells } }, versions: { shown: {}, fading: () => fading }, store: { slot: n => ({ marks: marks[n] === 1 ? [{ seed: 5, path: Array(3) }] : [{ seed: 4, path: Array(3) }, { seed: 5, path: Array(2) }] }) },
 });
 const cell = (x, slots, next = slots) => ({ at: { x, y: 0 }, slots, next });
 
-test('a mark is seen once every plate read under it is of a version that lists it', () => {
+test('a mark is seen once every plate read under it is of a version that lists it, as long as it was named', () => {
   const cells = [cell(0, [0, 1]), cell(1, [2]), cell(5, [3])];
   assert.equal(markSeen(screen(cells, [1, 1, 0, 0]), MARK), false);
   assert.equal(markSeen(screen(cells, [1, 1, 1, 0]), MARK), true, 'a plate away from the mark does not count');

@@ -70,7 +70,7 @@ export const PARTS = {
   },
   fire: {
     about: 'fire, burn scars, trails and the small god tools\' marks',
-    files: ['fire.wgsl', 'fire_burn.wgsl', 'burn.wgsl', 'trail.wgsl', 'blows.wgsl'],
+    files: ['fire.wgsl', 'fire_burn.wgsl', 'burn.wgsl', 'trail.wgsl', 'blow_way.wgsl', 'blows.wgsl'],
     edits: [
       ['stub', 'burn.wgsl', 'burnt_spot', 'p'],
       ['stub', 'burn.wgsl', 'burnt_floor', 'vec4f(c, 0.0)'],

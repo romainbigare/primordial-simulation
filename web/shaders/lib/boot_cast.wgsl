@@ -76,15 +76,7 @@ fn aim_shadow(p: vec2f) -> f32 {
   let size = blow.aim.z;
   let turn = blow.aim.w;
   if (blow.more.y < 1.5) { return boot_shadow(p - at, size, turn, 0.15 * size, true); }
-  let rel = p - at;
-  let w = size;
-  var a = shade_of(length(rel) - 0.5 * w, 0.4 * w) * 0.4;
-  if (blow.aim_track.y > 0.5 && blow.aim_track.x > 0.0) {
-    let f = frame_of(rel, turn);
-    let track = (1.0 - ease(-0.2 * w, 0.4 * w, abs(f.y) - 0.35 * w)) * ease(-0.2 * w, 0.2 * w, f.x) * (1.0 - ease(0.5 * blow.aim_track.x, blow.aim_track.x, f.x));
-    a = max(a, 0.3 * track);
-  }
-  return a;
+  return shade_of(length(p - at) - 0.5 * size, 0.4 * size) * 0.4;
 }
 
 // The box of `aim_shadow`, m from the origin.
@@ -92,13 +84,6 @@ fn aim_box() -> vec4f {
   let at = blow.aim.xy;
   let size = blow.aim.z;
   if (blow.more.y < 1.5) { return boot_shadow_box(size, blow.aim.w, 0.15 * size, true) + vec4f(at, at); }
-  var lo = at - 0.9 * size;
-  var hi = at + 0.9 * size;
-  if (blow.aim_track.y > 0.5 && blow.aim_track.x > 0.0) {
-    let way = dir_of(blow.aim.w) * blow.aim_track.x;
-    lo = min(lo, at + min(way, vec2f(0.0)) - 0.75 * size);
-    hi = max(hi, at + max(way, vec2f(0.0)) + 0.75 * size);
-  }
-  return vec4f(lo, hi);
+  return vec4f(at - 0.9 * size, at + 0.9 * size);
 }
 

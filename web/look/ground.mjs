@@ -1,5 +1,5 @@
 // `ground OUT`: the ground's look in a few seconds. The real page on a saved world draws a scene set's places, but only the programs
-// asked for are made (`--programs`, `land` by default): the page makes each of its programs one after the other on one thread, and
+// asked for are made (`--programs`, besides `KEEP`): the page makes each of its programs one after the other on one thread, and
 // the ground needs the one (426 kB of GLSL). With `--watch yes` the page stays open: a change of a shader builds the programs again
 // (web/shade, 0.4 s), swaps the changed one into the page, and the places are drawn again, with the world, the ground's tiles and the
 // detail's textures kept (README.md "The ground bench").
@@ -11,8 +11,8 @@ import { lab, sheet, same } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
 import { ROOT } from './page.mjs';
 
-/** The programs made by default: the map's ground, with its sea behind it, the plates' compose and the programs that compose reads (the snow's ramp, the fall's noise, the crowns' plate). */
-export const KEEP = ['backdrop', 'plates', 'snow_ramp', 'fall_noise', 'plate_trees', 'land'];
+/** The programs made by default: the map's ground (its variant for dry plates too), with its sea behind it, the plates' compose and the programs that compose reads (the snow's ramp, the fall's noise, the crowns' plate), and the copy of a plate that is drawn again in part (a scene's marks). */
+export const KEEP = ['backdrop', 'plates', 'plate_copy', 'snow_ramp', 'fall_noise', 'plate_trees', 'land', 'land_dry'];
 /** A program the page is not asked to make: it compiles at once and draws nothing, where it is drawn at all. */
 const STUB_VERTEX = '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n';
 const stubFragment = targets => `#version 300 es\nprecision highp float;\n${Array.from({ length: targets }, (_, k) => `layout(location = ${k}) out vec4 o${k};`).join('\n')}\nvoid main() { ${Array.from({ length: targets }, (_, k) => `o${k} = vec4(0.0);`).join(' ')} }\n`;
@@ -50,9 +50,11 @@ async function draw(page, labPage, out, { set, scenes, views, against, say }) {
   // (The nearest view first: on a fresh page a far view first leaves the next one never whole.)
   for (const scene of scenes) for (const mpp of [...(views ?? scene.views ?? set.views)].sort((a, b) => a - b)) {
     const t = Date.now(), file = `${scene.name}_${mpp}.png`;
-    // A scene's marks of the small god tools (README.md "The ground bench"): metres from its place, made up for the picture.
-    await page.evaluate(({ blows, at }) => { const e = window.__ew, c = e.world.meta.cell_m; e.blowBook.clear(); e.blowBook.set((blows ?? []).map(b => ({ at: [at[0] + b.dx / c, at[1] + b.dy / c], turn: b.turn, lengthM: b.length, widthM: b.width, kind: b.kind, depthM: b.depth, age: b.age ?? 0, seed: b.seed ?? 1 })), c); }, { blows: scene.blows, at: scene.at });
+    // A scene's marks of the small god tools (README.md "The ground bench"), metres from its place, made up for the picture: laid once the ground stands whole, as a blow's are (a month of the world that comes in later would take them away).
+    const lay = blows => page.evaluate(({ blows, at }) => { const e = window.__ew, c = e.world.meta.cell_m; e.blowBook.set(blows.map(b => ({ path: b.path.map(([x, y]) => [at[0] + x / c, at[1] + y / c]), widthM: b.width, kind: b.kind, depthM: b.depth, age: b.age ?? 0, seed: b.seed ?? 1 })), c); }, { blows, at: scene.at });
+    await lay([]);
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp, ...scene.clock });
+    if (scene.blows) { await P.settle(page); await lay(scene.blows); }
     const { png } = await P.shot(page, join(out, file));
     items.push({ label: `${scene.name} ${mpp} m/px`, png });
     const other = against && join(against, file);

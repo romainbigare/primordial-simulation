@@ -5,7 +5,7 @@
 // flood's course (flood-course.ts), the world's hold and what waits for the event to end. The page's clock moves it on at
 // each turn (`step`), whether or not god mode is open and whether or not the map is drawn; god mode (god.ts) is only the
 // hand that presses, moves and lets go.
-import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
+import { UNCHANGED, amountOf, blowOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
 import { litSites, StrokeFire } from './god-fire';
 import type { BrushFireSpec } from './air-fire';
 import { heatOf, paintWhy, tellSettled } from './god-answers';
@@ -18,8 +18,7 @@ import type { Blow } from './blow';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
 import type { ToolEvents } from './tool-events';
-import type { Beat } from './swipe';
-import { follow, handBeat, type Stroke } from './god-paint';
+import { follow, type Stroke } from './god-paint';
 import { phaseOf, strokeBusy, strokeForget, strokeStart, strokeStep, type Point, type StrokeEvent, type StrokePhase, type StrokeState, type StrokeTodo } from './stroke';
 import { undoBook } from './undo-book';
 
@@ -52,8 +51,8 @@ export class WorldEvents implements RunHost {
   private sentBy: number[] = [];
   /** What waits for the event to be over (`whenSettled`). */
   private quiet: (() => void)[] = [];
-  /** The tool and the hand's points of the stroke beginning. */
-  private taking: { tool: GodTool; beats: Beat[]; grown: number } | null = null;
+  /** The tool of the stroke beginning, and the sizes it grew by. */
+  private taking: { tool: GodTool; grown: number } | null = null;
   private work: Brushwork;
   private fx: Effects;
   private strokeFire = new StrokeFire();
@@ -122,29 +121,30 @@ export class WorldEvents implements RunHost {
     this.marks.draw(ctx, ox, oy, s, now, this.page);
   }
 
-  /** The brush of tool `t` comes down at `at` (squares) at `ms`, its hand having moved through `beats` (a finger that aimed
-   * before it acted, and `grown` the sizes it grew by while held): a stroke of the event that goes on, or of a new one. */
-  down(t: GodTool, at: Point, ms: number, beats: Beat[] = [], grown = 0): void {
+  /** The brush of tool `t` comes down at `at` (squares) at `ms` (`grown`: the sizes it grew by while it was held before): a stroke of the event that goes on, or of a new one. */
+  down(t: GodTool, at: Point, ms: number, grown = 0): void {
     // (The world holds from here, before the stroke's first message: the player paints on the world they see.)
     this.page.held(true);
-    this.taking = { tool: t, beats, grown };
+    this.taking = { tool: t, grown };
     this.input({ kind: 'down', at, ms });
   }
 
-  /** The pointer of the stroke moved to `at` (squares). */
-  move(at: Point): void { this.input({ kind: 'move', at, ms: performance.now() }); }
+  /** The pointer of the stroke moved to `at` (squares) at `ms`. */
+  move(at: Point, ms = performance.now()): void { this.input({ kind: 'move', at, ms }); }
 
   /** The brush is let go (nothing where it is not down). */
   up(ms = performance.now()): void { if (this.stroke) this.input({ kind: 'up', at: this.stroke.now, ms }); }
 
-  /** The thumb is at (`x`, `y`) css px on the big button: the hand of the stroke held (a phone's brush stands at the sight). */
-  thumb(x: number, y: number): void {
+  /** The thumb is at (`x`, `y`) css px on the big button at `ms`: a fingertip goes over the map from the sight as the thumb goes from where it came down (any other brush stands at the sight). */
+  thumb(x: number, y: number, ms: number): void {
     const st = this.stroke;
-    if (st) this.beat(st, x, y);
+    if (!st || !blowOf(st.tool)) return;
+    const grip = st.grip ??= { x, y, at: st.now };
+    this.move([grip.at[0] + (x - grip.x) / this.scale, grip.at[1] + (y - grip.y) / this.scale], ms);
   }
 
-  /** The hand of stroke `st` is at (`x`, `y`) css px now, at the scale the map is drawn at. */
-  private beat(st: Stroke, x: number, y: number): void { handBeat(st.beats, x, y, this.page.squareM() / this.scale); }
+  /** What a css px of the map takes on the ground, m. */
+  mPerPx(): number { return this.page.squareM() / this.scale; }
 
   /** Undo the last event: one that goes on is cut short, then taken back once the core settled it. */
   undo(): void { this.input({ kind: 'undo' }); }
@@ -218,7 +218,7 @@ export class WorldEvents implements RunHost {
   private run(t: StrokeTodo): void {
     switch (t.do) {
       case 'begin': this.began(t.id, t.event, t.at, t.ms); break;
-      case 'follow': { const st = this.strokes.get(t.id); if (st) { follow(st, t.at); this.beat(st, t.at[0] * this.scale, t.at[1] * this.scale); driverOf(st.tool).move(this, st); } break; }
+      case 'follow': { const st = this.strokes.get(t.id); if (st) { follow(st, t.at); driverOf(st.tool).move(this, st, t.ms); } break; }
       case 'finish': { const st = this.strokes.get(t.id); if (st) this.finished(st, t.ms); break; }
       // (What moves of the event stops; the course under way is laid by the settling, and the undo takes it back.)
       case 'stop': this.fx.clear(); this.marks.clear(); this.page.course.forget(); break;
@@ -230,8 +230,8 @@ export class WorldEvents implements RunHost {
 
   /** Stroke `id` of event `event` began at `at` (squares) at `ms`. */
   private began(id: number, event: number, at: Point, ms: number): void {
-    const { tool: t, beats, grown } = this.taking!, first = !this.ofEvent(event).length;
-    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, grown, toll: noToll(), from: [at[0], at[1]], beats };
+    const { tool: t, grown } = this.taking!, first = !this.ofEvent(event).length;
+    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, grown, toll: noToll(), grip: null };
     this.strokes.set(id, st);
     // (Taken back last first: the effects, the bodies, the flood's last frame, the world's edit.)
     if (first) {
@@ -278,10 +278,10 @@ export class WorldEvents implements RunHost {
   /** A wave of stroke `st` launched at `now` (ms): see `Floods.launch`. */
   launch(st: Stroke, now: number): void { this.fx.floods.launch(st, now); }
 
-  /** A turn of stroke `st` while held, at `now` (ms): the brush follows the sight where it stands there; the rest is its kind's. */
+  /** A turn of stroke `st` while held, at `now` (ms): the brush follows the sight where it stands there (a fingertip goes where the hand does); the rest is its kind's. */
   private tickStroke(st: Stroke, now: number): void {
     const aim = this.page.aim();
-    if (aim) follow(st, aim);
+    if (aim && !blowOf(st.tool)) follow(st, aim);
     driverOf(st.tool).tick(this, st, now);
   }
 

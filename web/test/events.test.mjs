@@ -63,7 +63,7 @@ function world() {
     runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height })),
     aimWave: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, inlandM: 1000, inland: [] })),
     brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: answer.heat ?? [], changed: true })); },
-    blow: ask => { edit('blow', ask.kind, ask.at); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
+    blow: ask => { edit('blow', ask.kind, ask.path); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
     settleWithin: () => edit('settle within'),
     settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0, ...answer })); },
     undo: () => edit('undo'),
@@ -176,21 +176,41 @@ test('a save asked while an event goes on runs once it is over', () => {
   assert.equal(saved, 1);
 });
 
-test('a finger tells the core nothing before its lift, and flicks as the button or the mouse would by the same points', () => {
-  const flick = tool('Flick', { kind: 'blow', gesture: 'swipe', sizeM: () => 7 }, { code: -1 });
-  const swipes = [false, true].map(lift => {
-    const w = world();
-    w.god.view.drawnAt = [0, 0, 100];
-    w.god.pick(flick);
-    w.god.start(10, 10, lift);
-    for (let k = 1; k <= 3; k++) { w.run(50); w.god.move(10 + 0.05 * k, 10); }
-    if (lift) assert.equal(w.log.length, 0);
-    w.god.end();
-    w.run(3000);
-    return w.log.filter(l => l[1] === 'blow').map(l => l.slice(2));
-  });
-  assert.equal(swipes[0].length, 1);
-  assert.deepEqual(swipes[1], swipes[0]);
+/** A flick on the map of a world whose css px is 10 m, through `points` ([x, y] squares, 50 ms apart): the world, and what the page was told of its mark at each point. */
+function flicked(points, press = (w, [x, y]) => w.god.start(x, y), move = (w, [x, y]) => w.god.move(x, y)) {
+  const flick = tool('Flick', { kind: 'blow', gesture: 'swipe', sizeM: () => 7 }, { code: -1 }), w = world(), named = [];
+  w.god.view.drawnAt = [0, 0, 100]; w.events.scale = 100;
+  w.page.blow.name = (_stroke, ask) => named.push(ask.path);
+  w.god.pick(flick);
+  press(w, points[0]);
+  const seen = points.slice(1).map(p => { move(w, p); w.run(50); return named.at(-1); });
+  return { w, named, seen };
+}
+
+test('a flick acts along the finger\'s whole path while it moves, and the core is asked once, for that path, at the lift', () => {
+  const points = [[10, 10], [10.05, 10], [10.1, 10.02], [10.12, 10.08], [10.1, 10.15], [10.02, 10.17]], { w, named, seen } = flicked(points);
+  seen.forEach((path, i) => assert.deepEqual(path.at(-1), points[i + 1], 'the mark reaches the finger at each point of it'));
+  assert.equal(w.log.filter(l => l[1] === 'blow').length, 0, 'the core is not asked yet');
+  w.god.end();
+  w.run(3000);
+  const asked = w.log.filter(l => l[1] === 'blow');
+  assert.equal(asked.length, 1);
+  assert.deepEqual(JSON.parse(asked[0][3]), points);
+  assert.deepEqual(named.at(-1), points);
+});
+
+test('a thumb on the big button moves the fingertip over the map from where it stood', () => {
+  const at = (w, [x, y]) => w.events.thumb(100 * x, 100 * y, now);
+  const { w, named } = flicked([[10, 10], [10.1, 10], [10.2, 10.1]], (w, p) => { w.god.start(5, 5); at(w, p); }, at);
+  w.god.end();
+  named.at(-1).flat().forEach((v, i) => assert.ok(Math.abs(v - [5, 5, 5.1, 5, 5.2, 5.1][i]) < 1e-9));
+});
+
+test('a press that never moves flicks nothing, and says how to', () => {
+  const { w } = flicked([[10, 10], [10, 10]]);
+  w.god.end();
+  w.run(3000);
+  assert.equal(w.log.filter(l => l[1] === 'blow').length, 0);
 });
 
 test('a finger called off does nothing, and no fourth boot is taken while three are in the air', () => {
@@ -243,7 +263,7 @@ test('a tap tool acts when it is let go, grown a size each while its press holds
     w.god.view.drawnAt = [0, 0, 100];
     w.god.pick(boot);
     const asked = [];
-    w.page.blow.name = (_stroke, ask) => asked.push(ask.lengthM);
+    w.page.blow.name = (_stroke, ask) => { const [[ax, ay], [bx, by]] = ask.path; asked.push(Math.round(Math.hypot(bx - ax, by - ay) * w.page.squareM() + ask.widthM)); };
     w.god.start(10, 10, lift);
     held(w);
     assert.equal(w.log.filter(l => l[1] === 'blow').length, 0, 'nothing before the lift');

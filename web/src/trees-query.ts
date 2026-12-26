@@ -3,7 +3,7 @@
 // trees up (Flick, blow.ts) asks here before it acts: the blocks of the trees' tiles about the shape are decided at once by the cover's own
 // pass (`GpuLayer.prepare`, as a plate does for its rectangle), and a pass of `trees_query.wgsl` writes, for each cell, the plants
 // its mark draws (the sprite, the foot, the height, the crown, the leaves' colour: the numbers `cover.wgsl` draws it from); they are read back once the card has drawn them
-// (the page does not wait: one question a flick, asked when the hand lets go) and those whose foot lies in the shape are kept. Where the cover or its programs are not ready, there are none.
+// (the page does not wait: one question for each leg of a flick, asked as the finger makes it) and those whose foot lies in the shape are kept. Where the cover or its programs are not ready, there are none.
 import { Uniforms, notMade } from './gpu';
 import { detailReady } from './detail';
 import { spend } from './cost';
@@ -19,17 +19,14 @@ import type { MapState } from './map-state';
 import type { Shape } from './walk/walk-reach';
 import { inShape } from './walk/walk-reach';
 import type { TreeStand } from './blow-types';
+import { pathBox } from './path';
 
 /** The query's pixel is a metre of the map (the marks are decided for a rectangle of that many pixels), seen as the finest view of the page does: a plant shows as a mark from
  * the width that many metres of the screen's pixel make a crown (lib/draw.wgsl `CROWN_PX`), so a tree is found however far the map is zoomed out. */
 const QUERY_M_PX = 1, QUERY_SEEN_M_PX = 0.02;
 
-/** The rectangle of the map the shape lies in, m: its west, north, east and south. */
-function shapeBox(shape: Shape): [number, number, number, number] {
-  const c = Math.cos(shape.turn), s = Math.sin(shape.turn), half = Math.max(shape.lengthM - shape.widthM, 0) / 2, r = shape.widthM / 2;
-  const hx = Math.abs(c) * half + r, hy = Math.abs(s) * half + r;
-  return [shape.x - hx, shape.y - hy, shape.x + hx, shape.y + hy];
-}
+/** Seen from so far that a pixel is more than this many metres no tree shows: there is none to take up. */
+const TREES_SEEN_M_PX = 8;
 
 /** A draw of the plant at (`x`, `y`) m, 32 bits (the bodies it makes are each their own). */
 const treeDraw = (x: number, y: number): number => (Math.imul(Math.round(x * 100), 73856093) ^ Math.imul(Math.round(y * 100), 19349663)) >>> 0;
@@ -38,8 +35,8 @@ const treeDraw = (x: number, y: number): number => (Math.imul(Math.round(x * 100
  * program is not ready (the program is asked for, so the next question finds it). */
 export async function treesIn(st: MapState, shape: Shape): Promise<TreeStand[]> {
   const gpu = st.gpu, grid = st.grid, layer = st.layer, version = st.versions.shown, land = st.land;
-  if (!gpu || !grid || !layer || !version || !land || !detailReady() || notMade(gpu, ['trees_query']).length) return [];
-  const [west, north, east, south] = shapeBox(shape), cellM = st.cellM;
+  if (!gpu || !grid || !layer || !version || !land || !detailReady() || st.cellM / st.cam.s > TREES_SEEN_M_PX || notMade(gpu, ['trees_query']).length) return [];
+  const [west, north, east, south] = pathBox(shape.path, shape.widthM / 2), cellM = st.cellM;
   const s = cellM / QUERY_M_PX, record = layer.record(version.cover, s, QUERY_M_PX / QUERY_SEEN_M_PX);
   if (!record) return [];
   const rect: Squares = [west / cellM, north / cellM, east / cellM, south / cellM], cover = { gen: record.gen, shown: record.shown.map((_, l) => (l === STANDS ? 1 : 0)) };

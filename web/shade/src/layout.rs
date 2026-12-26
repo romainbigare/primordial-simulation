@@ -18,7 +18,7 @@ const SNOW_BARES_MOST: f64 = 3.0;
 const SNOW_PATCHY: f64 = 2.5;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 134] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 135] = [
     ("COVER_ICE_M", "Frozen cover of this mean depth, m of ice, covers all but e^-1 of the ground (lib/season.wgsl `cover_line`, season.ts).", Number::Real(0.008)),
     ("SNOW_MELT_LINE", "The snow's line falls by this much a kelvin over the melting point (lib/season.wgsl `melt_line`, season.ts).", Number::Real(3.0)),
     ("SNOW_BARES_MOST", "How far the ground's index of where its snow lies is held either way (lib/land_state.wgsl `snow_bares`).", Number::Real(SNOW_BARES_MOST)),
@@ -94,13 +94,14 @@ const PAGE_NUMBERS: [(&str, &str, Number); 134] = [
     ("BURN_RAGGED", "A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).", Number::Real(0.45)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
     ("BLOW_SEGS", "The most marks of the small god tools the ground reads at once (lib/blows.wgsl).", Number::Whole(16)),
+    ("BLOW_PLACES", "The most places of the paths of their scrapes the ground reads at once (lib/blows.wgsl, blow-book.ts).", Number::Whole(192)),
     ("BOOTS_MOST", "The most boots the programs of the small god tools hold (lib/air_blow.wgsl, air-blow.ts).", Number::Whole(16)),
-    ("GUSTS_MOST", "The most gusts they hold (lib/air_blow.wgsl, air-blow.ts).", Number::Whole(16)),
+    ("GUSTS_MOST", "The most gusts they hold: a flick makes one for each leg of the finger's path (lib/air_blow.wgsl, air-blow.ts).", Number::Whole(64)),
     ("CLODS_MOST", "The most rains of soil they hold (lib/air_blow.wgsl, air-blow.ts).", Number::Whole(128)),
     ("BOOT_PUFFS", "The puffs of dust a boot drives out (blow_dust.wgsl, air-blow.ts).", Number::Whole(44)),
     ("LANDING_PUFFS", "The puffs of dust a body raises where it lands (blow_dust.wgsl, air-blow.ts).", Number::Whole(5)),
-    ("SPRAY", "The places of a gust's spray, every third a puff of dust and the others lumps (blow_dust.wgsl, blow_soil.wgsl, air-blow.ts).", Number::Whole(72)),
-    ("GUST_LEAVES", "The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts).", Number::Whole(40)),
+    ("SPRAY", "The places of a gust's spray, every third a puff of dust and the others lumps (blow_dust.wgsl, blow_soil.wgsl, air-blow.ts).", Number::Whole(36)),
+    ("GUST_LEAVES", "The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts).", Number::Whole(16)),
     ("LUMPS_SHAPED", "The lumps of a rain of soil thrown from a shape (blow_soil.wgsl, air-blow.ts).", Number::Whole(64)),
     ("LUMPS_FALL", "The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl).", Number::Whole(10)),
     ("TRAIL_LEAVES", "The bunches of leaves a thrown tree sheds (tree_leaves.wgsl, sprite-trees.ts).", Number::Whole(128)),

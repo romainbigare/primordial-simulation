@@ -1,12 +1,10 @@
 // uses: draw.wgsl leaves.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl placed.wgsl air_blow.wgsl air_trees.wgsl air_cover.wgsl
-// The leaves and bits of grass a flick tears up and carries behind its front (web/src/air-blow.ts, lib/air_blow.wgsl),
+// The leaves and bits of grass a flick tears up and carries behind it (web/src/air-blow.ts, lib/air_blow.wgsl),
 // bunches drawn as a thrown tree's are (lib/leaves.wgsl), `GUST_LEAVES` of each gust, each its own quad. Each leaves the
-// strip as the front passes it, is lifted by the wind, stops in the air in a moment (`LEAF_DRAG_S`), falls `LEAF_FALL` m/s,
+// ground as the fingertip passes it, is lifted by the wind, stops in the air in a moment (`LEAF_DRAG_S`), falls `LEAF_FALL` m/s,
 // drifts with the wind and thins over `LEAF_TRAIL_S`.
 
 const LEAF_RGB = vec3f(0.09, 0.1, 0.03);
-// The gust's front takes this long along its strip, s.
-const GUST_WAVE_S = 0.3;
 
 struct LeafVertex {
   @builtin(position) pos: vec4f,
@@ -30,8 +28,8 @@ struct LeafVertex {
   let throwm = gust.y;
   let seed = i32(gust.w);
   let h = vec4f(pick(seed, j, 11), pick(seed, j, 12), pick(seed, j, 13), pick(seed, j, 14));
-  let t = gust.z - GUST_WAVE_S * h.x;
-  if (t < 0.0 || t > LEAF_TRAIL_S) { return v; }
+  let t = gust.z - blow.gust_c[k].x * h.x;
+  if (f32(j) >= blow.gust_c[k].y * f32(GUST_LEAVES) || t < 0.0 || t > LEAF_TRAIL_S) { return v; }
   let d = dir_of(angle);
   let side = vec2f(-d.y, d.x);
   let s = wide / 7.0;

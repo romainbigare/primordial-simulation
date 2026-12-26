@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as P from './page.mjs';
 import { sheet } from './lab.mjs';
 
-/** The most a shape is, m: how long and how wide a finger's strip is (web/src/blow.ts), and the shapes tried as shares of the view's width: length, width, the turn (radians) and
+/** The most a shape is, m: how long a leg of a finger's way may be and how wide it is (web/src/sweep.ts), and the shapes tried as shares of the view's width: length, width, the turn (radians) and
  * where its middle lies from the view's, in views. */
 const MOST_M = [60, 10];
 const SHAPES = [
@@ -30,9 +30,9 @@ function ask(page, shape) {
     if (getComputedStyle(map).position === 'static') map.style.position = 'relative';
     const lay = Object.assign(document.createElement('div'), { id: 'trees-overlay' });
     lay.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden';
-    const w = shape.lengthM * k, h = shape.widthM * k, cx = st.cam.ox + shape.x * k, cy = st.cam.oy + shape.y * k;
+    const [[ax, ay], [bx, by]] = shape.path, h = shape.widthM * k, w = Math.hypot(bx - ax, by - ay) * k + h, cx = st.cam.ox + ((ax + bx) / 2) * k, cy = st.cam.oy + ((ay + by) / 2) * k;
     const outline = document.createElement('div');
-    outline.style.cssText = `position:absolute;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1px solid #0ff;border-radius:${h / 2}px;transform:rotate(${shape.turn}rad)`;
+    outline.style.cssText = `position:absolute;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1px solid #0ff;border-radius:${h / 2}px;transform:rotate(${Math.atan2(by - ay, bx - ax)}rad)`;
     lay.append(outline);
     for (const t of trees) {
       const d = document.createElement('div');
@@ -57,7 +57,8 @@ export async function trees(out, { world, scenes, flags, px, s, at, say, reusePa
       items.push({ label: `${name} plain`, png: (await P.shot(page, join(out, `${name}.png`))).png });
       for (const [i, sh] of SHAPES.entries()) {
         const lengthM = Math.min(sh.length * view, MOST_M[0]), widthM = Math.min(sh.width * view, MOST_M[1]);
-        const shape = { x: scene.at[0] * cell + sh.at[0] * view, y: scene.at[1] * cell + sh.at[1] * view, turn: sh.turn, lengthM, widthM };
+        const x = scene.at[0] * cell + sh.at[0] * view, y = scene.at[1] * cell + sh.at[1] * view, half = Math.max(lengthM - widthM, 0) / 2;
+        const shape = { path: [-half, half].map(d => [x + d * Math.cos(sh.turn), y + d * Math.sin(sh.turn)]), widthM };
         const { trees: found, ms } = await ask(page, shape), file = join(out, `${name}_shape${i}.png`);
         const { png } = await P.shot(page, file, { drawn: true });
         await page.evaluate(() => document.getElementById('trees-overlay').remove());

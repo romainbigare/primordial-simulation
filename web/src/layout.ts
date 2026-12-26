@@ -20,9 +20,9 @@ export const WAY = { from: 0, to: 1, root: 2, perYear: 3 } as const;
 /** The words of the record `WAY`. */
 export const WAY_WORDS = 4;
 /** The place of each word of the record `MARK` (view/src/layout.rs), by name. */
-export const MARK = { x: 0, y: 1, turn: 2, lengthM: 3, widthM: 4, depthM: 5, age: 6, kind: 7, seed: 8 } as const;
+export const MARK = { widthM: 0, depthM: 1, age: 2, kind: 3, seed: 4, places: 5 } as const;
 /** The words of the record `MARK`. */
-export const MARK_WORDS = 9;
+export const MARK_WORDS = 6;
 /** The place of each word of the record `TABLE_ROW` (view/src/layout.rs), by name. */
 export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10, shower: 11 } as const;
 /** The words of the record `TABLE_ROW`. */
@@ -225,10 +225,12 @@ export const BURN_RAGGED = 0.45;
 export const TRAIL_SEGS = 64;
 /** The most marks of the small god tools the ground reads at once (lib/blows.wgsl). */
 export const BLOW_SEGS = 16;
+/** The most places of the paths of their scrapes the ground reads at once (lib/blows.wgsl, blow-book.ts). */
+export const BLOW_PLACES = 192;
 /** The most boots the programs of the small god tools hold (lib/air_blow.wgsl, air-blow.ts). */
 export const BOOTS_MOST = 16;
-/** The most gusts they hold (lib/air_blow.wgsl, air-blow.ts). */
-export const GUSTS_MOST = 16;
+/** The most gusts they hold: a flick makes one for each leg of the finger's path (lib/air_blow.wgsl, air-blow.ts). */
+export const GUSTS_MOST = 64;
 /** The most rains of soil they hold (lib/air_blow.wgsl, air-blow.ts). */
 export const CLODS_MOST = 128;
 /** The puffs of dust a boot drives out (blow_dust.wgsl, air-blow.ts). */
@@ -236,9 +238,9 @@ export const BOOT_PUFFS = 44;
 /** The puffs of dust a body raises where it lands (blow_dust.wgsl, air-blow.ts). */
 export const LANDING_PUFFS = 5;
 /** The places of a gust's spray, every third a puff of dust and the others lumps (blow_dust.wgsl, blow_soil.wgsl, air-blow.ts). */
-export const SPRAY = 72;
+export const SPRAY = 36;
 /** The bunches of leaves a gust tears up (blow_leaves.wgsl, air-blow.ts). */
-export const GUST_LEAVES = 40;
+export const GUST_LEAVES = 16;
 /** The lumps of a rain of soil thrown from a shape (blow_soil.wgsl, air-blow.ts). */
 export const LUMPS_SHAPED = 64;
 /** The lumps of a rain of soil with no length, where a body fell (blow_soil.wgsl). */

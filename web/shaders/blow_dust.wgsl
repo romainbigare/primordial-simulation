@@ -13,8 +13,8 @@ const DUST_GRAIN = vec3f(0.3, 0.2, 0.12);
 const NOISE_K = 1701;
 const BOOT_DUST_S = 2.2;
 const SOLE_WIDTH = 0.3667;
-// The gust's dust is this share of a puff's density and lasts `DUST_S` s: the torn turf's dust is thin and settles in a moment. The front takes `GUST_WAVE_S` along its strip.
-const SPRAY_DUST = 0.5; const DUST_S = 1.4; const GUST_WAVE_S = 0.3;
+// The gust's dust is this share of a puff's density and lasts `DUST_S` s: the torn turf's dust is thin and settles in a moment.
+const SPRAY_DUST = 0.5; const DUST_S = 1.4;
 // The puffs of a landing are a fraction of the body's width (`LANDING_PUFF`: a falling trunk stirs up a patch, not a cloud its own size) and thin (`LANDING_DUST` of a puff's density).
 const LANDING_PUFF = 0.3; const LANDING_DUST = 0.5;
 // A splash's ring reaches this many times the body's half length at most; its width is `RING_WIDE` of its radius and 1.5 pixels more; a quad `RING_TAIL` widths past it holds it all.
@@ -57,7 +57,7 @@ fn boot_puff(k: i32, j: i32) -> Puff {
 
 // The puff `i` of the spray of the gust `k`.
 fn spray_puff(k: i32, i: i32) -> Puff {
-  if (i % 3 != 1) { return no_puff(); }
+  if (i % 3 != 1 || f32(i) >= blow.gust_c[k].y * f32(SPRAY)) { return no_puff(); }
   let q = blow.gust[k];
   let h = blow.gust_b[k];
   let sweep = q.w;
@@ -70,7 +70,7 @@ fn spray_puff(k: i32, i: i32) -> Puff {
   let r4 = pick(seed, i, 34);
   let r5 = pick(seed, i, 35);
   let r6 = pick(seed, i, 36);
-  let t = h.z - GUST_WAVE_S * r1;
+  let t = h.z - blow.gust_c[k].x * r1;
   if (t < 0.0 || t > DUST_S) { return no_puff(); }
   let d = dir_of(q.z);
   let side = vec2f(-d.y, d.x);

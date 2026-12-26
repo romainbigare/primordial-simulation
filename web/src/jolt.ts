@@ -1,7 +1,7 @@
 // The Jolt of god mode (docs/handover.md 11.3): what the events of the strokes (tool-events.ts) do to the player's
 // senses, read from the list at a moment: how far the map stands shaken, the flash of light over the whole view (a blast
 // dazzles; its bloom dies away in a moment), and the buzz of a phone. A tool adds events, never its own shake, flash or buzz.
-import { GUST_LEAD_S, type ToolEvent, type ToolEvents } from './tool-events';
+import type { ToolEvent, ToolEvents } from './tool-events';
 import { FRONT_AFTER_S } from './god-wave';
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
@@ -28,7 +28,7 @@ const WAVE_PX = 9, WAVE_REF_M = 1000, WAVE_SHAKE_S = 0.6, WAVE_HZ = 17;
 const LANDING_BUZZ_MS = 160, BOLT_BUZZ_MS = 90, WAVE_BUZZ_MS = 220;
 
 /** A boot meets the ground by this many css px of shake for a sole of `SOLE_REF_M` (by the square root of its size, at most
- * `LANDING_MOST_PX`), dying away as a landing's does; a phone buzzes this long, ms. A fingertip meets what it throws by this many css px
+ * `LANDING_MOST_PX`), dying away as a landing's does; a phone buzzes this long, ms. A fingertip shakes the map as it goes by this many css px
  * for a throw of `THROW_REF_M`, over `FINGER_SHAKE_MS`, and a short buzz. */
 const BOOT_PX = 12, SOLE_REF_M = 30, BOOT_BUZZ_MS = 120, FINGER_PX = 5, THROW_REF_M = 400, FINGER_SHAKE_MS = 220, FINGER_BUZZ_MS = 60;
 
@@ -38,11 +38,10 @@ function tremor(amp: number, ageMs: number, phase: number): [number, number] {
 }
 
 /** The age at which event `e` strikes, to be heard and felt (s; null: it never does): a landing and a boot as they meet the
- * ground, a fingertip as it meets its strip, a bolt's thunder, a wave as it breaks. */
+ * ground, a fingertip as it goes, a bolt's thunder, a wave as it breaks. */
 export function strikeAgeS(e: ToolEvent): number | null {
-  if (e.kind === 'impact') return 0;
+  if (e.kind === 'impact' || e.kind === 'swish') return 0;
   if (e.kind === 'boot') return e.c ?? 0;
-  if (e.kind === 'gust') return GUST_LEAD_S;
   if (e.kind === 'bolt') return (THUNDER_AFTER_MS * (1 + e.a)) / 1000;
   return e.kind === 'front' ? e.lifeS - FRONT_AFTER_S : null;
 }
@@ -63,7 +62,7 @@ export function joltOf(events: ToolEvents, nowS: number, sinceS = nowS): { shake
       if (ms <= SPENT * LANDING_SHAKE_MS) { const [dx, dy] = tremor(amp, ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
       flashAt(age, e.b);
       buzzAt(e, 0, Math.round(LANDING_BUZZ_MS * Math.min(Math.sqrt(e.size / CRATER_REF_M), 2)));
-    } else if (e.kind === 'boot' || e.kind === 'gust') {
+    } else if (e.kind === 'boot' || e.kind === 'swish') {
       const boot = e.kind === 'boot', at = strikeAgeS(e)!, ms = (age - at) * 1000, decay = boot ? LANDING_SHAKE_MS : FINGER_SHAKE_MS;
       const px = boot ? Math.min(BOOT_PX * Math.sqrt(e.size / SOLE_REF_M), LANDING_MOST_PX) : FINGER_PX * Math.sqrt((e.c ?? 0) / THROW_REF_M);
       if (ms >= 0 && ms <= SPENT * decay) { const [dx, dy] = tremor(px * Math.exp(-ms / decay), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }

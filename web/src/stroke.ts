@@ -24,7 +24,7 @@ export type StrokeEvent =
 /** What is to be done, in order. */
 export type StrokeTodo =
   | { do: 'begin'; id: number; event: number; at: Point; ms: number }
-  | { do: 'follow'; id: number; at: Point }
+  | { do: 'follow'; id: number; at: Point; ms: number }
   /** The brush of `id` is let go: its tool's last paint. */
   | { do: 'finish'; id: number; ms: number }
   /** Cut `event` short, as an undo does: what moves of it stops. */
@@ -88,7 +88,7 @@ export function strokeStep(s: StrokeState, e: StrokeEvent): { next: StrokeState;
       break;
     }
     case 'move':
-      if (s.held >= 0) todo.push({ do: 'follow', id: s.held, at: e.at });
+      if (s.held >= 0) todo.push({ do: 'follow', id: s.held, at: e.at, ms: e.ms });
       break;
     case 'up':
       if (s.held < 0) break;
