@@ -23,6 +23,7 @@ mod impact;
 mod left;
 mod logs;
 mod marks;
+mod path;
 mod rain;
 mod scour;
 mod settle;
@@ -43,6 +44,7 @@ pub use force::Flow;
 pub use impact::BLANKET_RADII;
 pub use logs::{Log, Shown, LOGS_MOST};
 pub use marks::{Mark, HEAP, MARKS_KEPT, PRINT, SCRAPE};
+pub use path::UnderPath;
 pub use settle::Settle;
 pub use surge::{Ashore, Inland, Source, ASHORE_RADII, FULL_SHARE, INLAND_LINES};
 
@@ -58,7 +60,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// What an edit does to the cell under its place.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Act {
     /// The share `share` of the cell (above 0, at most 1) made a new patch whose plants die above the ground
     /// (`World::clear`), its ground the part of the cell nearest `about` (squares: the centre of the brush that cleared
@@ -112,17 +114,17 @@ pub enum Act {
     /// the group holds). With `lies` their bodies are thrown to that place (squares) and their remains carried to the cell
     /// under it (`World::carry`); none: they lie where they stood
     Slay { group: u8, members: f64, cause: u8, lies: Option<[f64; 2]> },
-    /// A shape of a boot or a finger pressed on the ground about the place (`World::stamp`): a mark of kind `kind` (`PRINT`: a
-    /// boot's, all plants under it die; `SCRAPE`: a finger's, the tall plants only) `length_m` by `width_m`, its long
-    /// axis `turn` (radians, 0 east, clockwise toward south), `depth_m` deep, with a number `seed` for its look; the plants
-    /// of the cell under it die by the share of the cell's land it covers (`World::trample`, no patch below one sample's
-    /// share). A scrape with `to` (squares) carries what it tore away to the cell there and lays a `HEAP` mark
-    Press { kind: u8, length_m: f64, width_m: f64, turn: f64, depth_m: f64, seed: u32, to: Option<[f64; 2]> },
+    /// A shape of a boot or a finger pressed on the ground (`World::stamp`): a mark of kind `kind` (`PRINT`: a boot's, all
+    /// plants under it die; `SCRAPE`: a finger's, the tall plants only) along `path` (squares, the edit's place its first),
+    /// `width_m` wide and `depth_m` deep, with a number `seed` for its look; the plants of each cell under it die by the
+    /// share of the cell's land it covers (`World::trample`, no patch below one sample's share). A scrape with `to`
+    /// (squares) carries what it tore away to the cell there and lays a `HEAP` mark
+    Press { path: Vec<[f64; 2]>, kind: u8, width_m: f64, depth_m: f64, seed: u32, to: Option<[f64; 2]> },
 }
 
 /// An edit: what it does (`act`) to the cell under its place, in squares from the map's north-west corner (x east, y
 /// south: 3.5, 2.5 is the middle of square 3, 2; `World::cell_under`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Edit {
     pub place: [f64; 2],
     pub act: Act,
@@ -182,9 +184,10 @@ impl Edit {
             Act::Slay { members, cause, lies, .. } => {
                 finite(&[members]) && members >= 0.0 && matches!(cause, CRUSHED | BROKEN) && lies.is_none_or(|p| finite(&p))
             }
-            Act::Press { kind, length_m, width_m, turn, depth_m, to, .. } => {
-                finite(&[length_m, width_m, turn, depth_m])
-                    && length_m > 0.0
+            Act::Press { ref path, kind, width_m, depth_m, to, .. } => {
+                finite(&[width_m, depth_m])
+                    && !path.is_empty()
+                    && path.iter().all(|p| finite(p))
                     && width_m > 0.0
                     && depth_m > 0.0
                     && matches!(kind, PRINT | SCRAPE)
@@ -228,10 +231,11 @@ impl Edit {
             Act::Ground { radius_m, height_m, .. } => {
                 format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle")
             }
-            Act::Press { kind, length_m, width_m, to, .. } => {
+            Act::Press { ref path, kind, width_m, to, .. } => {
                 let what = ["print", "scrape"][(kind as usize).min(1)];
                 format!(
-                    "a {what} {length_m} m by {width_m} m pressed in cell {i}{}",
+                    "a {what} {width_m} m wide pressed from cell {i} to {:?}{}",
+                    path.last().unwrap_or(&self.place),
                     to.map_or(String::new(), |t| format!(", its plants thrown to {t:?}"))
                 )
             }
@@ -324,11 +328,10 @@ impl World {
             Act::Surge { .. } | Act::Rain { .. } => self.begin_course(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
             Act::Slay { group, members, cause, lies } => self.slay_members(i, e.place, (group, members, cause), lies),
-            Act::Press { kind, length_m, width_m, turn, depth_m, seed, to } => {
-                match stamp::Pressed::of(kind, e.place, (length_m, width_m, turn, depth_m), seed, to) {
-                    Some(pressed) => self.stamp(i, pressed),
-                    None => false,
-                }
+            Act::Press { ref path, kind, width_m, depth_m, seed, to } => {
+                let path = path.iter().map(|p| p.map(|v| v as f32)).collect();
+                let mark = Mark { path, width_m: width_m as f32, kind, depth_m: depth_m as f32, age: 0.0, seed };
+                self.stamp(mark, to.filter(|_| kind == SCRAPE))
             }
             // (Made with those beside it: `World::edit`, `World::shape`.)
             Act::Ground { .. } => false,

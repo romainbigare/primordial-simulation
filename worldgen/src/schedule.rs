@@ -23,7 +23,7 @@ pub struct Schedule {
 }
 
 /// An edit due at the start of a year (`World::edit`).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Due {
     pub year: u64,
     pub edit: Edit,
@@ -65,7 +65,7 @@ impl Schedule {
             if let (Some(_), Some(from)) = (self.life, self.takers) {
                 stages.extend((year >= from && life::takers_due(year - from)).then_some(Found::Takers(year - from)));
             }
-            let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit).collect();
+            let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit.clone()).collect();
             stages.extend((!due.is_empty()).then_some(Found::Edits(due)));
         }
         Founding { stages, at: 0, seeding: self.seeding, said: Vec::new() }

@@ -216,13 +216,13 @@ fn an_edit_that_reads_the_ground_in_stages_is_the_edit_made_whole() {
     // A lake on the seed's samples: the ground is read anew first.
     let lake = Edit { place, act: Act::Basin { radius_m: 0.3 * w.map.side, depth_m: 20.0 } };
     assert!(w.stale());
-    let mut job = Fill::new(&mut staged, lake);
+    let mut job = Fill::new(&mut staged, lake.clone());
     stepped(&mut job, &mut staged);
     assert_eq!(w.edit(&[lake]), [job.tell(&mut staged)]);
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a lake in stages");
     // Ground raised, then a deluge on it: the ground read anew, the course begun, then its end.
     let ground = Edit { place, act: Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 } };
-    assert_eq!(w.edit(&[ground]), staged.edit(&[ground]));
+    assert_eq!(w.edit(std::slice::from_ref(&ground)), staged.edit(&[ground]));
     let rain = Edit { place, act: Act::Rain { radius_m: 0.3 * w.map.side, depth_m: 0.5 } };
     assert!(staged.stale());
     stepped(&mut Anew::new(&mut staged), &mut staged);

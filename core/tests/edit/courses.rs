@@ -38,7 +38,7 @@ fn a_course_under_way_runs_on_over_the_ground_an_edit_moved() {
     let mut w = planted();
     let e = surge(&w);
     let mut reached = w.clone();
-    assert!(reached.edit(&[e])[0]);
+    assert!(reached.edit(std::slice::from_ref(&e))[0]);
     // (Land well over the liquid, where the flood runs deepest.)
     let s = w.terrain_samples();
     let k = reached

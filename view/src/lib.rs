@@ -15,7 +15,7 @@ pub use ground::{
     STATION_EXP, STEP_MOST, TILE, TYPICAL_RUNOFF, VALLEY_FROM, VALLEY_M,
 };
 pub use herds::{herds, CELL_WORDS, FLOW_WORDS, KILL_WORDS, SLOT_WORDS};
-pub use marks::{marks, MARK_WORDS};
+pub use marks::marks;
 pub use stands::{DEAD_ROW, KIND_ROW, PLACE_ROW};
 pub use table::{Rows, Table, TableWork, ROW};
 pub use things::things;

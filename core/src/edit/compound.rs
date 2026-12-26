@@ -55,7 +55,7 @@ impl World {
                 if wet {
                     vec![crater]
                 } else {
-                    vec![crater, Edit { place, act: heat }]
+                    vec![crater, Edit { place, act: heat.clone() }]
                 }
             })
             .collect();
@@ -76,7 +76,9 @@ impl World {
         let under = self.under(planting);
         let edits = under
             .iter()
-            .flat_map(|u| [Act::Clear { share: u.share, about: nearest(planting, u.place) }, stand].map(|act| Edit { place: u.place, act }))
+            .flat_map(|u| {
+                [Act::Clear { share: u.share, about: nearest(planting, u.place) }, stand.clone()].map(|act| Edit { place: u.place, act })
+            })
             .collect();
         (under, edits)
     }

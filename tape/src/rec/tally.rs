@@ -29,7 +29,7 @@ pub(super) struct YearTally {
 impl Recorder {
     /// Count one event: the viewer's log shows the first appearance of a substance and each edit (`World::edit`).
     pub(super) fn count(&mut self, e: &Event) {
-        let text = match e.kind {
+        let text = match &e.kind {
             EventKind::FirstSubstance(k) => format!("substance {k} first appears"),
             EventKind::Edit(edit) => format!("edit: {}", edit.line(e.node as usize, e.value > 0.0)),
         };

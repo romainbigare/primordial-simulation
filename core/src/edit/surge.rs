@@ -130,7 +130,7 @@ impl World {
         if !e.valid() {
             return None;
         }
-        let landing = self.begin_surge(*e, Brush { centre: e.place, radius_m }, depth_m, source)?.landing?;
+        let landing = self.begin_surge(e.clone(), Brush { centre: e.place, radius_m }, depth_m, source)?.landing?;
         Some((landing, self.surge_inland(&landing, radius_m)))
     }
 

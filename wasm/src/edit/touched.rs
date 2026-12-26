@@ -115,7 +115,10 @@ mod tests {
     fn a_press_touches_no_square_and_a_crater_those_about_it() {
         let (at, cell, all) = world();
         taken();
-        crate::edit::blow::stomp(at[0], at[1], 30.0, 11.0, 0.3, 0.36, 7);
+        let place: Vec<u8> = at.iter().flat_map(|v| v.to_le_bytes()).collect();
+        // SAFETY: `input` gives room for as many bytes as asked, valid until its next call.
+        unsafe { std::ptr::copy_nonoverlapping(place.as_ptr(), crate::world::input(place.len()), place.len()) };
+        crate::edit::blow::stomp(1, 11.0, 0.36, 7);
         finish();
         assert!(taken().is_empty(), "a press's footprint is its mark's");
         with(|l| {

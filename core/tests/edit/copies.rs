@@ -97,7 +97,7 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
     let a = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
     let b = [a[0] + TWO_APART * r / w.map.side, a[1]];
     let mid = [(a[0] + b[0]) / 2.0, a[1]];
-    assert_eq!(w.edit(&[Edit { place: a, act }, Edit { place: b, act }]), [true, true]);
+    assert_eq!(w.edit(&[Edit { place: a, act: act.clone() }, Edit { place: b, act: act.clone() }]), [true, true]);
     let pond_at = |w: &World, p: [f64; 2]| {
         let s = w.terrain_samples();
         let per = (s.across / w.map.w) as f64;
@@ -115,7 +115,7 @@ fn an_edit_between_two_ponds_joins_them_and_keeps_their_liquid() {
 
     let mut lowered = w.clone();
     let down = Act::Ground { radius_m: r, height_m: -10.0, stroke_m: 0.0, make: 0 };
-    assert_eq!(lowered.edit(&[Edit { place: mid, act: down }; 4]), [true; 4]);
+    assert_eq!(lowered.edit(&vec![Edit { place: mid, act: down }; 4]), [true; 4]);
     lowered.settle();
     books.assert_kept(&lowered, 1e-9);
     let joined = pond_at(&lowered, lower);

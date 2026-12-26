@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EventKind {
     /// Substance `k` has a non-zero amount somewhere for the first time
     FirstSubstance(u16),
@@ -11,7 +11,7 @@ pub enum EventKind {
     Edit(crate::edit::Edit),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     pub day: u64,
     pub kind: EventKind,

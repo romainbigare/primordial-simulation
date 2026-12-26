@@ -70,7 +70,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
             );
         }
     };
-    assert_eq!(w.edit(&[surge]), [true]);
+    assert_eq!(w.edit(std::slice::from_ref(&surge)), [true]);
     below(&w);
     let sheet = |w: &World| pcore::flow::sheet_depths(w).iter().map(|d| d.1 * w.mesh.cells().area()[d.0 as usize]).sum::<f64>();
     let (first, s) = (sheet(&w), w.terrain_samples());

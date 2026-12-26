@@ -240,15 +240,17 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   memory); `Act::Clear` kills none.
 - **A small tool's shape** (`Act::Press`, `edit/stamp.rs`, `edit/marks.rs`): the cover holds plants as patches of no
   less than one sample of the cell's ground (`World::sample_share`, 1/side² of it) and the takers by cell, so a boot 30 m
-  long or a finger 7 m wide is far below what either can place. What the tool did is kept as a mark (`Mark`: its middle,
-  its long axis, length and width, kind, depth, age, seed), a short list the world saves (`World::marks`; it holds no matter
-  or energy). Under the shape the plants die by the share `s` of the cell's land it covers (a stadium, a rectangle with
-  round ends: `Mark::area_m2` over `contract::land`): of a print all the plants, of a scrape the tall ones (those over
+  long or a finger 7 m wide is far below what either can place. What the tool did is kept as a mark (`Mark`: the path
+  its middle went, its width, kind, depth, age, seed), a short list the world saves (`World::marks`; it holds no matter
+  or energy). The shape is all ground within half the width of the path: a sole's is one straight leg, a finger's bends as
+  the finger went. In each cell the plants under the shape die by the share `s` of the cell's land it covers
+  (`World::under_path`, on tiles of an eighth of the width, over `contract::land`; ground the path crosses twice counts
+  once): of a print all the plants, of a scrape the tall ones (those over
   `surface_m`). Under one sample's share (always, for a scrape) no patch opens: every patch is thinned by `s`
   (`World::trample`, one `kill` with no new patch), the dead lie as remains on the cell's ground, booked as a
   clearing's; a print of a cell's larger share is a clearing (`World::clear`). A scrape with a landing place carries
-  its dead matter to the cell there (`World::carry`) and lays a heap mark (the scrape's length, width and depth,
-  pointing along the throw) where they land. A mark ages each month by the depth of rain that fell on its cell
+  the dead matter of all its cells to the cell there (`World::carry`) and lays a heap mark (the scrape's width and depth, as long
+  as the scrape but no longer than `HEAP_WIDTHS` widths, along the throw) where they land. A mark ages each month by the depth of rain that fell on its cell
   (`World::rain` as depth of the key liquid) over `edit_mark_rain_m` times its depth, and is dropped at age 1
   (`World::wear_marks`, the end of life's month); no more than `MARKS_KEPT` are kept, the most worn dropped first.
 - **The course of a flood** (`edit/course/`, `Course`): the liquid a flood brings runs over the terrain's samples in

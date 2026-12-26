@@ -87,7 +87,7 @@ impl Digging {
 impl World {
     /// The basin of liquid of the edit `e` (`Act::Basin`, the job `Fill` straight through): whether it was made.
     pub(crate) fn basin(&mut self, e: &Edit) -> bool {
-        let mut fill = Fill::new(self, *e);
+        let mut fill = Fill::new(self, e.clone());
         fill.run(self);
         fill.made()
     }

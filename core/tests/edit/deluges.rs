@@ -144,7 +144,7 @@ fn a_course_in_pieces_is_the_course_of_one_go() {
     let w = small_world();
     let e = coast_surge(&w);
     let mut one = w.clone();
-    assert_eq!(one.edit(&[e]), [true]);
+    assert_eq!(one.edit(std::slice::from_ref(&e)), [true]);
     let mut v = w.clone();
     let mut c = v.begin_course(&e).expect("a course");
     let mut whole = c.clone();
@@ -170,7 +170,7 @@ fn two_waves_of_one_course_flood_farther_and_in_pieces_as_in_one_go() {
         (w.aftermath.flood.iter().filter(|f| f.1[1] > 0.1).count(), w.aftermath.flood.iter().map(|f| f.1[1]).fold(0.0f32, f32::max))
     };
     let mut one = w.clone();
-    assert_eq!(one.edit(&[e]), [true]);
+    assert_eq!(one.edit(std::slice::from_ref(&e)), [true]);
     let (mut two, books) = (w.clone(), Books::now(&w));
     let mut c = two.begin_course(&e).expect("a course");
     c.advance(&two, 20.0);
@@ -205,7 +205,7 @@ fn a_wave_in_a_high_pond_is_limited_by_its_depth_and_does_not_fill_the_low_land(
     assert_eq!(w.edit(&[Edit { place, act: Act::Basin { radius_m: r, depth_m: deep } }]), [true]);
     w.settle();
     let wave = Edit { place, act: Act::Surge { radius_m: r, depth_m: 50.0, source: Source::Ring } };
-    let run = ashore(&w, wave).expect("a pond to rise from");
+    let run = ashore(&w, wave.clone()).expect("a pond to rise from");
     assert!(run.height <= w.cfg.edit_breaking * deep + 1e-9, "a wave {} m high in a pond {deep} m deep", run.height);
     let (s, levels) = (w.terrain_samples(), w.pond_levels());
     let floor = disc_samples(&w, place, r).into_iter().min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the pond's floor");

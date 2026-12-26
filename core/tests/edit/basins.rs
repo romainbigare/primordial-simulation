@@ -16,7 +16,7 @@ fn a_basin_that_reaches_a_pond_grows_it() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (place, r) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.3 * w.map.side);
     let act = Act::Basin { radius_m: r, depth_m: 5.0 };
-    assert_eq!(w.edit(&[Edit { place, act }]), [true]);
+    assert_eq!(w.edit(&[Edit { place, act: act.clone() }]), [true]);
     let s = w.terrain_samples();
     let centre = |s: &pcore::space::samples::Samples, p: [f64; 2]| {
         let per = (s.across / w.map.w) as f64;
@@ -30,7 +30,7 @@ fn a_basin_that_reaches_a_pond_grows_it() {
         let mut v = w.clone();
         let books = Books::now(&v);
         let at = [place[0] + apart * r / v.map.side, place[1]];
-        assert_eq!(v.edit(&[Edit { place: at, act }]), [true]);
+        assert_eq!(v.edit(&[Edit { place: at, act: act.clone() }]), [true]);
         books.assert_kept(&v, 1e-9);
         let t = v.terrain_samples();
         let grown = t.pond[centre(&t, at)];
@@ -225,7 +225,7 @@ fn a_basin_renumbers_no_pond_it_did_not_reach() {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let (place, r) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.4 * w.map.side);
     let act = Act::Basin { radius_m: r, depth_m: 5.0 };
-    assert_eq!(w.edit(&[Edit { place, act }]), [true]);
+    assert_eq!(w.edit(&[Edit { place, act: act.clone() }]), [true]);
     let after = w.terrain_samples();
     let members = |s: &pcore::space::samples::Samples, p: u32| (0..s.h.len()).filter(|&k| s.pond[k] == p).collect::<Vec<usize>>();
     // Each pond of before whose samples are those of a pond after: the same pond, at the same number.
@@ -302,7 +302,8 @@ fn an_edit_of_numbers_not_finite_is_refused() {
         Act::Heat { radius_m: 0.4 * w.map.side, joules_m2: f64::INFINITY },
         Act::Clear { share: f64::NAN, about: place },
     ];
-    let edits: Vec<Edit> = acts.iter().map(|&act| Edit { place, act }).chain([Edit { place: [f64::NAN, 1.0], act: Act::Strike }]).collect();
+    let edits: Vec<Edit> =
+        acts.into_iter().map(|act| Edit { place, act }).chain([Edit { place: [f64::NAN, 1.0], act: Act::Strike }]).collect();
     assert!(w.edit(&edits).iter().all(|&done| !done));
     w.settle();
     assert!(state(&w) == before, "the world moved");

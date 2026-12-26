@@ -148,8 +148,8 @@ impl World {
             self.read_anew();
         }
         match e.act {
-            Act::Surge { radius_m, depth_m, source } => self.begin_surge(*e, Brush { centre: e.place, radius_m }, depth_m, source),
-            Act::Rain { radius_m, depth_m } => self.begin_rain(*e, Brush { centre: e.place, radius_m }, depth_m),
+            Act::Surge { radius_m, depth_m, source } => self.begin_surge(e.clone(), Brush { centre: e.place, radius_m }, depth_m, source),
+            Act::Rain { radius_m, depth_m } => self.begin_rain(e.clone(), Brush { centre: e.place, radius_m }, depth_m),
             _ => None,
         }
     }
@@ -166,7 +166,7 @@ impl World {
     pub fn tell(&mut self, e: &Edit, done: bool) {
         self.events.push(Event {
             day: self.day(),
-            kind: EventKind::Edit(*e),
+            kind: EventKind::Edit(e.clone()),
             node: self.node_of(e) as u32,
             value: if done { 1.0 } else { 0.0 },
         });
