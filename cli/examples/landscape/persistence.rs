@@ -8,7 +8,7 @@
 //! of later wind erosion or stabilization. Relief is water-laid sediment, not wind transport.
 
 use pcore::cover::{Parts, NO_ROOT, WALLS};
-use pcore::space::samples::Samples;
+use pcore::space::{samples::Samples, terrain::SAMPLE_DEPTH};
 use pcore::World;
 use serde_json::{json, Value};
 
@@ -51,7 +51,7 @@ fn ground(w: &World, s: &Samples, i: usize) -> Value {
     let mut initial_dune = 0.0;
     let mut loose = 0.0;
     let mut laid = 0.0;
-    for leaf in w.map.leaves()[i].split(w.map.sample_depth()) {
+    for leaf in w.map.leaves()[i].split(SAMPLE_DEPTH) {
         let k = s.index(&leaf);
         let a = s.area(k);
         area += a;

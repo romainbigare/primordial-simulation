@@ -10,8 +10,6 @@ pub const USAGE: &str = "usage:
   ew run      simulate a new world, write the tape and a snapshot at the end to --out
     --seed N              world seed (1)
     --size N              cells along a side (128); of a globe, its rows from pole to pole (even)
-    --reduced             island with 250 m samples, less frequent terrain and weather updates, fewer movement and
-                          feeding steps. Changes the landscape and the course of life. Fixed for the whole run.
     --globe               a globe whose rows wrap east to west, twice as many columns as rows (not an island)
     --band S,N            an island's rows from latitude S to latitude N, degrees (40,42.3): its air the air over
                           that band, its edges open on the planet's air (laws.md 1.6); without it the edges
@@ -151,9 +149,6 @@ impl Args {
     /// (`Config::validate`).
     pub fn island(&self) -> Result<(Config, Weather), String> {
         let weather = self.weather()?;
-        if self.has("--globe") && self.has("--reduced") {
-            return Err("--reduced is only available for islands".into());
-        }
         if self.has("--globe") && weather == Weather::Continental {
             return Err("--weather continental is only available for islands, not --globe".into());
         }
@@ -324,12 +319,6 @@ mod tests {
         let globe = Args(vec!["--globe".into(), "--weather".into(), "continental".into()]);
         assert!(globe.island().unwrap_err().contains("only available for islands"));
         assert!(Args(vec!["--weather".into(), "continental".into()]).island().is_ok());
-    }
-
-    #[test]
-    fn only_islands_allow_reduced_detail() {
-        assert!(Args(vec!["--reduced".into()]).island().is_ok());
-        assert!(Args(vec!["--globe".into(), "--reduced".into()]).island().is_err());
     }
 
     #[test]

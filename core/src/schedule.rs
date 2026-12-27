@@ -7,16 +7,6 @@ use crate::{change, check, contract, flow, life, soil, world::World};
 /// solved once and taken as linear in its air (`flow::air`), so a longer step smooths the seasons. The long-step test
 /// anchors it (`the_long_step_keeps_the_climate`: these steps against 1-day steps, the land within 0.3 K).
 pub const AIR_STEP_DAYS: u32 = 15;
-
-/// Reduced islands couple ground and air once per month.
-fn air_step(w: &World) -> u32 {
-    if w.map.is_reduced() {
-        w.cfg.days_per_month
-    } else {
-        AIR_STEP_DAYS
-    }
-}
-
 /// Heat conducted sideways and creep run once in this many months, for all that time: on
 /// cells of kilometres both are slow, far below the limit of an explicit step.
 const CREEP_MONTHS: u64 = 12;
@@ -145,7 +135,7 @@ pub fn step(w: &mut World) {
 
 /// `step`, calling `mark(world, pass)` after each pass, e.g. to time them.
 pub fn step_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Pass)) {
-    run_for(w, w.cfg.calendar().month, air_step(w), mark);
+    run_for(w, w.cfg.calendar().month, AIR_STEP_DAYS, mark);
 }
 
 /// `step` with the air in steps of `air_days` days (a whole number of them in a month): the control run the long step
@@ -163,7 +153,7 @@ pub fn day_with_month_at_start(w: &mut World) {
 
 /// `day_with_month_at_start`, calling `mark(world, pass)` after each pass.
 pub fn day_with_month_at_start_marked(w: &mut World, mark: &mut dyn FnMut(&mut World, Pass)) {
-    run_for(w, w.cfg.calendar().day, air_step(w), mark);
+    run_for(w, w.cfg.calendar().day, AIR_STEP_DAYS, mark);
 }
 
 /// Run `span` seconds from the world's time: the month's job (`Month`) straight through at each month's start on the
@@ -199,7 +189,7 @@ pub struct Month {
 impl Month {
     /// The job of the month that starts at the world's time now (a month's start).
     pub fn new(w: &mut World) -> Month {
-        Month::of(w, air_step(w), w.time + w.cfg.calendar().month)
+        Month::of(w, AIR_STEP_DAYS, w.time + w.cfg.calendar().month)
     }
 
     /// The job of the month that starts at the world's time now, its air in steps of `air_days` days, its last stage

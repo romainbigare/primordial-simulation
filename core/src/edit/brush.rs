@@ -1,6 +1,7 @@
 //! A round brush over the map (handover.md 11): the terrain's samples it covers, the finest the ground is held at
-//! (`Square::sample_depth`), and the cells under it.
+//! (`SAMPLE_DEPTH`), and the cells under it.
 
+use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,8 +51,8 @@ impl World {
     /// sample spans that sample).
     pub(super) fn spanned(&self, b: Brush, across: usize) -> Vec<(usize, f64)> {
         let map = &self.map;
-        let per = (1u64 << map.sample_depth().saturating_sub(map.square_depth())) as f64;
-        let r = b.radius_m / map.sample_m();
+        let per = (1u64 << SAMPLE_DEPTH.saturating_sub(map.square_depth())) as f64;
+        let r = b.radius_m / map.length(SAMPLE_DEPTH);
         let [cx, cy] = b.centre.map(|v| v * per);
         let span = |c: f64, n: usize| {
             let most = n * per as usize;
@@ -85,7 +86,7 @@ impl World {
 
     /// The centre of the terrain's sample `k` (of samples `across` a row), in squares from the map's north-west corner.
     pub(super) fn sample_place(&self, k: usize, across: usize) -> [f64; 2] {
-        let per = (1u64 << self.map.sample_depth().saturating_sub(self.map.square_depth())) as f64;
+        let per = (1u64 << SAMPLE_DEPTH.saturating_sub(self.map.square_depth())) as f64;
         [((k % across) as f64 + 0.5) / per, ((k / across) as f64 + 0.5) / per]
     }
 
@@ -110,7 +111,7 @@ impl World {
     /// of one.
     pub fn under(&self, brushes: &[Brush]) -> Vec<Under> {
         let map = &self.map;
-        let per = (1u64 << map.sample_depth().saturating_sub(map.square_depth())) as f64;
+        let per = (1u64 << SAMPLE_DEPTH.saturating_sub(map.square_depth())) as f64;
         let across = self.terrain_samples().across;
         // Of each cell: the samples covered, and the place of the one nearest a centre with its distance.
         let mut cells: BTreeMap<usize, (BTreeSet<usize>, f64, [f64; 2])> = BTreeMap::new();

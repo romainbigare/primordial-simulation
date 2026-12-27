@@ -10,7 +10,7 @@ import type { Box } from './gpu';
  * `MUD_PLUME_DAYS` before its load is mixed down and settled (a river's plume is a fresh layer a metre or so thick over
  * the body's water, its mud settling out within hours to days; from memory): the load falls by e over the radius of the
  * area the river fills in that time, no more than `MUD_PLUME_MOST_M`, out to where it falls to `MUD_CLEAR_G` g/m³; a
- * plume narrower than a sample is drawn as its mean over the sample. So a river's plume is as wide as its
+ * plume narrower than a sample (125 m) is drawn as its mean over the sample. So a river's plume is as wide as its
  * discharge makes it, and it shows the farther the more load it brings. */
 const MUD_Q_LEAST = 0.01, MUD_PLUME_MOST_G = 2e4, MUD_PLUME_DEEP_M = 1, MUD_PLUME_DAYS = 1, MUD_PLUME_MOST_M = 8000, MUD_CLEAR_G = 1;
 

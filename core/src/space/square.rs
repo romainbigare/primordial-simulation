@@ -25,35 +25,16 @@ pub struct Square {
     pub wrap: bool,
     pub scale: usize,
     leaves: Vec<Leaf>,
-    reduced: bool,
 }
 
 impl Square {
     /// A map whose cells are its squares.
     pub fn new(w: usize, h: usize, side: f64, wrap: bool, scale: usize) -> Square {
         assert!(scale.is_power_of_two() && scale as u64 <= BLOCK, "an air block is a power of 2 squares a side, at most {BLOCK}");
-        let map = Square { w, h, side, wrap, scale, leaves: Vec::new(), reduced: false };
+        let map = Square { w, h, side, wrap, scale, leaves: Vec::new() };
         assert!(map.extent().0.max(map.extent().1) < EXTENT_MOST, "a map is less than {EXTENT_MOST} leaves of the most depth a side");
         let depth = map.square_depth();
         map.by_blocks(|_, _| depth)
-    }
-    /// Select samples twice as wide as the standard samples.
-    pub fn reduced(mut self) -> Square {
-        assert!(self.leaves.iter().all(|l| l.depth < super::terrain::SAMPLE_DEPTH), "cells are no finer than the reduced samples");
-        self.reduced = true;
-        self
-    }
-    /// The depth of the terrain samples below an air block.
-    pub fn sample_depth(&self) -> u8 {
-        super::terrain::SAMPLE_DEPTH - u8::from(self.reduced)
-    }
-    /// North to south length of a terrain sample, m.
-    pub fn sample_m(&self) -> f64 {
-        self.length(self.sample_depth())
-    }
-    /// Whether this map uses the reduced terrain sampling resolution.
-    pub fn is_reduced(&self) -> bool {
-        self.reduced
     }
     /// The map with the cells of each air block of one depth, `depth(column, row)` of the block; each must lie inside
     /// the map (a block at the south or east edge of fewer squares is no coarser than it).

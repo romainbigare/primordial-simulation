@@ -1,6 +1,6 @@
 //! Snapshot measurements of coarse loose ground and connected exposed-land opportunities.
 use super::{components, ecology};
-use pcore::World;
+use pcore::{space::terrain::SAMPLE_DEPTH, World};
 use serde_json::{json, Value};
 
 /// Survey thresholds, not physical transport thresholds.
@@ -19,7 +19,7 @@ pub fn survey(w: &World) -> Value {
     let sites = ecology::survey(w)["sites"].as_array().unwrap().clone();
     let mut owner = vec![usize::MAX; s.h.len()];
     for (i, leaf) in w.map.leaves().iter().enumerate() {
-        for f in leaf.split(w.map.sample_depth()) {
+        for f in leaf.split(SAMPLE_DEPTH) {
             owner[s.index(&f)] = i;
         }
     }
@@ -138,7 +138,7 @@ pub fn wind_run(w: &mut World, plan: &worldgen::schedule::Schedule, cell: usize,
     let mut speeds = Vec::new();
     for _ in 0..months {
         let samples = w.terrain_samples();
-        let indices: Vec<_> = w.map.leaves()[cell].split(w.map.sample_depth()).map(|f| samples.index(&f)).collect();
+        let indices: Vec<_> = w.map.leaves()[cell].split(SAMPLE_DEPTH).map(|f| samples.index(&f)).collect();
         let before: Vec<_> = indices.iter().map(|&k| w.relief.wind.get(k).copied().unwrap_or(0.0)).collect();
         let _ = plan.place(w);
         pcore::step(w);

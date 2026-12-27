@@ -60,10 +60,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let found = contract::liquid(w, d, i);
     let eaters = take::eaters(&bodies, (&reach.share, &reach.kill), &most);
     let forage = reach.forage();
-    // Feeding decisions per month at reduced detail, one per ten days.
-    const REDUCED_SUBSTEPS: usize = 3;
-    let steps = if w.map.is_reduced() { REDUCED_SUBSTEPS } else { take::SUBSTEPS };
-    let mut table = take::Table::new(eaters, &forage, area, steps);
+    let mut table = take::Table::new(eaters, &forage, area);
     let at_full = table.solve(days, &[1.0; GROUPS]);
     let mut plan = liquids(w, p, (i, &bodies), &layers, &found, &at_full);
     let (holding, hops) = hops_of(w, (i, d.at(i)), &bodies, &mm, scratch);

@@ -41,12 +41,7 @@ high plateau north of the main ridge. Highlands is the default. Choose Drawn, On
 
 Try Dunes with Subtropical climate and Continental weather at
 `?seed=5&size=24&shape=dunes&band=18,35&weather=continental`. Dunes are fossil deposits and can green up in other climates;
-their appearance varies with the seed. Include the seed, size, shape, band, weather and detail setting when sharing a world.
-
-For a faster new island, select **Reduced detail** in the World panel, use `?reduced=1` or add `--reduced` to `ew run`.
-The setting stays with the save. It doubles terrain sample spacing to 250 m and uses longer weather, movement and
-feeding steps. Even with the same seed, rivers, climate and species survival can change substantially.
-See [Island detail](docs/laws.md) for the trade-offs.
+their appearance varies with the seed. Include the seed, size, shape, band and weather when sharing a world.
 
 ## The docs
 

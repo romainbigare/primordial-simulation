@@ -6,7 +6,7 @@
 //! group is at least 5 m; it includes younger groups in those slots, not just tall leaves.
 
 use pcore::cover::Parts;
-use pcore::space::network::NONE;
+use pcore::space::{network::NONE, terrain::SAMPLE_DEPTH};
 use pcore::World;
 use serde_json::{json, Value};
 
@@ -62,7 +62,7 @@ fn channels(w: &World) -> Vec<Option<Value>> {
         .iter()
         .map(|leaf| {
             let best = leaf
-                .split(w.map.sample_depth())
+                .split(SAMPLE_DEPTH)
                 .map(|l| samples.index(&l))
                 .filter(|&k| samples.to[k] != NONE && w.discharge.get(k).copied().unwrap_or(0.0) > 0.0)
                 .max_by(|&a, &b| w.discharge[a].total_cmp(&w.discharge[b]));

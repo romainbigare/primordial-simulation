@@ -25,8 +25,6 @@ use crate::{math::mean_passed, store::Class, units::DAY, World, AIR};
 const GLOW_WORK: usize = 480;
 /// Instructions of the clouds over a place of the nodes' rain (`Seen::clouded`, `par::pays`).
 const CLOUD_WORK: usize = 60;
-/// Number of days per weather solve in the reduced profile.
-const REDUCED_DAYS: usize = 2;
 
 /// What the air level does over a step: per node its mean temperature, K, and the heat it sends to space, J; per gas
 /// of the air and node (`[gi * na + j]`) its mean amount, mol; per active gas and node what rains, mol, the fusion
@@ -75,9 +73,7 @@ pub(super) fn run(
     let (air, ng, nx) = (w.mesh.level(AIR), s.state.gas.len(), act.len());
     let na = air.n();
     let days = (dt / DAY).ceil().max(1.0);
-    let day = dt / days;
-    let stride = if w.map.is_reduced() { REDUCED_DAYS } else { 1 };
-    let dd = day * stride.min(days as usize) as f64;
+    let dd = dt / days;
     let Built { blocks, block, links, border, a, b, lines, .. } = s.geometry.get();
     let push = pushes(&w.cfg, Stretch::of(w), ends, air, (links, cell));
     let one = Together::of(s, ground, (blocks, block), nx);
@@ -120,22 +116,18 @@ pub(super) fn run(
     let rains: Vec<bool> = act.iter().map(|ac| ac.cond).collect();
     let mut adjusted = None;
     let plain_wind = matches!(winds, Winds::Plain(_)).then(|| through(w, ends, links, border, blocks, &push));
-    for d in (0..days as usize).step_by(stride) {
-        let count = stride.min(days as usize - d);
-        let duration = day * count as f64;
-        for _ in 0..count {
-            if s.air_observation.is_some() {
-                out.observed_weather.push(match &winds {
-                    Winds::Drawn(drawn) => drawn.1.wind(d),
-                    Winds::Plain(_) => [0.0; 2],
-                });
-            }
-            if s.chained && !w.map.wrap {
-                out.gusts.push(match &winds {
-                    Winds::Drawn(drawn) => air.centre().iter().map(|&at| drawn.1.surface(at, d)).collect(),
-                    Winds::Plain(_) => vec![[0.0; 2]; na],
-                });
-            }
+    for d in 0..days as usize {
+        if s.air_observation.is_some() {
+            out.observed_weather.push(match &winds {
+                Winds::Drawn(drawn) => drawn.1.wind(d),
+                Winds::Plain(_) => [0.0; 2],
+            });
+        }
+        if s.chained && !w.map.wrap {
+            out.gusts.push(match &winds {
+                Winds::Drawn(drawn) => air.centre().iter().map(|&at| drawn.1.surface(at, d)).collect(),
+                Winds::Plain(_) => vec![[0.0; 2]; na],
+            });
         }
         let drawn_push = match &winds {
             Winds::Plain(_) => None,
@@ -145,9 +137,7 @@ pub(super) fn run(
         let drawn_wind = drawn_push.as_ref().map(|today| through(w, ends, links, border, blocks, today));
         let moving = drawn_wind.as_ref().or(plain_wind.as_ref()).expect("a day's wind");
         if s.air_observation.is_some() {
-            for _ in 0..count {
-                out.observed_lift_wind.push(moving.clone());
-            }
+            out.observed_lift_wind.push(moving.clone());
         }
         let changed = moving.iter().any(|v| v[0] != 0.0 || v[1] != 0.0);
         let wet = if changed {
@@ -158,22 +148,17 @@ pub(super) fn run(
         } else {
             ground.wet()
         };
-        exchange(w, s, (act, ground), (blocks, &one, wet), (&mut x, &mut e), (duration, dt), (&mut out, &mut working, &mut soaks));
+        exchange(w, s, (act, ground), (blocks, &one, wet), (&mut x, &mut e), (dd, dt), (&mut out, &mut working, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
-        // A shorter final interval needs its own implicit transport even in still weather.
-        let computed;
-        let imp = match &winds {
-            Winds::Plain(imp) if count == stride.min(days as usize) => imp,
-            _ => {
-                computed = Implicit::of(s, (today, border, lines), (&out.moved.a, &out.moved.b), &wind_start, duration);
-                &computed
+        match &winds {
+            Winds::Plain(imp) => wind(w, s, (today, border, lines, imp), (&mut x, &mut e), dd, &mut out.moved),
+            Winds::Drawn(drawn) => {
+                let imp = Implicit::of(s, (today, border, lines), (&out.moved.a, &out.moved.b), &wind_start, dd);
+                wind(w, s, (today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
+                out.edges.weather(w, s, (ends, cell), |xy| drawn.1.shift(xy, d));
             }
-        };
-        wind(w, s, (today, border, lines, imp), (&mut x, &mut e), duration, &mut out.moved);
-        if let Winds::Drawn(drawn) = &winds {
-            out.edges.weather(w, s, (ends, cell), |xy| drawn.1.shift(xy, d));
         }
-        out.edges.day(s, (&mut x, &mut e), (duration, w.cfg.gravity));
+        out.edges.day(s, (&mut x, &mut e), (dd, w.cfg.gravity));
     }
     out
 }

@@ -1,7 +1,7 @@
 //! Inspect recorded splits against the actual terrain graph, not inferred visual branches.
 use std::collections::{BTreeMap, HashSet};
 
-use pcore::space::{network::NONE, samples::Samples};
+use pcore::space::{network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
 use pcore::World;
 use serde_json::{json, Value};
 
@@ -82,7 +82,7 @@ fn report(w: &World) -> Value {
     let s = w.terrain_samples();
     let mut cells = vec![usize::MAX; s.h.len()];
     for (i, leaf) in w.map.leaves().iter().enumerate() {
-        for sample in leaf.split(w.map.sample_depth()) {
+        for sample in leaf.split(SAMPLE_DEPTH) {
             cells[s.index(&sample)] = i;
         }
     }

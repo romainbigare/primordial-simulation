@@ -16,6 +16,7 @@
 
 use super::course::{rung, Course, Risen, RUNGS, WET_LEAST_M};
 use crate::fauna::{gallop, height, kept_work, length, swim, Dead, GROUPS, NF};
+use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
@@ -99,7 +100,7 @@ impl World {
     fn drowned_at(&self, c: &Course, (risen, cells): (&[Risen], &[usize]), (r, pace): (usize, f64)) -> BTreeMap<usize, f64> {
         let (ph, g) = (&self.cfg.phys, self.cfg.gravity);
         let len = rung(r) / ph.stand_lengths;
-        let latest = latest(c, risen, r, pace * gallop(ph, g, len), self.map.sample_m());
+        let latest = latest(c, risen, r, pace * gallop(ph, g, len), self.map.length(SAMPLE_DEPTH));
         let swims = swim(g, len);
         // (Of each cell the land the liquid stood deeper on than they stand, and of that where they drowned, m².)
         let mut by: BTreeMap<usize, [f64; 2]> = BTreeMap::new();

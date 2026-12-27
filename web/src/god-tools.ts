@@ -26,7 +26,7 @@ const WAVE_MS = 2600;
 /** The least radius of a tsunami, m: a wave narrower than the land it hits is no wave. */
 const WAVE_LEAST_M = 1000;
 /** The least radius of the Meteor shower's brush, m: its craters are some 0.6 of it across each way (meteor.ts), and a
- * crater narrower than a few of the terrain's samples shows as a dent, not a bowl. */
+ * crater narrower than a few of the terrain's samples (125 m apart) shows as a dent, not a bowl. */
 const METEOR_LEAST_M = 600;
 /** How hard the Flood tool rains at the brush's centre while held: the depth of liquid it keeps for the deluge each second,
  * m (the core's `Act::Rain`, which lets it fall when the stroke ends), with the names of the three rains; the second the
@@ -34,7 +34,7 @@ const METEOR_LEAST_M = 600;
  * and more swells the channels to burst. A cloudburst gives some 100 mm in an hour. */
 const RAIN_HOLD_S = 4;
 const RAIN_RATES: [string, number][] = [['Heavy', 0.5 / RAIN_HOLD_S], ['Violent', 1 / RAIN_HOLD_S], ['Deluge', 2 / RAIN_HOLD_S]];
-/** The least radius of the Flood tool's brush, m: a storm cell narrower than the land's samples is no storm. */
+/** The least radius of the Flood tool's brush, m: a storm cell narrower than the land's samples (125 m) is no storm. */
 const RAIN_LEAST_M = 600;
 /** The Flood tool's hold at least this long, s, rains the least that floods the low ground (a tap shows a storm that passes). */
 const RAIN_TAP_S = 1.5;
@@ -44,8 +44,8 @@ const SOLE_LENGTHS: [string, number][] = [['Small', 12], ['Big', 30], ['Huge', 8
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
 const LAKE_DEPTHS: [string, number][] = [['Shallow', 2], ['Middle', 5], ['Deep', 15]];
-/** The least radius of a lake, m: the basin is dug on samples spaced 125 m or 250 m apart.
- * A smaller basin can look square, especially at reduced detail. */
+/** The least radius of a lake, m: it is dug on the terrain's samples, 125 m apart (core/src/space/terrain.rs
+ * `SAMPLE_DEPTH`), so a smaller one is a few samples, drawn as a rounded square, not a disc. */
 const LAKE_LEAST_M = 300;
 /** How fast Raise and Lower move the ground at the brush's centre while it is held still, m/s for each m of the brush's
  * radius (the owner's choice: 250 m/s at a radius of 300 m, so a second's hold makes a hill of 250 m there, and a brush

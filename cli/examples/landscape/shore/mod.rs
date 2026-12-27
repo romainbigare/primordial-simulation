@@ -3,7 +3,7 @@ mod segments;
 
 use super::components::neighbours;
 use pcore::{
-    space::{network::NONE, samples::Samples},
+    space::{network::NONE, samples::Samples, terrain::SAMPLE_DEPTH},
     World,
 };
 use serde_json::{json, Value};
@@ -180,7 +180,7 @@ pub fn survey(w: &World) -> Value {
     let depth = beach_distance(&s, &beach, &coast);
     let mut cells = vec![usize::MAX; heights.len()];
     for (i, leaf) in w.map.leaves().iter().enumerate() {
-        for f in leaf.split(w.map.sample_depth()) {
+        for f in leaf.split(SAMPLE_DEPTH) {
             cells[s.index(&f)] = i;
         }
     }

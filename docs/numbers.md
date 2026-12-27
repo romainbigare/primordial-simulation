@@ -19,10 +19,6 @@ Config, Speed settings or Physics, or a row there names no field.
   - **setting:** a choice of what world to make, as its seed and size are.
   - **switch:** an experiment's on/off (none today). **container:** a field that holds other rows.
 
-The tables give standard detail. The reduced island setting doubles `build_years` and the sample spacing, couples
-air to ground monthly, and uses two-day weather intervals, two moisture parts, two movement hops and three feeding
-steps per month. See [Island detail](laws.md) for the numerical approximations and their effects.
-
 A search over worlds may vary only tuned and anchored numbers, within their anchors (about a factor of 3 each way unless
 the row says more), never the physical ones. The budget for tuned numbers is in handover 14.3; the count is at the end.
 

@@ -63,8 +63,8 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
   and a channel can cut through to other layers. The uplift and cap fade toward the low ground and blend
   across blocks before wear. The worn ground sets the actual basin, spill and path. Only the running
   liquid supply determines how much a basin holds and whether it spills.
-- **The samples** are leaves at the map’s sample depth (125 m on a standard island, 250 m at reduced detail),
-  worn as described below and found from the seed when first read (`space::samples`), not saved.
+- **The samples** are the leaves of `SAMPLE_DEPTH` (125 m on the island), worn (below), found from the seed when first
+  read (`space::samples`), not saved.
 
 **The wear at the world's start** (`space::wear`, in a fixed serial order in 64-bit numbers, so a seed gives one
 ground on every machine). The sea stands at `LOW_STAND_M` (Fairbanks 1989). Land rises from it to the noise's height
@@ -164,25 +164,6 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
   ground has no steps or kinks; the wear's grids scale the lean down where it would make a new pit or peak (Barth and
   Jespersen 1989). Nothing random is laid on it. A shell finds the leaf at a point by `Tree::cell_at`.
 
-**Island detail** is fixed when the island is made (`Square::is_reduced`) and saved with its map.
-The page offers **Reduced detail** and the command line accepts `ew run --reduced`. Standard detail is the default.
-Both use the same square width, calendar, monthly runoff and material and energy accounts. The table gives the
-step sizes used below. The reduced setting changes the landscape and can change which kinds survive.
-
-| Calculation | Standard | Reduced | Effect of reduced detail |
-|---|---:|---:|---|
-| Terrain samples per 2 km square | 16 × 16 | 8 × 8 | Narrow streams, outlets and wetlands can move or disappear. Edits use the same coarser ground. |
-| Scheduled terrain build | 10 years | 20 years | Deposits and erosion redirect channels later. Edits can still trigger a build. |
-| Air exchange with the ground and sink into the bed | 15 days | 1 month | A single surface response can smooth seasonal peaks. |
-| Weather, rain and wind | 1 day | 2 days | Each interval uses its first day's wind throughout. Short storms can be missed or prolonged. |
-| Moisture parts per place | 4 | 2 | Rain begins in larger increments near saturation. |
-| Movement hops per month | 4 | 2 | Each hop spreads farther for the same nominal monthly spread. A member can cross at most two borders. |
-| Feeding steps per month | 6 | 3 | Foragers respond less often to depletion, which can change competition and survival. |
-
-The final weather interval takes only the time left in the air step. Means are weighted by duration. Each day in
-a wind history records the wind applied that day, including repeated days. The counts for movement and feeding in
-section 3 refer to the selected detail. Accuracy comparisons for standard step lengths apply only at standard detail.
-
 **One step** (`schedule::step`, a month; time in whole seconds) is a fixed list of passes (`schedule.rs` `fn month`),
 each for the whole month:
 
@@ -190,7 +171,7 @@ each for the whole month:
    state built in full and each cell's place from it); what stands on each cell (`contract::stands`); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
-3. Flow (`flow::chain` books its parts as one): the air in two steps a month (one at reduced detail), each at
+3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
    its own time in the month and each followed by the sink into the bed's store; the liquid; heat sideways and creep
    every 12 months (`CREEP_MONTHS`); the recheck of slow ground every 3 months (`flow::refresh`, `REFRESH_MONTHS`).
 4. The month of life (`life::month`): where the soil's liquid saturates each cell's land (`contract::wet_grounds`);
@@ -849,7 +830,7 @@ as a slow diffusion, `creep` × softness 1 / (hardness + `hard_min`) × volume �
 by its width (none across a corner), at most what levels the two surfaces.
 
 ### 1.4 The air's step, the sun and the cover's share
-`flow::air::step` (`flow/air/step.rs`), every `AIR_STEP_DAYS` or monthly at reduced detail. Before it the heat the cover does not claim goes back to
+`flow::air::step` (`flow/air/step.rs`), every `AIR_STEP_DAYS`. Before it the heat the cover does not claim goes back to
 the ground (`cover::release`). Then:
 
 1. The gas of the aside nodes comes up into their air nodes (`book::up_from_bodies`), with its lift.
@@ -972,7 +953,7 @@ balance, taking the heat it held at the node's temperature:
 - Its moisture spreads evenly over a width of 1 − `moist_min` of saturation, and its saturated part holds no more than
   saturates it. So the cloud's share at the node's ratio r to saturation is b = 1 − √((1 − r) / (1 − `moist_min`)),
   none below `moist_min`, all at 1 (`seen::saturated`; Sundqvist et al. 1989; Tompkins 2005; Quaas 2012). The air over
-  each place has four equal parts (two at reduced detail) that saturate one after another (`seen::parts`), against what saturates
+  each place is `seen::MOIST_PARTS` equal parts that saturate one after another (`seen::parts`), against what saturates
   the air touching that place (colder higher up).
 - Each saturated part rains out in `rain_time` what the node holds over the ratio it saturates at; only the saturated
   share condenses, so the node's mean stays under saturation. Evaporation reads the node's mean vapour.
@@ -1163,8 +1144,8 @@ An explicit step is safe while `dt Σ g / cap` of each node stays within 1/2 (no
 | Erosion and carrying (`carry`, `wear`) | month | the bed lowers `carry` ρ g Q per m of drop a step: at the largest rivers, under half the drop to the next cell | metres |
 | Runoff (`flow::runoff`) | month | one pass down the samples' ways: liquid crosses the map in one step | any size |
 | The bodies' levelling (`runoff`, `basin`) | month | one level, found exactly | any size |
-| The air's exchange with a cell (`air::cells`) | 15 days or a month | implicit in the cell; the air's days run on the blocks | any size |
-| Eddies and overturning (`wind`) | 1 or 2 days | implicit along lines (`solve::line`) | any size |
+| The air's exchange with a cell (`air::cells`) | 15 days | implicit in the cell; the air's days run on the blocks | any size |
+| Eddies and overturning (`wind`) | day | implicit along lines (`solve::line`) | any size |
 
 The drain to the channels inside a cell (`hill`), the sink into the store and what comes up are exact for any step in
 the cell itself. The cells as built are kilometres wide (hundreds of km on a globe), far above every limit of the table,

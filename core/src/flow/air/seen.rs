@@ -2,10 +2,8 @@
 //! saturate one after another as it moistens (`saturated`), what each would hold over its own saturation, and where
 //! what the node rains lands (`Seen::landing`).
 
-/// The standard number of equal moisture parts over a place.
+/// The parts of a node's air over a place (`parts`), each an equal share of it.
 pub(super) const MOIST_PARTS: usize = 4;
-/// The reduced profile number of equal moisture parts over a place.
-pub(super) const REDUCED_MOIST_PARTS: usize = 2;
 
 /// The share of a body of air that is saturated, the cloud's share of its sky, where its mean amount is the ratio `r`
 /// of what saturates it and its moistest air saturates at the ratio `r0` (Sundqvist et al. 1989): none below `r0`, all
@@ -21,10 +19,10 @@ pub(super) fn saturated(r: f64, r0: f64) -> f64 {
     }
 }
 
-/// The ratios to a place's saturation at which each of the `count` parts of the node's air over it saturates,
+/// The ratios to a place's saturation at which each of the `MOIST_PARTS` parts of the node's air over it saturates,
 /// moistest first: `saturated` turned around at the middle of each part's share, 1 − (1 − `r0`)(1 − (k + ½) / parts)².
-pub(super) fn parts(r0: f64, count: usize) -> Vec<f64> {
-    (0..count).map(|k| 1.0 - (1.0 - r0) * (1.0 - (k as f64 + 0.5) / count as f64).powi(2)).collect()
+pub(super) fn parts(r0: f64) -> [f64; MOIST_PARTS] {
+    std::array::from_fn(|k| 1.0 - (1.0 - r0) * (1.0 - (k as f64 + 0.5) / MOIST_PARTS as f64).powi(2))
 }
 
 /// One node's entries (`rain::Wet`): the places that see it, then the places only its drifting rain reaches (`cell`);
@@ -139,7 +137,7 @@ fn thresholds(by: &[f64], share: &[f64], parts: &[f64], order: &mut Vec<(f64, f6
 
 #[cfg(test)]
 mod tests {
-    use super::{parts, saturated, Seen, MOIST_PARTS, REDUCED_MOIST_PARTS};
+    use super::{parts, saturated, Seen, MOIST_PARTS};
 
     /// Reused daily buffers give the same ratios, sorted thresholds and landing as a fresh table.
     #[test]
@@ -226,11 +224,9 @@ mod tests {
         assert_eq!((saturated(0.5, r0), saturated(r0, r0), saturated(1.0, r0), saturated(1.3, r0)), (0.0, 0.0, 1.0, 1.0));
         let b: Vec<f64> = (1..30).map(|i| saturated(r0 + (1.0 - r0) * i as f64 / 30.0, r0)).collect();
         assert!(b.windows(2).all(|p| p[1] > p[0]) && b[0] > 0.0 && b[28] < 1.0, "{b:?}");
-        for count in [MOIST_PARTS, REDUCED_MOIST_PARTS] {
-            for (k, &uk) in parts(r0, count).iter().enumerate() {
-                let midpoint = (k as f64 + 0.5) / count as f64;
-                assert!(r0 < uk && uk < 1.0 && (saturated(uk, r0) - midpoint).abs() < 1e-12, "part {k} at {uk}");
-            }
+        let u = parts(r0);
+        for (k, &uk) in u.iter().enumerate() {
+            assert!(r0 < uk && uk < 1.0 && (saturated(uk, r0) - (k as f64 + 0.5) / MOIST_PARTS as f64).abs() < 1e-12, "part {k} at {uk}");
         }
     }
 }

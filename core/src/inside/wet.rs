@@ -3,6 +3,7 @@
 //! `deficit_at`) and reaches the surface of those where the most gathers. It moves no liquid. A law reads the share of its land saturated and the liquid of the drier rest (`wet_ground`).
 
 use super::{deficit_at, soil_level, Means};
+use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use std::sync::Arc;
 
@@ -53,7 +54,7 @@ pub(crate) fn sort_samples(w: &mut World) {
     }
     let leaves = w.map.leaves();
     let sort = |i: usize| {
-        let mut high: Vec<u32> = leaves[i].split(w.map.sample_depth()).map(|f| s.index(&f) as u32).collect();
+        let mut high: Vec<u32> = leaves[i].split(SAMPLE_DEPTH).map(|f| s.index(&f) as u32).collect();
         high.sort_by(|&a, &b| s.h[b as usize].total_cmp(&s.h[a as usize]));
         let mut wettest: Vec<u32> = (0..high.len() as u32).collect();
         wettest.sort_by(|&a, &b| s.twi[high[a as usize] as usize].total_cmp(&s.twi[high[b as usize] as usize]));
@@ -63,8 +64,7 @@ pub(crate) fn sort_samples(w: &mut World) {
     let sorted = match kept {
         Some((of, mut by)) => {
             let same = |k: usize| s.h[k].to_bits() == of.h[k].to_bits() && s.twi[k].to_bits() == of.twi[k].to_bits();
-            let moved: Vec<usize> =
-                (0..leaves.len()).filter(|&i| !leaves[i].split(w.map.sample_depth()).all(|f| same(s.index(&f)))).collect();
+            let moved: Vec<usize> = (0..leaves.len()).filter(|&i| !leaves[i].split(SAMPLE_DEPTH).all(|f| same(s.index(&f)))).collect();
             let again = crate::par::map_n(moved.len(), crate::par::UNCOUNTED, |q| sort(moved[q]));
             moved.into_iter().zip(again).for_each(|(i, x)| by[i] = x);
             by
@@ -201,5 +201,5 @@ fn share_of(w: &World, s: &crate::space::samples::Samples, per_m3: Option<f64>, 
         return 0.0;
     }
     let channel = per_m3.map_or_else(crate::flow::Channel::default, |p| w.cfg.phys.channel(w.discharge[k] as f64 / p));
-    (channel.width / w.map.sample_m()).min(1.0)
+    (channel.width / w.map.length(SAMPLE_DEPTH)).min(1.0)
 }

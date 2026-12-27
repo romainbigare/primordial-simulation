@@ -377,7 +377,7 @@ pub(super) fn wet(w: &World, s: &Scratch, (act, wind): (&[Active], &[[f64; 2]]),
     // The cells that see each node, in the order of the cells: their entries `at[q]..at[q + 1]` (cell, corner); a
     // patch's at its first.
     let (at, by, rains) = (&s.corners.by_at, &s.corners.by, act.iter().map(|ac| ac.cond).collect::<Vec<bool>>());
-    let parts = parts(w.cfg.moist_min, if w.map.is_reduced() { super::seen::REDUCED_MOIST_PARTS } else { super::seen::MOIST_PARTS });
+    let parts = parts(w.cfg.moist_min);
     let own: Vec<(Vec<u32>, Vec<f64>)> = crate::par::map_n(na, crate::par::UNCOUNTED, |q| {
         let (mut place, mut share, mut first) = (Vec::new(), Vec::new(), Vec::<(u32, usize)>::new());
         for &(i, c) in &by[at[q]..at[q + 1]] {

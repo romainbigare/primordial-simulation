@@ -11,6 +11,7 @@ pub(super) use crowding::thin;
 use super::grow::Books;
 use super::{Cover, NP};
 use crate::life::kin;
+use crate::space::terrain::SAMPLE_DEPTH;
 use crate::Physics;
 use std::f64::consts::FRAC_PI_4;
 
@@ -125,7 +126,7 @@ pub fn loose_bins(w: &crate::World) -> Vec<[f32; BINS]> {
     // Each cell's samples once: their area in all, and in each bin.
     crate::par::map_n(w.mesh.cells().n(), crate::par::UNCOUNTED, |i| {
         let (mut all, mut by) = (0.0, [0.0; BINS]);
-        for k in w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)) {
+        for k in w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| s.index(&f)) {
             let b = bin(s.loose[k]);
             (all, by[b]) = (all + s.area(k), by[b] + s.area(k));
         }

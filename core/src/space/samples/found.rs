@@ -32,7 +32,6 @@ pub(super) struct Ground {
 /// doc).
 pub(super) struct Found {
     seed: u64,
-    depth: u8,
     grid: Grid,
     rows: Vec<f64>,
     h: Vec<f64>,
@@ -71,14 +70,14 @@ struct Ways {
 impl Found {
     /// The ways of the samples (the type's doc), none of them found yet.
     pub(super) fn new(
-        (seed, depth): (u64, u8),
+        seed: u64,
         (grid, rows): (Grid, Vec<f64>),
         (h, open, graded): (Vec<f64>, Vec<bool>, bool),
         (ground, was): (Ground, Option<Arc<Samples>>),
         (draw, channel): (Arc<Vec<f64>>, [f64; 2]),
     ) -> Found {
         let flood = Flooding::new(&h, &open, &starts(&grid, &open, false));
-        Found { seed, depth, grid, rows, h, open, draw, graded, ground, was, channel, part: Some(FoundPart::Flood(flood)), at: 0 }
+        Found { seed, grid, rows, h, open, draw, graded, ground, was, channel, part: Some(FoundPart::Flood(flood)), at: 0 }
     }
 
     /// The stages of the ways of `n` samples.
@@ -94,7 +93,6 @@ impl Found {
         let (across, down) = (self.grid.across, self.grid.down);
         Samples {
             seed: self.seed,
-            depth: self.depth,
             across,
             down,
             h: self.h,

@@ -134,11 +134,11 @@ fn reached(w: &World) -> Vec<bool> {
     let cells = w.mesh.cells();
     let widest = |i: usize| {
         let f = &w.life.cells[i].fauna;
-        f.held().filter(|&x| hop::wanders(w, i, &f.genes[x])).map(|x| hop::spreading(w, &f.genes[x])).fold(0.0, f64::max)
+        f.held().filter(|&x| hop::wanders(w, i, &f.genes[x])).map(|x| hop::spreading(&f.genes[x])).fold(0.0, f64::max)
     };
     let mut at: Vec<f64> = (0..cells.n()).map(widest).collect();
     let mut now = vec![0.0; cells.n()];
-    for _ in 0..hop::hops(w) {
+    for _ in 0..hop::HOPS {
         now.copy_from_slice(&at);
         for c in (0..cells.n()).filter(|&c| now[c] > 0.0) {
             cells.spread(c, now[c], |k, _, share| {
