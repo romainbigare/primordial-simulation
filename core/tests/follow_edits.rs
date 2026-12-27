@@ -13,14 +13,14 @@ use worldgen::testkit::{living, seeded, takers, Books};
 
 const SIDE: usize = 16;
 
-/// The island of `living` with standard cells, or with adaptive ones.
-fn world(rule: Rule) -> World {
+/// The island of `living` after `months` months, with standard cells, or with adaptive ones.
+fn world(rule: Rule, months: u32) -> World {
     if rule == Rule::OpenLow {
-        return living(SIDE, 9);
+        return living(SIDE, months);
     }
     let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, rule);
     job.run(&mut ());
-    seeded(job.world(), 9)
+    seeded(job.world(), months)
 }
 
 /// Each act at the place `at`, squares, of a brush of radius `r` m, its ground raised by `rise` m: every act the page's
@@ -80,7 +80,7 @@ fn made(w: &mut World, at: [f64; 2], act: Act, what: &str) -> bool {
 }
 
 fn every_act_on(rule: Rule) {
-    let mut w = world(rule);
+    let mut w = world(rule, 9);
     let [inside, border] = big(&w);
     // Each place, the height its ground is raised, m (the first stands out of the low ground), and the acts refused
     // there: no basin is dug in the raised ground, no strike lights ground that carries no flame, and no shore is at the
@@ -124,12 +124,27 @@ fn every_act_keeps_the_books_on_adaptive_cells() {
 #[test]
 fn a_wave_after_a_cut_keeps_the_books() {
     for rule in [Rule::OpenLow, Rule::Alike] {
-        let mut w = world(rule);
+        let mut w = world(rule, 9);
         let cells = w.mesh.cells().n();
         let rise = Act::Ground { radius_m: 2500.0, height_m: 3000.0, stroke_m: 0.0, make: w.draw_make(1) };
         assert!(made(&mut w, [2.0, 2.0], rise, "raise"));
         assert!(w.mesh.cells().n() > cells);
         let wave = Act::Surge { radius_m: 2500.0, depth_m: 30.0, source: Source::Open };
         assert!(made(&mut w, [8.0, 8.0], wave, "wave"));
+    }
+}
+
+/// Two waves from the open liquid over ground that edits raised and struck: the second finds in each cell of parts what
+/// its node holds after the first (`flow::settle`).
+#[test]
+fn a_flood_over_a_flood_takes_no_more_than_the_ground_holds() {
+    let mut w = world(Rule::Alike, 12);
+    let [inside, border] = big(&w);
+    let make = w.draw_make(1);
+    let rise = Act::Ground { radius_m: 2500.0, height_m: 1200.0, stroke_m: 0.0, make };
+    let wave = Act::Surge { radius_m: 2500.0, depth_m: 30.0, source: Source::Open };
+    let strike = Act::Impact { radius_m: 2500.0, depth_m: 200.0 };
+    for (at, act) in [([2.0, 2.0], rise.clone()), (inside, rise), (inside, strike), (inside, wave.clone()), (border, wave)] {
+        assert!(made(&mut w, at, act, "a flood over a flood"));
     }
 }

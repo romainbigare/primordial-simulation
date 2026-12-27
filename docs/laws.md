@@ -544,7 +544,8 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   `view::Table::discharge`). (c) The month's start runs (`month_start`). Then, whether or not ground was shaped (a basin
   or a flood builds the samples itself), the cells follow the ground (`recell::Follow`, above). (d) Where ground or
   cells changed, the liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes or
-  carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
+  carries load). What runs is what the nodes hold now: of a cell of parts (1.1) what an edit put in its node or took out
+  is first shared between its parts; a flood settles its sheet the same way (`flow::lay_sheet`). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
 - **The ground read anew** (`edit::anew`, `World::stale`): an edit that reads the samples (a basin, a flood) reads
