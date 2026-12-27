@@ -9,68 +9,106 @@ use pcore::space::cells::Rule;
 use pcore::space::terrain::Shape;
 use pcore::World;
 use worldgen::island::NewIsland;
-use worldgen::testkit::{living, seeded, Books};
+use worldgen::testkit::{living, seeded, takers, Books};
 
 const SIDE: usize = 16;
 
 /// The island of `living` with standard cells, or with adaptive ones.
 fn world(rule: Rule) -> World {
     if rule == Rule::OpenLow {
-        return living(SIDE, 12);
+        return living(SIDE, 9);
     }
     let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, rule);
     job.run(&mut ());
-    seeded(job.world(), 12)
+    seeded(job.world(), 9)
 }
 
-/// Each act at the place `at`, squares, of a brush of radius `r` m.
-fn acts(w: &World, at: [f64; 2], r: f64) -> Vec<(&'static str, Act)> {
+/// Each act at the place `at`, squares, of a brush of radius `r` m: the acts of each of the page's tools but Tsunami
+/// (`a_tsunami_after_a_cut_keeps_the_books`). Raise land and Lower land are `Ground`, Lake is `Basin`, Plants is `Clear`
+/// then `Grown` (`Plant` where no grown stand is), Fire is `Heat`, Meteor shower is `Impact`, `Heat`, `Clear`,
+/// `Flatten` and over liquid a `Surge` of the shore (`Source::Ring`), Flood is `Rain`, Stomp is `Press` of a print and
+/// `Slay`, Flick is `Press` of a scrape (with `to` where it carries what it tore) and `Slay`. `Strike` and `Move` are
+/// no tool's.
+fn acts(w: &World, at: [f64; 2], r: f64, rise: f64) -> Vec<(&'static str, Act)> {
     let beside = [at[0] + 1.0, at[1]];
     let (make, seed) = (w.draw_make(1), 7);
-    let press = |kind, width_m| Act::Press { path: vec![at, beside], kind, width_m, depth_m: 2.0, seed, to: None };
+    let row = worldgen::life::LIGHT_ROW;
+    let (genes, root) = (worldgen::testkit::mild_kind(row), row as u32);
+    let press = |kind, width_m, to| Act::Press { path: vec![at, beside], kind, width_m, depth_m: 2.0, seed, to };
     vec![
-        ("raise", Act::Ground { radius_m: r, height_m: 1200.0, stroke_m: 0.0, make }),
+        ("raise", Act::Ground { radius_m: r, height_m: rise, stroke_m: 0.0, make }),
         ("lower", Act::Ground { radius_m: r, height_m: -300.0, stroke_m: 0.0, make }),
-        ("plant", Act::Plant { genes: worldgen::testkit::mild_kind(worldgen::life::LIGHT_ROW), root: 0, kg: 1.0 }),
+        ("clear", Act::Clear { share: 0.5, about: at }),
+        ("grown", Act::Grown { genes, root, kg: 1.0 }),
+        ("plant", Act::Plant { genes, root, kg: 1.0 }),
+        ("flatten", Act::Flatten { share: 0.5, from: beside }),
+        ("slay", Act::Slay { group: 0, members: 1.0, cause: pcore::life::CRUSHED, lies: None }),
+        ("print", press(PRINT, 200.0, None)),
+        ("scrape", press(SCRAPE, 100.0, Some(beside))),
         ("basin", Act::Basin { radius_m: r, depth_m: 50.0 }),
         ("meteor", Act::Impact { radius_m: r, depth_m: 200.0 }),
-        ("rain", Act::Rain { radius_m: r, depth_m: 1.0 }),
+        ("flood", Act::Rain { radius_m: r, depth_m: 1.0 }),
         ("surge", Act::Surge { radius_m: r, depth_m: 30.0, source: Source::Ring }),
-        ("print", press(PRINT, 200.0)),
-        ("scrape", press(SCRAPE, 100.0)),
         ("earth moved", Act::Move { radius_m: r, depth_m: 100.0, to: beside, heap_radius_m: r }),
-        ("heat", Act::Heat { radius_m: r, joules_m2: 1.0e8 }),
         ("strike", Act::Strike),
+        ("heat", Act::Heat { radius_m: r, joules_m2: 1.0e8 }),
     ]
 }
 
-/// The middle of the largest cell of `w` and the middle of its east side, squares.
+/// Of the largest cell of `w`, the middle of the square north-west of its middle, and the middle of a side of it that is
+/// not the map's edge, squares.
 fn big(w: &World) -> [[f64; 2]; 2] {
     let area = w.mesh.cells().area();
     let i = (0..area.len()).fold(0, |best, i| if area[i] > area[best] { i } else { best });
     let [west, north, east, south] = w.map.bounds(i);
     let middle = (north + south) / 2.0;
-    [[(west + east) / 2.0, middle], [east.min(w.map.w as f64 - 0.5), middle]]
+    [[(west + east) / 2.0 - 0.5, middle - 0.5], [if east < w.map.w as f64 { east } else { west }, middle]]
 }
 
 fn saved(w: &World) -> Vec<u8> {
     bincode::serialize(w).expect("a world serialises")
 }
 
+/// The act `act` made at `at` and settled, the books held and the world kept for its undo as it was. Whether it took.
+fn made(w: &mut World, at: [f64; 2], act: Act, what: &str) -> bool {
+    let (before, books) = (w.clone(), Books::now(w));
+    let was = saved(&before);
+    let took = w.edit(&[Edit { place: at, act }])[0];
+    w.settle();
+    assert_eq!(pcore::check::broken(w), None, "{what}");
+    let (elements, energy) = books.drift(w);
+    assert!(elements < 1e-9 && energy < 1e-9, "{what}: drift {elements:e}, {energy:e}");
+    assert!(saved(&before) == was, "{what} changed the world kept for its undo");
+    took
+}
+
 fn every_act_on(rule: Rule) {
     let mut w = world(rule);
     let [inside, border] = big(&w);
-    for (place, at) in [("low ground", [2.0, 2.0]), ("big cell", inside), ("its border", border), ("land", [8.0, 8.0])] {
-        for (name, act) in acts(&w, at, 2500.0) {
-            let (before, books) = (w.clone(), Books::now(&w));
-            let was = saved(&before);
-            w.edit(&[Edit { place: at, act }]);
-            w.settle();
-            assert_eq!(pcore::check::broken(&w), None, "{name} on the {place}");
-            let (elements, energy) = books.drift(&w);
-            assert!(elements < 1e-9 && energy < 1e-9, "{name} on the {place}: drift {elements:e}, {energy:e}");
-            assert!(saved(&before) == was, "{name} on the {place} changed the world kept for its undo");
+    // Each place, the height its ground is raised, m (the first stands out of the low ground), and the acts refused
+    // there: no lake is dug in the raised ground, no strike lights ground that carries no flame, and no shore is at the
+    // middle of the land for a wave of it.
+    let places: [(&str, [f64; 2], f64, &[&str]); 4] = [
+        ("low ground", [2.0, 2.0], 3000.0, &["basin", "strike"]),
+        ("big cell", inside, 3000.0, &["basin", "strike"]),
+        ("its border", border, 3000.0, &["strike"]),
+        ("land", [8.0, 8.0], 1200.0, &["surge"]),
+    ];
+    for (place, at, rise, refused) in places {
+        let mut not = Vec::new();
+        for (name, act) in acts(&w, at, 2500.0, rise) {
+            let c = w.cell_under(at);
+            if pcore::contract::land(&w, c) > 0.0 && !w.life.cell_at(c).fauna.any() {
+                takers(&mut w, c, 0, (40.0, 0.5));
+            }
+            let cells = w.mesh.cells().n();
+            if !made(&mut w, at, act, &format!("{name} on the {place}")) {
+                not.push(name);
+            }
+            let cuts = name == "raise" && (place == "low ground" || (place == "big cell" && rule == Rule::Alike));
+            assert!(!cuts || w.mesh.cells().n() > cells, "{name} on the {place} cut no cell");
         }
+        assert_eq!(not, refused, "refused on the {place}");
     }
     pcore::step(&mut w);
 }
@@ -83,4 +121,18 @@ fn every_act_keeps_the_books_on_standard_cells() {
 #[test]
 fn every_act_keeps_the_books_on_adaptive_cells() {
     every_act_on(Rule::Alike);
+}
+
+/// The act of the Tsunami tool (a wave from the open liquid, `Source::Open`) after ground was raised and cells cut.
+#[test]
+fn a_tsunami_after_a_cut_keeps_the_books() {
+    for rule in [Rule::OpenLow, Rule::Alike] {
+        let mut w = world(rule);
+        let cells = w.mesh.cells().n();
+        let rise = Act::Ground { radius_m: 2500.0, height_m: 3000.0, stroke_m: 0.0, make: w.draw_make(1) };
+        assert!(made(&mut w, [2.0, 2.0], rise, "raise"));
+        assert!(w.mesh.cells().n() > cells);
+        let wave = Act::Surge { radius_m: 2500.0, depth_m: 30.0, source: Source::Open };
+        assert!(made(&mut w, [8.0, 8.0], wave, "tsunami"));
+    }
 }
