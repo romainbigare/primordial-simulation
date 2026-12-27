@@ -82,9 +82,12 @@ impl Samples {
 
     /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` (of `SAMPLE_DEPTH` or coarser).
     pub fn over(&self, l: Leaf, x: impl Fn(&Samples, usize) -> f64) -> f64 {
-        let (area, sum) = l
-            .split(SAMPLE_DEPTH)
-            .map(|f| self.index(&f))
+        self.mean_of(l.split(SAMPLE_DEPTH).map(|f| self.index(&f)), x)
+    }
+
+    /// The mean of `x` over the samples `ks`, by their area.
+    pub fn mean_of(&self, ks: impl Iterator<Item = usize>, x: impl Fn(&Samples, usize) -> f64) -> f64 {
+        let (area, sum) = ks
             .map(|k| (self.area(k), x(self, k)))
             .fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
         sum / area

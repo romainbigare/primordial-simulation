@@ -130,16 +130,16 @@ struct Ground {
 /// The `Ground` of each square of `squares`, its samples `s`, its rows between the latitudes `lat`.
 fn read(squares: &Square, s: &Samples, lat: (f64, f64)) -> Vec<Ground> {
     let square = |&l: &Leaf| {
-        let height = s.over(l, |s, k| s.h[k]);
-        let mut ks = l.split(SAMPLE_DEPTH).map(|f| s.index(&f));
-        let first = s.index(&l.split(SAMPLE_DEPTH).next().expect("a square holds samples"));
+        let ks: Vec<usize> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        let mean = |x: fn(&Samples, usize) -> f64| s.mean_of(ks.iter().copied(), x);
+        let height = mean(|s, k| s.h[k]);
         Ground {
-            land: l.split(SAMPLE_DEPTH).any(|f| s.h[s.index(&f)] > STAND_M),
+            land: ks.iter().any(|&k| s.h[k] > STAND_M),
             height,
             temperature: start_temperature(squares.place_of(&l, lat.0, lat.1).1.lat, height),
-            wetness: s.over(l, |s, k| s.twi[k]),
-            pond: s.pond[first],
-            apart: ks.any(|k| stands_apart(s, k)),
+            wetness: mean(|s, k| s.twi[k]),
+            pond: s.pond[ks[0]],
+            apart: ks.iter().any(|&k| stands_apart(s, k)),
         }
     };
     squares.leaves().iter().map(square).collect()
