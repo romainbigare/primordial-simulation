@@ -644,9 +644,12 @@ for the sun, space and outside (`store::Boundary`; edits by `World::cross`).
   from the bed's top, the rest standing over the cell's own ground at its centroid; its store `bed_depth` under the bed's
   top, filled from the bottom. An air node's matter lies at the mean head of its cells (the column's height is in its
   heat at constant pressure). An aside node's gas and a cell's life (cover, seeds until they land) lie at the cell's head.
-- **Booking.** Each move carries its potential energy from the height it leaves (a ground node's liquid top,
-  `stack::Column::top`, which never rises as liquid leaves; an aside node's head; an air node's mean head; a store's
-  table), the mean of the booking's start and end. What only passes through a ground node in one booking carries on what
+- **Booking.** Each move carries potential energy from the node it leaves. What leaves a ground node that ends the
+  booking with less matter than it began with takes what that much of the node's liquid held, from the top of its column
+  at the start (`stack::Held::top_of`), so all the liquid of a node that empties takes what it held, however high it
+  stood. What leaves any other node leaves from the height of its matter (a ground node's liquid top,
+  `stack::Column::top`; an aside node's head; an air node's mean head; a store's table), the mean of the booking's start
+  and end; what comes from outside brings none. What only passes through a ground node in one booking carries on what
   came in, mixed (`potential::relayed`), so a fall lands where the matter stays. Each node's heat takes what came in less
   what left less the change of its own (`store::fall_heat`): a fall heats where it lands, a lift is paid by the node it
   enters, and the matter's gain is one number (`Store::lifted`). A month's Flow after its start is booked as one
@@ -823,8 +826,8 @@ store ends each air step (`drain::sink`).
 - **What goes with it**: its share of every liquid and of what is dissolved, with heat. Liquid passing through a node
   keeps its fusion heat whatever the node's phase and leaves at the temperature of the node mixed with what came in (on a
   plateau the plateau's substance melts or freezes first), so it never takes more heat than the node holds. A salt is a
-  liquid that never boils: it moves with the liquid and stays when it evaporates. Each move carries its potential energy
-  from the height it leaves (`potential::apply`; 0, "The books"), and the fall turns to heat where it lands. The head it
+  liquid that never boils: it moves with the liquid and stays when it evaporates. Each move carries potential energy from
+  the node it leaves (`potential::apply`; 0, "The books"), and the fall turns to heat where it lands. The head it
   loses on the way does work (1.3).
 
 ### 1.3 Erosion and creep

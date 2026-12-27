@@ -2,6 +2,7 @@
 //! stale, the basin dug, the samples built again over it, and its liquid poured in.
 
 use super::anew::anew;
+use super::basin::Undug;
 use super::{Act, Brush, Edit};
 use crate::flow::build::Rebuild;
 use crate::job::{same, Entry, Job, Seq};
@@ -18,14 +19,14 @@ pub struct Fill(Seq<Digging, World>);
 crate::sequence_job!(Fill, World);
 
 /// What passes from one stage of a fill to the next: its edit, the basin's brush and depth, m, the key liquid, whether
-/// the ground was read anew, and once dug, its centre sample (none: none was dug).
+/// the ground was read anew, and once the dig ran, what it dug (`World::dig`).
 struct Digging {
     e: Edit,
     b: Brush,
     depth: f64,
     liquid: usize,
     read: bool,
-    dug: Option<Option<usize>>,
+    dug: Option<Result<usize, Undug>>,
 }
 
 impl Fill {
@@ -44,14 +45,14 @@ impl Fill {
                 Entry::stage("dig", |d: &mut Digging, w: &mut World| d.dug = Some(w.dig(d.b, d.depth))),
                 Entry::later(
                     |d: &mut Digging, w: &mut World| d.made().then(|| Rebuild::reshape(w)),
-                    move |d: &Digging| if d.dug == Some(None) { 0 } else { reshape },
+                    move |d: &Digging| if matches!(d.dug, Some(Err(_))) { 0 } else { reshape },
                     same,
                     |_, _, _| {},
                 ),
-                Entry::stage("filled", |d: &mut Digging, w: &mut World| match d.dug.flatten() {
-                    Some(centre) => w.fill_basin(centre, d.liquid),
-                    None if d.read => crate::flow::settle(w),
-                    None => {}
+                Entry::stage("filled", |d: &mut Digging, w: &mut World| match d.dug {
+                    Some(Ok(centre)) => w.fill_basin(centre, d.liquid),
+                    _ if d.read => crate::flow::settle(w),
+                    _ => {}
                 }),
             ]);
         }
@@ -69,6 +70,11 @@ impl Fill {
         self.0.state().made()
     }
 
+    /// Why the basin was not dug (none where it was, or before it is dug).
+    pub fn refused(&self) -> Option<Undug> {
+        self.0.state().dug.and_then(Result::err)
+    }
+
     /// Its edit told as `World::edit` tells it (`World::tell`), made where the basin was; whether it was.
     pub fn tell(self, w: &mut World) -> bool {
         let made = self.made();
@@ -80,7 +86,7 @@ impl Fill {
 impl Digging {
     /// Whether the basin was dug.
     fn made(&self) -> bool {
-        matches!(self.dug, Some(Some(_)))
+        matches!(self.dug, Some(Ok(_)))
     }
 }
 

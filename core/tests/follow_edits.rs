@@ -158,3 +158,16 @@ fn flood_over_flood(coarse_ground: bool) {
         assert!(made(&mut w, at, act, "a flood over a flood"));
     }
 }
+
+/// Ground raised under deep liquid at the map's edge: all the liquid of its cells stands for a moment over the few samples
+/// left in its pond, a column far higher than the ground, and the settling takes it down again. What leaves a node takes
+/// what the node loses of potential energy, so no node's heat pays more than it holds.
+#[test]
+fn liquid_raised_high_at_the_edge_takes_no_more_heat_than_the_ground_holds() {
+    for (rule, coarse_ground) in ISLANDS {
+        let mut w = living_on(rule, coarse_ground, SIDE, 9);
+        let make = w.draw_make(1);
+        let rise = Act::Ground { radius_m: 2500.0, height_m: 3000.0, stroke_m: 0.0, make };
+        assert!(made(&mut w, [15.5, 8.0], rise, "a raise at the edge"));
+    }
+}

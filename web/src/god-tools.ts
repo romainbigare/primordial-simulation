@@ -14,7 +14,7 @@
 import type { IconName } from './icons';
 import { BRUSH } from './layout';
 import { FINGER_M } from './sweep';
-import { AT_MOST, NO_SWIPE, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
+import { AT_MOST, DRAINS, NO_SWIPE, OPEN, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
@@ -184,7 +184,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     about: 'Digs a lake and fills it',
     hint: 'Click the map to dig a lake. It fills with water at once.', verb: 'Tap to dig',
     why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),
-    reason: why => (why === UNCHANGED ? 'No lake can be dug here.' : why),
+    reason: why => (why === DRAINS ? 'The ground here falls to the sea, so a lake would drain away.' : why === OPEN ? 'This is open water already.' : why === UNCHANGED || why === 'NoWay' ? 'No lake can be dug here.' : why),
     setting: () => ({
       name: 'Depth', look: 'depth', on: deep, pick: i => { deep = i; },
       choices: LAKE_DEPTHS.map(([name, m]) => ({ label: `${m} m`, title: `${name}: ${m} m deep` })),

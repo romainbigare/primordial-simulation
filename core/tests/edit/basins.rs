@@ -1,7 +1,8 @@
 //! Basins dug in the ground: what they hold, the ponds they reach and the hills that dam them.
 
 use crate::support::{kept, shape};
-use pcore::edit::{Act, Edit};
+use pcore::edit::{Act, Edit, Fill, Undug};
+use pcore::job::Job;
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
 
@@ -371,7 +372,11 @@ fn a_basin_that_would_hold_nothing_is_refused() {
     assert_eq!(w.edit(&[Edit { place, act: rise }]), [true]);
     w.settle();
     let (books, heights) = (Books::now(&w), w.terrain_samples().h.clone());
-    assert_eq!(w.edit(&[Edit { place, act: Act::Basin { radius_m: r, depth_m: 50.0 } }]), [false]);
+    let basin = Edit { place, act: Act::Basin { radius_m: r, depth_m: 50.0 } };
+    let mut fill = Fill::new(&mut w, basin);
+    fill.run(&mut w);
+    assert_eq!(fill.refused(), Some(Undug::Drains));
+    assert!(!fill.tell(&mut w));
     assert!(w.terrain_samples().h == heights, "a refused basin cut the ground");
     books.assert_kept(&w, 1e-9);
 }
