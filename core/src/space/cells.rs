@@ -11,8 +11,8 @@ use super::tree::{Leaf, BLOCK};
 use super::wear::STAND_M;
 use serde::{Deserialize, Serialize};
 
-/// The squares round the open low ground that must be open too for it to join (`Rule::OpenLow`), so an island's edges
-/// stay sharp.
+/// The squares round a square of the open low ground that must hold no land either for it to join (`Rule::OpenLow`), so
+/// a coast and the liquid beside it stay in squares.
 const LAND_RING: i32 = 1;
 /// The upslope area, m², from which a sample of land is a channel that stays in squares (`Rule::Alike`).
 const CHANNEL_AREA_M2: f64 = 16.0e6;
@@ -37,7 +37,7 @@ pub fn start_temperature(lat: f64, z: f64) -> f64 {
 /// Which regions of a world's map may be one cell, saved with the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Rule {
-    /// Land in squares; the open low ground away from it in cells of up to an air block
+    /// Land in squares; the open low ground away from it in cells of up to an air block (`open_squares`)
     OpenLow,
     /// Alike squares, of land too, in one cell (`alike`)
     Alike,
@@ -57,7 +57,7 @@ impl Rule {
         match self {
             Rule::OpenLow => {
                 let open = open_squares(&squares, &reading);
-                cut(map, |r| r.side == squares.scale && r.squares(&squares).all(|s| open[s]))
+                cut(map, |r| r.squares(&squares).all(|s| open[s]))
             }
             _ => cut(map, |r| alike(&squares, &reading, r)),
         }
@@ -115,10 +115,11 @@ fn cut_leaf(map: &Square, fits: &impl Fn(Region) -> bool, leaf: Leaf, out: &mut 
     }
 }
 
-/// What the rules read of a square, of its samples as they stand: their mean height, m, and wetness index, the
-/// starting temperature there, K, the pond they lie in (`NONE` on ground that drains), and whether it stays a square of
-/// itself (a shore or a channel, `stands_apart`).
+/// What the rules read of a square, of its samples as they stand: whether any stands above the open liquid, their mean
+/// height, m, and wetness index, the starting temperature there, K, the pond they lie in (`NONE` on ground that
+/// drains), and whether it stays a square of itself (a shore or a channel, `stands_apart`).
 struct Ground {
+    land: bool,
     height: f64,
     temperature: f64,
     wetness: f64,
@@ -133,6 +134,7 @@ fn read(squares: &Square, s: &Samples, lat: (f64, f64)) -> Vec<Ground> {
         let mut ks = l.split(SAMPLE_DEPTH).map(|f| s.index(&f));
         let first = s.index(&l.split(SAMPLE_DEPTH).next().expect("a square holds samples"));
         Ground {
+            land: l.split(SAMPLE_DEPTH).any(|f| s.h[s.index(&f)] > STAND_M),
             height,
             temperature: start_temperature(squares.place_of(&l, lat.0, lat.1).1.lat, height),
             wetness: s.over(l, |s, k| s.twi[k]),
@@ -152,10 +154,10 @@ pub fn stands_apart(s: &Samples, k: usize) -> bool {
     beside.into_iter().flatten().any(|j| s.pond[j] != s.pond[k]) || (s.pond[k] == NONE && s.up[k] >= CHANNEL_AREA_M2)
 }
 
-/// Whether each square of `map` is open low ground with none but such round it (`LAND_RING`).
+/// Whether each square of `map` holds no sample of land, and none of the squares within `LAND_RING` of it does.
 fn open_squares(map: &Square, g: &[Ground]) -> Vec<bool> {
     let ring = -LAND_RING..=LAND_RING;
-    let open = |s| ring.clone().all(|dy| ring.clone().all(|dx| map.step(s, (dx, dy)).is_none_or(|t| g[t].height < STAND_M)));
+    let open = |s| ring.clone().all(|dy| ring.clone().all(|dx| map.step(s, (dx, dy)).is_none_or(|t| !g[t].land)));
     (0..map.n()).map(open).collect()
 }
 
@@ -186,7 +188,7 @@ mod tests {
     #[test]
     fn land_joins_only_where_height_temperature_and_wetness_are_alike() {
         let map = Square::new(4, 4, 1000.0, false, 4);
-        let land = || Ground { height: 0.0, temperature: 0.0, wetness: 0.0, pond: NONE, apart: false };
+        let land = || Ground { land: true, height: 0.0, temperature: 0.0, wetness: 0.0, pond: NONE, apart: false };
         let whole = Region { x: 0, y: 0, side: 4 };
         let mut g: Vec<Ground> = (0..16).map(|_| land()).collect();
         assert!(alike(&map, &g, whole));

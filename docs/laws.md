@@ -39,8 +39,9 @@ else it is cut in four, down to single squares; then cells are split where they 
 border differ by one depth at most. A world's first cut starts with every air block one cell. The rules read the
 samples of the ground as they stand. No law reads which rule cut a map. The rules:
 
-- **The open low ground** (an island's standard cells): a whole air block is one cell where all its squares lie below
-  0 m, none within `LAND_RING` squares of one that does not. Land stays in squares.
+- **The open low ground** (an island's standard cells): a region is one cell where no sample of land (ground above
+  0 m) lies in it, nor in the squares within `LAND_RING` of it. Land and the liquid beside it stay in squares; open
+  liquid away from land is in cells of up to an air block.
 - **The window** (a globe): squares in the window `--fine`, one cell per air block elsewhere.
 - **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel). A square stays by itself where one of its samples borders,
   across a side, a sample of another pond or of none (the shore of a pond or of the open low ground), or where a sample
