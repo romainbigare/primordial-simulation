@@ -164,19 +164,17 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a settling in stages");
 }
 
-/// A snapshot of an island of adaptive cells holds its cells and the choice read from them, and the loaded world goes on
-/// as the saved one does.
+/// A snapshot of an island of adaptive cells on coarse ground holds its cells, the rule that cut them and its spacing,
+/// and the loaded world goes on as the saved one does.
 #[test]
-fn adaptive_cells_survive_a_snapshot() {
+fn a_new_worlds_options_survive_a_snapshot() {
     use pcore::space::cells::Rule;
-    use pcore::{job::Job, space::terrain::Shape, Config};
-    use worldgen::island::NewIsland;
-    let mut job = NewIsland::new(1, worldgen::terrain::island(SIDE, SIDE), Shape::One, Config::default(), false, Rule::Alike);
-    job.run(&mut ());
-    let mut w = job.world();
+    let mut w = worldgen::testkit::living_on(Rule::Alike, true, SIDE, 0);
     let bytes = tape::snapshot_gz(&w, &()).unwrap();
     let (mut loaded, ()) = tape::open_snapshot(&bytes[..]).unwrap();
     assert_eq!(loaded.map.leaves(), w.map.leaves());
+    assert_eq!(loaded.map.sample_depth(), w.map.sample_depth());
+    assert!(loaded.map.coarse_ground());
     assert_eq!(loaded.cell_rule, Rule::Alike);
     step(&mut w);
     step(&mut loaded);

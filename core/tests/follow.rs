@@ -5,17 +5,19 @@ use pcore::edit::{Act, Edit};
 use pcore::fauna::GROUPS;
 use pcore::job::Job;
 use pcore::recell::Follow;
+use pcore::space::cells::Rule;
 use pcore::World;
-use worldgen::testkit::{living, takers, Books};
+use worldgen::testkit::{living_on, takers, Books};
 
 /// A place in the open low ground of the island below, squares from its north-west corner, and the brush.
 const LOW: [f64; 2] = [2.0, 2.0];
 const RADIUS_M: f64 = 3000.0;
 const HEIGHT_M: f64 = 1500.0;
 
-/// The island of one rise of 16 x 16 squares with cover a year old, and takers in its middle.
-fn world() -> World {
-    let mut w = living(16, 12);
+/// The island of one rise of 16 x 16 squares with cover a year old, and takers in its middle, on the finest ground or
+/// on coarse.
+fn world(coarse_ground: bool) -> World {
+    let mut w = living_on(Rule::OpenLow, coarse_ground, 16, 12);
     let middle = w.mesh.tree().cell_at(w.map.point_at(8.0, 8.0));
     takers(&mut w, middle, 0, (40.0, 0.5));
     w
@@ -43,7 +45,11 @@ fn members(w: &World) -> [f64; GROUPS] {
 
 #[test]
 fn a_cut_keeps_the_books_the_members_and_the_ground() {
-    let mut w = world();
+    [false, true].into_iter().for_each(cut_keeps);
+}
+
+fn cut_keeps(coarse_ground: bool) {
+    let mut w = world(coarse_ground);
     let (books, held, cells) = (Books::now(&w), members(&w), w.mesh.cells().n());
     raise(&mut w);
     assert!(w.mesh.cells().n() > cells, "{} cells, {cells} before", w.mesh.cells().n());
@@ -73,18 +79,20 @@ fn a_cut_keeps_the_books_the_members_and_the_ground() {
 /// A build of the years that finds the ground risen cuts it too.
 #[test]
 fn a_build_cuts_what_rose() {
-    let mut w = world();
-    shape(&mut w);
-    let (books, cells) = (Books::now(&w), w.mesh.cells().n());
-    pcore::flow::build::build(&mut w);
-    assert!(w.mesh.cells().n() > cells, "{} cells, {cells} before", w.mesh.cells().n());
-    books.assert_kept(&w, 1e-9);
+    for coarse_ground in [false, true] {
+        let mut w = world(coarse_ground);
+        shape(&mut w);
+        let (books, cells) = (Books::now(&w), w.mesh.cells().n());
+        pcore::flow::build::build(&mut w);
+        assert!(w.mesh.cells().n() > cells, "{} cells, {cells} before", w.mesh.cells().n());
+        books.assert_kept(&w, 1e-9);
+    }
 }
 
 /// The world saved, run on a year after the cut, on `threads` threads.
 fn run_on(threads: usize) -> Vec<u8> {
     pcore::par::on_threads(threads, || {
-        let mut w = world();
+        let mut w = world(true);
         raise(&mut w);
         (0..12).for_each(|_| pcore::step(&mut w));
         bincode::serialize(&w).expect("a world serialises")

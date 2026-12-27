@@ -20,7 +20,8 @@ pub use cells::{
 };
 pub use ground::{creep, flat_round, flatten, flow_step, loose_volume};
 pub use mild::{
-    dry_land, dry_lands, inland, living, mild_kind, mild_land, seeded, small_world, start, with_more_substances, MILD_HARDY, MILD_LAT,
+    dry_land, dry_lands, inland, living, living_on, mild_kind, mild_land, seeded, small_world, start, with_more_substances, MILD_HARDY,
+    MILD_LAT,
 };
 pub use season_card::{season_card, SEASON_SQUARES};
 pub use substances::{

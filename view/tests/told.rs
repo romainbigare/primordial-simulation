@@ -2,14 +2,11 @@
 //! are, whose place the settled relief, of a newer version, takes (laws.md 0).
 
 use pcore::edit::{Act, Edit};
-use pcore::job::Job;
 use pcore::space::cells::Rule;
 use pcore::space::relief::Relief;
 use pcore::space::square::Square;
-use pcore::space::terrain::Shape;
 use pcore::World;
 use view::Ground;
-use worldgen::island::NewIsland;
 
 /// The most the ground told before a settle that cuts cells differs from the settled ground, m: the offsets of the new
 /// parts.
@@ -47,10 +44,7 @@ fn raise(w: &mut World, place: [f64; 2], radius_m: f64, height_m: f64) {
 /// settles; the ground told before lies within `CUT_DIFFERS_M` of the settled one everywhere, and the settled relief is
 /// of a newer version than the told one, so it takes its place.
 fn told_over_a_cut(rule: Rule, coarse_ground: bool) {
-    let squares = worldgen::terrain::island_squares(16, 16, coarse_ground);
-    let mut job = NewIsland::new(1, squares, Shape::One, pcore::Config::default(), false, rule);
-    job.run(&mut ());
-    let mut w = worldgen::testkit::seeded(job.world(), 9);
+    let mut w = worldgen::testkit::living_on(rule, coarse_ground, 16, 9);
     // (The first build of the relief finds the cells' offsets, so nothing is told before it.)
     raise(&mut w, [8.0, 8.0], 3000.0, 20.0);
     w.settle();

@@ -1,7 +1,11 @@
 //! A mild world with living cover, and the places in it the tests use.
 
 use super::*;
+use crate::island::NewIsland;
 use pcore::chem::Chemistry;
+use pcore::job::Job;
+use pcore::space::cells::Rule;
+use pcore::space::terrain::Shape;
 use pcore::{Config, World};
 
 /// Latitudes of the south and north edges of the world most tests stand in, degrees: a low latitude whose first winter
@@ -78,6 +82,14 @@ pub(super) fn mild_world(side: usize) -> World {
 /// thick as their hardiness reaches (`mild_kind`), so frost takes no part in the cover's seasons.
 pub fn living(side: usize, months: u32) -> World {
     seeded(one_rise(1, side, side), months)
+}
+
+/// `living` on an island whose cells are cut by `rule`, its ground coarse or not.
+pub fn living_on(rule: Rule, coarse_ground: bool, side: usize, months: u32) -> World {
+    let squares = crate::terrain::island_squares(side, side, coarse_ground);
+    let mut job = NewIsland::new(1, squares, Shape::One, Config::default(), false, rule);
+    job.run(&mut ());
+    seeded(job.world(), months)
 }
 
 /// The world `w`, a new island, with the life of `living`, after `months` months.
