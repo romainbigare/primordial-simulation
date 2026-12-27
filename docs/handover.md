@@ -141,8 +141,8 @@ per cell too: a few **slots** per cell, each one kind with its amounts, its gene
 ```
 Layer 3  THE PICTURE  per pixel, on the graphics card, only where one looks. It reads layers 1 and 2 and writes
                       nothing back.
-Layer 2  THE GROUND   fixed samples of 125 m (250 m on coarse ground), made once at the world's start by the erosion law, then rebuilt
-                      slowly from what the running world lays down. It is state.
+Layer 2  THE GROUND   fixed samples of 125 m (250 m on coarse ground), made once at the world's start by the
+                      erosion law, then rebuilt slowly from what the running world lays down. It is state.
 Layer 1  THE BOOKS    slow physics and life as fields on the cells. Every element and the energy are kept exactly.
 ```
 
