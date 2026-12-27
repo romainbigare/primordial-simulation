@@ -1,6 +1,7 @@
-//! Every act of the hand where the cells follow the ground: in the open low ground (where the ground raised first stands
-//! for the acts after it), on the largest cell, across its border and on the middle of the land, on an island with standard cells and on one with adaptive cells. The books hold through every edit and its
-//! settling, and the world as it was before stays as it was, so it can be put back.
+//! Every act of the hand where the cells follow the ground: in the open low ground (where the ground raised first
+//! stands for the acts after it), on the largest cell, across its border and on the middle of the land, on an island
+//! with standard cells and on one with adaptive cells. The books hold through every edit and its settling, and the
+//! world as it was before stays as it was, so it can be put back.
 
 use pcore::edit::{Act, Edit, Source, PRINT, SCRAPE};
 use pcore::job::Job;

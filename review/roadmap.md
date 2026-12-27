@@ -124,11 +124,11 @@ landscape and god mode, side by side; the rest waits.
 
 What `main` holds. The laws are in `docs/laws.md`.
 
-- **Ground** (`core/src/space/`): fixed cells of 2 km for a world's whole life; samples of 125 m made once by the
-  erosion law (valleys, one network of channels, ponds with one level, drowned coasts); drawn worlds of one to several
-  rises and rings (`space/rises.rs`; one island with `--shape one`); a bed of several makes in folded layers, with seams
-  of clay, coal, rock salt and an iron ore, a copper ore round hard bodies (`space/strata.rs`; nothing uses them yet);
-  delta lobes at the mouths built at the start (`space/delta.rs`).
+- **Ground** (`core/src/space/`): cells of squares of 2 km and blocks of them, cut where the ground changes; samples of
+  125 m made once by the erosion law (valleys, one network of channels, ponds with one level, drowned coasts); drawn
+  worlds of one to several rises and rings (`space/rises.rs`; one island with `--shape one`); a bed of several makes in
+  folded layers, with seams of clay, coal, rock salt and an iron ore, a copper ore round hard bodies (`space/strata.rs`;
+  nothing uses them yet); delta lobes at the mouths built at the start (`space/delta.rs`).
 - **Water and air** (`core/src/flow/`): an island in a band of the planet's air (the page: Wide, Mild, Warm); the open
   low ground held at the planet's level at the edge (`flow/runoff/edge.rs`); sunlight absorbed by gases and reflected by
   clouds; eddies and an overturning that follows the month's sun; a wet windward east and a dry lee (`flow/air/rise.rs`);

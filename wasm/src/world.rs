@@ -10,11 +10,12 @@ use worldgen::schedule::Schedule;
 
 /// Begin a new world as a job (`work::NewWorld`): an island of `size` x `size` cells and the large shape of `shape`
 /// (`shape_of`) from `seed` between the latitudes `south` and `north` (`island`), its cells holding at most `variety`
-/// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`, the
-/// table the build holds), with the selected `weather` (0 strong, 1 soft, 2 continental), and the starting kinds of cover (`cold_roster` selects `COLD_ROSTER` instead of `ROSTER`). Its cells are the standard
-/// ones, or with `adaptive` 1 the alike squares joined (`space::cells`), cut smaller where the ground changes; the map draws every
-/// zoom from the ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if the world is
-/// refused (nothing begun).
+/// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`,
+/// the table the build holds), with the selected `weather` (0 strong, 1 soft, 2 continental), and the starting kinds of
+/// cover (`cold_roster` selects `COLD_ROSTER` instead of `ROSTER`). Its cells are the standard ones, or with `adaptive`
+/// 1 the alike squares joined (`space::cells`), cut smaller where the ground changes; the map draws every zoom from the
+/// ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if the world is refused
+/// (nothing begun).
 #[no_mangle]
 pub extern "C" fn new_world(
     seed: u32,

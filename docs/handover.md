@@ -131,10 +131,10 @@ Three **boundary** nodes (sun, space, outside) book what crosses the world's edg
 every element and the energy. The store's arrays are private; only `store::apply` and `store::book_by_array` write
 them.
 
-Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on
-land, cells of 2 or 4 squares a side in the open low ground (and, on an island made with adaptive cells, on alike land
-too, `space::cells`; `recell` cuts them where the ground changes), the air on blocks of 4 x 4 squares. Life is plain arrays per cell too: a few **slots** per
-cell, each one kind with its amounts, its genes and a real count.
+Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on land,
+cells of 2 or 4 squares a side in the open low ground (and, on an island made with adaptive cells, on alike land too,
+`space::cells`; `recell` cuts them where the ground changes), the air on blocks of 4 x 4 squares. Life is plain arrays
+per cell too: a few **slots** per cell, each one kind with its amounts, its genes and a real count.
 
 ### 5.2 Three layers, and the law inside a cell
 
@@ -143,7 +143,7 @@ Layer 3  THE PICTURE  per pixel, on the graphics card, only where one looks. It 
                       nothing back.
 Layer 2  THE GROUND   fixed samples of 125 m, made once at the world's start by the erosion law, then rebuilt
                       slowly from what the running world lays down. It is state.
-Layer 1  THE BOOKS    slow physics and life as fields on fixed cells. Every element and the energy are kept exactly.
+Layer 1  THE BOOKS    slow physics and life as fields on the cells. Every element and the energy are kept exactly.
 ```
 
 - **Cells follow the ground, not the view.** The cells are cut with the world, and cut again only where its ground
