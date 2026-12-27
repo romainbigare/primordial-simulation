@@ -18,14 +18,21 @@
 //!
 //! A globe of Earth's size without life keeps an Earth-like climate: its land near Earth's, steady, with no runaway
 //! ice, and its surface, vapour and rain on land within wide bounds around Earth's.
+//!
+//! The speed settings keep a small world's climate, each seed against itself: the air's long step against a shorter one,
+//! and adaptive cells (`worldgen::cells`) against the standard ones.
 
 mod common;
 
 use common::{run, run_stepped, LIFE_YEAR};
 use pcore::chem::Phase;
+use pcore::job::Job;
+use pcore::space::terrain::Shape;
 use pcore::store::Class;
 use pcore::{Config, World};
 use std::fmt;
+use worldgen::cells::Cells;
+use worldgen::island::NewIsland;
 use worldgen::life::{KINDS, ONE, ROSTER};
 use worldgen::testkit::{ABSORBER, LIQUID};
 
@@ -327,28 +334,29 @@ fn the_sleep_of_change_keeps_the_chemistry() {
 /// the rain on land, the heat-absorbing gas and the liquid that runs off the land into the sea.
 const CLIMATE: [&str; 6] = ["t_land", "t_land_summer", "t_land_winter", "rain_land", "air_3", "runoff_sea"];
 
-/// The long-step test's world: its side, its years, the years from which its numbers are averaged, its seeds, and how
-/// far the default step may move each temperature of the climate from a shorter one's, each seed against itself, K.
-const STEP_SIDE: usize = 32;
-const STEP_YEARS: u64 = 20;
-const STEP_FROM: u64 = 11;
-const STEP_SEEDS: [u64; 3] = [1, 2, 3];
-const STEP_K: f64 = 0.3;
+/// The world of the climate's comparisons (`off_climate`): its side, its years, the years from which its numbers are
+/// averaged, its seeds, and how far a speed setting may move each temperature of the climate from its control's, each
+/// seed against itself, K.
+const CLIMATE_SIDE: usize = 32;
+const CLIMATE_YEARS: u64 = 20;
+const CLIMATE_FROM: u64 = 11;
+const CLIMATE_SEEDS: [u64; 3] = [1, 2, 3];
+const CLIMATE_K: f64 = 0.3;
 /// The shorter air steps, days: a day, the air's own step.
 const SHORT_AIR_DAYS: [u32; 1] = [1];
 
-/// The `CLIMATE` columns at the end of each year from `STEP_FROM` of seed `seed` with the air's steps `days` long.
-fn climate(seed: u64, days: u32) -> Vec<[f64; CLIMATE.len()]> {
+/// The `CLIMATE` columns at the end of each year from `CLIMATE_FROM` of a run of the new world `w`, each month advanced
+/// by `step`.
+fn climate(w: World, step: impl Fn(&mut World)) -> Years {
     let mut years = vec![];
-    let w = worldgen::testkit::one_rise(seed, STEP_SIDE, STEP_SIDE);
     run_stepped(
         w,
-        STEP_YEARS,
+        CLIMATE_YEARS,
         &ONE,
         |_| {},
-        |w| pcore::step_with_air(w, days),
+        step,
         |y, _, rec| {
-            if y >= STEP_FROM {
+            if y >= CLIMATE_FROM {
                 years.push(CLIMATE.map(|c| rec.last(c)));
             }
         },
@@ -356,50 +364,82 @@ fn climate(seed: u64, days: u32) -> Vec<[f64; CLIMATE.len()]> {
     years
 }
 
-/// The long step against shorter ones (the air's step is a speed setting, `pcore::AIR_STEP_DAYS`): on small worlds with life,
-/// the mean over the seeds of what the default air step moves each of the climate's key numbers (the mean of its last
-/// years) from the step of each of `SHORT_AIR_DAYS`, each seed against itself, is less than `STEP_K` for a temperature
-/// and less than its year-to-year spread at the short step for the others (the land's water by what runs off it into
-/// the sea: the rain it keeps less what rises from it).
+/// The years of a run's climate (`climate`).
+type Years = Vec<[f64; CLIMATE.len()]>;
+
+/// For each of `CLIMATE_SEEDS` the climate of the run under test and of its control, `run(seed, false)` and
+/// `run(seed, true)`, all the runs beside each other.
+fn climate_pairs(run: impl Fn(u64, bool) -> Years + Sync) -> Vec<[Years; 2]> {
+    let run = &run;
+    std::thread::scope(|s| {
+        let runs: Vec<_> = CLIMATE_SEEDS.iter().map(|&seed| [false, true].map(|control| s.spawn(move || run(seed, control)))).collect();
+        runs.into_iter().map(|pair| pair.map(|r| r.join().expect("a run"))).collect()
+    })
+}
+
+/// The key numbers of the climate that what `what` names moves too far (`pairs`: each seed's run and its control): the
+/// mean over the seeds of what it moves each (the mean of its last years), each seed against itself, must be less than
+/// `CLIMATE_K` for a temperature and less than the control's year-to-year spread for the others (the land's water by
+/// what runs off it into the sea: the rain it keeps less what rises from it). Prints each.
+fn off_climate(pairs: &[[Years; 2]], what: &str) -> Vec<String> {
+    let mut out = vec![];
+    let over_seeds = |x: &dyn Fn(&[Years; 2]) -> f64| pairs.iter().map(x).sum::<f64>() / pairs.len() as f64;
+    for (q, name) in CLIMATE.iter().enumerate() {
+        let mean = |run: &Years| run.iter().map(|y| y[q]).sum::<f64>() / run.len() as f64;
+        let spread = |run: &Years| run.iter().map(|y| y[q]).fold(f64::MIN, f64::max) - run.iter().map(|y| y[q]).fold(f64::MAX, f64::min);
+        let off = over_seeds(&|[run, control]| mean(run) - mean(control));
+        let limit = if name.starts_with("t_") { CLIMATE_K } else { over_seeds(&|[_, control]| spread(control)) };
+        let ok = off.abs() <= limit;
+        // As a share of the control's mean too, for the numbers that are not temperatures.
+        let control_mean = over_seeds(&|[_, control]| mean(control));
+        let share = if name.starts_with("t_") {
+            String::new()
+        } else {
+            format!(" ({:+.2}% against {:.2}%)", 100.0 * off / control_mean, 100.0 * limit / control_mean)
+        };
+        println!("{name}: {what} off by {off:.3e}, limit {limit:.3e}{share}{}", if ok { "" } else { ": OUT" });
+        if !ok {
+            out.push(format!("{name}, {what}"));
+        }
+    }
+    out
+}
+
+/// The long step against shorter ones (the air's step is a speed setting, `pcore::AIR_STEP_DAYS`): on small worlds with
+/// life, the default air step keeps the climate (`off_climate`) of the step of each of `SHORT_AIR_DAYS`.
 #[test]
 #[ignore = "slow: six 20-year runs of a 32 x 32 world with life"]
 fn the_long_step_keeps_the_climate() {
-    let days: Vec<u32> = std::iter::once(pcore::AIR_STEP_DAYS).chain(SHORT_AIR_DAYS).collect();
-    let runs: Vec<Vec<Vec<[f64; CLIMATE.len()]>>> = std::thread::scope(|s| {
-        let runs: Vec<Vec<_>> = STEP_SEEDS.iter().map(|&seed| days.iter().map(|&d| s.spawn(move || climate(seed, d))).collect()).collect();
-        runs.into_iter().map(|seed| seed.into_iter().map(|r| r.join().expect("a run")).collect()).collect()
-    });
     let mut out = vec![];
-    for (q, name) in CLIMATE.iter().enumerate() {
-        let mean = |run: &[[f64; CLIMATE.len()]]| run.iter().map(|y| y[q]).sum::<f64>() / run.len() as f64;
-        let spread = |run: &[[f64; CLIMATE.len()]]| {
-            run.iter().map(|y| y[q]).fold(f64::MIN, f64::max) - run.iter().map(|y| y[q]).fold(f64::MAX, f64::min)
-        };
-        for (h, &short) in SHORT_AIR_DAYS.iter().enumerate() {
-            let off = runs.iter().map(|seed| mean(&seed[0]) - mean(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64;
-            let limit = if name.starts_with("t_") {
-                STEP_K
-            } else {
-                runs.iter().map(|seed| spread(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64
-            };
-            let ok = off.abs() <= limit;
-            // As a share of the short step's mean too, for the numbers that are not temperatures.
-            let short_mean = runs.iter().map(|seed| mean(&seed[1 + h])).sum::<f64>() / STEP_SEEDS.len() as f64;
-            let share = if name.starts_with("t_") {
-                String::new()
-            } else {
-                format!(" ({:+.2}% against {:.2}%)", 100.0 * off / short_mean, 100.0 * limit / short_mean)
-            };
-            println!(
-                "{name}: the default step off by {off:.3e} from {short}-day steps, limit {limit:.3e}{share}{}",
-                if ok { "" } else { ": OUT" }
-            );
-            if !ok {
-                out.push(format!("{name} at {short} days"));
-            }
-        }
+    for short in SHORT_AIR_DAYS {
+        let pairs = climate_pairs(|seed, control| {
+            let days = if control { short } else { pcore::AIR_STEP_DAYS };
+            climate(worldgen::testkit::one_rise(seed, CLIMATE_SIDE, CLIMATE_SIDE), |w| pcore::step_with_air(w, days))
+        });
+        out.extend(off_climate(&pairs, &format!("the default step against {short}-day steps")));
     }
     assert!(out.is_empty(), "the long step changed: {out:?}");
+}
+
+/// Adaptive cells against standard ones (a speed setting of a new island, `worldgen::cells`): on small islands with life,
+/// each made both ways, the adaptive cells keep the climate (`off_climate`) of the standard ones, with fewer cells.
+#[test]
+#[ignore = "slow: six 20-year runs of a 32 x 32 world with life"]
+fn adaptive_cells_keep_the_climate() {
+    let island = |seed, cells| {
+        let size = (CLIMATE_SIDE, CLIMATE_SIDE);
+        let mut job = NewIsland::new(seed, size, Shape::One, Config::default(), false, cells);
+        job.run(&mut ());
+        job.world()
+    };
+    for seed in CLIMATE_SEEDS {
+        let [adaptive, standard] = [Cells::Adaptive, Cells::Standard].map(|c| island(seed, c).mesh.cells().n());
+        println!("seed {seed}: {adaptive} adaptive cells against {standard} standard");
+        assert!(adaptive < standard);
+    }
+    let pairs = climate_pairs(|seed, control| climate(island(seed, if control { Cells::Standard } else { Cells::Adaptive }), pcore::step));
+    let out = off_climate(&pairs, "adaptive cells against standard ones");
+    assert!(out.is_empty(), "adaptive cells changed the climate: {out:?}");
 }
 
 /// The globe of the climate check: its rows (twice as many columns), its years, and the years its means are over.
