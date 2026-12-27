@@ -168,15 +168,16 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
 /// as the saved one does.
 #[test]
 fn adaptive_cells_survive_a_snapshot() {
+    use pcore::space::cells::Rule;
     use pcore::{job::Job, space::terrain::Shape, Config};
-    use worldgen::{cells::Cells, island::NewIsland};
-    let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, Config::default(), false, Cells::Adaptive);
+    use worldgen::island::NewIsland;
+    let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, Config::default(), false, Rule::Alike);
     job.run(&mut ());
     let mut w = job.world();
     let bytes = tape::snapshot_gz(&w, &()).unwrap();
     let (mut loaded, ()) = tape::open_snapshot(&bytes[..]).unwrap();
     assert_eq!(loaded.map.leaves(), w.map.leaves());
-    assert_eq!(Cells::of(&loaded), Cells::Adaptive);
+    assert_eq!(loaded.cell_rule, Rule::Alike);
     step(&mut w);
     step(&mut loaded);
     assert_eq!(fingerprint(&loaded), fingerprint(&w));
@@ -187,11 +188,11 @@ fn adaptive_cells_survive_a_snapshot() {
 /// (`BuiltSamples`, on a terrain that keeps none, so the seed's are found in it first) are those `Terrain::built` finds.
 #[test]
 fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
+    use pcore::space::cells::Rule;
     use pcore::space::samples::BuiltSamples;
     use pcore::space::terrain::{Shape, Terrain};
-    use worldgen::cells::Cells;
     let w = world();
-    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, Cells::Standard);
+    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, Rule::OpenLow);
     stepped(&mut job, &mut ());
     let mut staged = job.world();
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a new island in stages");

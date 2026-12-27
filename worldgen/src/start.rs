@@ -3,10 +3,11 @@
 //! the air and the way its cells face (`Start::liquid`, `balance`).
 
 use crate::chemistry::Init;
-use crate::terrain::{air_of, ground_and_bed, heights, t_start, BASE_Z};
+use crate::terrain::{air_of, ground_and_bed, heights, BASE_Z};
 use pcore::change::Reactor;
 use pcore::chem::{Chemistry, Phase};
 use pcore::life::Life;
+use pcore::space::cells::{start_temperature, Rule};
 use pcore::space::square::Square;
 use pcore::space::terrain::Terrain;
 use pcore::store::{Class, Store};
@@ -47,7 +48,7 @@ pub(crate) fn balance(world: &mut World) {
 }
 
 /// `build` on `terrain` (`ground_on`), its soil and its starting liquid.
-pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (Chemistry, &Init), cfg: Config) -> World {
+pub(crate) fn build_on(seed: u64, map: (Square, Rule), terrain: Terrain, (chem, init): (Chemistry, &Init), cfg: Config) -> World {
     let (mut world, start) = ground_on(seed, map, terrain, (chem, init), cfg);
     start.soil(&mut world);
     start.liquid(&mut world);
@@ -57,7 +58,13 @@ pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (
 
 /// The world of `build` on `terrain` (its level found on the map's squares, `terrain::terrain_of`), each cell at its
 /// height (`terrain::heights`): its ground, bed and air, and what it lacks to start (`Start`).
-pub(crate) fn ground_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (Chemistry, &Init), cfg: Config) -> (World, Start) {
+pub(crate) fn ground_on(
+    seed: u64,
+    (map, cell_rule): (Square, Rule),
+    terrain: Terrain,
+    (chem, init): (Chemistry, &Init),
+    cfg: Config,
+) -> (World, Start) {
     let mesh = World::mesh_of(&map, &cfg);
     let (n, na) = (mesh.cells().n(), mesh.level(AIR).n());
     let lat = (cfg.lat_south, cfg.lat_north);
@@ -70,6 +77,7 @@ pub(crate) fn ground_on(seed: u64, map: Square, terrain: Terrain, (chem, init): 
         cfg,
         chem,
         map,
+        cell_rule,
         mesh: std::sync::Arc::new(mesh),
         seed,
         time: 0,
@@ -125,8 +133,11 @@ fn start_liquid(world: &mut World, init: &Init, (hz, loose): (&[f64], &[f64]), t
     let mut e_ground = vec![0.0; n];
     for (i, &z) in hz.iter().enumerate().take(n) {
         // Ground that holds the starting liquid starts with it molten.
-        let t =
-            t_start(world.mesh.cells().lat()[i], z).max(if low[i] > 0.0 { world.chem.subs[init.low].melt + MOLTEN_MARGIN } else { 0.0 });
+        let t = start_temperature(world.mesh.cells().lat()[i], z).max(if low[i] > 0.0 {
+            world.chem.subs[init.low].melt + MOLTEN_MARGIN
+        } else {
+            0.0
+        });
         e_ground[i] = world.energy_ground(i, t);
     }
     let e_air = t_air.iter().enumerate().map(|(j, &t)| world.heat_cap_air(j) * t).collect();

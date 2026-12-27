@@ -207,6 +207,8 @@ pub struct World {
     pub chem: Chemistry,
     /// The map of squares the world is laid out on, its air blocks and the tree of its cells under them
     pub map: Square,
+    /// Which regions of the map may be one cell (`space::cells`)
+    pub cell_rule: crate::space::cells::Rule,
     /// The shape of the world: its cells are the ground nodes, those of level `AIR` the air nodes (built from `map`, not
     /// saved; it never changes after, so a copy of the world shares it)
     #[serde(skip)]

@@ -2,8 +2,8 @@
 
 use crate::work::{self, Monthly, NewWorld};
 use crate::{give, held, island, shape_of, with, Live, Saved, IN, LIFE_YEAR, SPRAY_ROUNDS, TAKERS_YEAR};
+use pcore::space::cells::Rule;
 use pcore::Config;
-use worldgen::cells::Cells;
 use worldgen::island::NewIsland;
 use worldgen::life::{Seeding, FIXERS};
 use worldgen::schedule::Schedule;
@@ -33,7 +33,7 @@ pub extern "C" fn new_world(
     if adaptive > 1 || cfg.validate().is_err() {
         return 1;
     }
-    let cells = if adaptive == 1 { Cells::Adaptive } else { Cells::Standard };
+    let cells = if adaptive == 1 { Rule::Alike } else { Rule::OpenLow };
     let mut island = NewIsland::new(seed as u64, (size as usize, size as usize), shape_of(shape), cfg, south < north, cells);
     if weather == 2 {
         island = island.continental();

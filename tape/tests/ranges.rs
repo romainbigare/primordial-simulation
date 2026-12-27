@@ -27,11 +27,11 @@ mod common;
 use common::{run, run_stepped, LIFE_YEAR};
 use pcore::chem::Phase;
 use pcore::job::Job;
+use pcore::space::cells::Rule;
 use pcore::space::terrain::Shape;
 use pcore::store::Class;
 use pcore::{Config, World};
 use std::fmt;
-use worldgen::cells::Cells;
 use worldgen::island::NewIsland;
 use worldgen::life::{KINDS, ONE, ROSTER};
 use worldgen::testkit::{ABSORBER, LIQUID};
@@ -433,11 +433,11 @@ fn adaptive_cells_keep_the_climate() {
         job.world()
     };
     for seed in CLIMATE_SEEDS {
-        let [adaptive, standard] = [Cells::Adaptive, Cells::Standard].map(|c| island(seed, c).mesh.cells().n());
+        let [adaptive, standard] = [Rule::Alike, Rule::OpenLow].map(|c| island(seed, c).mesh.cells().n());
         println!("seed {seed}: {adaptive} adaptive cells against {standard} standard");
         assert!(adaptive < standard);
     }
-    let pairs = climate_pairs(|seed, control| climate(island(seed, if control { Cells::Standard } else { Cells::Adaptive }), pcore::step));
+    let pairs = climate_pairs(|seed, control| climate(island(seed, if control { Rule::OpenLow } else { Rule::Alike }), pcore::step));
     let out = off_climate(&pairs, "adaptive cells against standard ones");
     assert!(out.is_empty(), "adaptive cells changed the climate: {out:?}");
 }

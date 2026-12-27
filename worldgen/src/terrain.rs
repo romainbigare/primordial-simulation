@@ -1,7 +1,7 @@
 //! Terrain: an island or a globe with mountains, and the starting state of ground, low liquid and air.
 
-use crate::cells::{window, Cells};
 use crate::chemistry::{chemistry0, Init};
+use pcore::space::cells::{start_temperature, window, Rule};
 
 use pcore::chem::{Chemistry, Heat, Phase};
 use pcore::flow::scale_height;
@@ -22,11 +22,6 @@ pub(crate) const AIR_SCALE: usize = 4;
 const LAND_SHARE: f64 = 0.29;
 /// Height of the bottom of the bed, m.
 pub(crate) const BASE_Z: f64 = -3000.0;
-/// Starting temperatures, K: at the equator at 0 m, less `POLE_DROP` x sin² latitude, less `LAPSE` K per m of height.
-const T_EQUATOR: f64 = 302.0;
-const POLE_DROP: f64 = 45.0;
-const LAPSE: f64 = 0.0065;
-
 /// The terrain of `seed` on `map` whose samples are `cells` (`space::terrain`): an island's level 0 m lies at the rise
 /// `ISLAND_LEVEL` (`Terrain::island`); a globe's leaves the share `LAND_SHARE` of the area of the samples above it.
 fn terrain_of(seed: u64, map: &Square, cells: &Level, makes: Vec<Make>, ph: &pcore::Physics) -> Terrain {
@@ -106,12 +101,6 @@ pub fn air_column(chem: &Chemistry, init: &Init, gravity: f64) -> f64 {
     P_REF / (gravity * m_air)
 }
 
-/// Starting temperature at latitude `lat`, degrees, and height `z`, K: warm low latitudes, cooler poles and heights.
-pub(crate) fn t_start(lat: f64, z: f64) -> f64 {
-    let lat = lat.to_radians();
-    T_EQUATOR - POLE_DROP * lat.sin().powi(2) - LAPSE * z.max(0.0)
-}
-
 /// Scale the heat-absorbing gases of the air by `factor` (`ew run --absorber`), each air node keeping its temperature:
 /// the gas added comes from outside the world (an edit) with its heat at that temperature and its latent heat.
 pub fn scale_absorbers(w: &mut World, factor: f64) {
@@ -156,7 +145,7 @@ pub fn new_map(seed: u64, map: Square) -> World {
 /// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
 /// planet's air, its cells the standard ones: the job `island::NewIsland` straight through.
 pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
-    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false, Cells::Standard);
+    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false, Rule::OpenLow);
     job.run(&mut ());
     job.world()
 }
@@ -169,7 +158,7 @@ pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore
 }
 
 /// A new globe of `rows` rows from a seed, every cell a whole air block but in the rectangle `fine` of air blocks
-/// (column, row, columns, rows), in squares (`cells::window`): terrain, chemistry 0, ground, liquid and air.
+/// (column, row, columns, rows), in squares (`space::cells::window`): terrain, chemistry 0, ground, liquid and air.
 pub fn new_globe(seed: u64, rows: usize, fine: [usize; 4]) -> World {
     let ([x, y, bw, bh], map) = (fine, globe(rows));
     assert!(
@@ -187,7 +176,7 @@ pub fn build(seed: u64, map: Square, chem: Chemistry, init: &Init, mut cfg: Conf
         (cfg.lat_south, cfg.lat_north) = (-90.0, 90.0);
     }
     let terrain = terrain_of(seed, &map, World::mesh_of(&map.samples(), &cfg).cells(), makes_of(&chem, init), &cfg.phys);
-    crate::start::build_on(seed, map, terrain, (chem, init), cfg)
+    crate::start::build_on(seed, (map, Rule::Window), terrain, (chem, init), cfg)
 }
 
 /// Each cell's loose ground and its bed, mol of each make: the ground node holds the top `skin_m` of the loose ground, the bed
@@ -251,9 +240,9 @@ pub(crate) fn air_of(map: &Square, (chem, init, cfg): (&Chemistry, &Init, &Confi
         // air: it starts at the starting temperature there, the height taken twice from the scale height it gives.
         let at_mean = |t: f64| {
             let (h, l) = (scale_height(t, atot, m_air, cfg.gravity), cfg.air_top_m - zmean[j]);
-            t_start(lat, zmean[j] + h - l / (l / h).exp_m1())
+            start_temperature(lat, zmean[j] + h - l / (l / h).exp_m1())
         };
-        t_air[j] = at_mean(at_mean(t_start(lat, zmean[j])));
+        t_air[j] = at_mean(at_mean(start_temperature(lat, zmean[j])));
         let col = column * (-zmean[j] / scale_height(t_air[j], atot, m_air, cfg.gravity)).exp() * air_area[j];
         for &(k, f) in &init.air {
             air[k * na + j] = f / atot * col;

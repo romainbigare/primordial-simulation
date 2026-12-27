@@ -4,12 +4,12 @@
 //! its own seed, so one table serves every island: the build holds it (`table`, written by `ew planet`), and a test
 //! holds it to the strip run again, bit for bit.
 
-use crate::cells::window;
 use crate::chemistry::chemistry0;
 use crate::start::build_on;
 use crate::terrain::{makes_of, AIR_SCALE};
 use pcore::chem::Chemistry;
 use pcore::flow::Planet;
+use pcore::space::cells::{window, Rule};
 use pcore::space::square::Square;
 use pcore::space::terrain::Terrain;
 use pcore::units::R_GAS;
@@ -136,7 +136,7 @@ pub fn planet() -> Planet {
     let cfg = Config { lat_south: -90.0, lat_north: 90.0, ..Config::default() };
     let map = window(Square::new(COLUMNS * AIR_SCALE, ROWS, PI * cfg.radius_m / ROWS as f64, true, AIR_SCALE), [0; 4]);
     let makes = makes_of(&chem, &init);
-    let mut w = build_on(seed, map, Terrain::new(seed, ALL_LOW, makes, &cfg.phys), (chem, &init), cfg);
+    let mut w = build_on(seed, (map, Rule::Window), Terrain::new(seed, ALL_LOW, makes, &cfg.phys), (chem, &init), cfg);
     pcore::flow::state(&mut w, true);
     let months = w.cfg.months_per_year as usize;
     for _ in 0..(YEARS - 1) * months as u64 {

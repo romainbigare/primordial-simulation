@@ -26,23 +26,23 @@ spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
 depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by
-one depth at most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link
+one depth at most; one builder cuts every map (`space::cells`) and one makes its mesh (`Square::mesh`). Cells link
 across a border by its width, as far apart as their centres across it, so a steady change passes exactly between two
 sizes. Across a corner (width 0) two cells link if they are one depth apart at most and neither has 8 links; heat, pore
 liquid and creep pass none across a corner (width 0), the downhill path of surface liquid may use all 8 ways. A cell's
 height is the terrain's mean over it
 (`Terrain::inside`).
 
-**Cells** (`worldgen::cells`). One builder cuts every map: from each air block down, a region of squares that lies
-inside the map is one cell where a rule says it fits, else it is cut in four, down to single squares; then cells are
-split where they border finer ones until cells across a border differ by one depth at most. No law reads which rule
-cut a map. The rules:
+**Cells** (`space::cells`). One builder cuts every map: a world's rule (`World::cell_rule`, saved) says which region
+of squares may be one cell. Of each cell there is, a region that lies inside the map and fits the rule is one cell,
+else it is cut in four, down to single squares; then cells are split where they border finer ones until cells across a
+border differ by one depth at most. A world's first cut starts with every air block one cell. The rules read the
+samples of the ground as they stand. No law reads which rule cut a map. The rules:
 
 - **The open low ground** (an island's standard cells): a whole air block is one cell where all its squares lie below
   0 m, none within `LAND_RING` squares of one that does not. Land stays in squares.
 - **The window** (a globe): squares in the window `--fine`, one cell per air block elsewhere.
-- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel), read on
-  the worn terrain before the world holds matter or life. A square stays by itself where one of its samples borders,
+- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel). A square stays by itself where one of its samples borders,
   across a side, a sample of another pond or of none (the shore of a pond or of the open low ground), or where a sample
   of land in it drains `CHANNEL_AREA_M2` or more. Any other region is one cell where its squares lie in one pond; on
   land only where also, over the whole region, their mean heights span at most `HEIGHT_SPAN_M`, their starting
