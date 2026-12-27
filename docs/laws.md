@@ -253,6 +253,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   depth × (1 − (d/r)²) / (1 − (d₀/r)²), d measured from the shore, so brushes laid over each other make one pond with
   one floor. Dry rim samples that would let the liquid out are raised to `edit_bank_m` over the level, but the outlet;
   banks past the brush are cut toward the level with no step. Nothing is filled; no pond it does not reach is lowered.
+  The banks do not close a way into the open low ground, so where the ground falls to it under the bowl no liquid would
+  stand at the middle: the basin is then refused before any ground is cut (`World::would_stand`, the pond finding of a
+  build of the samples).
   The key liquid fills the pond to its pass, with what the pores under it lack (`flow::pores_lack`), from the outside
   node at the ground's temperature, poured into each cell's part of that pond (`flow::pour`); none where the floor opens
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.

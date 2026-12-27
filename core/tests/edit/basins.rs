@@ -359,3 +359,19 @@ fn a_copy_of_a_stepped_world_is_the_world_and_undoes_an_edit_exactly() {
     pcore::step(&mut undone);
     books.assert_kept(&undone, 1e-9);
 }
+
+/// A basin dug where the ground falls from under its bowl to the open low ground, which its banks do not close, would
+/// hold no liquid at its centre: it is refused before the ground is cut (`World::dig`, `World::would_stand`).
+#[test]
+fn a_basin_that_would_hold_nothing_is_refused() {
+    let mut w = worldgen::testkit::living(16, 9);
+    let (place, r) = ([1.0, 1.0], 2500.0);
+    let make = w.draw_make(1);
+    let rise = Act::Ground { radius_m: r, height_m: 3000.0, stroke_m: 0.0, make };
+    assert_eq!(w.edit(&[Edit { place, act: rise }]), [true]);
+    w.settle();
+    let (books, heights) = (Books::now(&w), w.terrain_samples().h.clone());
+    assert_eq!(w.edit(&[Edit { place, act: Act::Basin { radius_m: r, depth_m: 50.0 } }]), [false]);
+    assert!(w.terrain_samples().h == heights, "a refused basin cut the ground");
+    books.assert_kept(&w, 1e-9);
+}

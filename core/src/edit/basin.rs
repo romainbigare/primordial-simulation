@@ -47,7 +47,8 @@ impl World {
     /// where higher, by a share that falls from all of it at the shore to none at the banks' end (`banked`); none filled.
     /// The ground cut or raised with each cell's own rock (`move_ground`; neither worn, `World::wear_edits`, nor slid,
     /// `World::rest`: it stands as it is made); the samples are then built again over it (`Fill`). Its centre sample, where
-    /// it was dug: none whose centre lies in the open low ground (its liquid stands there already).
+    /// it was dug: none whose centre lies in the open low ground (its liquid stands there already), and none, the ground
+    /// left as it is, where no liquid would stand at its centre once cut (`World::would_stand`).
     pub(super) fn dig(&mut self, b: Brush, depth: f64) -> Option<usize> {
         let s = self.terrain_samples();
         let reach = BANKS_REACH * b.radius_m;
@@ -156,6 +157,13 @@ impl World {
                 cells.entry(c.cell).or_default().push((c.k, to - h));
             }
         }
+        // None where no liquid would stand at its centre once cut: ground that falls under the bowl to the open low
+        // ground, which the banks do not close, is only notched.
+        let mut h = s.h.clone();
+        cells.values().flatten().for_each(|&(k, dh)| h[k] += dh);
+        if !self.would_stand(&s, &h, centre) {
+            return None;
+        }
         drop(s);
         self.move_ground(&cells, 0.0, &[]);
         Some(centre)
@@ -167,8 +175,9 @@ impl World {
     /// covers were given what they take first), and the passes of a month's start find the world's state from it once it
     /// is full.
     pub(super) fn fill_basin(&mut self, centre: usize, liquid: usize) {
-        // What fills it: the pond under its centre, to its level (its pass, the lowest the liquid leaves by); none
-        // where its floor opened to the open low ground, whose liquid stands there already.
+        // What fills it: the pond under its centre (one stands there, or the open low ground: `dig`), to its level
+        // (its pass, the lowest the liquid leaves by); none where its floor opened to the open low ground, whose liquid
+        // stands there already.
         let s = self.terrain_samples();
         let pond = s.pond[centre];
         let filled = pond != NONE && !open(&s, centre);
@@ -178,8 +187,10 @@ impl World {
         // from the basin once it settled.)
         let mut from = f64::NEG_INFINITY;
         for _ in 0..=TOP_UPS {
-            let pass = self.terrain_samples().ponds[pond as usize].level;
-            let more = filled && self.pour_pond(pond, liquid, (from, pass), true);
+            let more = filled && {
+                let pass = self.terrain_samples().ponds[pond as usize].level;
+                self.pour_pond(pond, liquid, (from, pass), true)
+            };
             crate::flow::settle(self);
             if !more {
                 break;

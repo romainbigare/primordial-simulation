@@ -6,16 +6,18 @@ use super::jobs::SeedSamples;
 use super::{sample_index, Samples};
 use crate::job::Job;
 use crate::space::delta::Mouth;
-use crate::space::drain::draws;
+use crate::space::drain::{draws, flood, open_from, starts};
 use crate::space::fill::heading;
 use crate::space::grid::Grid;
 use crate::space::lift::Lift;
 use crate::space::lobing::Lobing;
 use crate::space::mantle::edited;
 use crate::space::network::NONE;
+use crate::space::ponds::{basins, shallow};
 use crate::space::relief::Relief;
 use crate::space::square::Square;
 use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
+use crate::space::wear::STAND_M;
 use crate::space::tree::BLOCK;
 use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
@@ -258,6 +260,25 @@ pub(super) fn leaf_at(across: usize, k: usize) -> Leaf {
 }
 
 impl crate::World {
+    /// Whether liquid would stand at sample `k` of the samples built over the heights `h`, m, in place of those of
+    /// `s`: whether it would lie in the open low ground, or in a closed basin deep enough to hold a pond, found as a
+    /// build finds them (`samples::found`: the flood from the open low ground over the heights, `ponds::basins`,
+    /// `ponds::shallow`). An edit that cuts the ground asks it before it cuts.
+    pub(crate) fn would_stand(&self, s: &Samples, h: &[f64], k: usize) -> bool {
+        let lat = (self.cfg.lat_south, self.cfg.lat_north);
+        let seed = self.terrain.samples(self.terrain.seed, &self.map, lat);
+        let (grid, _, _) = grid_of(&self.map, lat);
+        debug_assert_eq!((h.len(), s.h.len()), (grid.n(), grid.n()));
+        let open = open_from(&grid, h, STAND_M, &seed.open_samples());
+        if open[k] {
+            return true;
+        }
+        // (Which way down each sample takes moves no level: no draws.)
+        let f = flood(&grid, h, &open, (&starts(&grid, &open, false), &vec![0.0; grid.n()]));
+        let (of, members) = basins(&grid, h, &f);
+        of[k] != NONE && !shallow(h, &f, &members[of[k] as usize])
+    }
+
     /// Of each of the terrain's samples `ks`, the loose ground the samples built from the world's relief as it stands
     /// will hold (`Terrain::built`, `mantle::edited`) where they stand at heights `h`, m: what was laid on it and what
     /// edits shaped of it, on the slope of `h` there, draining what it drained at the last build. A shell reads it to
