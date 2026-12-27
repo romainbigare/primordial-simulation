@@ -118,7 +118,7 @@ fn potential(w: &World, s: &Scratch, found: Option<Found>) -> Potential {
     za.iter_mut().zip(air.area()).for_each(|(z, a)| *z /= a);
     let e_air = (0..na).map(|j| (0..ns).map(|k| amounts[k * na + j] * s.sp[k].mm).sum::<f64>() * g * za[j]).collect();
     let heights = Heights { ground: at(LEAVES), aside: head, air: za, deep: at(3) };
-    let liquid = rows.chunks_exact(ROW).enumerate().map(|(i, r)| Held::of(w, r, i)).collect();
+    let liquid = rows.as_chunks::<ROW>().0.iter().enumerate().map(|(i, r)| Held::of(w, r, i)).collect();
     Potential { ground: at(0), air: e_air, deep: at(1), aside: at(4), heights, liquid, found }
 }
 
