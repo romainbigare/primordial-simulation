@@ -427,7 +427,7 @@ impl Ground {
     /// (`wetness::field`); and the distance to the line of the channel it keeps, m, signed by the side
     /// (`channels::Field`; 60,000 where none reaches it). The second, four a texel: that channel's sample, as its
     /// step from the sample that holds the texel's centre (`channels::code`; 0 for none), and one more than the pond
-    /// whose liquid may stand on the texel (`shore::Shore::ground`; 0 for none), whole numbers a 16-bit float holds
+    /// whose liquid may stand on the texel (`shore::Shore::drawn`; 0 for none), whole numbers a 16-bit float holds
     /// exactly up to `PONDS_EXACT`; and the places of the two channel segments in the list (0 for none).
     /// The third, two a texel: the second channel's sample and signed distance. The fourth, the pieces of both
     /// lines (`segment::pack`), whole rows under the second plane. Texels off the map are those of its edge.
@@ -460,7 +460,7 @@ impl Ground {
         // not: its mouth meets the level of the pond it runs into. Then the shore drawn smooth (`shore`). Which of
         // these a texel takes is blended between the samples' centres (the share of its weight on the samples in a
         // pond, and on those beside one), so the ground has no step along a sample's edge. The pond whose liquid may
-        // stand on a texel is the shore's (`shore::Shore::ground`): a function of the place, the same in every tile.
+        // stand on a texel is the shore's (`shore::Shore::drawn`): a function of the place, the same in every tile.
         let mut ponds = vec![0; wide * high];
         let sample_m = self.samples.side_m(&self.map);
         let mut rows: Vec<_> = heights.chunks_exact_mut(wide).zip(ponds.chunks_exact_mut(wide)).enumerate().collect();
@@ -479,11 +479,16 @@ impl Ground {
                     let in_pond = by.share(|k| self.samples.pond[k] != NONE);
                     let valley = near.drawn(i, h);
                     let mouth = [near.mouth[i][0], near.mouth[i][1] / sample_m];
-                    let seen_by = |b: &shore::Beside| {
+                    let drawn_by = |b: &shore::Beside| {
                         let met = if b.level.is_nan() { valley } else { valley + (valley.min(h).max(h.min(b.level)) - valley) * b.share };
-                        met + (h - met) * in_pond
+                        self.shore.drawn(p, met + (h - met) * in_pond, b, mouth)
                     };
-                    let (drawn, wet) = self.shore.ground(p, seen_by, &by, mouth);
+                    let (mut drawn, wet) = drawn_by(&by);
+                    // (Where other ponds' samples are about the point, each pond's ground blended by its share.)
+                    if let Some(ponds) = self.shore.ponds_about(&by) {
+                        let all: f64 = ponds.iter().map(|q| q.1).sum();
+                        drawn = ponds.iter().map(|(b, w)| w * if b.pond == by.pond { drawn } else { drawn_by(b).0 }).sum::<f64>() / all;
+                    }
                     *height = drawn;
                     *pond = if wet { half((by.pond + 1) as f32) } else { 0 };
                 }
