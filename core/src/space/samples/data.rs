@@ -87,9 +87,7 @@ impl Samples {
 
     /// The mean of `x` over the samples `ks`, by their area.
     pub fn mean_of(&self, ks: impl Iterator<Item = usize>, x: impl Fn(&Samples, usize) -> f64) -> f64 {
-        let (area, sum) = ks
-            .map(|k| (self.area(k), x(self, k)))
-            .fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
+        let (area, sum) = ks.map(|k| (self.area(k), x(self, k))).fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
         sum / area
     }
 

@@ -23,12 +23,9 @@ fn world(rule: Rule) -> World {
     seeded(job.world(), 9)
 }
 
-/// Each act at the place `at`, squares, of a brush of radius `r` m: the acts of each of the page's tools but Tsunami
-/// (`a_tsunami_after_a_cut_keeps_the_books`). Raise land and Lower land are `Ground`, Lake is `Basin`, Plants is `Clear`
-/// then `Grown` (`Plant` where no grown stand is), Fire is `Heat`, Meteor shower is `Impact`, `Heat`, `Clear`,
-/// `Flatten` and over liquid a `Surge` of the shore (`Source::Ring`), Flood is `Rain`, Stomp is `Press` of a print and
-/// `Slay`, Flick is `Press` of a scrape (with `to` where it carries what it tore) and `Slay`. `Strike` and `Move` are
-/// no tool's.
+/// Each act at the place `at`, squares, of a brush of radius `r` m, its ground raised by `rise` m: every act the page's
+/// hand makes (the `wasm` crate) but the wave from the open liquid (`a_wave_after_a_cut_keeps_the_books`), with
+/// `Strike` and `Move`, which the page does not make.
 fn acts(w: &World, at: [f64; 2], r: f64, rise: f64) -> Vec<(&'static str, Act)> {
     let beside = [at[0] + 1.0, at[1]];
     let (make, seed) = (w.draw_make(1), 7);
@@ -86,7 +83,7 @@ fn every_act_on(rule: Rule) {
     let mut w = world(rule);
     let [inside, border] = big(&w);
     // Each place, the height its ground is raised, m (the first stands out of the low ground), and the acts refused
-    // there: no lake is dug in the raised ground, no strike lights ground that carries no flame, and no shore is at the
+    // there: no basin is dug in the raised ground, no strike lights ground that carries no flame, and no shore is at the
     // middle of the land for a wave of it.
     let places: [(&str, [f64; 2], f64, &[&str]); 4] = [
         ("low ground", [2.0, 2.0], 3000.0, &["basin", "strike"]),
@@ -123,9 +120,9 @@ fn every_act_keeps_the_books_on_adaptive_cells() {
     every_act_on(Rule::Alike);
 }
 
-/// The act of the Tsunami tool (a wave from the open liquid, `Source::Open`) after ground was raised and cells cut.
+/// A wave from the open liquid (`Source::Open`) after ground was raised and cells cut.
 #[test]
-fn a_tsunami_after_a_cut_keeps_the_books() {
+fn a_wave_after_a_cut_keeps_the_books() {
     for rule in [Rule::OpenLow, Rule::Alike] {
         let mut w = world(rule);
         let cells = w.mesh.cells().n();
@@ -133,6 +130,6 @@ fn a_tsunami_after_a_cut_keeps_the_books() {
         assert!(made(&mut w, [2.0, 2.0], rise, "raise"));
         assert!(w.mesh.cells().n() > cells);
         let wave = Act::Surge { radius_m: 2500.0, depth_m: 30.0, source: Source::Open };
-        assert!(made(&mut w, [8.0, 8.0], wave, "tsunami"));
+        assert!(made(&mut w, [8.0, 8.0], wave, "wave"));
     }
 }
