@@ -1,6 +1,8 @@
 //! The ground drawn at a place beside the shore (`Shore::ground`).
 
-use super::{ease, Beside, Shore, EDGE_M, EDGE_REACH_SAMPLES, LEAN_M, MOUTH_STEP, NONE, SHORE_M, SIDE, SIDE_FROM, SIDE_SOFT, WATER_M};
+use super::{
+    ease, Beside, Shore, BANK_SAMPLES, EDGE_M, LEAN_M, MOUTH_STEP, NONE, SHORE_M, SIDE, SIDE_FROM, SIDE_SOFT, SPLINE_SAMPLES, WATER_M,
+};
 
 /// The larger of `a` and `b`, met smoothly over `k` (a hyperbola: `a` or `b` where they lie far apart, half `k` over
 /// both where they meet).
@@ -11,17 +13,6 @@ fn soft_max(a: f64, b: f64, k: f64) -> f64 {
 /// The least height over the level (or depth under it) the ground drawn takes where the offset is `d`, m (`SIDE`).
 fn push(d: f64) -> f64 {
     SIDE * d.abs() * (1.0 - ease(SIDE_FROM * SHORE_M, SHORE_M, d.abs()))
-}
-
-/// How much of the way up to a liquid's level the ground takes where the offset is `d`, m: all of it where the liquid
-/// may stand, none from `SHORE_M`.
-fn held_by(d: f64) -> f64 {
-    1.0 - ease(EDGE_M, SHORE_M, d)
-}
-
-/// The height `g` raised the share `w` of the way to `level`, where it lies under it, m.
-fn raised(g: f64, level: f64, w: f64) -> f64 {
-    g + (g.max(level) - g) * w
 }
 
 impl Shore {
@@ -37,7 +28,7 @@ impl Shore {
             let part = |b: &Beside| if b.pond == by.pond { g } else { self.drawn(p, seen(b), b, mouth).0 };
             g = ponds.iter().map(|(b, w)| w * part(b)).sum::<f64>() / all;
         }
-        (self.banked(p, g, by, mouth), wet)
+        (self.banked(p, g, mouth), wet)
     }
 
     /// The sample that holds `p`.
@@ -78,7 +69,12 @@ impl Shore {
         let sided = level + side * soft_max(side * (h - level), push(d), SIDE_SOFT * push(d));
         if d >= 0.0 {
             let leaned = level + d + (sided - level - d) * ease(0.0, LEAN_M, d);
-            return (h + (leaned - h) * share, stands(d));
+            // Where a sample about the point has no pond near (the ground a pond spills down below its pass), the
+            // share blends in ground under the level: it is lifted over the level by the push, and by as much as the
+            // offset where none of the samples about it has a pond near, all of it to `EDGE_M`.
+            let blended = h + (leaned - h) * share;
+            let least = level + push(d) + (d - push(d)) * (1.0 - share);
+            return (blended + (blended.max(least) - blended) * (1.0 - ease(EDGE_M, SHORE_M, d)), stands(d));
         }
         // Under the level: the bed leans to a smooth depth, the offset's at the shore and the blurred depth's farther
         // out, the more the shallower (all of it at the shore, so the shallows have no bumps a sample wide).
@@ -88,34 +84,33 @@ impl Shore {
         (h + ((sided + w * (level + deep)) / (1.0 + w) - h) * share, stands(d))
     }
 
-    /// The ground `g` at `p` held over the liquid beside it, where the offset there lies over 0. Over the level of the
-    /// pond beside `p` by its least height (`push`), and by as much as the offset where none of the samples about `p`
-    /// has a pond near; and over the level of the pond beside each place `EDGE_REACH_SAMPLES` east, west, south and
-    /// north of it, as much as that pond's liquid may stand there, all of it from where `p` itself holds none.
-    fn banked(&self, p: [f64; 2], mut g: f64, by: &Beside, mouth: [f64; 2]) -> f64 {
-        // (Far from every shore no offset about lies under `SHORE_M`.)
-        if self.far[self.own(p)] {
+    /// The ground `g` at `p` held over the liquid beside it (the module's doc): raised toward the bank's level of each
+    /// of the four samples about `p` (`bank`), by the sample's weight there and how much liquid may stand by it, all of
+    /// it where the offset at `p` is `EDGE_M` or more, none where it is 0 or less.
+    fn banked(&self, p: [f64; 2], g: f64, mouth: [f64; 2]) -> f64 {
+        let about = self.about(p);
+        let up: f64 = about.iter().map(|&(k, w)| w * self.bank[k].1 * (g.max(self.bank[k].0) - g)).sum();
+        if up <= 0.0 {
             return g;
         }
-        let d = self.lowered(p, mouth).0;
-        if d < 0.0 {
-            return g;
-        }
-        if by.pond != NONE {
-            g = raised(g, by.level + push(d) + (d - push(d)) * (1.0 - by.share), held_by(d));
-        }
-        let inside = ease(0.0, EDGE_M, d);
-        let r = EDGE_REACH_SAMPLES;
-        for o in [[r, 0.0], [-r, 0.0], [0.0, r], [0.0, -r]] {
-            let q = [(p[0] + o[0]).max(0.0), (p[1] + o[1]).max(0.0)];
-            let w = inside * held_by(self.lowered(q, mouth).0);
-            if w > 0.0 {
-                let beside = self.beside(q);
-                if beside.pond != NONE {
-                    g = raised(g, beside.level, w);
+        g + up * ease(0.0, EDGE_M, self.lowered(p, mouth).0)
+    }
+
+    /// Sample `k`'s bank: the highest level of a pond near a sample within `BANK_SAMPLES` of it, m, and how much liquid
+    /// may stand by it: all where the least offset within `SPLINE_SAMPLES` of it (those an offset drawn is made from) is
+    /// `EDGE_M` or less, none from `SHORE_M`.
+    pub(super) fn bank_at(&self, k: usize) -> (f64, f64) {
+        let (c, r) = ((k % self.across) as i64, (k / self.across) as i64);
+        let (mut level, mut least) = (f64::NEG_INFINITY, SHORE_M);
+        for dr in -SPLINE_SAMPLES..=SPLINE_SAMPLES {
+            for dc in -SPLINE_SAMPLES..=SPLINE_SAMPLES {
+                let j = (r + dr).clamp(0, self.down as i64 - 1) as usize * self.across + (c + dc).clamp(0, self.across as i64 - 1) as usize;
+                if dr.abs().max(dc.abs()) <= BANK_SAMPLES {
+                    level = level.max(self.level(j));
                 }
+                least = least.min(self.offset[j]);
             }
         }
-        g
+        (level, 1.0 - ease(EDGE_M, SHORE_M, least))
     }
 }

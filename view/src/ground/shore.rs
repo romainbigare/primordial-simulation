@@ -12,13 +12,14 @@
 //! that stands high by the water rises from the shore as a slope, not a wall at the zero line. Under the level the
 //! bed leans to a smooth depth, the offset at the shore and farther out the samples' depth held within `WATER_M` and
 //! blurred alike (`depth`), all of it in the shallows and less the deeper, so the shallows' colour follows the coast as
-//! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and one rule makes
-//! the ground beside it stand over it (`ground`): where the offset lies over 0, the ground drawn stands over the level of
-//! the liquid that may stand at the place or within `EDGE_REACH_SAMPLES` of it, the highest where two ponds' places
-//! meet, and eases back to its own where the offset there rises to `SHORE_M`. No texel finer than the samples is longer
-//! than that reach, so the texel next to one the liquid may stand on lies over its level, however deep its own ground
-//! lies (below a pond's outlet it falls by hundreds of metres within a sample): the edge of where liquid may stand is
-//! dry ground, a smooth line of the place, and no such tile draws an edge of liquid along its texels. Each number is a
+//! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and one smooth field,
+//! the bank, holds the ground beside it (`banked`): each sample holds the highest level of a pond near the samples
+//! about it and how much liquid may stand by it (`bank_at`), and where the offset lies over 0 the ground drawn is raised
+//! toward the levels of the four samples about the place, by their weights there, all of the way from `EDGE_M` of
+//! offset. The four samples about any place within half a sample hold the pond of that place, and no texel finer than
+//! the samples is longer than that, so the texel next to one the liquid may stand on lies over its level, however deep
+//! its own ground lies (below a pond's outlet it falls by hundreds of metres within a sample): the edge of where liquid
+//! may stand is dry ground, and the ground has no step. Each number is a
 //! function of the samples and of the levels the ponds' liquid stands at (`Shore::stand`): a pond is drawn at its
 //! pass, or at its liquid's level where that lies lower, and one that holds no liquid draws no shore.
 
@@ -83,9 +84,9 @@ const MOUTH_WIDE: f64 = 5.0;
 const MOUTH_LONG: f64 = 4.0;
 /// Liquid may stand on a point beside a pond where the offset drawn lies under this, m.
 const EDGE_M: f64 = 2.0;
-/// The reach about a place liquid may stand on within which the ground beside it stands over its level, samples: the
-/// side of the longest texel finer than the samples.
-const EDGE_REACH_SAMPLES: f64 = 0.5;
+/// The samples about a sample each way that its bank reads (`Shore::bank_at`): one, so the four samples about any
+/// place within half a sample of a point all hold that place's pond in their banks.
+const BANK_SAMPLES: i64 = 1;
 
 /// A channel's mouth at a point `off` m from the line of a channel whose bed is `width` m wide and `depth` m deep:
 /// how far the offset lies lower at the shore, m, and the way from the shore over which that fades out, m
@@ -96,7 +97,7 @@ pub(super) fn drowned(width: f64, depth: f64, off: f64) -> [f64; 2] {
 
 /// Of each sample of the terrain: the pond it lies in or the nearest within `NEAR_SAMPLES` (`NONE`: none), and its
 /// offset and its depth under that pond's level, blurred (the module's doc), m; the level each pond is drawn at, m
-/// (`level_of`), and the level its liquid stood at when last told (`stand`: infinite where never told, so its pass's;
+/// (`level_of`), its bank (`bank_at`), and the level its liquid stood at when last told (`stand`: infinite where never told, so its pass's;
 /// NaN where it holds none).
 #[derive(Default)]
 pub(super) struct Shore {
@@ -108,6 +109,7 @@ pub(super) struct Shore {
     offset: Vec<f64>,
     depth: Vec<f64>,
     far: Vec<bool>,
+    bank: Vec<(f64, f64)>,
 }
 
 /// The pond beside a point (`Shore::beside`; `NONE`: none) and its level, m (NaN: none), the share of the point's
@@ -160,6 +162,7 @@ impl Shore {
             offset: vec![0.0; n],
             depth: vec![0.0; n],
             far: vec![false; n],
+            bank: vec![(f64::NEG_INFINITY, 0.0); n],
         }
     }
 

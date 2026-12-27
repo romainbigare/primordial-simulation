@@ -1,7 +1,7 @@
 //! The shore's numbers found again where they may read marked samples (`Shore::new`, `Shore::update`, `Shore::stand`), as
 //! work in four phases over the samples, each in slices of `SLICE_SAMPLES` of them: the pond near each (`pond_near`),
 //! the held heights blurred along the rows, the blur of those down the columns (each sample's offset and depth), and
-//! whether each draws its own ground (`Shore::far_at`). A phase reads only what the phases before it wrote, so a slice's
+//! whether each draws its own ground (`Shore::far_at`) with its bank (`Shore::bank_at`). A phase reads only what the phases before it wrote, so a slice's
 //! samples are found in any order, and the shore is the same whether the work runs at once (`run`) or a slice at a time
 //! (`step`, a shell's job).
 
@@ -79,7 +79,7 @@ impl Redraw {
                     (shore.offset[k], shore.depth[k]) = (o, blur(s, &self.kernel, |j| self.rows[1][j], k, [0, 1]));
                 }
             }
-            _ => ks.for_each(|k| shore.far[k] = shore.far_at(k)),
+            _ => ks.for_each(|k| (shore.far[k], shore.bank[k]) = (shore.far_at(k), shore.bank_at(k))),
         }
         self.at += 1;
     }
