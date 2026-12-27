@@ -1,14 +1,14 @@
-//! The starting state worldgen makes: coarse cells only under the low liquid, the dissolved mineral in the low ground's
+//! The starting state worldgen makes: standard coarse cells under the low liquid, the dissolved mineral in the low ground's
 //! liquid, and the soil given when life starts.
 
 use pcore::store::Class;
 use pcore::AIR;
 use worldgen::testkit::{in_all, DISSOLVED, LIQUID};
 
-/// An island's coarse cells (more than one square) all lie below 0 m, in its low basin's liquid, on islands of five
+/// A standard island's coarse cells (more than one square) all lie below 0 m, in its low basin's liquid, on islands of five
 /// seeds.
 #[test]
-fn coarse_cells_lie_under_the_low_liquid() {
+fn standard_coarse_cells_lie_under_the_low_liquid() {
     for seed in 1..=5 {
         let w = worldgen::testkit::one_rise(seed, 32, 32);
         let cells = w.mesh.cells();

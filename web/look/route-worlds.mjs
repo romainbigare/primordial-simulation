@@ -38,7 +38,7 @@ for (const route of routes) {
     if (code !== 0) throw Error('core rejected job for ' + key);
     while (w.work_step() !== 1) { /* drain this job before starting the next */ }
   };
-  run(w.new_world(seed, size, ...band, shapeCode, variety, weatherCode, Number(coldRoster), 0));
+  run(w.new_world(seed, size, ...band, shapeCode, variety, weatherCode, Number(coldRoster), 0, 0));
   for (let month = 0; month < at * 12; month++) run(w.month());
   if (Math.abs(w.year() - at) > 1e-6) throw Error('wrong date for ' + key + ': ' + w.year());
   const offset = w.save_world(), bytes = new Uint8Array(w.memory.buffer, offset, w.out_len());

@@ -14,6 +14,7 @@ use pcore::World;
 use report::Clock;
 use std::time::Instant;
 use tape::{Kept, Recorder, TAPE};
+use worldgen::island::{Cells, NewIsland};
 use worldgen::schedule::Schedule;
 use writer::Writer;
 
@@ -59,7 +60,8 @@ fn command(args: &Args) {
             } else {
                 let squares = worldgen::terrain::island(size, size);
                 let squares = if args.has("--reduced") { squares.reduced() } else { squares };
-                let mut job = worldgen::island::NewIsland::on(seed, squares, shape, island, args.has("--band"));
+                let cells = if args.has("--adaptive") { Cells::Adaptive } else { Cells::Standard };
+                let mut job = NewIsland::with_cells(seed, squares, shape, island, args.has("--band"), cells);
                 if weather == args::Weather::Continental {
                     job = job.continental();
                 }

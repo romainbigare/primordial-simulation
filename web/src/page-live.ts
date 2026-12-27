@@ -220,13 +220,13 @@ export function newWorld(): void {
     $('reference-cancel').focus();
   }
   holds.drop('arrival'); exploreRoute.close();
-  const { seed, size, band, shape, variety, weather, coldRoster, reduced } = page.worldAsked = readForm();
+  const { seed, size, band, shape, variety, weather, coldRoster, reduced, adaptive } = page.worldAsked = readForm();
   page.playing = false; page.saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.at('land', 0);
   banded ||= band[0] < band[1];
-  page.live?.newWorld(seed, size, band, shape, variety, weather, coldRoster, reduced, holds.has(), page.referenceYear, referenceSerial);
+  page.live?.newWorld(seed, size, band, shape, variety, weather, coldRoster, reduced, adaptive, holds.has(), page.referenceYear, referenceSerial);
 }
 
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */

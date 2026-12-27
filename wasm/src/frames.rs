@@ -32,7 +32,7 @@ pub extern "C" fn meta() -> *const u8 {
         let liquid_m3 = parts.map_or(0.0, |p| w.chem.molar_volume(p.liquid, pcore::chem::Phase::Liquid));
         json!({
             "w": g.w, "h": g.h, "cell_m": g.side, "square_depth": g.square_depth(), "globe": g.wrap, "lat_north": w.cfg.lat_north, "lat_south": w.cfg.lat_south,
-            "seed": w.seed, "reduced": g.is_reduced(), "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
+            "seed": w.seed, "reduced": g.is_reduced(), "adaptive": worldgen::island::Cells::of(w) == worldgen::island::Cells::Adaptive, "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
             "tiles": {"size": view::TILE, "gutter": view::GUTTER, "list_rows": view::LIST_ROWS, "depths": [depths.start(), depths.end()], "step_most": view::STEP_MOST, "along_wrap": view::ALONG_WRAP_M, "row": view::ROW, "kind_row": view::KIND_ROW, "place_row": view::PLACE_ROW, "dead_row": view::DEAD_ROW, "walls": walls},
             "samples": {"across": s.across, "down": s.down, "depth": s.depth(), "dunes": !w.map.wrap,
                 "duneAngle": (w.terrain.shape == pcore::space::terrain::Shape::Dunes).then(|| pcore::space::dunes::formation_angle(w.seed))},

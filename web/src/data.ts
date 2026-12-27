@@ -14,6 +14,7 @@ export interface Meta {
   shape?: IslandShape;
   square_depth?: number;
   reduced?: boolean;
+  adaptive?: boolean;
   tiles?: TileMeta;
   samples?: SamplesOf;
   laws?: Laws;

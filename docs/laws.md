@@ -25,13 +25,30 @@ only on links; each link takes one of 8 compass directions (`Level::way`). A map
 spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of latitude-longitude squares whose rows
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
-depth 2. A world's cells are made once: squares on land, cells of 1, 2 or 4 squares a side in the open low ground (on a
-globe, squares in the window `--fine`, one cell per air block elsewhere). Cells across a border differ by one depth at
+depth 2. A world's cells are made once. By default land stays in squares and the open low ground can have cells of 1,
+2 or 4 squares a side. An island can also group uniform land with adaptive cells. On a globe the window `--fine`
+keeps squares and the rest starts with one cell per air block. Cells across a border differ by one depth at
 most; one builder makes them all (`Square::mesh`). Cells link across a border by its width, as far apart as their
 centres across it, so a steady change passes exactly between two sizes. Across a corner (width 0) two cells link if
 they are one depth apart at most and neither has 8 links; heat, pore liquid and creep pass none across a corner (width
 0), the downhill path of surface liquid may use all 8 ways. A cell's height is the terrain's mean over it
 (`Terrain::inside`).
+
+**Adaptive cells** (`worldgen::adaptive`, `ew run --adaptive`) are independent of the island's terrain detail.
+The worn terrain determines the grid before the world receives matter or life. The choice is independent of the
+camera, and the saved leaves continue to define the grid even after the ground changes.
+
+- Keep both squares touching a change of pond number across a sample face, including a change between dry ground
+  and a pond or the open low ground. Keep each square where a land sample drains at least 16 km².
+- Start at each air block. Split it in four if it crosses the map edge, touches a protected square, spans bodies
+  of liquid, or contains too much variation on land. Repeat down to single squares and discard quarters outside
+  the map. A merged land cell spans at most 400 m in mean elevation, 3 K in starting temperature at the square
+  centres and ln(10) in mean topographic wetness index. The limits apply across the whole region.
+- Balance neighbouring leaves to 2:1 by splitting. All ground stores, populations and links use the resulting
+  areas and border widths. The sample grid and the air blocks keep their original spacing.
+- A larger cell shares one soil and local environment and has the same number of population slots as a small cell.
+  Its founders take their draws from its north-west square. Small refuges and migration barriers may disappear,
+  and fine edits can affect a wider population. A terrain rebuild can move a channel into a coarse cell.
 
 **The terrain** (`space::terrain`) is one function of the seed and a point, at any size: value noise over octaves,
 with ridges, its domain warped (Perlin 1985; Musgrave 1989). On an island a unit of the noise has a fixed length

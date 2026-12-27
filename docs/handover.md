@@ -131,9 +131,11 @@ Three **boundary** nodes (sun, space, outside) book what crosses the world's edg
 every element and the energy. The store's arrays are private; only `store::apply` and `store::book_by_array` write
 them.
 
-Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on
-land, cells of 2 or 4 squares a side in the open low ground, the air on blocks of 4 x 4 squares. Life is plain arrays
-per cell too: a few **slots** per cell, each one kind with its amounts, its genes and a real count.
+Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`). An island has 2 km
+squares. A simulation cell can span 1, 2 or 4 squares a side. By default only open low ground away from land is
+grouped. Adaptive cells also group uniform land while keeping shores, major channels and sharp habitat changes
+fine. The grid is fixed at creation. The air stays on blocks of 4 × 4 squares. Life has a few **slots** per cell,
+each one kind with its amounts, its genes and a real count.
 
 ### 5.2 Three layers, and the law inside a cell
 
