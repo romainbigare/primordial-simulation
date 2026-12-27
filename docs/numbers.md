@@ -341,7 +341,7 @@ slow work are left out.
 | `GROUND_LOTS` (`core/src/cover/lying.rs`) | 12 | lots of seeds lying a cell's ground holds | none: more than `variety` | tuned, first guess |
 | `TAN_MIN` (`core/src/inside/mod.rs`) | 1e-3 | least slope of the liquid table in the wetness index | valley floors fall at least 1e-4 to 1e-3 (Leopold, Wolman and Miller 1964) | anchored |
 | `LAND_SHARE` (`worldgen/src/terrain.rs`) | 0.29 | share of a globe above 0 m at the start | Earth's land share | anchored |
-| `LAND_RING` (`worldgen/src/terrain.rs`) | 1 square | squares round the land kept when open water is made coarse | the coasts keep their detail | speed |
+| `LAND_RING` (`worldgen/src/cells.rs`) | 1 square | squares round the land kept when open water is made coarse | the coasts keep their detail | speed |
 | `WEAR_YEARS` (`core/src/space/wear.rs`) | 2e6 yr | time the land rises while it is worn at the start | run: valleys branch while the land's share and heights stay within 10% | tuned |
 | `LOW_STAND_M` (`core/src/space/wear.rs`) | −100 m | level of the open low ground while the start wears the land | the last low stand, about −120 m (Fairbanks 1989) | anchored |
 | `CUT` (`core/src/space/wear.rs`) | 3e-7 /yr | K of the stream power law at m = 1/2, n = 1 | run: as `WEAR_YEARS`; real K 1e-7 to 1e-4 (Stock and Montgomery 1999) | tuned |

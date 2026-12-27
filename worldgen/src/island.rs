@@ -3,9 +3,10 @@
 //! the island is made. `ew run`, the page and the tests make an island with this one job (`terrain::new_island` runs
 //! it straight through).
 
+use crate::cells::open_low;
 use crate::chemistry::chemistry0;
 use crate::start::{balance, ground_on, Start};
-use crate::terrain::{coarse_low, island, island_ground};
+use crate::terrain::{island, island_ground};
 use pcore::job::{Entry, Job, Seq};
 use pcore::space::samples::SeedSamples;
 use pcore::space::square::Square;
@@ -16,11 +17,10 @@ use pcore::{Config, World};
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
 /// `Config::lat_south` and `lat_north`, its low ground away from land in coarse cells, as a job: the island's ground
 /// ("island": its squares and its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
-/// terrain, so its worn samples are found once), its low ground away from land in coarse cells ("cells",
-/// `terrain::coarse_low`), the world on them ("ground": chemistry 0, ground, bed and air, `start::ground_on`), its soil
-/// ("start soil", `Start::soil`), its starting liquid ("start liquid", `Start::liquid`), at balance with the air with
-/// the way its cells face ("balance", `start::balance`); and where `planet`, the world standing in the planet's air
-/// ("air", `planet::stand`).
+/// terrain, so its worn samples are found once), its low ground away from land in coarse cells ("cells", `cells::open_low`), the world on them ("ground": chemistry
+/// 0, ground, bed and air, `start::ground_on`), its soil ("start soil", `Start::soil`), its starting liquid ("start
+/// liquid", `Start::liquid`), at balance with the air with the way its cells face ("balance", `start::balance`); and
+/// where `planet`, the world standing in the planet's air ("air", `planet::stand`).
 pub struct NewIsland(Seq<Making, ()>, bool);
 
 pcore::sequence_job!(NewIsland, ());
@@ -73,7 +73,7 @@ impl NewIsland {
                 let cfg = cfg.clone();
                 move |m: &mut Making, _: &mut ()| {
                     let (squares, terrain) = (m.squares.take().expect(NOT_MADE), m.terrain.as_ref().expect(NOT_MADE));
-                    m.map = Some(coarse_low(seed, squares, terrain, &cfg));
+                    m.map = Some(open_low(seed, squares, terrain, &cfg));
                 }
             }),
             Entry::stage("ground", move |m: &mut Making, _: &mut ()| {

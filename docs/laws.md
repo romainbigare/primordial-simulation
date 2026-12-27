@@ -27,7 +27,7 @@ wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a 
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
 depth 2. A world's cells are made once: squares on land, cells of 1, 2 or 4 squares a side in the open low ground (on a
 globe, squares in the window `--fine`, one cell per air block elsewhere). Cells across a border differ by one depth at
-most; one builder makes them all (`Square::mesh`). Cells link across a border by its width, as far apart as their
+most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link across a border by its width, as far apart as their
 centres across it, so a steady change passes exactly between two sizes. Across a corner (width 0) two cells link if
 they are one depth apart at most and neither has 8 links; heat, pore liquid and creep pass none across a corner (width
 0), the downhill path of surface liquid may use all 8 ways. A cell's height is the terrain's mean over it
@@ -2167,7 +2167,7 @@ never read a kind.
   `makes` over the samples the wear left in each (`space::strata`). The ground node holds the mean of the top `skin_m`
   of each sample's loose ground, of its bed's make (a residual soil); what lies deeper is the bed's store
   (`Class::Deep`). A cell's height is the terrain's mean over it (`Terrain::inside`).
-- **Cells**: on an island, open water far from land (`LAND_RING`) is one cell an air block (`coarse_low`), split so
+- **Cells**: on an island, open water far from land (`LAND_RING`) is one cell an air block (`worldgen::cells`), split so
   neighbours differ by one size at most; a globe likewise but for a rectangle in squares (`--fine`). Ground and air
   temperatures fall with latitude and height.
 - **Starting liquid** (`World::full_bodies`): the open low ground at 0 m, every body with a pass full to its pass (1.2),
