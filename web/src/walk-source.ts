@@ -13,7 +13,7 @@ import type { Draw } from './gpu';
 import { drinkingAt, mouthPoint, wadingAt } from './walk/walk-observe';
 import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
-import { Takers, bodiesPickOf, indexOf, members } from './herds';
+import { Takers, bodiesPickOf, indexOf, members, recut } from './herds';
 import { CellStore } from './herd-cells';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
@@ -121,7 +121,17 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.cells.take(takers, Math.round(m.frames[0].year * YEAR_MONTHS), { w: m.w, h: m.h, cellM: m.cell_m, slots: HERD_SLOTS }, this.ways, between.now().ms / 1000);
   }
 
-  /** All that was held is let go: of the world before, or of cells that changed (the next takers are taken anew). */
+  /** The cells of the squares changed from `was` to `now` (cut as the ground rose, or put back by an undo): what is kept by cell
+   * goes over to the cells now (herds.ts `recut`). The groups are kept by square, so the animals walk on. */
+  recut(was: Uint32Array, now: Uint32Array): void {
+    if (!this.world) return;
+    const cells = recut(was, now, this.world.meta.w);
+    this.cells.recut(cells);
+    this.taken = this.taken && cells.list(this.taken);
+    this.kindsListed = this.kindsListed && cells.list(this.kindsListed);
+  }
+
+  /** All that was held is let go (another world, or none). */
   forget(): void {
     this.wakes.reset();
     this.chases.clear();

@@ -112,8 +112,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
     world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = logLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
-    // The walk is made by cell: after the cells changed it is made again from the next list of takers.
-    regridded: () => { if (page.live === l) walkSource.forget(); },
+    // What the walk keeps by cell goes over to the cells now.
+    regridded: (was, now) => { if (page.live === l) walkSource.recut(was, now); },
     frame: (stats, changed, edited, touched) => {
       if (page.live !== l) return;
       // A month's frame blends in over the last in the time to the next (one month at real time, else the time since the last
