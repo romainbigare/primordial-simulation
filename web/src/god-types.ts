@@ -17,13 +17,17 @@ export interface StartKind { row: number; name: string }
 /** What a brush did (wasm/src/edit/reads.rs `brush`), as god mode reads it: of a planting, each cell newly under it, the share
  * of it under the brush, whether each of its edits was made and the core's reason where not; of heat, each cell under
  * it, its share, how much of the heat that lights its remains it holds (`progress`, 0 to 1) and why none would light.
- * (A brush of the ground, or a lake, answers no cells.) And whether it changed the world. */
+ * (A brush of the ground, or a lake, answers no cells.) And whether it changed the world, and of a lake not dug, why
+ * (`why`, core `Undug`; '' or none where there is nothing to say). */
 export interface Brushed {
-  cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean;
+  cells: { cell: number; share: number; done?: boolean[]; progress?: number; why: string }[]; changed: boolean; why?: string;
   /** Of an impact: whether each of its places lay under standing liquid; and where the world settled after it, the
    * cells the flames reached and when (as `Settled.burnt`) and the squares in them. */
   afloat?: boolean[]; burnt?: [number, number][]; slain?: Slain[]; squares?: number[];
 }
+/** The reasons of a lake not dug (core `Undug`) that have words of their own: liquid stands there already, and the
+ * ground falls to the open sea, so none would stay. */
+export const OPEN = 'Open', DRAINS = 'Drains';
 /** The reason god mode gives a tool (`GodTool.reason`) where a paint whose cells hold no reason changed nothing. */
 export const UNCHANGED = 'Unchanged';
 /** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */

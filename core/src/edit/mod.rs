@@ -34,6 +34,7 @@ mod surge;
 mod wrack;
 
 pub use anew::Anew;
+pub use basin::Undug;
 pub use brush::{falloff, Brush, Under};
 pub use compound::Meteors;
 pub use course::{Course, Frame, Landing};

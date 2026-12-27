@@ -32,6 +32,18 @@ const TOP_UPS: usize = 3;
 /// A basin is full once what it still lacks to its pass is under this share of its room over its floor.
 const TOP_UP_SHARE: f64 = 0.01;
 
+/// Why no basin is dug (`World::dig`, `Fill::refused`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Undug {
+    /// Its centre lies in the open low ground: liquid stands there already.
+    Open,
+    /// No liquid would stand at its centre once cut: the ground falls under the bowl to the open low ground
+    /// (`World::would_stand`).
+    Drains,
+    /// Its brush covers no sample, or neither liquid nor a way out sets a level for it.
+    NoWay,
+}
+
 impl World {
     /// A basin `depth` m deep dug under the brush `b` (the module's doc) over the samples as they stand (read anew,
     /// `Fill`). Its rim is the samples beside those it covers (within `RIM_SAMPLES` round it). Its level is the lowest
@@ -46,19 +58,22 @@ impl World {
     /// within `BANKS_REACH` past the brush's edge is cut toward the level, or the level of a pond it lies in or beside
     /// where higher, by a share that falls from all of it at the shore to none at the banks' end (`banked`); none filled.
     /// The ground cut or raised with each cell's own rock (`move_ground`; neither worn, `World::wear_edits`, nor slid,
-    /// `World::rest`: it stands as it is made); the samples are then built again over it (`Fill`). Its centre sample, where
-    /// it was dug: none whose centre lies in the open low ground (its liquid stands there already), and none, the ground
-    /// left as it is, where no liquid would stand at its centre once cut (`World::would_stand`).
-    pub(super) fn dig(&mut self, b: Brush, depth: f64) -> Option<usize> {
+    /// `World::rest`: it stands as it is made); the samples are then built again over it (`Fill`). Its centre sample, or
+    /// why none was dug (`Undug`), the ground left as it is.
+    pub(super) fn dig(&mut self, b: Brush, depth: f64) -> Result<usize, Undug> {
         let s = self.terrain_samples();
         let reach = BANKS_REACH * b.radius_m;
         let wide = Brush { centre: b.centre, radius_m: b.radius_m + reach.max(RIM_SAMPLES * self.map.length(SAMPLE_DEPTH)) };
         let all = self.covered(wide, s.across);
         let inside = |c: &Covered| c.d * wide.radius_m <= b.radius_m;
-        let (centre, mid) =
-            all.iter().filter(|c| inside(c)).min_by(|a, z| a.d.total_cmp(&z.d)).map(|c| (c.k, c.d * wide.radius_m / b.radius_m))?;
+        let (centre, mid) = all
+            .iter()
+            .filter(|c| inside(c))
+            .min_by(|a, z| a.d.total_cmp(&z.d))
+            .map(|c| (c.k, c.d * wide.radius_m / b.radius_m))
+            .ok_or(Undug::NoWay)?;
         if open(&s, centre) {
-            return None;
+            return Err(Undug::Open);
         }
         let levels = self.pond_levels();
         // The level of the liquid standing on a sample: its pond's, where that lies over its ground (the open low
@@ -112,7 +127,7 @@ impl World {
         } else if let Some((_, l)) = outlet {
             l
         } else {
-            return None;
+            return Err(Undug::NoWay);
         };
         let outlet = outlet.map(|o| o.0);
         let bank = level + self.cfg.edit_bank_m;
@@ -157,16 +172,16 @@ impl World {
                 cells.entry(c.cell).or_default().push((c.k, to - h));
             }
         }
-        // None where no liquid would stand at its centre once cut: ground that falls under the bowl to the open low
+        // Not where no liquid would stand at its centre once cut: ground that falls under the bowl to the open low
         // ground, which the banks do not close, is only notched.
         let mut h = s.h.clone();
         cells.values().flatten().for_each(|&(k, dh)| h[k] += dh);
         if !self.would_stand(&s, &h, centre) {
-            return None;
+            return Err(Undug::Drains);
         }
         drop(s);
         self.move_ground(&cells, 0.0, &[]);
-        Some(centre)
+        Ok(centre)
     }
 
     /// The dug basin filled with the key liquid `liquid`: the pond under its centre sample `centre` poured to its level,

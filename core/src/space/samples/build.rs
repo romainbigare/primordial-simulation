@@ -17,8 +17,8 @@ use crate::space::ponds::{basins, shallow};
 use crate::space::relief::Relief;
 use crate::space::square::Square;
 use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
-use crate::space::wear::STAND_M;
 use crate::space::tree::BLOCK;
+use crate::space::wear::STAND_M;
 use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
 
