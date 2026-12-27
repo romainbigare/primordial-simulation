@@ -10,6 +10,7 @@
 
 mod lay;
 mod ponds;
+pub(crate) mod recell;
 
 use super::{bodies::Bodies, close, curve, ground_now, open, scratch::Holding, Scratch};
 use crate::job::{nothing, Entry, Job, Seq};

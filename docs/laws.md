@@ -48,9 +48,26 @@ samples of the ground as they stand. No law reads which rule cut a map. The rule
   land only where also, over the whole region, their mean heights span at most `HEIGHT_SPAN_M`, their starting
   temperatures at most `TEMP_SPAN_K` and their mean wetness indices at most `WETNESS_SPAN`.
 
-The cells stay as cut while the ground under them changes, and a snapshot keeps them. A larger cell is one ground, one
-climate and one set of slots, as many as a small cell's: its founders take their draws from its north-west square
-(5), a small refuge or barrier inside it is lost, and a channel a later build moves may run inside it.
+A larger cell is one ground, one climate and one set of slots, as many as a small cell's: its founders take their draws
+from its north-west square (5), a small refuge or barrier inside it is lost, and a channel a later build moves may run
+inside it. A snapshot keeps the cells.
+
+**A cut** (`recell::Follow`). The rule is asked of the samples as they stand, and a cell it no longer fits is cut in
+four, down to single squares, then balanced; cells are never joined again, as joining would mix what lives on them. One
+place carries over everything held per cell (`core/src/recell/`):
+
+- An amount is shared among the parts so that they add up to the whole. Solids: each part takes what makes its column
+  stand at the mean of its own samples. Liquid: what lies under the old cell's level over its own samples, pond by pond,
+  and of what the pores hold as its solids. Heat: with the matter that holds it, at the old cell's temperature. Cover:
+  what a patch holds by the part's land samples in the patch. Takers: a whole count member by member, each to a part
+  drawn by its land; a count held as a mean by the shares of land. What lies on a cell at large: by the land.
+- A state (a temperature, a texture, a mean per area) is the old cell's. A sleeping node wakes and brings its part up to
+  date. What names a cell takes the part with the most land.
+- A cache is built again by the code that builds it: the samples over the new cells' offsets, Flow's curves and bodies,
+  the passes of a month's start.
+
+A cell counts the height of its mean column; its parts count the relief that was inside it. The outside node pays that
+difference, and no cell's heat moves.
 
 **The terrain** (`space::terrain`) is one function of the seed and a point, at any size: value noise over octaves,
 with ridges, its domain warped (Perlin 1985; Musgrave 1989). On an island a unit of the noise has a fixed length

@@ -58,6 +58,29 @@ impl Sleep {
         }
     }
 
+    /// The alarms of the nodes of the ground cells (`classes`) after a cut: each part takes its old cell's (`parent`
+    /// of each new one) and, where that slept, is due at `now`, so it brings what it holds now up to date for the time
+    /// since its old cell's last (`amounts` of each class: what it sleeps holding).
+    pub(crate) fn recell<'a>(&mut self, parent: &[usize], classes: &[Class], now: u64, amounts: impl Fn(Class) -> &'a [f64]) {
+        for &class in classes {
+            let a = self.of(class);
+            if a.alarm.is_empty() {
+                continue;
+            }
+            let old = std::mem::take(a);
+            let len = old.alarm.len();
+            let asleep: Vec<bool> = parent.iter().map(|&i| i < len && old.asleep[i]).collect();
+            let alarm = |(&i, &s): (&usize, &bool)| if s { now } else { old.alarm.get(i).copied().unwrap_or(u64::MAX) };
+            a.alarm = parent.iter().zip(&asleep).map(alarm).collect();
+            a.since = parent.iter().map(|&i| old.since.get(i).copied().unwrap_or(0)).collect();
+            a.count = asleep.iter().filter(|&&s| s).count();
+            a.asleep = asleep;
+            if !old.held.is_empty() {
+                a.held = amounts(class).to_vec();
+            }
+        }
+    }
+
     /// The nodes of `class` due at `now`, in the order of their indices; their law puts each back to sleep.
     pub fn due(&mut self, class: Class, now: u64) -> Vec<usize> {
         let a = self.of(class);
