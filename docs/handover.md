@@ -1392,8 +1392,10 @@ from the world's own state, never from its own guess.
 
 **wasm: the small tools.** `stomp(places, width_m, depth_m, seed)` and `flick(places, width_m, depth_m, seed, to_x, to_y)`
 each make one blow in the stroke under way (its undo is the stroke's) and settle at once. The
-page hands in the path of the shape's middle and the victims it named (`input`: f64 little-endian; first the `places` places of the path, x, y in squares; then of each victim, stomp: cell, group, members; flick: cell, group, members,
-landing x, landing y in squares); the core clamps each to what its group holds. Each makes `Act::Press` (a `PRINT` of the
+page hands in the path of the shape's middle and the victims it named (`input`: f64 little-endian; first the `places` places of the path, x, y in squares; then of each victim, stomp: the x and y it stood at, group, members; flick: the
+same and the landing's x and y, in squares). A victim is named by its place, never by a cell's number, which the world
+may have changed since the page read it: the core finds the cell that holds the place, and clamps the members to what
+its group holds. Each makes `Act::Press` (a `PRINT` of the
 boot, a `SCRAPE` of the finger, `to` its landing place) and an `Act::Slay` for each victim (cause "crushed" for the
 boot, "broken" for the finger, whose `lies` is its landing place), and answers `{ changed, slain, marks: true }`; `slain` is
 the record of `settle`, and the page keys bodies from what it says really died. `marks()` hands the world's marks

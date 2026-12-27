@@ -43,9 +43,9 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
   }
   else if (m.cmd === 'blow') {
     // A blow of Stomp or Flick (wasm `stomp`, `flick`): the places of its path go in as f64 words (squares) and after them the members the page named
-    // (cell, group, members, and for a flick the landing in squares); the answer is a brush's: what died, and whether the world changed.
+    // (where each stood, squares, its group, members, and for a flick the landing in squares); the answer is a brush's: what died, and whether the world changed.
     const ask = m.ask, end = ask.path[ask.path.length - 1], shape = [ask.path.length, ask.widthM, ask.depthM, ask.seed] as const;
-    const flat = Float64Array.from([...ask.path.flat(), ...ask.victims.flatMap(v => [v.cell, v.group, v.members, ...(ask.kind === 'stomp' ? [] : v.lies ?? end)])]);
+    const flat = Float64Array.from([...ask.path.flat(), ...ask.victims.flatMap(v => [...v.at, v.group, v.members, ...(ask.kind === 'stomp' ? [] : v.lies ?? end)])]);
     answered(handIn(flat.buffer as ArrayBuffer, () => (ask.kind === 'stomp' ? core.stomp(...shape) : core.flick(...shape, ...(ask.to ?? end)))), blown);
   }
   else if (m.cmd === 'save') {
