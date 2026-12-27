@@ -242,10 +242,13 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     let (mut again, mut table) = (super::super::Ground::of(&w), crate::Table::new(&w));
     assert!(stroke(&mut w, -10.0), "the second stroke's relief is told before it settles");
     table.update(&w);
-    assert!(
-        table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w),
-        "the cells' table found again"
-    );
+    // (By their bits: the level of an empty place of the ponds' list is NaN.)
+    let numbers = |t: &crate::Table| {
+        let rows = t.frame(&w).1;
+        let all = [&rows.cells, &rows.ponds, &rows.fetch, &t.discharge(&w)];
+        all.map(|v| v.iter().map(|x| x.to_bits()).collect::<Vec<u32>>())
+    };
+    assert!(numbers(&table) == numbers(&crate::Table::new(&w)), "the cells' table found again");
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
     let mut resident = again.rock(&colours);
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
