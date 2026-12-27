@@ -231,8 +231,8 @@ impl Ground {
     }
 
     /// The relief world `w`'s samples will be built from when its edits settle (`World::settle`,
-    /// `flow::build::reshape`: the next version, the offsets kept, its ponds numbered after `World::next_pond_keys`), as
-    /// `relief_bytes` gives it after: so a shell's
+    /// `flow::build::reshape`: the next version, the offsets kept, its ponds numbered after `World::next_pond_keys`): a
+    /// forecast on the cells as they are (laws.md 0), so a shell's
     /// ground can be made again while the world settles. The shell wears the edits' ground first (`World::wear_edits`),
     /// as settling would. None where its edits shaped nothing, or where the reshape will find the offsets (no build
     /// before).
