@@ -73,6 +73,11 @@ place carries over everything held per cell (`core/src/recell/`):
 A cell counts the height of its mean column; its parts count the relief that was inside it. The outside node pays that
 difference, and no cell's heat moves.
 
+**The relief told before a settle** (`view::Ground::settled_relief_bytes`) is a forecast on the cells as they are, by
+which the page makes its ground while the world settles; the settled relief, whose version is newer, always takes its
+place. Where the settle cuts no cell the two are equal to the last byte; where it cuts, the grounds they build differ by
+the offsets of the new parts, millimetres.
+
 **The terrain** (`space::terrain`) is one function of the seed and a point, at any size: value noise over octaves,
 with ridges, its domain warped (Perlin 1985; Musgrave 1989). On an island a unit of the noise has a fixed length
 (`ANCHOR_M` / `ACROSS`), so its coarsest valleys lie 20 to 30 km apart, as across a real range (Hovius 1996); a larger
