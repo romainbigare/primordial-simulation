@@ -67,7 +67,7 @@ fn a_texel_is_the_mean_of_its_four_children() {
     let cfg = Config::default();
     let (map, terrain) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
     let s = terrain.samples(SEED, &map, (cfg.lat_south, cfg.lat_north));
-    let metres = map.length(pcore::space::terrain::SAMPLE_DEPTH);
+    let metres = map.sample_m();
     let reach = (view::VALLEY_M / metres).ceil() as i64 + 2;
     let near = |p: [f64; 2], reach: i64, hit: &dyn Fn(usize) -> bool| {
         let (r, c) = (p[1].floor() as i64, p[0].floor() as i64);
@@ -84,7 +84,7 @@ fn a_texel_is_the_mean_of_its_four_children() {
     // The whole island, and a tile of its middle (the parent's north-west quarter, the child's tile).
     for (depth, t) in [(*depths.start(), 0), (depths.start() + 4, 8)] {
         let (parent, child) = (g.tile(depth, t, t), g.tile(depth + 1, 2 * t, 2 * t));
-        let per = 2f64.powi(depth as i32 - pcore::space::terrain::SAMPLE_DEPTH as i32);
+        let per = 2f64.powi(depth as i32 - map.sample_depth() as i32);
         for y in 0..TILE / 2 {
             for x in 0..TILE / 2 {
                 let centre = [((t * TILE as i64) as f64 + x as f64 + 0.5) / per, ((t * TILE as i64) as f64 + y as f64 + 0.5) / per];
@@ -150,7 +150,7 @@ fn named(t: &[u16], x: usize, y: usize) -> (usize, f64) {
 #[test]
 fn every_tile_agrees_on_where_a_pond_is() {
     let (g, depths) = ground();
-    let depth = pcore::space::terrain::SAMPLE_DEPTH;
+    let depth = worldgen::terrain::island(SIDE_SQUARES, SIDE_SQUARES).sample_depth();
     assert!(depths.contains(&(depth + 1)) && !g.ponds().is_empty(), "the island's ponds at the samples' depth and one finer");
     assert!(g.drawable().is_ok(), "{} ponds, more than a tile names", g.ponds().len());
     let level = |q: usize| {

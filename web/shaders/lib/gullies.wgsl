@@ -1,5 +1,5 @@
-// The gullies of the ground finer than its tiles (relief.wgsl): the samples stand 125 m apart and the tiles draw the
-// ground between them smooth, so a mountain would be a soft swell. Here steep ground is cut into a branching net of
+// The gullies of the ground finer than its tiles (relief.wgsl): the samples stand 125 m apart or more (the
+// world's spacing) and the tiles draw the ground between them smooth, so a mountain would be a soft swell. Here steep ground is cut into a branching net of
 // gullies with spurs between them, at every scale from `GULLY_LONGEST_M` down to about a hundred metres: the
 // water that runs down a slope cuts it into gullies that join into larger ones (Horton 1945; Montgomery and Dietrich
 // 1992), and leaves a plain, a wet flat and a valley's floor uncut. Below them the same net goes on as rills, down to a

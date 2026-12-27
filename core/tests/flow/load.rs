@@ -22,7 +22,7 @@ fn the_relief_is_what_the_load_laid() {
         w.map
             .leaves()
             .iter()
-            .flat_map(|l| l.split(pcore::space::terrain::SAMPLE_DEPTH.max(l.depth)))
+            .flat_map(|l| l.split(w.map.sample_depth().max(l.depth)))
             .filter(at)
             .map(|f| w.relief.at(s.index(&f)) * w.map.place_of(&f, lat.0, lat.1).0)
             .sum()
@@ -47,8 +47,8 @@ fn the_pick_up_takes_no_more_relief_than_it_picks_up() {
         .map
         .leaves()
         .iter()
-        .filter(|l| l.depth <= pcore::space::terrain::SAMPLE_DEPTH)
-        .flat_map(|l| l.split(pcore::space::terrain::SAMPLE_DEPTH))
+        .filter(|l| l.depth <= w.map.sample_depth())
+        .flat_map(|l| l.split(w.map.sample_depth()))
         .map(|f| (s.index(&f), w.map.place_of(&f, lat.0, lat.1).0))
         .collect();
     let n = s.h.len();
@@ -76,9 +76,9 @@ fn a_build_stands_the_samples_at_their_cells_ground_and_keeps_the_books() {
     pcore::flow::build::build(&mut w);
     books.assert_within(&w, 1e-9, 1e-9);
     let (s, lat) = (w.terrain_samples(), (w.cfg.lat_south, w.cfg.lat_north));
-    for (i, l) in w.map.leaves().iter().enumerate().filter(|p| p.1.depth <= pcore::space::terrain::SAMPLE_DEPTH) {
+    for (i, l) in w.map.leaves().iter().enumerate().filter(|p| p.1.depth <= w.map.sample_depth()) {
         let (area, sum) = l
-            .split(pcore::space::terrain::SAMPLE_DEPTH)
+            .split(w.map.sample_depth())
             .map(|f| (w.map.place_of(&f, lat.0, lat.1).0, s.h[s.index(&f)]))
             .fold((0.0, 0.0), |(a, x), (da, h)| (a + da, x + da * h));
         let (mean, ground) = (sum / area, w.ground_z(i));
@@ -128,11 +128,7 @@ fn a_lobe_moves_its_load_into_the_cells_it_lays_on() {
     let area = |k: usize| map.place_of(&s.leaf(k), lat.0, lat.1).0;
     w.relief.lay(entry, 3e5 / area(entry), n);
     let cells = w.mesh.cells().n();
-    let of = |k: usize| {
-        map.leaves().iter().position(|l| {
-            l.depth <= pcore::space::terrain::SAMPLE_DEPTH && l.split(pcore::space::terrain::SAMPLE_DEPTH).any(|f| s.index(&f) == k)
-        })
-    };
+    let of = |k: usize| map.leaves().iter().position(|l| l.depth <= s.depth() && l.split(s.depth()).any(|f| s.index(&f) == k));
     let from = of(entry).expect("the entry's cell");
     let before: Vec<f64> = w.store.amounts(Class::Ground).to_vec();
     let short = w.counts.load[6];

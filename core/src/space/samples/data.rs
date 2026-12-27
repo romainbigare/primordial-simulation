@@ -5,7 +5,6 @@ use crate::math::central;
 use crate::space::network::NONE;
 use crate::space::relief::Relief;
 use crate::space::square::Square;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::space::tree::BLOCK;
 use crate::space::wear::Books;
 use crate::space::Leaf;
@@ -24,6 +23,7 @@ use crate::space::Leaf;
 #[derive(Clone, Debug)]
 pub struct Samples {
     pub seed: u64,
+    pub(super) depth: u8,
     pub across: usize,
     pub down: usize,
     pub h: Vec<f64>,
@@ -60,6 +60,11 @@ pub struct Pond {
 }
 
 impl Samples {
+    /// The depth of each sample below its air block.
+    pub fn depth(&self) -> u8 {
+        self.depth
+    }
+
     /// The key of each place of the ponds, numbered after the keys `was` (`ponds::kept_keys`): the first of its pond's
     /// samples, and for an empty place the key it had.
     pub fn pond_keys(&self, was: &[u32]) -> Vec<u32> {
@@ -74,16 +79,22 @@ impl Samples {
     pub fn open_samples(&self) -> Vec<usize> {
         (0..self.pond.len()).filter(|&k| self.pond[k] != NONE && self.ponds[self.pond[k] as usize].pass == NONE).collect()
     }
+
+    /// The side of a sample from north to south on `map`, m.
+    pub fn side_m(&self, map: &Square) -> f64 {
+        map.length(self.depth)
+    }
+
     /// The area of sample `k`, m² (its row's, `rows`).
     #[inline]
     pub fn area(&self, k: usize) -> f64 {
         self.rows[k / self.across]
     }
 
-    /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` (of `SAMPLE_DEPTH` or coarser).
+    /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` (of the map's sample depth or coarser).
     pub fn over(&self, l: Leaf, x: impl Fn(&Samples, usize) -> f64) -> f64 {
         let (area, sum) = l
-            .split(SAMPLE_DEPTH)
+            .split(self.depth)
             .map(|f| self.index(&f))
             .map(|k| (self.area(k), x(self, k)))
             .fold((0.0, 0.0), |(a, sum), (da, v)| (a + da, sum + da * v));
@@ -94,13 +105,13 @@ impl Samples {
     /// each its central difference north to south (one-sided at the map's edge). It is what the sun on a cell reads of
     /// the way the cell faces (`flow::on_slope`).
     pub fn rise_south(&self, map: &Square, l: Leaf) -> f64 {
-        let dy = map.length(SAMPLE_DEPTH);
+        let dy = self.side_m(map);
         let at = |f: &Leaf| {
             let k = self.index(f);
             central(k / self.across, self.down, |r| self.h[r * self.across + k % self.across], dy)
         };
         let (area, sum) =
-            l.split(SAMPLE_DEPTH).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
+            l.split(self.depth).map(|f| (self.area(self.index(&f)), at(&f))).fold((0.0, 0.0), |(a, by), (da, r)| (a + da, by + da * r));
         sum / area
     }
 
@@ -124,14 +135,14 @@ impl Samples {
         }
     }
 
-    /// The leaf of sample `k` (`SAMPLE_DEPTH`).
+    /// The leaf of sample `k` (the map's sample depth).
     pub fn leaf(&self, k: usize) -> Leaf {
-        leaf_at(self.across, k)
+        leaf_at(self.across, k, self.depth)
     }
 
-    /// The index of the sample over leaf `l` of `SAMPLE_DEPTH`.
+    /// The index of the sample over leaf `l` of the map's sample depth.
     pub fn index(&self, l: &Leaf) -> usize {
-        let side = BLOCK >> SAMPLE_DEPTH;
+        let side = BLOCK >> self.depth;
         (l.y / side) as usize * self.across + (l.x / side) as usize
     }
 }

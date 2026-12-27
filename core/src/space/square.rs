@@ -8,7 +8,7 @@
 //! liquid may use all 8 ways. No cell has more than 8 links: a
 //! corner links its two cells unless one of them has 8 already (the cells in order). On a globe the cells of a row narrow toward the poles, and no link crosses a pole.
 
-use super::terrain::Place;
+use super::terrain::{Place, SAMPLE_DEPTH};
 use super::tree::{self, Leaf, Tree, BLOCK, EXTENT_MOST};
 use super::{Level, LinkSpec, Mesh, COMPASS};
 use serde::{Deserialize, Serialize};
@@ -25,17 +25,29 @@ pub struct Square {
     pub wrap: bool,
     pub scale: usize,
     leaves: Vec<Leaf>,
+    sample_depth: u8,
 }
 
 impl Square {
     /// A map whose cells are its squares.
     pub fn new(w: usize, h: usize, side: f64, wrap: bool, scale: usize) -> Square {
         assert!(scale.is_power_of_two() && scale as u64 <= BLOCK, "an air block is a power of 2 squares a side, at most {BLOCK}");
-        let map = Square { w, h, side, wrap, scale, leaves: Vec::new() };
+        let map = Square { w, h, side, wrap, scale, leaves: Vec::new(), sample_depth: SAMPLE_DEPTH };
         assert!(map.extent().0.max(map.extent().1) < EXTENT_MOST, "a map is less than {EXTENT_MOST} leaves of the most depth a side");
         let depth = map.square_depth();
         map.by_blocks(|_, _| depth)
     }
+
+    /// The depth of the terrain samples below an air block.
+    pub fn sample_depth(&self) -> u8 {
+        self.sample_depth
+    }
+
+    /// North to south length of a terrain sample, m.
+    pub fn sample_m(&self) -> f64 {
+        self.length(self.sample_depth)
+    }
+
     /// The map with the cells of each air block of one depth, `depth(column, row)` of the block; each must lie inside
     /// the map (a block at the south or east edge of fewer squares is no coarser than it).
     pub fn by_blocks(self, depth: impl Fn(usize, usize) -> u8) -> Square {

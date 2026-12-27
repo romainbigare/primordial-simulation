@@ -5,7 +5,6 @@
 use super::relief::Relief;
 use super::samples::Samples;
 use super::square::Square;
-use super::terrain::SAMPLE_DEPTH;
 
 /// The share of a square's side in samples the offsets of the cells are smoothed over, each way.
 const SMOOTH_SHARE: f64 = 0.5;
@@ -20,7 +19,7 @@ const SMOOTH_ROUNDS: usize = 8;
 #[derive(Debug)]
 pub(super) struct Lift {
     pub(super) offset: Vec<f64>,
-    smooth: Vec<f64>,
+    pub(super) smooth: Vec<f64>,
     last: Vec<f64>,
 }
 
@@ -55,12 +54,12 @@ impl Lifting {
         let n = seed.h.len();
         let (mut target, mut group) = (vec![0.0; n], vec![0u32; n]);
         for (i, l) in map.leaves().iter().enumerate() {
-            for f in l.split(SAMPLE_DEPTH) {
+            for f in l.split(seed.depth()) {
                 let k = seed.index(&f);
                 (target[k], group[k]) = (r.offset[i], i as u32);
             }
         }
-        let side = (1usize << (SAMPLE_DEPTH - map.square_depth())) as f64;
+        let side = (1usize << (seed.depth() - map.square_depth())) as f64;
         let radius = (SMOOTH_SHARE * side).round() as usize;
         let (offset, cells, grid) = (r.offset.clone(), map.leaves().len(), (seed.across, seed.down, map.wrap));
         Lifting { offset, target, group, cells, grid, radius, smooth: None, rounds: 0 }

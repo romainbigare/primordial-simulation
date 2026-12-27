@@ -81,8 +81,9 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
   and a channel can cut through to other layers. The uplift and cap fade toward the low ground and blend
   across blocks before wear. The worn ground sets the actual basin, spill and path. Only the running
   liquid supply determines how much a basin holds and whether it spills.
-- **The samples** are the leaves of `SAMPLE_DEPTH` (125 m on the island), worn (below), found from the seed when first
-  read (`space::samples`), not saved.
+- **The samples** are the leaves of the map's sample depth below an air block (`Square::sample_depth`; the finest,
+  `SAMPLE_DEPTH`, is 125 m on the island), worn (below), found from the seed when first read (`space::samples`), not
+  saved. All that reads them takes their spacing from the map or from the samples.
 
 **The wear at the world's start** (`space::wear`, in a fixed serial order in 64-bit numbers, so a seed gives one
 ground on every machine). The sea stands at `LOW_STAND_M` (Fairbanks 1989). Land rises from it to the noise's height

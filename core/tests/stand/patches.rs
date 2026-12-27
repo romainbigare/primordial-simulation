@@ -61,7 +61,7 @@ fn a_place_inside_a_cell_has_its_ground_and_its_patch() {
     let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
     assert!(w.clear(i, 0.1, None));
     let (g, s, ponds) = (pcore::inside::patch_ground(&w, i), w.terrain_samples(), w.pond_levels());
-    let samples: Vec<_> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+    let samples: Vec<_> = w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)).collect();
     assert_eq!(samples.len(), g.side * g.side);
     for p in (0..samples.len()).step_by(7) {
         let here = pcore::inside::at(&w, i, p);

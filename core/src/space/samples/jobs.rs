@@ -12,7 +12,7 @@ use crate::space::grid::Grid;
 use crate::space::rises::Lift;
 use crate::space::square::Square;
 use crate::space::strata::Strata;
-use crate::space::terrain::{Place, Shape, Terrain, SAMPLE_DEPTH};
+use crate::space::terrain::{Place, Shape, Terrain};
 use crate::space::tree::BLOCK;
 use crate::space::wear::{noise_grid, Worn};
 use crate::space::wearing::Wear;
@@ -96,7 +96,7 @@ impl SeedSamples {
                     let ground =
                         Ground { make: worn.make, loose: worn.loose, settled: worn.settled, age: worn.age, dune, books: worn.books };
                     let (of, ways) = ((r.grid.clone(), r.rows.clone()), (draws, t.channel));
-                    Some(Found::new(r.seed, of, (worn.h, worn.open, true), (ground, None), ways))
+                    Some(Found::new((r.seed, r.map.sample_depth()), of, (worn.h, worn.open, true), (ground, None), ways))
                 },
                 |r| Found::stages(r.grid.n()),
                 nothing,
@@ -128,8 +128,8 @@ impl SeedRead {
 
     /// The place of point `k` of the noise's grid: the centre of its leaf, `by` samples a side.
     fn place(&self, k: usize) -> Place {
-        let (side, wide) = (BLOCK >> SAMPLE_DEPTH, self.grid.across / self.by);
-        let depth = SAMPLE_DEPTH - self.by.trailing_zeros() as u8;
+        let (sample, wide) = (self.map.sample_depth(), self.grid.across / self.by);
+        let (side, depth) = (BLOCK >> sample, sample - self.by.trailing_zeros() as u8);
         let leaf = Leaf { x: (k % wide) as u64 * side * self.by as u64, y: (k / wide) as u64 * side * self.by as u64, depth };
         self.map.place_of(&leaf, self.lat.0, self.lat.1).1
     }
@@ -156,7 +156,7 @@ impl SeedRead {
     /// The next slice of the read of the bodies' rims: whether they are all read.
     fn rims(&mut self, _: &mut Terrain) -> bool {
         let (from, (south, north), (seed, map)) = (self.rim.len(), self.lat, (self.seed, &self.map));
-        let place = |k: usize| map.place_of(&leaf_at(self.grid.across, k), south, north).1;
+        let place = |k: usize| map.place_of(&leaf_at(self.grid.across, k, map.sample_depth()), south, north).1;
         let read =
             crate::par::map_n((self.grid.n() - from).min(RIM_SLICE), crate::par::UNCOUNTED, |i| Strata::rim(seed, map, place(from + i)));
         self.rim.extend(read);

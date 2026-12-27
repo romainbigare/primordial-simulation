@@ -7,7 +7,7 @@ use crate::terrain::{heights, t_start};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
 use pcore::space::square::Square;
-use pcore::space::terrain::{Terrain, SAMPLE_DEPTH};
+use pcore::space::terrain::Terrain;
 use pcore::space::tree::{Leaf, BLOCK};
 use pcore::{Config, World};
 
@@ -138,12 +138,12 @@ fn stands_apart(s: &Samples, k: usize) -> bool {
 fn ground_of_squares(seed: u64, map: &Square, terrain: &Terrain, lat: (f64, f64)) -> Vec<Ground> {
     let samples = terrain.samples(seed, map, lat);
     let square = |(&l, height): (&Leaf, f64)| {
-        let mut ks = l.split(SAMPLE_DEPTH).map(|f| samples.index(&f));
+        let mut ks = l.split(samples.depth()).map(|f| samples.index(&f));
         Ground {
             height,
             temperature: t_start(map.place_of(&l, lat.0, lat.1).1.lat, height),
             wetness: samples.over(l, |s, k| s.twi[k]),
-            pond: samples.pond[samples.index(&l.split(SAMPLE_DEPTH).next().expect("a square holds samples"))],
+            pond: samples.pond[samples.index(&l.split(samples.depth()).next().expect("a square holds samples"))],
             apart: ks.any(|k| stands_apart(&samples, k)),
         }
     };
@@ -206,7 +206,7 @@ mod tests {
                 assert!(leaf.depth.abs_diff(map.leaves()[j as usize].depth) <= 1);
             }
             if covered[i] > 1 {
-                let ks: Vec<usize> = leaf.split(SAMPLE_DEPTH).map(|f| samples.index(&f)).collect();
+                let ks: Vec<usize> = leaf.split(samples.depth()).map(|f| samples.index(&f)).collect();
                 for &k in &ks {
                     assert_eq!(samples.pond[k], samples.pond[ks[0]]);
                     assert!(!stands_apart(&samples, k));

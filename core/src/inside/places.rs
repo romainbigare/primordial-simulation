@@ -6,7 +6,6 @@
 //! stored: every reader (the tape, a shell's pictures) finds it here.
 
 use crate::cover::{Footprint, PATCHES};
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// How little the samples a flood's surface is fitted to may span a slope (`surface_tilt`): the determinant of their
@@ -49,7 +48,7 @@ impl PatchGround {
 
 /// The samples along a side of cell `i` of `w` (`PatchGround::side`), and their depth: the terrain's samples.
 pub(super) fn sides(w: &World, i: usize) -> (usize, u8) {
-    (1 << (SAMPLE_DEPTH - w.map.leaves()[i].depth), SAMPLE_DEPTH)
+    (1 << (w.map.sample_depth() - w.map.leaves()[i].depth), w.map.sample_depth())
 }
 
 /// The samples of a cell in metres (`Grid::of`): their side and depth (`sides`), the height of a row and the width of

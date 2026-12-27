@@ -1,6 +1,6 @@
 //! Observational monthly budgets across one terrain-selected mountain transect.
 //! Selection uses terrain only; meteorological direction is diagnosed after selection.
-use pcore::{chem::Phase, space::terrain::SAMPLE_DEPTH, store::Class, World, AIR};
+use pcore::{chem::Phase, store::Class, World, AIR};
 use serde_json::{json, Value};
 use worldgen::schedule::Schedule;
 
@@ -60,7 +60,7 @@ fn choose(w: &World) -> Option<Pair> {
     let s = w.terrain_samples();
     let mut cells = vec![usize::MAX; s.h.len()];
     for (i, leaf) in w.map.leaves().iter().enumerate() {
-        for f in leaf.split(SAMPLE_DEPTH) {
+        for f in leaf.split(w.map.sample_depth()) {
             cells[s.index(&f)] = i;
         }
     }

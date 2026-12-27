@@ -15,7 +15,7 @@ use crate::space::mantle::edited;
 use crate::space::network::NONE;
 use crate::space::relief::Relief;
 use crate::space::square::Square;
-use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
+use crate::space::terrain::Terrain;
 use crate::space::tree::BLOCK;
 use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
@@ -102,23 +102,23 @@ fn loose_at(s0: &Samples, r: &Relief, k: usize) -> (f64, f64) {
 }
 
 impl Terrain {
-    /// The samples under leaf `l` of `map` (of `SAMPLE_DEPTH` or coarser; for `seed`, its rows between latitudes `lat`)
+    /// The samples under leaf `l` of `map` (of the map's sample depth or coarser; for `seed`, its rows between latitudes `lat`)
     /// set to their mean height by area: the ground inside it level, the ground round it as it was.
     pub(crate) fn level_under(&self, seed: u64, map: &Square, l: Leaf, lat: (f64, f64)) {
         let mut s = (*self.samples(seed, map, lat)).clone();
         let mean = self.inside(seed, map, l, lat);
-        for f in l.split(SAMPLE_DEPTH) {
+        for f in l.split(s.depth()) {
             let k = s.index(&f);
             s.h[k] = mean;
         }
-        s.twi = sample_index(s.across, s.down, map.length(SAMPLE_DEPTH), &s.up, &s.h);
+        s.twi = sample_index(s.across, s.down, map.length(s.depth()), &s.up, &s.h);
         *self.kept.0.lock().expect("the kept samples") = Some(Arc::new(s));
     }
 
     /// The worn samples of `map` for `seed` (its rows between latitudes `lat`, `SeedSamples`, run on a copy of the
     /// terrain), found once and kept.
     pub fn samples(&self, seed: u64, map: &Square, lat: (f64, f64)) -> Arc<Samples> {
-        self.kept_seed(seed).unwrap_or_else(|| {
+        self.kept_seed(seed, map.sample_depth()).unwrap_or_else(|| {
             let mut t = self.clone();
             let mut job = SeedSamples::new(seed, map, lat, &mut t);
             job.run(&mut t);
@@ -131,7 +131,11 @@ impl Terrain {
     /// `years` since the start (`BuiltSamples`): found once for each version of the relief (`Relief::version`) and kept;
     /// the seed's where there was no build.
     pub fn built(&self, seed: u64, map: &Square, lat: (f64, f64), r: &Relief, years: f64) -> Arc<Samples> {
-        let ready = if r.version == 0 || r.offset.is_empty() { self.kept_seed(seed) } else { self.kept_built(seed, r.version) };
+        let ready = if r.version == 0 || r.offset.is_empty() {
+            self.kept_seed(seed, map.sample_depth())
+        } else {
+            self.kept_built(seed, r.version, map.sample_depth())
+        };
         ready.unwrap_or_else(|| {
             let mut t = self.clone();
             let mut job = BuiltSamples::new(&mut t, seed, map, lat, r, years);
@@ -142,18 +146,24 @@ impl Terrain {
     }
 
     /// The seed's samples for `seed`, where kept.
-    pub(super) fn kept_seed(&self, seed: u64) -> Option<Arc<Samples>> {
-        self.kept.0.lock().expect("the kept samples").as_ref().filter(|s| s.seed == seed).cloned()
+    pub(super) fn kept_seed(&self, seed: u64, depth: u8) -> Option<Arc<Samples>> {
+        self.kept.0.lock().expect("the kept samples").as_ref().filter(|s| s.seed == seed && s.depth() == depth).cloned()
     }
 
     /// The samples built for `seed` and the relief's version `version`, where kept.
-    pub(super) fn kept_built(&self, seed: u64, version: u32) -> Option<Arc<Samples>> {
-        self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.0 == version && b.1.seed == seed).map(|b| b.1.clone())
+    pub(super) fn kept_built(&self, seed: u64, version: u32, depth: u8) -> Option<Arc<Samples>> {
+        self.kept
+            .1
+            .lock()
+            .expect("the built samples")
+            .as_ref()
+            .filter(|b| b.0 == version && b.1.seed == seed && b.1.depth() == depth)
+            .map(|b| b.1.clone())
     }
 
     /// The samples last built for `seed`, of whatever version, where kept.
-    pub(super) fn kept_any_built(&self, seed: u64) -> Option<Arc<Samples>> {
-        self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone())
+    pub(super) fn kept_any_built(&self, seed: u64, depth: u8) -> Option<Arc<Samples>> {
+        self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed && b.1.depth() == depth).map(|b| b.1.clone())
     }
 
     /// Keep the seed's samples `found`. They are found with no lock held (finding them works in parallel, and a worker
@@ -161,7 +171,7 @@ impl Terrain {
     /// them at once, the first kept is the one (they are the same).
     pub(super) fn keep_seed(&self, found: Samples) -> Arc<Samples> {
         let mut kept = self.kept.0.lock().expect("the kept samples");
-        match kept.as_ref().filter(|s| s.seed == found.seed) {
+        match kept.as_ref().filter(|s| s.seed == found.seed && s.depth() == found.depth()) {
             Some(s) => s.clone(),
             None => kept.insert(Arc::new(found)).clone(),
         }
@@ -170,7 +180,7 @@ impl Terrain {
     /// Keep the samples `found` built for the relief's version `version` (as `keep_seed`: the first kept is the one).
     pub(super) fn keep_built(&self, version: u32, found: Samples) -> Arc<Samples> {
         let mut kept = self.kept.1.lock().expect("the built samples");
-        match kept.as_ref().filter(|b| b.0 == version && b.1.seed == found.seed) {
+        match kept.as_ref().filter(|b| b.0 == version && b.1.seed == found.seed && b.1.depth() == found.depth()) {
             Some(b) => b.1.clone(),
             None => kept.insert((version, Arc::new(found))).1.clone(),
         }
@@ -178,8 +188,8 @@ impl Terrain {
 
     /// How the cells' offsets `offset` raise the seed's samples (`lift::Lift`), where it keeps them: every version of
     /// the same offsets reads it (edits that shape the ground move no offset, `flow::build::reshape`).
-    pub(super) fn kept_lift(&self, offset: &[f64]) -> Option<Arc<Lift>> {
-        self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == offset).cloned()
+    pub(super) fn kept_lift(&self, offset: &[f64], count: usize) -> Option<Arc<Lift>> {
+        self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == offset && l.smooth.len() == count).cloned()
     }
 
     /// Keep the lift `l` for its offsets (`kept_lift`).
@@ -234,9 +244,9 @@ impl Terrain {
     }
 }
 
-/// The terrain's samples across and down the map `map`: its squares' leaves at `SAMPLE_DEPTH`.
+/// The terrain's samples across and down the map `map`: its squares' leaves at the map's sample depth.
 pub fn sides(map: &Square) -> (usize, usize) {
-    let per = 1usize << (SAMPLE_DEPTH - map.square_depth());
+    let per = 1usize << (map.sample_depth() - map.square_depth());
     (map.w * per, map.h * per)
 }
 
@@ -244,17 +254,18 @@ pub fn sides(map: &Square) -> (usize, usize) {
 /// they lie there; the area of a sample of each row, m² (`Square::place_of`); and the leaf of each sample.
 pub(in crate::space) fn grid_of(map: &Square, (south, north): (f64, f64)) -> (Grid, Vec<f64>, impl Fn(usize) -> Leaf) {
     let (across, down) = sides(map);
-    let leaf = move |k: usize| leaf_at(across, k);
-    let dy = map.length(SAMPLE_DEPTH);
+    let depth = map.sample_depth();
+    let leaf = move |k: usize| leaf_at(across, k, depth);
+    let dy = map.length(depth);
     let rows: Vec<f64> = (0..down).map(|r| map.place_of(&leaf(r * across), south, north).0).collect();
     let grid = Grid::new(across, down, map.wrap, dy, rows.iter().map(|a| a / dy).collect());
     (grid, rows, leaf)
 }
 
 /// The leaf of sample `k` of samples `across` a row.
-pub(super) fn leaf_at(across: usize, k: usize) -> Leaf {
-    let side = BLOCK >> SAMPLE_DEPTH;
-    Leaf { x: (k % across) as u64 * side, y: (k / across) as u64 * side, depth: SAMPLE_DEPTH }
+pub(super) fn leaf_at(across: usize, k: usize, depth: u8) -> Leaf {
+    let side = BLOCK >> depth;
+    Leaf { x: (k % across) as u64 * side, y: (k / across) as u64 * side, depth }
 }
 
 impl crate::World {

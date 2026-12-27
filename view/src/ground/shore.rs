@@ -1,5 +1,5 @@
 //! The shore as a shell draws it: where the ground crosses the level of the liquid beside it. The terrain's samples
-//! stand 125 m apart, and along a coast they lie over and under the level by turns, so the line where the ground drawn
+//! stand 125 m or 250 m apart on an island. Along a coast they lie over and under the level by turns, so the line where the ground drawn
 //! between them crosses the level is a chain of scallops a sample wide, and the shallows' depth jumps from sample to
 //! sample. The shore is drawn instead where a smooth field crosses 0: each sample's height over the level of the
 //! nearest pond (`level`), held within `SHORE_M` either side of it, blurred over the samples by a Gaussian of

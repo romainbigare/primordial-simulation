@@ -84,8 +84,10 @@ export interface GodTool {
   rests?: boolean;
   /** Whether what it does is made when its stroke ends (a planting): the brush's trail is drawn till then. */
   trails?: boolean;
-  /** The least radius of its brush, m (none: the smallest of the sizes). */
+  /** The least radius of its brush, m, and in the terrain's samples, which the world's spacing makes metres: the greater
+   * of the two holds (none: the smallest of the sizes). */
   least?: number;
+  leastSamples?: number;
   /** Why it cannot act at the place the core answered about (null: none yet), or ''. */
   why(p: Probe | null): string;
   /** The core's reason a cell was not edited (`Brushed`), in plain words; of `UNCHANGED`, why a paint that names no
@@ -176,7 +178,7 @@ export interface GodClass { label: string; icon: IconName; categories: GodCatego
  * world holds and which the ground in view shows. */
 export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
-  redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
+  redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; sampleM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   wind(at: [number, number]): [number, number];
   aim(): [number, number] | null;
   /** Record how long the world takes to locate a wave. */
