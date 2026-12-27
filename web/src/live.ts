@@ -123,7 +123,7 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, helper: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean, touched: Uint32Array) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; regridded: () => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview, hand: boolean) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, helper: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean, touched: Uint32Array) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; regridded: (was: Uint32Array, now: Uint32Array) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview, hand: boolean) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
@@ -180,8 +180,9 @@ export class Live {
       const date = this.world.meta.frames[0], same = date.day === m.day && date.year === m.year;
       this.world.data = m.frame;
       if (m.squares) {
+        const was = this.cells!.of;
         this.cells!.regrid(new Uint32Array(m.squares.buffer, m.squares.byteOffset, m.squares.byteLength / 4));
-        on.regridded();
+        on.regridded(was, this.cells!.of);
       }
       this.cells!.apply(m.table);
       this.world.meta.frames[0] = { day: m.day, year: m.year };

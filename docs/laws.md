@@ -61,7 +61,9 @@ place carries over everything held per cell (`core/src/recell/`):
 
 - An amount is shared among the parts so that they add up to the whole. Solids: each part takes what makes its column
   stand at the mean of its own samples. Liquid: what lies under the old cell's level over its own samples, pond by pond,
-  and of what the pores hold as its solids. Heat: with the matter that holds it, at the old cell's temperature. Cover:
+  and of what the pores hold as its solids; a mineral of growth, what is dissolved of it as the liquid and the rest as the
+  solids. Heat: with the matter that holds it, at the old cell's temperature and molten share, so a cut leaves every part
+  as warm as the whole was (its land and its liquid are found again from the node at the next solve). Cover:
   what a patch holds by the part's land samples in the patch. Takers: a count under `N_WHOLE` member by member, each to
   a part drawn by its land; a larger one by the shares of land, each share under `N_WHOLE` made whole by a draw, the
   rest to the part with the most land. What lies on a cell at large: by the land.
@@ -562,7 +564,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   `view::Table::discharge`). (c) The month's start runs (`month_start`). Then, whether or not ground was shaped (a basin
   or a flood builds the samples itself), the cells follow the ground (`recell::Follow`, above). (d) Where ground or
   cells changed, the liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes or
-  carries load). What runs is what the nodes hold now: of a cell of parts (1.1) what an edit put in its node or took out
+  carries load). Ground the hand raises lifts what stands on it as slowly as it rises, so it runs off with no fall:
+  the settling makes no heat, and the outside node, which paid the lift, takes the potential energy back (a flood's
+  falls do heat). What runs is what the nodes hold now: of a cell of parts (1.1) what an edit put in its node or took out
   is first shared between its parts; a flood settles its sheet the same way (`flow::lay_sheet`). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.

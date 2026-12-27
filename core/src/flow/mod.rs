@@ -94,9 +94,14 @@ pub fn liquid(w: &mut World, dt: f64) {
     with(w, true, |w, s| liquid::liquid(w, s, dt));
 }
 
-/// The liquid settled over the ground as it stands now, in no time (`liquid::settle`).
+/// The liquid settled over the ground as an edit left it, in no time (`liquid::settle`). Ground the hand raises lifts what
+/// stands on it as slowly as it rises, and it runs off with no fall to speak of, so no heat is made: the outside node,
+/// which paid the lift (`build::reshape`), takes the potential energy back (`book_by`).
 pub fn settle(w: &mut World) {
-    with(w, true, liquid::settle);
+    let mut s = open(w, true);
+    liquid::settle(w, &mut s);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
 }
 
 /// The liquid settled as `settle` does, with the liquid `laid` (each a cell and its m³) that an edit put on those cells
@@ -191,6 +196,14 @@ pub fn refresh(w: &mut World) {
 /// state was built (a copy, a world stepped) it solves and books nothing; a loaded world's is found from its amounts.
 pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
+}
+
+/// `ensure` over cells just cut: what finding the new cells' parts moves of potential energy the outside node pays, as
+/// it pays the rest of a cut's (`recell`), so no cell's heat moves.
+pub(crate) fn ensure_cut(w: &mut World) {
+    let mut s = open(w, false);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
 }
 
 /// Run `f` on the world and the law's working memory, built first where it is missing (a new or loaded world): its

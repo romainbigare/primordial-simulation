@@ -4,7 +4,7 @@
 // eater slot that stand in the square both before and after, each at most once a month. Which member was caught is the walk's to say
 // (the one nearest its hunter): the count after the month is the core's, so a member caught that the count still holds is born again.
 // The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
-// cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
+// cell's place, the slots and the month), never rounded up (CLAUDE.md 3.2).
 import { seedOf, unit } from './seed';
 
 /** The members of prey group `preyGroup` of cell `cell` that eater group `eaterGroup` of the same cell killed in the last month
@@ -30,7 +30,7 @@ export function wholeMembers(members: number, ...key: number[]): number {
   return whole + (unit(seedOf(...key), 0) < members - whole ? 1 : 0);
 }
 
-/** The kills `records` of cell `cell` of `squares` squares, among its slots `slots` (of `groups` slots each of adults and young), for
+/** The kills `records` of a cell of `squares` squares, drawn by its place `cell` (its first square's number), among its slots `slots` (of `groups` slots each of adults and young), for
  * the month `month`: at most `most` of them.
  * A kill's members are the floor of the record's members and one more with the probability of its fraction. Each takes a square where
  * the prey's slot stood before the month and a hunter of the eater slot stands before and after that has no kill of it yet (the

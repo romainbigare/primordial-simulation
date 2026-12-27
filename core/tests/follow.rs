@@ -103,3 +103,48 @@ fn run_on(threads: usize) -> Vec<u8> {
 fn a_cut_is_the_same_on_one_thread_and_on_four() {
     assert!(run_on(1) == run_on(4), "4 threads changed the world");
 }
+
+/// The mass of what each cell's ground holds frozen of what melts below the surface's warmth, mol, over all cells.
+fn ice(w: &World) -> f64 {
+    let frozen = |i: usize| {
+        let (t, plateau) = w.thaw(i);
+        (0..w.chem.ns()).filter(|&k| !w.holds_up(k)).map(|k| w.g(k, i) * (1.0 - w.molten(k, i, t, plateau))).sum::<f64>()
+    };
+    (0..w.mesh.cells().n()).map(frozen).sum()
+}
+
+/// A coast cell with land and liquid, whose land and liquid have lived a month apart, is cut: every part is as warm as
+/// the cell was, as molten where it stood at a melting point, and nothing freezes.
+#[test]
+fn a_cut_leaves_every_part_as_warm_as_the_whole() {
+    let cuts = [(Rule::OpenLow, 1500.0), (Rule::OpenLow, RADIUS_M), (Rule::Alike, 1500.0), (Rule::Alike, RADIUS_M)];
+    for ((rule, radius_m), coarse_ground) in cuts.into_iter().flat_map(|c| [(c, false), (c, true)]) {
+        let mut w = living_on(rule, coarse_ground, 16, 9);
+        let make = w.draw_make(1);
+        let act = Act::Ground { radius_m, height_m: HEIGHT_M, stroke_m: 0.0, make };
+        assert!(w.edit(&[Edit { place: LOW, act }])[0]);
+        pcore::flow::build::reshape(&mut w);
+        pcore::step(&mut w);
+        let was = w.clone();
+        let all: Vec<usize> = (0..was.mesh.cells().n()).collect();
+        let shares = pcore::flow::land_shares(&was, &all).expect("a state of the ground");
+        let mut job = Follow::new(&mut w);
+        job.run(&mut w);
+        assert!(job.cut(), "{rule:?} {coarse_ground} {radius_m} m: nothing was cut");
+        let mut coast = 0;
+        for (c, l) in w.map.leaves().iter().enumerate() {
+            let i = was.mesh.tree().cell_at([l.x + l.side() / 2, l.y + l.side() / 2]);
+            if was.map.leaves()[i] == *l {
+                continue;
+            }
+            coast += usize::from(shares[i] > 0.0 && shares[i] < 1.0);
+            let ((t, on), (t0, on0)) = (w.thaw(c), was.thaw(i));
+            assert!((t - t0).abs() < 1e-6, "{rule:?} {radius_m} m: cell {c} at {t} K, its old cell at {t0} K");
+            let (share, share0) = (on.map_or(0.0, |x| x.1), on0.map_or(0.0, |x| x.1));
+            assert!(on.map(|x| x.0) == on0.map(|x| x.0) && (share - share0).abs() < 1e-6, "cell {c}: {on:?} from {on0:?}");
+        }
+        assert!(coast > 0, "{rule:?} {radius_m} m: no coast cell was cut");
+        let (now, before) = (ice(&w), ice(&was));
+        assert!(now <= before * (1.0 + 1e-9) + 1.0, "{rule:?} {radius_m} m: ice {before} mol before the cut, {now} after");
+    }
+}

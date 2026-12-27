@@ -3,8 +3,9 @@
 // frame that carries the new count counts the holes in (the top rank is the count and the holes, `topOf`), the ranks above them stay as
 // they were, and no birth or death shows for a hole. A hole is the identity of a member in its cell's own count (the cell, the slot, its
 // starting kind, the rank in the cell), never a place in one frame's table. It lasts as long as the count has it below its top: a
-// count that falls past it, or a slot that is gone, lets it go (`follow`), and a stroke that is undone takes its holes (`undo`).
-import { rowKey } from '../herds';
+// count that falls past it, or a slot that is gone, lets it go (`follow`), and a stroke that is undone takes its holes (`undo`). Where the
+// cells change, a hole goes with its member's square (`recut`).
+import { Recut, rowKey } from '../herds';
 
 /** A member named dead: the cell, slot and starting kind of its group, its rank in the cell's own count (from 0), the real time it was named (s), the
  * number of the frame of takers received then (`Holes` clock: the frame after it carries the world's count that has it dead) and the stroke that named it. */
@@ -75,6 +76,17 @@ export class Holes {
     }
     if (gone.length) this.version++;
     return gone;
+  }
+
+  /** The cells changed: each hole goes to the cell and rank its member has now (`Recut.rank`). */
+  recut(cells: Recut): void {
+    const held = [...this.slots.values()].flat();
+    this.slots.clear();
+    for (const h of held) {
+      const [cell, rank] = cells.rank(h.cell, h.rank), key = rowKey(cell, h.slot, h.root);
+      this.slots.set(key, [...(this.slots.get(key) ?? []), { ...h, cell, rank }].sort((a, b) => a.rank - b.rank));
+    }
+    this.version++;
   }
 
   /** All holes are let go (a new world). */

@@ -16,7 +16,6 @@ const CUT_DIFFERS_M: f64 = 0.01;
 /// the stroke makes a pond too.
 #[test]
 fn a_stroke_that_makes_a_pond_is_told_before_it_settles() {
-    use pcore::edit::{Act, Edit};
     let mut w = worldgen::testkit::small_world();
     let [x0, y0, x1, y1] = w.map.bounds(worldgen::testkit::inland(&w));
     let (place, radius_m) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.3 * w.map.side);

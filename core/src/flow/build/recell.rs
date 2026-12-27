@@ -5,8 +5,7 @@
 
 use super::lay;
 use crate::chem::Phase;
-use crate::flow::land::standing;
-use crate::flow::parts::{DEEP, LAND, TOP};
+use crate::flow::land::{standing, NONE};
 use crate::flow::scratch::Holding;
 use crate::flow::{curve, dry_at, ensure, Scratch};
 use crate::recell::CutCells;
@@ -24,6 +23,8 @@ pub(crate) struct Before {
     standing: Vec<f64>,
     /// Whether each of the terrain's samples is land
     dry: Vec<bool>,
+    /// Of each old cell, the temperature of its ground node with its plateau (`World::thaw`)
+    thaw: Vec<(f64, Option<(usize, f64)>)>,
 }
 
 /// The weights each new cell takes its old cell's amounts by (`CutCells::share`).
@@ -36,12 +37,21 @@ pub(crate) struct Weights {
     /// What it holds of its old cell's liquid, m³, and of what stands over the pores
     liquid: Vec<f64>,
     stands: Vec<f64>,
+    /// Of a mineral of growth: the share of it its old cell keeps dissolved goes as its liquid, the rest, held on the
+    /// particles, as its solids
+    mineral: Vec<f64>,
 }
 
 impl Weights {
+    /// The volume of each new cell's column, m³: the weights of what lies with its solids.
+    pub(crate) fn solids(&self) -> &[f64] {
+        &self.solid
+    }
+
     /// The weights of substance `k` of the nodes of `class`.
     pub(crate) fn of(&self, w: &World, class: Class, k: usize) -> &[f64] {
         match class {
+            Class::Ground if w.chem.is_mineral(k) => &self.mineral,
             Class::Ground if !w.holds_up(k) => &self.liquid,
             Class::Ground | Class::Bed => &self.solid,
             Class::Aside => &self.land,
@@ -54,6 +64,7 @@ impl Before {
     /// What the cells of `w` hold, its state built; Flow's working memory is taken out of the world.
     pub(crate) fn take(w: &mut World) -> Before {
         ensure(w);
+        let thaw = (0..w.mesh.cells().n()).map(|i| w.thaw(i)).collect();
         let (samples, ponds) = (w.terrain_samples(), w.pond_levels());
         let mean = w.map.leaves().iter().map(|&l| samples.over(l, |s, k| s.h[k])).collect();
         let dry = (0..samples.h.len()).map(|k| dry_at(&samples, &ponds, k)).collect();
@@ -66,7 +77,7 @@ impl Before {
                 s.curves[i].parts.iter().zip(x).map(|(p, x)| (p.pond, x)).collect()
             })
             .collect();
-        Before { s, mean, levels, standing: stands, dry }
+        Before { s, mean, levels, standing: stands, dry, thaw }
     }
 }
 
@@ -123,7 +134,12 @@ fn weights(w: &World, f: &CutCells, b: &Before) -> (Weights, Vec<Holding>) {
             curve::held_by(curve, m3.collect())
         })
         .collect();
-    (Weights { land, area, solid, liquid, stands }, held)
+    let mut mineral = vec![0.0; f.n()];
+    for (i, parts) in f.parts.iter().enumerate() {
+        let (d, wet, column) = (b.s.state.dissolved[i], area_of(&liquid, parts), area_of(&solid, parts));
+        parts.iter().for_each(|&c| mineral[c] = d * (liquid[c] / wet) + (1.0 - d) * (solid[c] / column));
+    }
+    (Weights { land, area, solid, liquid, stands, mineral }, held)
 }
 
 /// The sum of `v` over the cells `parts`.
@@ -131,22 +147,14 @@ fn area_of(v: &[f64], parts: &[usize]) -> f64 {
     parts.iter().map(|&c| v[c]).sum()
 }
 
-/// The heat weights of the new cells' ground nodes, their amounts shared already: where the old cell's matter and heat
-/// lay in parts, each part's heat by its land's or its liquid's share; else the heat its own matter holds at its old
-/// cell's temperature.
-fn heat(w: &World, f: &CutCells, b: &Before, x: &Weights) -> Vec<f64> {
-    let (ns, n, st) = (w.chem.ns(), f.n(), &b.s.state);
+/// The heat weights of the new cells' ground nodes, their amounts shared already: the heat each one's own matter holds at
+/// its old cell's temperature and molten share, so every part comes out as warm as the whole was.
+fn heat(w: &World, f: &CutCells, b: &Before) -> Vec<f64> {
+    let (ns, n) = (w.chem.ns(), f.n());
     let (ground, bed) = (w.store.amounts(Class::Ground), w.store.amounts(Class::Bed));
-    let whole = |v: &[f64], i: usize| area_of(v, &f.parts[i]).max(f64::MIN_POSITIVE);
     (0..n)
         .map(|c| {
-            let i = f.parent[c];
-            if let Some(p) = &st.parts[i] {
-                let (land, liquid) = (x.land[c] / whole(&x.land, i), x.stands[c] / whole(&x.stands, i));
-                return p.heat[LAND] * land + (p.heat[TOP] + p.heat[DEEP]) * liquid;
-            }
-            let (g, t) = (|k: usize| ground[k * n + c], st.tg[i]);
-            let plateau = (st.pk[i] != crate::flow::land::NONE).then(|| (st.pk[i], st.phi[i]));
+            let (g, (t, plateau)) = (|k: usize| ground[k * n + c], b.thaw[f.parent[c]]);
             let molten: f64 = (0..ns).map(|k| g(k) * w.chem.subs[k].lf * w.molten(k, c, t, plateau)).sum();
             w.heat_cap_of(c, g, |k| bed[k * n + c]) * t + molten
         })
@@ -161,7 +169,7 @@ pub(crate) fn ground(w: &mut World, f: &CutCells, b: Before) -> Weights {
     let mut store = std::mem::take(&mut w.store);
     store.recell_amounts(f, ns, |class, k| x.of(w, class, k));
     w.store = store;
-    let heat = heat(w, f, &b, &x);
+    let heat = heat(w, f, &b);
     w.store.recell_heat(f, |class| match class {
         Class::Ground => &heat,
         Class::Aside => &x.land,
@@ -177,7 +185,10 @@ fn state(f: &CutCells, b: Before, x: &Weights, held: Vec<Holding>) -> Scratch {
     let mut s = Scratch { state: b.s.state, last_fall: f.copy(&b.s.last_fall, 1), ..Default::default() };
     s.transport_wind = b.s.transport_wind;
     let st = &mut s.state;
-    (st.tg, st.pk, st.phi) = (f.copy(&st.tg, 1), f.copy(&st.pk, 1), f.copy(&st.phi, 1));
+    // Each part's temperature and plateau are its old node's, whose land and liquid the next solve finds again.
+    let node = f.copy(&b.thaw, 1);
+    st.tg = node.iter().map(|x| x.0).collect();
+    (st.pk, st.phi) = node.iter().map(|x| x.1.unwrap_or((NONE, 0.0))).unzip();
     st.dissolved = f.copy(&st.dissolved, 1);
     st.parts = vec![None; f.n()];
     let share_of = |v: &[f64], w: &[f64]| f.share(v, w);

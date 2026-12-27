@@ -7,7 +7,7 @@
 // kills that touch it, the ways of its kinds and the members tools named dead (walk-holes.ts), and kept while all of these are the
 // same: whoever asks again gets the same objects.
 import { Pick, lengthOf } from './animal-form';
-import { CellBox, TakerCell, TakerFlow, Takers, bodiesPickOf, cellsOfSquares, indexOf, members, rowKey } from './herds';
+import { CellBox, Recut, TakerCell, TakerFlow, Takers, bodiesPickOf, cellsOfSquares, indexOf, members, rowKey } from './herds';
 import { KillSlot, assignKills, split } from './kills';
 import type { SlotLife } from './walk/walk-types';
 import type { Moves, WayIndex } from './way-index';
@@ -79,6 +79,16 @@ export class CellStore {
     return (this.latest = new TakerCells(this, { now, before, older, prev: last?.now ?? now, month }, map, ways));
   }
 
+  /** The cells changed (`Recut`): the readings and the holes go over to the cells now. Cells are made again when asked. */
+  recut(cells: Recut): void {
+    this.holes.recut(cells);
+    this.made.clear();
+    const last = this.latest;
+    if (!last) return;
+    const { now, before, older, prev, month } = last.readings, over = (r: Reading): Reading => ({ ...r, takers: cells.list(r.takers) });
+    this.latest = last.over({ now: over(now), before: over(before), older: over(older), prev: over(prev), month });
+  }
+
   /** All is let go (a new world). */
   clear(): void { this.received = 0; this.holes.clear(); this.made.clear(); this.latest = null; }
 }
@@ -88,6 +98,9 @@ export class TakerCells {
   private squares: Int32Array | null = null;
 
   constructor(private readonly store: CellStore, readonly readings: Readings, readonly map: MapShape, private readonly ways: WayIndex) {}
+
+  /** The cells of the readings `readings`, of the same world. */
+  over(readings: Readings): TakerCells { return new TakerCells(this.store, readings, this.map, this.ways); }
 
   /** The members tools named dead. */
   get holes(): Holes { return this.store.holes; }
@@ -181,7 +194,7 @@ export class TakerCells {
     // (A kill whose prey or hunter has no bodies is not played: the cell's few are those one can see. The month before's kills are
     // read from the list of its end, against the counts of its start.)
     for (const e of this.monthsOf(i, placed)) {
-      for (const [n, pair] of assignKills(i, squares, indexOf(e.takers).kills.get(i) ?? [], e.hunts, e.month, KILLS_PER_CELL, this.map.slots).entries()) {
+      for (const [n, pair] of assignKills(north * this.map.w + west, squares, indexOf(e.takers).kills.get(i) ?? [], e.hunts, e.month, KILLS_PER_CELL, this.map.slots).entries()) {
         const hunt = e.hunts.find(h => h.row === pair.preyRow)!;
         made.kills.push({ sx: west + (pair.square % across), sy: north + Math.floor(pair.square / across), preyRow: pair.preyRow, hunterRow: pair.hunterRow, hunterRank: pair.hunterRank, preyStood: split(hunt.was, squares, pair.square), month: e.month, atS: e.atS, n });
       }

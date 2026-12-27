@@ -4,7 +4,7 @@
 import { Pick, drawnKind, pickOf } from './animal-form';
 import type { SlotLife } from './walk/walk-types';
 import { herdSize } from './walk/walk-kinds';
-import type { TakerKill } from './kills';
+import { TakerKill, split } from './kills';
 import { HERD_CELL, HERD_CELL_WORDS, HERD_FLOW, HERD_FLOW_WORDS, HERD_KILL, HERD_KILL_WORDS, HERD_SLOT, HERD_SLOTS, HERD_SLOT_WORDS } from './layout';
 
 /** The record of cell `cell` of the map: its edges in squares, its slots of takers and its own copy of its words in the list. */
@@ -61,6 +61,89 @@ function readList(bytes: Uint8Array, before: TakerCell[]): Takers {
     kills.push({ cell: u(at + K.cell), preyGroup: u(at + K.preyGroup), eaterGroup: u(at + K.eaterGroup), members: f(at + K.members) });
   }
   return { cells, flows, kills };
+}
+
+/** The cells changed (cut as the ground rose, or put back by an undo), on a map `w` squares wide: `was` and `now` are the cell of
+ * each square before and after. What is kept by a cell's number goes over through this one map of squares. A cell whose squares
+ * stay keeps its record, lots and kills under its new number. Any other new cell holds in each of its squares what that square
+ * held (`split` of its old cell's members); the lots and kills of the old cells are let go. */
+export interface Recut {
+  /** The list `t` in the cells now, the same list each time it is asked. */
+  list(t: Takers): Takers;
+  /** The member of rank `rank` of the old cell `cell` (its square's `split`) in the cells now. */
+  rank(cell: number, rank: number): [number, number];
+}
+
+/** The map from the cells `was` to the cells `now`. The list last read goes over too, so the next read finds its unchanged records. */
+export function recut(was: Uint32Array, now: Uint32Array, w: number): Recut {
+  const before = squaresOfCells(was), after = [...squaresOfCells(now)].sort((a, b) => a[0] - b[0]);
+  /** The new number of each old cell whose squares stay. */
+  const stays = new Map<number, number>();
+  for (const [id, squares] of after) if (before.get(was[squares[0]])!.length === squares.length && squares.every(s => was[s] === was[squares[0]])) stays.set(was[squares[0]], id);
+  const records = new Map<TakerCell, TakerCell>(), lists = new Map<Takers, Takers>();
+  const renumbered = (c: TakerCell, id: number): TakerCell => {
+    if (c.cell === id) return c;
+    let out = records.get(c);
+    if (!out) {
+      const words = c.words?.slice();
+      if (words) words[HERD_CELL.cell] = id;
+      records.set(c, (out = { ...c, cell: id, slots: c.slots.map(s => ({ ...s, cell: id })), words }));
+    }
+    return out;
+  };
+  /** The record of the new cell `id` of the squares `squares`, of the shares those squares held of the records of `old`. */
+  const shared = (id: number, squares: number[], old: Map<number, TakerCell>): TakerCell | null => {
+    const slots = new Map<number, { of: SlotLife; most: number; members: number; young: number }>();
+    for (const s of squares) {
+      const rec = old.get(was[s]), held = before.get(was[s])!, j = held.indexOf(s);
+      for (const slot of rec?.slots ?? []) {
+        const key = rowKey(0, slot.slot, slot.root), part = split(members(slot), held.length, j), all = slot.adults + slot.young;
+        const sum = slots.get(key) ?? slots.set(key, { of: slot, most: part, members: 0, young: 0 }).get(key)!;
+        if (part > sum.most) { sum.of = slot; sum.most = part; }
+        sum.members += part;
+        sum.young += all > 0 ? (part * slot.young) / all : 0;
+      }
+    }
+    if (!slots.size) return null;
+    const x = squares.map(s => s % w), y = squares.map(s => Math.floor(s / w));
+    return {
+      cell: id, west: Math.min(...x), north: Math.min(...y), east: Math.max(...x) + 1, south: Math.max(...y) + 1,
+      slots: [...slots.values()].map(v => ({ ...v.of, cell: id, young: Math.round(v.young), adults: v.members - Math.round(v.young) })),
+    };
+  };
+  const list = (t: Takers): Takers => {
+    let out = lists.get(t);
+    if (out) return out;
+    const old = indexOf(t).cells, id = (c: number) => stays.get(c)!, stay = (c: number) => stays.has(c);
+    const cells = after.flatMap(([cell, squares]) => {
+      const from = was[squares[0]], rec = old.get(from);
+      const made = stays.get(from) === cell ? rec && renumbered(rec, cell) : shared(cell, squares, old);
+      return made ? [made] : [];
+    });
+    out = {
+      cells,
+      flows: t.flows.filter(f => stay(f.from) && stay(f.to)).map(f => ({ ...f, from: id(f.from), to: id(f.to) })),
+      kills: t.kills.filter(k => stay(k.cell)).map(k => ({ ...k, cell: id(k.cell) })),
+    };
+    lists.set(t, out);
+    lists.set(out, out);
+    return out;
+  };
+  if (lastTakers) lastTakers = list(lastTakers);
+  return {
+    list,
+    rank: (cell, rank) => {
+      const held = before.get(cell)!, square = held[rank % held.length], id = now[square], to = after.find(c => c[0] === id)![1];
+      return [id, Math.floor(rank / held.length) * to.length + to.indexOf(square)];
+    },
+  };
+}
+
+/** The squares of each cell, ascending (row by row, the order of `split`), of the cell of each square `of`. */
+function squaresOfCells(of: Uint32Array): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  of.forEach((c, s) => (out.get(c) ?? out.set(c, []).get(c)!).push(s));
+  return out;
 }
 
 const sameWords = (a: Uint32Array | undefined, b: Uint32Array): boolean => a !== undefined && a.length === b.length && a.every((v, i) => v === b[i]);
