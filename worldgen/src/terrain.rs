@@ -1,6 +1,6 @@
 //! Terrain: an island or a globe with mountains, and the starting state of ground, low liquid and air.
 
-use crate::cells::window;
+use crate::cells::{window, Cells};
 use crate::chemistry::{chemistry0, Init};
 
 use pcore::chem::{Chemistry, Heat, Phase};
@@ -154,9 +154,9 @@ pub fn new_map(seed: u64, map: Square) -> World {
 }
 
 /// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
-/// planet's air: the job `island::NewIsland` straight through.
+/// planet's air, its cells the standard ones: the job `island::NewIsland` straight through.
 pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
-    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false);
+    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false, Cells::Standard);
     job.run(&mut ());
     job.world()
 }

@@ -14,6 +14,7 @@ use pcore::World;
 use report::Clock;
 use std::time::Instant;
 use tape::{Kept, Recorder, TAPE};
+use worldgen::cells::Cells;
 use worldgen::schedule::Schedule;
 use writer::Writer;
 
@@ -57,7 +58,8 @@ fn command(args: &Args) {
                 }
                 w
             } else {
-                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"));
+                let cells = if args.has("--adaptive") { Cells::Adaptive } else { Cells::Standard };
+                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"), cells);
                 if weather == args::Weather::Continental {
                     job = job.continental();
                 }

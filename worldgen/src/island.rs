@@ -3,7 +3,7 @@
 //! the island is made. `ew run`, the page and the tests make an island with this one job (`terrain::new_island` runs
 //! it straight through).
 
-use crate::cells::open_low;
+use crate::cells::Cells;
 use crate::chemistry::chemistry0;
 use crate::start::{balance, ground_on, Start};
 use crate::terrain::{island, island_ground};
@@ -15,9 +15,9 @@ use pcore::{Config, World};
 
 /// A new island of `size` squares (across, down) from a seed with the large shape `shape` (`space::rises`; `ew run` and
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
-/// `Config::lat_south` and `lat_north`, its low ground away from land in coarse cells, as a job: the island's ground
+/// `Config::lat_south` and `lat_north`, its squares joined into cells as `cells` says, as a job: the island's ground
 /// ("island": its squares and its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
-/// terrain, so its worn samples are found once), its low ground away from land in coarse cells ("cells", `cells::open_low`), the world on them ("ground": chemistry
+/// terrain, so its worn samples are found once), its cells ("cells", `Cells`), the world on them ("ground": chemistry
 /// 0, ground, bed and air, `start::ground_on`), its soil ("start soil", `Start::soil`), its starting liquid ("start
 /// liquid", `Start::liquid`), at balance with the air with the way its cells face ("balance", `start::balance`); and
 /// where `planet`, the world standing in the planet's air ("air", `planet::stand`).
@@ -51,7 +51,7 @@ fn world(m: &mut Making) -> &mut World {
 
 impl NewIsland {
     /// The job of the island (the type's doc).
-    pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool) -> NewIsland {
+    pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool, cells: Cells) -> NewIsland {
         let lat = (cfg.lat_south, cfg.lat_north);
         let samples = SeedSamples::stages(&island(size.0, size.1), lat);
         let phys = cfg.phys;
@@ -73,7 +73,7 @@ impl NewIsland {
                 let cfg = cfg.clone();
                 move |m: &mut Making, _: &mut ()| {
                     let (squares, terrain) = (m.squares.take().expect(NOT_MADE), m.terrain.as_ref().expect(NOT_MADE));
-                    m.map = Some(open_low(seed, squares, terrain, &cfg));
+                    m.map = Some(cells.cut(seed, squares, terrain, &cfg));
                 }
             }),
             Entry::stage("ground", move |m: &mut Making, _: &mut ()| {

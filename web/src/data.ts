@@ -13,6 +13,7 @@ export interface Meta {
    * below its air block, the ground's tiles, the terrain's samples and the numbers of the laws inside a cell (land.ts). */
   shape?: IslandShape;
   square_depth?: number;
+  adaptive?: boolean;
   tiles?: TileMeta;
   samples?: SamplesOf;
   laws?: Laws;

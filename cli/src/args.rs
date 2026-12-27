@@ -10,6 +10,8 @@ pub const USAGE: &str = "usage:
   ew run      simulate a new world, write the tape and a snapshot at the end to --out
     --seed N              world seed (1)
     --size N              cells along a side (128); of a globe, its rows from pole to pole (even)
+    --adaptive            an island's alike squares, mostly of the sea, joined into larger cells at creation, so
+                          it runs a little faster; shores and large channels stay in squares (laws.md 0)
     --globe               a globe whose rows wrap east to west, twice as many columns as rows (not an island)
     --band S,N            an island's rows from latitude S to latitude N, degrees (40,42.3): its air the air over
                           that band, its edges open on the planet's air (laws.md 1.6); without it the edges
@@ -149,6 +151,9 @@ impl Args {
     /// (`Config::validate`).
     pub fn island(&self) -> Result<(Config, Weather), String> {
         let weather = self.weather()?;
+        if self.has("--globe") && self.has("--adaptive") {
+            return Err("--adaptive is only for islands, not --globe".into());
+        }
         if self.has("--globe") && weather == Weather::Continental {
             return Err("--weather continental is only available for islands, not --globe".into());
         }
@@ -308,6 +313,12 @@ impl Args {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_islands_allow_adaptive_cells() {
+        assert!(Args(vec!["--adaptive".into()]).island().is_ok());
+        assert!(Args(vec!["--globe".into(), "--adaptive".into()]).island().is_err());
+    }
 
     #[test]
     fn weather_names_and_default() {

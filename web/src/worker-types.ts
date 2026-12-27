@@ -8,7 +8,7 @@ import type { Pacing } from './gear-law';
 export interface Core {
   memory: WebAssembly.Memory;
   /** Begins the job that makes a new world (0; 1: refused, nothing begun): the world exists once the job ends. */
-  new_world(seed: number, size: number, south: number, north: number, shape: number, variety: number, weather: number, coldRoster: number): number;
+  new_world(seed: number, size: number, south: number, north: number, shape: number, variety: number, weather: number, coldRoster: number, adaptive: number): number;
   input(len: number): number;
   open_world(): number;
   /** Begins the job of a month (0). */
@@ -84,7 +84,7 @@ export interface Stage { job: 'world' | 'month' | 'settle' | 'edit'; stage: stri
 /** What the page tells the worker. */
 export type Command =
   | { cmd: 'init'; wasm: ArrayBuffer; room: number; helper: string }
-  | { cmd: 'new'; seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean; held: boolean; referenceYear: number | null; referenceId: number }
+  | { cmd: 'new'; seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean; adaptive: boolean; held: boolean; referenceYear: number | null; referenceId: number }
   | { cmd: 'open'; saved: ArrayBuffer; held: boolean }
   | ({ cmd: 'gear' } & Pacing)
   | { cmd: 'hold'; on: boolean }

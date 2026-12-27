@@ -25,13 +25,31 @@ only on links; each link takes one of 8 compass directions (`Level::way`). A map
 spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of latitude-longitude squares whose rows
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
-depth 2. A world's cells are made once: squares on land, cells of 1, 2 or 4 squares a side in the open low ground (on a
-globe, squares in the window `--fine`, one cell per air block elsewhere). Cells across a border differ by one depth at
+depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by one depth at
 most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link across a border by its width, as far apart as their
 centres across it, so a steady change passes exactly between two sizes. Across a corner (width 0) two cells link if
 they are one depth apart at most and neither has 8 links; heat, pore liquid and creep pass none across a corner (width
 0), the downhill path of surface liquid may use all 8 ways. A cell's height is the terrain's mean over it
 (`Terrain::inside`).
+
+**Cells** (`worldgen::cells`). One builder cuts every map: from each air block down, a region of squares that lies
+inside the map is one cell where a rule says it fits, else it is cut in four, down to single squares; then cells are
+split where they border finer ones until cells across a border differ by one depth at most. No law reads which rule
+cut a map. The rules:
+
+- **The open low ground** (an island's standard cells): a whole air block is one cell where all its squares lie below
+  0 m, none within `LAND_RING` squares of one that does not. Land stays in squares.
+- **The window** (a globe): squares in the window `--fine`, one cell per air block elsewhere.
+- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel), read on
+  the worn terrain before the world holds matter or life. A square stays by itself where one of its samples borders,
+  across a side, a sample of another pond or of none (the shore of a pond or of the open low ground), or where a sample
+  of land in it drains `CHANNEL_AREA_M2` or more. Any other region is one cell where its squares lie in one pond; on
+  land only where also, over the whole region, their mean heights span at most `HEIGHT_SPAN_M`, their starting
+  temperatures at most `TEMP_SPAN_K` and their mean wetness indices at most `WETNESS_SPAN`.
+
+The cells stay as cut while the ground under them changes, and a snapshot keeps them. A larger cell is one ground, one
+climate and one set of slots, as many as a small cell's: its founders take their draws from its north-west square
+(5), a small refuge or barrier inside it is lost, and a channel a later build moves may run inside it.
 
 **The terrain** (`space::terrain`) is one function of the seed and a point, at any size: value noise over octaves,
 with ridges, its domain warped (Perlin 1985; Musgrave 1989). On an island a unit of the noise has a fixed length
@@ -2167,8 +2185,7 @@ never read a kind.
   `makes` over the samples the wear left in each (`space::strata`). The ground node holds the mean of the top `skin_m`
   of each sample's loose ground, of its bed's make (a residual soil); what lies deeper is the bed's store
   (`Class::Deep`). A cell's height is the terrain's mean over it (`Terrain::inside`).
-- **Cells**: on an island, open water far from land (`LAND_RING`) is one cell an air block (`worldgen::cells`), split so
-  neighbours differ by one size at most; a globe likewise but for a rectangle in squares (`--fine`). Ground and air
+- **Cells** (0): an island's by the open low ground or by alike ground, a globe's by its window. Ground and air
   temperatures fall with latitude and height.
 - **Starting liquid** (`World::full_bodies`): the open low ground at 0 m, every body with a pass full to its pass (1.2),
   a cell with no pond's samples to what dips under 0 m. Such cells have full pores, start `MOLTEN_MARGIN` over the

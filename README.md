@@ -41,7 +41,12 @@ high plateau north of the main ridge. Highlands is the default. Choose Drawn, On
 
 Try Dunes with Subtropical climate and Continental weather at
 `?seed=5&size=24&shape=dunes&band=18,35&weather=continental`. Dunes are fossil deposits and can green up in other climates;
-their appearance varies with the seed. Include the seed, size, shape, band and weather when sharing a world.
+their appearance varies with the seed. Include the seed, size, shape, band, weather and cells when sharing a world.
+
+**Adaptive cells** (a box in the World panel, `?adaptive=1`, or `--adaptive` of `ew run`; off by default) join alike
+squares into larger cells when an island is made, so the world runs a little faster. Most of those joined are sea, with
+some even land; shores and large channels keep fine cells. The terrain is the same; a larger cell holds one climate, soil and set of populations for more ground, so
+the history differs. See [Cells](docs/laws.md).
 
 ## The docs
 

@@ -5,7 +5,7 @@ use pcore::store::Class;
 use pcore::AIR;
 use worldgen::testkit::{in_all, DISSOLVED, LIQUID};
 
-/// An island's coarse cells (more than one square) all lie below 0 m, in its low basin's liquid, on islands of five
+/// A standard island's coarse cells (more than one square) all lie below 0 m, in its low basin's liquid, on islands of five
 /// seeds.
 #[test]
 fn coarse_cells_lie_under_the_low_liquid() {

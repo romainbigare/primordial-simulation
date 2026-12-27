@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 
-const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', 'weather', 'cold-roster', 'reference-year'].map(id => [id, {
+const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', 'weather', 'cold-roster', 'adaptive', 'reference-year'].map(id => [id, {
   dataset: {}, value: '', innerHTML: '', output: { textContent: '' },
   querySelector(selector) {
     if (selector === 'output') return this.output;
@@ -93,4 +93,14 @@ test('each reference year requires its own full settings and clears on a change'
     fields.seed.value = String(w.seed + 1);
     assert.equal(referenceYearAsked(), null);
   }
+});
+
+test('adaptive cells come from the URL, are off by default and cannot use a reference year', () => {
+  const w = route.world;
+  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: '1', adaptive: '1' });
+  fillForm(q);
+  assert.equal(readForm().adaptive, true);
+  assert.equal(fields['reference-year'].disabled, true);
+  fillForm(new URLSearchParams());
+  assert.equal(readForm().adaptive, false);
 });
