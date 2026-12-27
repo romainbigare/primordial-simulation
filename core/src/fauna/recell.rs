@@ -1,5 +1,6 @@
 //! The takers over a cut of the cells (`recell`): each part takes its old cell's members by its land. Counts are real
-//! (whole below `N_WHOLE`, a mean above it, `members`); what the members hold goes with them.
+//! (whole below `N_WHOLE`, a mean above it, `members`); what the members hold goes with them, and a slot's heat by the
+//! heat capacity each part holds of it.
 
 use super::grow::whole;
 use super::{Fauna, FS, GROUPS, NF, NG, NO_ROOT, N_WHOLE};
@@ -8,7 +9,13 @@ use crate::rng::{Purpose, Rng};
 
 /// The takers of each new cell of `f` from those `old` of the old ones, shared by the land `land` of the new cells, the
 /// draws keyed by the world's `seed` and `month`.
-pub(crate) fn recell(old: &[&Fauna], f: &CutCells, land: &[f64], (seed, month): (u64, u64)) -> Vec<Fauna> {
+pub(crate) fn recell(
+    old: &[&Fauna],
+    f: &CutCells,
+    land: &[f64],
+    (seed, month): (u64, u64),
+    cap: impl Fn(&Fauna, usize) -> f64,
+) -> Vec<Fauna> {
     let mut new: Vec<Fauna> = f.parent.iter().map(|&i| old[i].clone()).collect();
     let (mut count, mut held) = (vec![0.0; f.n()], vec![0.0; f.n()]);
     for (i, c) in old.iter().enumerate().filter(|&(i, c)| f.parts[i].len() > 1 && c.any()) {
@@ -22,7 +29,7 @@ pub(crate) fn recell(old: &[&Fauna], f: &CutCells, land: &[f64], (seed, month): 
             }
         }
         for x in (0..FS).filter(|&x| c.root[x] != NO_ROOT) {
-            parts.iter().for_each(|&q| held[q] = new[q].mol[x].iter().chain(&new[q].mol[FS + x]).sum());
+            parts.iter().for_each(|&q| held[q] = cap(&new[q], x));
             let w = if parts.iter().any(|&q| held[q] > 0.0) { &held[..] } else { land };
             f.share_of(i, c.e[x], w, |p, v| new[p].e[x] = v);
         }

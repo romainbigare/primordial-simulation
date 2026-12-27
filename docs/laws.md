@@ -61,7 +61,9 @@ place carries over everything held per cell (`core/src/recell/`):
 
 - An amount is shared among the parts so that they add up to the whole. Solids: each part takes what makes its column
   stand at the mean of its own samples. Liquid: what lies under the old cell's level over its own samples, pond by pond,
-  and of what the pores hold as its solids. Heat: with the matter that holds it, at the old cell's temperature. Cover:
+  and of what the pores hold as its solids; a mineral of growth, what is dissolved of it as the liquid and the rest as the
+  solids. Heat: with the matter that holds it, at the old cell's temperature and molten share, so a cut leaves every part
+  as warm as the whole was (its land and its liquid are found again from the node at the next solve). Cover:
   what a patch holds by the part's land samples in the patch. Takers: a count under `N_WHOLE` member by member, each to
   a part drawn by its land; a larger one by the shares of land, each share under `N_WHOLE` made whole by a draw, the
   rest to the part with the most land. What lies on a cell at large: by the land.

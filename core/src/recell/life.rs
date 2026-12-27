@@ -3,7 +3,8 @@
 
 use super::CutCells;
 use crate::cover::recell::OnParts;
-use crate::cover::PATCHES;
+use crate::cover::{Cover, PATCHES};
+use crate::fauna::Fauna;
 use crate::flow::build::recell::Weights;
 use crate::life::{Cell, CoverLight, Life};
 use crate::space::terrain::SAMPLE_DEPTH;
@@ -67,9 +68,12 @@ fn on_parts(w: &World, f: &CutCells, land: &[f64], on: &Ground) -> OnParts {
 pub(super) fn share(w: &mut World, f: &CutCells, x: &Weights, on: &Ground) {
     let parts = on_parts(w, f, &x.land, on);
     let old = std::mem::replace(&mut w.life, Life::new(&w.mesh));
-    let covers = crate::cover::recell::recell(&old.cells.iter().map(|c| &c.cover).collect::<Vec<_>>(), f, &parts);
+    let matter = crate::life::Parts::of(&w.chem);
+    let cover_cap = |c: &Cover| matter.as_ref().map_or(0.0, |p| c.cap(&w.chem, p));
+    let covers = crate::cover::recell::recell(&old.cells.iter().map(|c| &c.cover).collect::<Vec<_>>(), f, &parts, cover_cap);
     let takers = old.cells.iter().map(|c| &c.fauna).collect::<Vec<_>>();
-    let takers = crate::fauna::recell::recell(&takers, f, &x.land, (w.seed, w.month()));
+    let slot_cap = |a: &Fauna, slot| matter.as_ref().map_or(0.0, |p| a.cap(&w.chem, &crate::fauna::sub(p), slot));
+    let takers = crate::fauna::recell::recell(&takers, f, &x.land, (w.seed, w.month()), slot_cap);
     w.life.cells = covers.into_iter().zip(takers).map(|(cover, fauna)| Cell { cover, fauna }).collect();
     let light = |of: fn(&CoverLight) -> f64| f.share(&old.cover_light.iter().map(of).collect::<Vec<_>>(), &x.land);
     let (absorbed, ground, aside) = (light(|l| l.absorbed), light(|l| l.ground), light(|l| l.aside));

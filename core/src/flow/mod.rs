@@ -198,6 +198,14 @@ pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
 }
 
+/// `ensure` over cells just cut: what finding the new cells' parts moves of potential energy the outside node pays, as
+/// it pays the rest of a cut's (`recell`), so no cell's heat moves.
+pub(crate) fn ensure_cut(w: &mut World) {
+    let mut s = open(w, false);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
+}
+
 /// Run `f` on the world and the law's working memory, built first where it is missing (a new or loaded world): its
 /// tables, a new world's state, and its caches from the world now, as at a liquid step. Where `f` moves matter, or the
 /// caches of a world with a state are built (its phases may change), its lifts and falls are booked (`potential::Lifts`):

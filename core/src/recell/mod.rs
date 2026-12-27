@@ -77,7 +77,7 @@ pub(crate) fn recell(w: &mut World) -> bool {
     life::share(w, &cut, &shares, &on);
     fields::share(w, &cut, &shares);
     offsets(w);
-    crate::flow::ensure(w);
+    crate::flow::ensure_cut(w);
     if let (Some(found), Some(now)) = (found, unbooked(w)) {
         fall_heat(w, Class::Boundary, [(Boundary::Outside as usize, found - now)]);
     }

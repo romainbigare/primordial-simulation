@@ -16,7 +16,7 @@ pub(crate) struct OnParts {
 }
 
 /// The cover of each new cell of `f` from the covers `old` of the old ones, the new cells lying on them as `on` says.
-pub(crate) fn recell(old: &[&Cover], f: &CutCells, on: &OnParts) -> Vec<Cover> {
+pub(crate) fn recell(old: &[&Cover], f: &CutCells, on: &OnParts, cap: impl Fn(&Cover) -> f64) -> Vec<Cover> {
     let mut new: Vec<Cover> = f.parent.iter().map(|&i| old[i].clone()).collect();
     for (i, c) in old.iter().enumerate().filter(|&(i, _)| f.parts[i].len() > 1) {
         // (A patch with no sample in any part lies on the cell's land at large.)
@@ -28,7 +28,7 @@ pub(crate) fn recell(old: &[&Cover], f: &CutCells, on: &OnParts) -> Vec<Cover> {
             new[q].held_lines(line);
             patches(&mut new[q], c, f, (i, q), on);
         }
-        heat(c, f, i, &on.land, &mut new);
+        heat(c, f, i, (&on.land, &cap), &mut new);
     }
     new
 }
@@ -90,14 +90,11 @@ fn patches(part: &mut Cover, c: &Cover, f: &CutCells, (i, q): (usize, usize), on
     }
 }
 
-/// The heat of old cell `i`'s cover `c` shared among its parts by the matter each holds, its land where they hold none.
-fn heat(c: &Cover, f: &CutCells, i: usize, land: &[f64], new: &mut [Cover]) {
-    let held = |c: &Cover| {
-        let lists = c.mol.iter().chain(&c.lying.mol).chain(std::iter::once(&c.cured));
-        lists.flatten().sum::<f64>() + c.patches.iter().flat_map(|p| p.snag).sum::<f64>()
-    };
+/// The heat of old cell `i`'s cover `c` shared among its parts by the heat capacity (`cap`) each holds, so each part's
+/// cover is as warm as the whole was; by its land where they hold none.
+fn heat(c: &Cover, f: &CutCells, i: usize, (land, cap): (&[f64], &impl Fn(&Cover) -> f64), new: &mut [Cover]) {
     let mut w = vec![0.0; f.n()];
-    f.parts[i].iter().for_each(|&q| w[q] = held(&new[q]));
+    f.parts[i].iter().for_each(|&q| w[q] = cap(&new[q]));
     let w = if f.parts[i].iter().any(|&q| w[q] > 0.0) { &w[..] } else { land };
     f.share_of(i, c.e, w, |p, v| new[p].e = v);
 }

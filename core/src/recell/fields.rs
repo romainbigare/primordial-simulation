@@ -15,10 +15,18 @@ pub(super) fn share(w: &mut World, f: &CutCells, x: &Weights) {
     w.light = f.copy(&w.light, 1);
     w.rise_south = f.copy(&w.rise_south, 1);
     w.loose_bins = f.copy(&w.loose_bins, 1);
-    w.soil = f.copy(&w.soil, 1);
+    soil(w, f, x);
     w.relief.drift = f.copy(&w.relief.drift, 1);
     counts(w, f, x);
     places(w, f, x);
+}
+
+/// The soil over the cut: its texture and pores are its old cell's; what its exchange sites hold, m³ of liquid's worth,
+/// is its loose ground's, shared as that is.
+fn soil(w: &mut World, f: &CutCells, x: &Weights) {
+    let holds = f.share(&w.soil.iter().map(|s| s.holds).collect::<Vec<_>>(), x.solids());
+    w.soil = f.copy(&w.soil, 1);
+    w.soil.iter_mut().zip(holds).for_each(|(s, holds)| s.holds = holds);
 }
 
 /// The most that runs through one sample of each new cell (`World::liquid_flux`), from the samples' discharge.
@@ -46,7 +54,7 @@ fn counts(w: &mut World, f: &CutCells, x: &Weights) {
 }
 
 /// What names a cell: where a place is not known, the part with the most land stands for its old cell; a strike's too.
-/// The heat an edit added to a cell's remains is shared by area.
+/// The heat an edit added to a cell's remains is shared by the land they lie on.
 fn places(w: &mut World, f: &CutCells, x: &Weights) {
     let heir: Vec<u32> = (0..f.parts.len()).map(|i| f.heir(i, &x.land) as u32).collect();
     let to = |i: &mut u32| *i = heir.get(*i as usize).copied().unwrap_or(*i);
@@ -63,6 +71,6 @@ fn places(w: &mut World, f: &CutCells, x: &Weights) {
         to(&mut t.to);
     });
     for (i, [heat, share]) in std::mem::take(&mut w.heated) {
-        f.share_of(i as usize, heat, &x.area, |c, q| w.heated.push((c as u32, [q, share])));
+        f.share_of(i as usize, heat, &x.land, |c, q| w.heated.push((c as u32, [q, share])));
     }
 }
