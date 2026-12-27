@@ -4,9 +4,10 @@
 //! its own seed, so one table serves every island: the build holds it (`table`, written by `ew planet`), and a test
 //! holds it to the strip run again, bit for bit.
 
+use crate::cells::window;
 use crate::chemistry::chemistry0;
 use crate::start::build_on;
-use crate::terrain::{coarsen, makes_of, AIR_SCALE};
+use crate::terrain::{makes_of, AIR_SCALE};
 use pcore::chem::Chemistry;
 use pcore::flow::Planet;
 use pcore::space::square::Square;
@@ -133,7 +134,7 @@ pub fn table_bytes(p: &Planet) -> Vec<u8> {
 pub fn planet() -> Planet {
     let ((chem, init), seed) = (chemistry0(), SEED);
     let cfg = Config { lat_south: -90.0, lat_north: 90.0, ..Config::default() };
-    let map = coarsen(Square::new(COLUMNS * AIR_SCALE, ROWS, PI * cfg.radius_m / ROWS as f64, true, AIR_SCALE), |_, _| false);
+    let map = window(Square::new(COLUMNS * AIR_SCALE, ROWS, PI * cfg.radius_m / ROWS as f64, true, AIR_SCALE), [0; 4]);
     let makes = makes_of(&chem, &init);
     let mut w = build_on(seed, map, Terrain::new(seed, ALL_LOW, makes, &cfg.phys), (chem, &init), cfg);
     pcore::flow::state(&mut w, true);

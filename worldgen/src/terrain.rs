@@ -1,5 +1,6 @@
 //! Terrain: an island or a globe with mountains, and the starting state of ground, low liquid and air.
 
+use crate::cells::{window, Cells};
 use crate::chemistry::{chemistry0, Init};
 
 use pcore::chem::{Chemistry, Heat, Phase};
@@ -17,8 +18,6 @@ use std::f64::consts::PI;
 /// Cell size of an island, m, and ground cells per air node along a side.
 const CELL_M: f64 = 2000.0;
 pub(crate) const AIR_SCALE: usize = 4;
-/// The squares below 0 m round the land that stay squares on an island (`coarse_low`), so its edges stay sharp.
-const LAND_RING: i32 = 1;
 /// A globe's share of its area above the level 0 m: that of the one planet known (Earth: land 29% of the surface).
 const LAND_SHARE: f64 = 0.29;
 /// Height of the bottom of the bed, m.
@@ -155,9 +154,9 @@ pub fn new_map(seed: u64, map: Square) -> World {
 }
 
 /// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
-/// planet's air: the job `island::NewIsland` straight through.
+/// planet's air, its cells the standard ones: the job `island::NewIsland` straight through.
 pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
-    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false);
+    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false, Cells::Standard);
     job.run(&mut ());
     job.world()
 }
@@ -169,33 +168,8 @@ pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore
     (island(w, h), Terrain::island(seed, shape, makes_of(&chem, &init), ph))
 }
 
-/// `map` (of squares) with its low ground away from land in coarse cells (`coarsen`): an air block whose squares all
-/// lie below 0 m on `terrain` of `seed` (its rows between the latitudes of `cfg`), none within `LAND_RING` squares of
-/// one that does not, is coarse.
-pub(crate) fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
-    let z = heights(seed, &map, terrain, (cfg.lat_south, cfg.lat_north));
-    let ring = -LAND_RING..=LAND_RING;
-    let open: Vec<bool> =
-        (0..map.n()).map(|s| ring.clone().all(|dy| ring.clone().all(|dx| map.step(s, (dx, dy)).is_none_or(|t| z[t] < 0.0)))).collect();
-    let w = map.w;
-    coarsen(map, |bx, by| block(w, bx * AIR_SCALE, by * AIR_SCALE, AIR_SCALE).any(|s| !open[s]))
-}
-
-/// The squares of the block of side `k` squares from column `x` and row `y` of a map `w` squares wide.
-fn block(w: usize, x: usize, y: usize, k: usize) -> impl Iterator<Item = usize> {
-    (y..y + k).flat_map(move |ty| (x..x + k).map(move |tx| ty * w + tx))
-}
-
-/// `map` (of squares) with each whole air block that `fine(column, row)` (of the block) does not keep in squares one
-/// cell, split into smaller cells where it borders finer ones until cells across a border differ by one depth at most
-/// (`Square::balanced`).
-pub(crate) fn coarsen(map: Square, fine: impl Fn(usize, usize) -> bool) -> Square {
-    let (whole, square) = ((map.w / map.scale, map.h / map.scale), map.square_depth());
-    map.by_blocks(|bx, by| if bx < whole.0 && by < whole.1 && !fine(bx, by) { 0 } else { square }).balanced()
-}
-
 /// A new globe of `rows` rows from a seed, every cell a whole air block but in the rectangle `fine` of air blocks
-/// (column, row, columns, rows), in squares (`coarsen`): terrain, chemistry 0, ground, liquid and air.
+/// (column, row, columns, rows), in squares (`cells::window`): terrain, chemistry 0, ground, liquid and air.
 pub fn new_globe(seed: u64, rows: usize, fine: [usize; 4]) -> World {
     let ([x, y, bw, bh], map) = (fine, globe(rows));
     assert!(
@@ -204,7 +178,7 @@ pub fn new_globe(seed: u64, rows: usize, fine: [usize; 4]) -> World {
         map.w / AIR_SCALE,
         map.h / AIR_SCALE
     );
-    new_map(seed, coarsen(map, |bx, by| (x..x + bw).contains(&bx) && (y..y + bh).contains(&by)))
+    new_map(seed, window(map, fine))
 }
 
 /// A new world on `map` (an island or a globe, whose rows run from pole to pole).

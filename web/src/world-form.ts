@@ -1,6 +1,6 @@
 // The form of a new live world (the World panel): its seed, size, variety, climate, shape and weather, first from the
 // page's URL (`?seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong`), each kept within what the core runs;
-// `coldRoster=1` chooses the cold-hardy starting mix; and the files the page opens are a saved world, or a tape picked or dropped on it.
+// `coldRoster=1` chooses the cold-hardy starting mix, `adaptive=1` adaptive cells; and the files the page opens are a saved world, or a tape picked or dropped on it.
 import type { IslandShape } from './shape';
 import { routes, type Route } from './explore-route';
 import { rampAt, rgb } from './earth';
@@ -39,7 +39,7 @@ const POLE_DEG = 90, BAND_STOPS = 6;
 const field = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** What the form asks of a new world (live.ts `Live.newWorld`). */
-export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean }
+export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean; adaptive: boolean }
 
 /** A shape's picture: its land `path` (in a box 48 wide and 32 high) in green. */
 function shapeArt(path: string): string {
@@ -70,6 +70,7 @@ function bandArt(band: string): string {
 export function fillForm(q: URLSearchParams): void {
   field<HTMLInputElement>('seed').value = q.get('seed') ?? '1';
   field<HTMLInputElement>('cold-roster').checked = q.get('coldRoster') === '1';
+  field<HTMLInputElement>('adaptive').checked = q.get('adaptive') === '1';
   setStepper(field('size'), Math.floor(+(q.get('size') ?? LIVE_SIZE)), SIZE_LEAST, SIZE_MOST, SIZE_STEP);
   setStepper(field('variety'), Math.floor(+(q.get('variety') ?? LIVE_VARIETY)), 1, VARIETY_MOST, VARIETY_STEP);
   // The climate: a band of latitudes the island stands for, from the URL's `band=S,N` or the first preset (`BANDS`).
@@ -103,6 +104,7 @@ export function readForm(): WorldAsked {
     shape: ({ one: 'One', drawn: 'Drawn', highlands: 'Highlands', dunes: 'Dunes' } as const)[chosen(field('shape')) as 'one' | 'drawn' | 'highlands' | 'dunes'],
     weather: chosen(field('weather')) as Weather,
     coldRoster: field<HTMLInputElement>('cold-roster').checked,
+    adaptive: field<HTMLInputElement>('adaptive').checked,
   };
 }
 
@@ -111,7 +113,7 @@ function formRoute(): Route | undefined {
   // The form listeners are installed before the choices have been drawn.
   if (!field('shape').querySelector('[aria-checked="true"]')) return undefined;
   const a = readForm();
-  return routes.find(({ world: w }) => a.seed === w.seed && a.size === w.size && a.shape.toLowerCase() === w.shape.toLowerCase() &&
+  return routes.find(({ world: w }) => !a.adaptive && a.seed === w.seed && a.size === w.size && a.shape.toLowerCase() === w.shape.toLowerCase() &&
     a.band[0] === w.band[0] && a.band[1] === w.band[1] && a.weather === w.weather && a.variety === w.variety && a.coldRoster === w.coldRoster);
 }
 

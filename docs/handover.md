@@ -132,7 +132,8 @@ every element and the energy. The store's arrays are private; only `store::apply
 them.
 
 Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on
-land, cells of 2 or 4 squares a side in the open low ground, the air on blocks of 4 x 4 squares. Life is plain arrays
+land, cells of 2 or 4 squares a side in the open low ground (and, on an island made with adaptive cells, on alike land
+too, `worldgen::cells`), the air on blocks of 4 x 4 squares. Life is plain arrays
 per cell too: a few **slots** per cell, each one kind with its amounts, its genes and a real count.
 
 ### 5.2 Three layers, and the law inside a cell
@@ -1532,7 +1533,7 @@ words are fine (liquid, gas, heat, body, bond, flow, node, kind, state, field, p
 
 | Word | Meaning here |
 |---|---|
-| **cell** | a square of 2 km, or a block of 2 x 2 or 4 x 4 of them in the open low ground; fixed for a world's life |
+| **cell** | a square of 2 km, or a block of 2 x 2 or 4 x 4 of them (in the open low ground; with adaptive cells on alike land too); fixed for a world's life |
 | **sample** | a point of the ground, 125 m apart on the island, where its shape is held |
 | **node, link** | what holds stuff; what joins two nodes and lets stuff pass |
 | **push** | what drives a flow: pressure, height of liquid, concentration, temperature |

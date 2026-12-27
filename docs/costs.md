@@ -41,6 +41,18 @@ Notes on these two tables:
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
+**Adaptive cells** (`--adaptive`), against standard ones: `ew run --seed 1 --band 20,65 --roster --fauna-year 4
+--years 12`, `fast` profile, the two run turn about with a load of 2 to 3, the lowest of 3 each. The time is the sum of
+`ms_flow`, `ms_change`, `ms_cover` and `ms_tape`, the mean of years 6 to 12, ms a year. Most of the cells joined are
+sea, so the cover and the takers, which live on land, cost about the same.
+
+| Size | Cells | Land | 1 thread | 4 threads |
+|---|---|---|---|---|
+| 32, standard | 826 | 517 | 1208 | 760 |
+| 32, adaptive | 631 | 490 | 1071 | 687 |
+| 64, standard | 3070 | 2078 | 4803 | 3239 |
+| 64, adaptive | 2431 | 1895 | 4650 | 2832 |
+
 **The takers.** They run inside `life::month` (`core/src/life/mod.rs`) with the cover's step, in one task a chunk, so
 `ms_life` holds them with the cover. The columns `ms_taker_sense` (what they see of the cells, with the ways to liquid),
 `ms_taker_step` (their month inside the chunks' tasks) and `ms_taker_deliver` (the landing of what they sent) tell their

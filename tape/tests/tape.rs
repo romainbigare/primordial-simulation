@@ -164,6 +164,24 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a settling in stages");
 }
 
+/// A snapshot of an island of adaptive cells holds its cells and the choice read from them, and the loaded world goes on
+/// as the saved one does.
+#[test]
+fn adaptive_cells_survive_a_snapshot() {
+    use pcore::{job::Job, space::terrain::Shape, Config};
+    use worldgen::{cells::Cells, island::NewIsland};
+    let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, Config::default(), false, Cells::Adaptive);
+    job.run(&mut ());
+    let mut w = job.world();
+    let bytes = tape::snapshot_gz(&w, &()).unwrap();
+    let (mut loaded, ()) = tape::open_snapshot(&bytes[..]).unwrap();
+    assert_eq!(loaded.map.leaves(), w.map.leaves());
+    assert_eq!(Cells::of(&loaded), Cells::Adaptive);
+    step(&mut w);
+    step(&mut loaded);
+    assert_eq!(fingerprint(&loaded), fingerprint(&w));
+}
+
 /// A new island made one stage at a time (`worldgen::island::NewIsland`), its terrain's samples found in their stages,
 /// is the island made whole, to the last bit; and the samples of a version of the relief found by their job
 /// (`BuiltSamples`, on a terrain that keeps none, so the seed's are found in it first) are those `Terrain::built` finds.
@@ -171,8 +189,9 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
 fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
     use pcore::space::samples::BuiltSamples;
     use pcore::space::terrain::{Shape, Terrain};
+    use worldgen::cells::Cells;
     let w = world();
-    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false);
+    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, Cells::Standard);
     stepped(&mut job, &mut ());
     let mut staged = job.world();
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a new island in stages");
