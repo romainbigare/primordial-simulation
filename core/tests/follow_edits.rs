@@ -159,3 +159,17 @@ fn liquid_raised_high_at_the_edge_takes_no_more_heat_than_the_ground_holds() {
     let rise = Act::Ground { radius_m: 2500.0, height_m: 3000.0, stroke_m: 0.0, make };
     assert!(made(&mut w, [15.5, 8.0], rise, "a raise at the edge"));
 }
+
+/// Ground the hand raises lifts the liquid on it as slowly as it rises, so it runs off with no fall, and the settling
+/// makes no heat: the air over it is no warmer than before (`flow::settle`).
+#[test]
+fn liquid_that_runs_off_raised_ground_gives_no_heat() {
+    let mut w = world(Rule::OpenLow, 9);
+    let air = |w: &World| (0..w.mesh.level(pcore::AIR).n()).map(|j| w.t_air(j)).collect::<Vec<_>>();
+    let before = air(&w);
+    let make = w.draw_make(1);
+    let rise = Act::Ground { radius_m: 2500.0, height_m: 3000.0, stroke_m: 0.0, make };
+    assert!(made(&mut w, [15.5, 8.0], rise, "a raise in deep liquid"));
+    let warmed = air(&w).iter().zip(&before).map(|(now, was)| now - was).fold(0.0, f64::max);
+    assert!(warmed < 0.02, "the air warmed by {warmed} K");
+}

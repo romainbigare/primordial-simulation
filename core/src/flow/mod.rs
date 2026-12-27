@@ -94,9 +94,14 @@ pub fn liquid(w: &mut World, dt: f64) {
     with(w, true, |w, s| liquid::liquid(w, s, dt));
 }
 
-/// The liquid settled over the ground as it stands now, in no time (`liquid::settle`).
+/// The liquid settled over the ground as an edit left it, in no time (`liquid::settle`). Ground the hand raises lifts what
+/// stands on it as slowly as it rises, and it runs off with no fall to speak of, so no heat is made: the outside node,
+/// which paid the lift (`build::reshape`), takes the potential energy back (`book_by`).
 pub fn settle(w: &mut World) {
-    with(w, true, liquid::settle);
+    let mut s = open(w, true);
+    liquid::settle(w, &mut s);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
 }
 
 /// The liquid settled as `settle` does, with the liquid `laid` (each a cell and its m³) that an edit put on those cells
