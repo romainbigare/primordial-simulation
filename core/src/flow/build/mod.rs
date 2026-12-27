@@ -13,7 +13,8 @@ mod ponds;
 pub(crate) mod recell;
 
 use super::{bodies::Bodies, close, curve, ground_now, open, scratch::Holding, Scratch};
-use crate::job::{nothing, Entry, Job, Seq};
+use crate::job::{nothing, same, Entry, Job, Seq};
+use crate::recell::Follow;
 use crate::space::lobing::Lobing;
 use crate::space::samples::{BuiltSamples, Samples};
 use crate::space::terrain::Terrain;
@@ -48,7 +49,8 @@ pub fn reshape(w: &mut World) {
 /// the mouths (a job of their own, `lobing::Lobing`), what they laid ("lobes laid") and the cells' offsets in slices
 /// ("offsets"); then the samples of the relief's new version (`BuiltSamples`, a job of its own on the world's terrain),
 /// the cells' curves in slices ("curves"), the bodies ("bodies"), the state of the ground nodes ("ground state"), for a
-/// reshape the discharge carried onto the new ways ("reroute"), and the booking ("book"). Flow's working memory is out of
+/// reshape the discharge carried onto the new ways ("reroute"), the booking ("book"), and for a build the cells
+/// following the ground as built (`recell::Follow`). Flow's working memory is out of
 /// the world from its first stage to its last, as `flow::with` holds it over its work (`open`, `close`), so the lifts and
 /// falls of the whole rebuild are booked once, at its end; what passes from one stage to the next stays in the job
 /// (`Between`).
@@ -130,7 +132,8 @@ impl Rebuild {
                 ponds::branches(w, old, &w.terrain_samples());
             }
         });
-        Rebuild::of(w, None, first, [links])
+        let follow = Entry::job(Follow::new(w), same, |_, _, _| {});
+        Rebuild::of(w, None, first, [links], Some(follow))
     }
 
     /// The samples built anew after edits shaped the relief: as a build, but no lobes are laid, no build of the years is
@@ -158,10 +161,10 @@ impl Rebuild {
         });
         // (The offsets are kept where there is one for each cell: "slow ground".)
         let offset = (w.relief.offset.len() == w.mesh.cells().n()).then(|| w.relief.offset.clone());
-        Rebuild::of(w, offset.as_deref(), vec![first], [reroute])
+        Rebuild::of(w, offset.as_deref(), vec![first], [reroute], None)
     }
 
-    /// The stages `first`, then those of every rebuild, then `last`, then the booking.
+    /// The stages `first`, then those of every rebuild, then `last`, then the booking, then `booked`.
     /// The cells' offsets the samples are built with are `offset` where they are known as it begins (none: found
     /// anew), which tells whether their lift is kept (`BuiltSamples::stages`).
     fn of(
@@ -169,6 +172,7 @@ impl Rebuild {
         offset: Option<&[f64]>,
         mut entries: Vec<Entry<Between, World>>,
         last: impl IntoIterator<Item = Entry<Between, World>>,
+        booked: Option<Entry<Between, World>>,
     ) -> Rebuild {
         let samples = BuiltSamples::stages(&w.terrain, &w.map, (w.cfg.lat_south, w.cfg.lat_north), offset);
         entries.push(Entry::later(|b: &mut Between, w: &mut World| Some(b.version(w)), move |_| samples, terrain, |_, _, _| {}));
@@ -187,6 +191,7 @@ impl Rebuild {
             close(w, b.flow.take().expect(NOT_OPEN));
             after(w);
         }));
+        entries.extend(booked);
         Rebuild(Seq::new(Between::default(), entries, w))
     }
 }

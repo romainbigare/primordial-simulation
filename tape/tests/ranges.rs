@@ -20,7 +20,7 @@
 //! ice, and its surface, vapour and rain on land within wide bounds around Earth's.
 //!
 //! The speed settings keep a small world's climate, each seed against itself: the air's long step against a shorter one,
-//! and adaptive cells (`worldgen::cells`) against the standard ones.
+//! and adaptive cells (`space::cells`) against the standard ones.
 
 mod common;
 

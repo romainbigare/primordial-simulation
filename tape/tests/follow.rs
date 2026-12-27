@@ -1,8 +1,6 @@
 //! A world whose cells were cut to follow its ground saves and goes on as the world it was (`pcore::recell`).
 
 use pcore::edit::{Act, Edit};
-use pcore::job::Job;
-use pcore::recell::Follow;
 use pcore::World;
 use tape::{load_snapshot, snapshot_bytes, write_snapshot};
 
@@ -12,9 +10,8 @@ fn cut() -> World {
     let make = w.draw_make(1);
     let act = Act::Ground { radius_m: 3000.0, height_m: 1500.0, stroke_m: 0.0, make };
     assert!(w.edit(&[Edit { place: [2.0, 2.0], act }])[0]);
-    w.settle();
     let cells = w.mesh.cells().n();
-    Follow::new(&mut w).run(&mut w);
+    w.settle();
     assert!(w.mesh.cells().n() > cells);
     pcore::step(&mut w);
     w

@@ -133,7 +133,7 @@ them.
 
 Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on
 land, cells of 2 or 4 squares a side in the open low ground (and, on an island made with adaptive cells, on alike land
-too, `worldgen::cells`), the air on blocks of 4 x 4 squares. Life is plain arrays per cell too: a few **slots** per
+too, `space::cells`; `recell` cuts them where the ground changes), the air on blocks of 4 x 4 squares. Life is plain arrays per cell too: a few **slots** per
 cell, each one kind with its amounts, its genes and a real count.
 
 ### 5.2 Three layers, and the law inside a cell
@@ -146,8 +146,9 @@ Layer 2  THE GROUND   fixed samples of 125 m, made once at the world's start by 
 Layer 1  THE BOOKS    slow physics and life as fields on fixed cells. Every element and the energy are kept exactly.
 ```
 
-- **Fixed cells.** The cells are made once with the world and stay for its whole life. The camera is not an input of
-  the run; zoom is drawing. A field is a number per cell (kg per m²), so the cost of a cell is fixed whatever lives
+- **Cells follow the ground, not the view.** The cells are cut with the world, and cut again only where its ground
+  changes (an island raised, a delta grown); they are never joined again. The camera is not an input of the run; zoom
+  is drawing. A field is a number per cell (kg per m²), so the cost of a cell is fixed whatever lives
   in it.
 - **A ground with a history.** When the world is made, the erosion law (stream power, creep, rebound) runs over the
   samples for 2 million years: valleys, ponds with one level, one network of channels, rock in folded layers, a
@@ -294,9 +295,9 @@ Life is fields of slots per cell (6.7), so the cost is fixed by the cells and th
 living things. A slot of one member is an individual in the maths: one set of rules for both. Counts are real and
 never rounded up; a taker slot's few members are whole numbers, so a kind can truly die out.
 
-### 7.2 Fixed cells
+### 7.2 Cells
 
-The cells are made once (5.2); nothing depends on where one looks.
+The cells are cut by the world's rule (5.2) as its ground stands; nothing depends on where one looks.
 
 ### 7.3 Time steps (multi-rate)
 
@@ -1533,7 +1534,7 @@ words are fine (liquid, gas, heat, body, bond, flow, node, kind, state, field, p
 
 | Word | Meaning here |
 |---|---|
-| **cell** | a square of 2 km, or a block of 2 x 2 or 4 x 4 of them (in the open low ground; with adaptive cells on alike land too); fixed for a world's life |
+| **cell** | a square of 2 km, or a block of 2 x 2 or 4 x 4 of them (in the open low ground; with adaptive cells on alike land too); cut smaller where the ground changes, never joined |
 | **sample** | a point of the ground, 125 m apart on the island, where its shape is held |
 | **node, link** | what holds stuff; what joins two nodes and lets stuff pass |
 | **push** | what drives a flow: pressure, height of liquid, concentration, temperature |

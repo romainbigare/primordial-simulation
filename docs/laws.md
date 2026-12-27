@@ -25,7 +25,7 @@ only on links; each link takes one of 8 compass directions (`Level::way`). A map
 spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of latitude-longitude squares whose rows
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
-depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by
+depth 2. A cell is 1, 2 or 4 squares a side, and follows the ground (**Cells**, below). Cells across a border differ by
 one depth at most; one builder cuts every map (`space::cells`) and one makes its mesh (`Square::mesh`). Cells link
 across a border by its width, as far apart as their centres across it, so a steady change passes exactly between two
 sizes. Across a corner (width 0) two cells link if they are one depth apart at most and neither has 8 links; heat, pore
@@ -53,7 +53,8 @@ A larger cell is one ground, one climate and one set of slots, as many as a smal
 from its north-west square (5), a small refuge or barrier inside it is lost, and a channel a later build moves may run
 inside it. A snapshot keeps the cells.
 
-**A cut** (`recell::Follow`). The rule is asked of the samples as they stand, and a cell it no longer fits is cut in
+**A cut** (`recell::Follow`). When the edits settle and after each build of the years, the rule is asked of the
+samples as they stand, and a cell it no longer fits is cut in
 four, down to single squares, then balanced; cells are never joined again, as joining would mix what lives on them. One
 place carries over everything held per cell (`core/src/recell/`):
 
@@ -538,7 +539,8 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   stand full to its pass (`flow::spills`: a crater, a pit, a dammed valley) passes nothing on from its pass: it takes
   all that comes into it till the month's passes fill it, and the channel past it runs dry (the page draws a river
   into such a hollow only as far as it runs down, `view::Table::discharge`). (c) The month's start runs
-  (`month_start`). (d) The liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
+  (`month_start`). Then, whether or not ground was shaped (a basin or a flood builds the samples itself), the cells
+  follow the ground (`recell::Follow`, above). (d) Where ground or cells changed, the liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
@@ -858,6 +860,8 @@ settles there.
 4. The cells' ground, the bodies, the key samples and their rooms are found again; the parts' liquid follows their
    ponds (a new pond comes from the old one that held most of its samples). The relief joins the samples' loose ground
    (`Samples::loose`, `settled`); the loose bins and the facing are found again.
+5. The cells follow the ground as built (`recell::Follow`, **Cells**): a delta grown into the open low ground is cut into
+   small cells, and where any was cut the samples are built again over them and the month's start runs anew.
 
 `World::is_land` stays the cell's own (its surface with snow and ice over 0 m), so a cell can be land while its samples,
 built at its ground without them, lie under the level.
