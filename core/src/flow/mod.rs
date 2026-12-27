@@ -273,8 +273,7 @@ fn book_by(w: &mut World, s: &mut Scratch, by: Option<crate::store::Boundary>) {
 
 /// The parts of Flow that run from now until `chain(w, false)` follow each other, and the last part of Flow at the
 /// world's time now, with nothing else between: their lifts and falls are booked once, at its end (`potential::Lifts`),
-/// each mass at the mean of its node's heights at the start and at the end of them all, from the potential energy the
-/// last part left (not found again).
+/// as one part from the start to the end of them all, from the potential energy the last part left (not found again).
 pub fn chain(w: &mut World, on: bool) {
     let mut s = std::mem::take(&mut w.scratch);
     if !on {
