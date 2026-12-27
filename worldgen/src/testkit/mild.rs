@@ -77,8 +77,11 @@ pub(super) fn mild_world(side: usize) -> World {
 /// (the soil, the light-eaters: `life::seed`), after `months` months, the light-eaters hardy to its nights with leaves as
 /// thick as their hardiness reaches (`mild_kind`), so frost takes no part in the cover's seasons.
 pub fn living(side: usize, months: u32) -> World {
-    let mut w = one_rise(1, side, side);
+    seeded(one_rise(1, side, side), months)
+}
 
+/// The world `w`, a new island, with the life of `living`, after `months` months.
+pub fn seeded(mut w: World, months: u32) -> World {
     crate::life::soil(&mut w, &crate::chemistry0().1.soil);
     let kind = crate::life::Kind { genes: mild_kind(crate::life::LIGHT_ROW), ..crate::life::KINDS[crate::life::LIGHT_ROW] };
     _ = crate::life::seed_kind(&mut w, (&kind, crate::life::LIGHT_ROW), &Default::default());
