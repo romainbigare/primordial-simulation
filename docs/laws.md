@@ -25,11 +25,12 @@ only on links; each link takes one of 8 compass directions (`Level::way`). A map
 spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of latitude-longitude squares whose rows
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
-depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by one depth at
-most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link across a border by its width, as far apart as their
-centres across it, so a steady change passes exactly between two sizes. Across a corner (width 0) two cells link if
-they are one depth apart at most and neither has 8 links; heat, pore liquid and creep pass none across a corner (width
-0), the downhill path of surface liquid may use all 8 ways. A cell's height is the terrain's mean over it
+depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by
+one depth at most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link
+across a border by its width, as far apart as their centres across it, so a steady change passes exactly between two
+sizes. Across a corner (width 0) two cells link if they are one depth apart at most and neither has 8 links; heat, pore
+liquid and creep pass none across a corner (width 0), the downhill path of surface liquid may use all 8 ways. A cell's
+height is the terrain's mean over it
 (`Terrain::inside`).
 
 **Cells** (`worldgen::cells`). One builder cuts every map: from each air block down, a region of squares that lies

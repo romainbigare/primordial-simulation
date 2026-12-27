@@ -133,8 +133,8 @@ them.
 
 Space is a mesh of cells and links held as plain arrays, one per quantity (`core/src/space/`): squares of 2 km on
 land, cells of 2 or 4 squares a side in the open low ground (and, on an island made with adaptive cells, on alike land
-too, `worldgen::cells`), the air on blocks of 4 x 4 squares. Life is plain arrays
-per cell too: a few **slots** per cell, each one kind with its amounts, its genes and a real count.
+too, `worldgen::cells`), the air on blocks of 4 x 4 squares. Life is plain arrays per cell too: a few **slots** per
+cell, each one kind with its amounts, its genes and a real count.
 
 ### 5.2 Three layers, and the law inside a cell
 
