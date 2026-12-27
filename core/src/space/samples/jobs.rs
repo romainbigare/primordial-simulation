@@ -27,14 +27,15 @@ const NOISE_SLICE: usize = 1 << 14;
 const RIM_SLICE: usize = 1 << 16;
 
 /// The samples of a map for `seed` (its rows between latitudes `lat`, `Samples`) as the seed gives them, as a job
-/// (`job::Seq`). The ground is made at the finest spacing (`SAMPLE_DEPTH`): the island's rises ("rises", `Terrain::lift`); the noise's heights (`Terrain::sample`) at the centres of
-/// the samples of the grid the wear reads it on (`wear::noise_grid`), with the folds of the bed's layers and its bodies
-/// (`Strata::at`, "noise"), and the bodies' rims at each sample (`Strata::rim`, "rims"), each read in slices; the wear
-/// (`wearing::Wear`, a job of its own) with the open low ground held; then the flood over the worn ground from all the
-/// open low ground, the closed basins too shallow to hold a pond graded (`ponds::grade`), the area that drains through
-/// each sample, and the ponds (`found::Found`, a job of its own). Where the map's spacing is coarser, the ground is
-/// then read at it (`coarse::coarsen`) and its ways found again. The last stage keeps the samples with the terrain the
-/// job runs on (`Terrain::samples`), which is the one they were made for ("keep").
+/// (`job::Seq`). The ground is made at the finest spacing (`SAMPLE_DEPTH`): the island's rises ("rises",
+/// `Terrain::lift`); the noise's heights (`Terrain::sample`) at the centres of the samples of the grid the wear reads it
+/// on (`wear::noise_grid`), with the folds of the bed's layers and its bodies (`Strata::at`, "noise"), and the bodies'
+/// rims at each sample (`Strata::rim`, "rims"), each read in slices; the wear (`wearing::Wear`, a job of its own) with
+/// the open low ground held; then the flood over the worn ground from all the open low ground, the closed basins too
+/// shallow to hold a pond graded (`ponds::grade`), the area that drains through each sample, and the ponds
+/// (`found::Found`, a job of its own). Where the map's spacing is coarser, the ground is then read at it
+/// (`coarse::coarsen`) and its ways found again. The last stage keeps the samples with the terrain the job runs on
+/// (`Terrain::samples`), which is the one they were made for ("keep").
 pub struct SeedSamples(Seq<SeedRead, Terrain>);
 
 crate::sequence_job!(SeedSamples, Terrain);
