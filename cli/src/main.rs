@@ -59,7 +59,8 @@ fn command(args: &Args) {
                 w
             } else {
                 let cells = if args.has("--adaptive") { Cells::Adaptive } else { Cells::Standard };
-                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"), cells);
+                let squares = worldgen::terrain::island_squares(size, size, args.has("--coarse-ground"));
+                let mut job = worldgen::island::NewIsland::new(seed, squares, shape, island, args.has("--band"), cells);
                 if weather == args::Weather::Continental {
                     job = job.continental();
                 }

@@ -342,6 +342,7 @@ slow work are left out.
 | `TAN_MIN` (`core/src/inside/mod.rs`) | 1e-3 | least slope of the liquid table in the wetness index | valley floors fall at least 1e-4 to 1e-3 (Leopold, Wolman and Miller 1964) | anchored |
 | `LAND_SHARE` (`worldgen/src/terrain.rs`) | 0.29 | share of a globe above 0 m at the start | Earth's land share | anchored |
 | `LAND_RING` (`worldgen/src/cells.rs`) | 1 square | squares round the land kept when open water is made coarse | the coasts keep their detail | speed |
+| `COARSE_STEPS` (`worldgen/src/terrain.rs`) | 1 depth | how far above the finest the samples of coarse ground lie: twice the spacing, 250 m on an island | a quarter of the samples, with the narrowest valleys still a sample wide | speed |
 | `CHANNEL_AREA_M2` (`worldgen/src/cells.rs`) | 16 km² | upslope area from which a sample of land is a channel that adaptive cells keep in squares | the area of the largest cell, four squares on each side of 2 km | tuned, first guess |
 | `HEIGHT_SPAN_M` (`worldgen/src/cells.rs`) | 400 m | most the mean heights of the squares of one adaptive cell of land differ | 2.6 K of cooling at the starting lapse rate | tuned, first guess |
 | `TEMP_SPAN_K` (`worldgen/src/cells.rs`) | 3 K | most the starting temperatures of the squares of one adaptive cell of land differ | as `HEIGHT_SPAN_M`, with the difference across the rows | tuned, first guess |

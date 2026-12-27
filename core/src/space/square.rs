@@ -38,9 +38,23 @@ impl Square {
         map.by_blocks(|_, _| depth)
     }
 
+    /// The map with its terrain read at the samples of `depth` below an air block: `SAMPLE_DEPTH` or coarser, and no
+    /// coarser than its squares or its cells.
+    pub fn sampled(mut self, depth: u8) -> Square {
+        assert!(depth <= SAMPLE_DEPTH && depth >= self.square_depth(), "a map's samples are no finer than the finest");
+        assert!(self.leaves.iter().all(|l| l.depth <= depth), "cells are no finer than the samples");
+        self.sample_depth = depth;
+        self
+    }
+
     /// The depth of the terrain samples below an air block.
     pub fn sample_depth(&self) -> u8 {
         self.sample_depth
+    }
+
+    /// Whether the map reads its ground coarser than the finest spacing.
+    pub fn coarse_ground(&self) -> bool {
+        self.sample_depth < SAMPLE_DEPTH
     }
 
     /// North to south length of a terrain sample, m.

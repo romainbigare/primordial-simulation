@@ -170,13 +170,68 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
 fn adaptive_cells_survive_a_snapshot() {
     use pcore::{job::Job, space::terrain::Shape, Config};
     use worldgen::{cells::Cells, island::NewIsland};
-    let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, Config::default(), false, Cells::Adaptive);
+    let mut job = NewIsland::new(1, worldgen::terrain::island(SIDE, SIDE), Shape::One, Config::default(), false, Cells::Adaptive);
     job.run(&mut ());
     let mut w = job.world();
     let bytes = tape::snapshot_gz(&w, &()).unwrap();
     let (mut loaded, ()) = tape::open_snapshot(&bytes[..]).unwrap();
     assert_eq!(loaded.map.leaves(), w.map.leaves());
     assert_eq!(Cells::of(&loaded), Cells::Adaptive);
+    step(&mut w);
+    step(&mut loaded);
+    assert_eq!(fingerprint(&loaded), fingerprint(&w));
+}
+
+/// An island of coarse ground is the island of the finest samples read at twice their spacing: its land has the same
+/// area within a fiftieth, and each of its lakes over 0.5 km² lies where the finest samples hold one. Its map keeps the
+/// spacing through `Square::balanced`, `Square::samples` and a snapshot, and the loaded world goes on as the saved one.
+#[test]
+fn coarse_ground_is_the_same_island_and_keeps_its_spacing() {
+    use pcore::job::Job;
+    use pcore::space::{network::NONE, samples::Samples, terrain::Shape};
+    use worldgen::{cells::Cells, island::NewIsland, terrain::island_squares};
+    let (size, cfg) = (2 * SIDE, pcore::Config::default());
+    let squares = island_squares(size, size, true);
+    let mut job = NewIsland::new(1, squares.clone(), Shape::Drawn, cfg.clone(), false, Cells::Standard);
+    job.run(&mut ());
+    let mut w = job.world();
+    let lat = (cfg.lat_south, cfg.lat_north);
+    let fine = w.terrain.samples(1, &island_squares(size, size, false), lat);
+    let coarse = w.terrain.samples(1, &squares, lat);
+    let per = fine.across / coarse.across;
+    assert_eq!(per, 2);
+    let land = |s: &Samples| (0..s.h.len()).filter(|&k| s.h[k] > 0.0).map(|k| s.area(k)).sum::<f64>();
+    assert!((land(&coarse) / land(&fine) - 1.0).abs() < 0.02, "land {} against {} m²", land(&coarse), land(&fine));
+    // Each lake of `s` over 0.5 km²: its samples, as the coarse samples they lie in.
+    let lakes = |s: &Samples, per: usize| -> Vec<Vec<usize>> {
+        let mut of = vec![Vec::new(); s.ponds.len()];
+        let mut area = vec![0.0; s.ponds.len()];
+        for k in (0..s.h.len()).filter(|&k| s.pond[k] != NONE) {
+            let p = s.pond[k] as usize;
+            if s.ponds[p].pass != NONE && s.h[k] < s.ponds[p].level {
+                of[p].push(k / s.across / per * (s.across / per) + k % s.across / per);
+                area[p] += s.area(k);
+            }
+        }
+        of.into_iter().zip(area).filter(|l| l.1 >= 0.5e6).map(|l| l.0).collect()
+    };
+    let wet = |s: &Samples, per: usize| -> std::collections::HashSet<usize> {
+        let deep = |k: usize| s.pond[k] != NONE && s.ponds[s.pond[k] as usize].pass != NONE;
+        (0..s.h.len()).filter(|&k| deep(k)).map(|k| k / s.across / per * (s.across / per) + k % s.across / per).collect()
+    };
+    let (in_fine, in_coarse) = (wet(&fine, per), wet(&coarse, 1));
+    assert!(!lakes(&fine, per).is_empty(), "the island has a lake");
+    for lake in lakes(&coarse, 1) {
+        assert!(lake.iter().any(|k| in_fine.contains(k)), "a lake of the coarse ground alone");
+    }
+    for lake in lakes(&fine, per) {
+        assert!(lake.iter().any(|k| in_coarse.contains(k)), "a lake the coarse ground lost");
+    }
+    let depth = squares.sample_depth();
+    assert!(w.map.sample_depth() == depth && w.map.clone().balanced().sample_depth() == depth && w.map.samples().sample_depth() == depth);
+    let bytes = tape::snapshot_gz(&w, &()).unwrap();
+    let (mut loaded, ()) = tape::open_snapshot(&bytes[..]).unwrap();
+    assert_eq!(loaded.map.sample_depth(), depth);
     step(&mut w);
     step(&mut loaded);
     assert_eq!(fingerprint(&loaded), fingerprint(&w));
@@ -191,7 +246,14 @@ fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
     use pcore::space::terrain::{Shape, Terrain};
     use worldgen::cells::Cells;
     let w = world();
-    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, Cells::Standard);
+    let mut job = worldgen::island::NewIsland::new(
+        1,
+        worldgen::terrain::island(SIDE, SIDE),
+        Shape::One,
+        pcore::Config::default(),
+        false,
+        Cells::Standard,
+    );
     stepped(&mut job, &mut ());
     let mut staged = job.world();
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a new island in stages");

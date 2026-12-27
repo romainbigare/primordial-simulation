@@ -4,6 +4,7 @@
 //! calls run the same jobs straight through on a copy of the terrain where nothing is kept, and keep what it found.
 
 use super::build::{grid_of, leaf_at};
+use super::coarse::coarsen;
 use super::found::{Found, Ground};
 use super::Samples;
 use crate::job::{nothing, slices, Entry, Seq};
@@ -12,7 +13,7 @@ use crate::space::grid::Grid;
 use crate::space::rises::Lift;
 use crate::space::square::Square;
 use crate::space::strata::Strata;
-use crate::space::terrain::{Place, Shape, Terrain};
+use crate::space::terrain::{Place, Shape, Terrain, SAMPLE_DEPTH};
 use crate::space::tree::BLOCK;
 use crate::space::wear::{noise_grid, Worn};
 use crate::space::wearing::Wear;
@@ -25,23 +26,26 @@ const NOISE_SLICE: usize = 1 << 14;
 /// The samples a slice of the read of the bodies' rims takes (`Strata::rim`): about 15 ms in the page's worker.
 const RIM_SLICE: usize = 1 << 16;
 
-/// The samples of `map` for `seed` (its rows between latitudes `lat`, `Samples`) as the seed gives them, as a job
-/// (`job::Seq`): the island's rises ("rises", `Terrain::lift`); the noise's heights (`Terrain::sample`) at the centres of
+/// The samples of a map for `seed` (its rows between latitudes `lat`, `Samples`) as the seed gives them, as a job
+/// (`job::Seq`). The ground is made at the finest spacing (`SAMPLE_DEPTH`): the island's rises ("rises", `Terrain::lift`); the noise's heights (`Terrain::sample`) at the centres of
 /// the samples of the grid the wear reads it on (`wear::noise_grid`), with the folds of the bed's layers and its bodies
 /// (`Strata::at`, "noise"), and the bodies' rims at each sample (`Strata::rim`, "rims"), each read in slices; the wear
 /// (`wearing::Wear`, a job of its own) with the open low ground held; then the flood over the worn ground from all the
 /// open low ground, the closed basins too shallow to hold a pond graded (`ponds::grade`), the area that drains through
-/// each sample, and the ponds (`found::Found`, a job of its own). Its end keeps them with the terrain it runs on
-/// (`Terrain::samples`), which is the one it was made for.
+/// each sample, and the ponds (`found::Found`, a job of its own). Where the map's spacing is coarser, the ground is
+/// then read at it (`coarse::coarsen`) and its ways found again. The last stage keeps the samples with the terrain the
+/// job runs on (`Terrain::samples`), which is the one they were made for ("keep").
 pub struct SeedSamples(Seq<SeedRead, Terrain>);
 
 crate::sequence_job!(SeedSamples, Terrain);
 
-/// What the seed's samples' job reads and finds as it goes: the seed, the map, its latitudes, its samples' grid and the
+/// What the seed's samples' job reads and finds as it goes: the seed, the map whose samples are wanted, the one the
+/// ground is made on (the same squares at the finest spacing), its latitudes, the grid of the latter's samples and the
 /// area of a sample of each row, m², the noise's grid (`by` samples a side to one); the rises, the noise and the rims
-/// read so far; the ground worn; and the samples found and kept.
+/// read so far; the ground worn; the samples found last; and those kept.
 struct SeedRead {
     seed: u64,
+    wanted: Square,
     map: Square,
     lat: (f64, f64),
     grid: Grid,
@@ -52,17 +56,20 @@ struct SeedRead {
     noise: [Vec<f64>; 3],
     rim: Vec<f64>,
     worn: Option<Worn>,
-    samples: Option<Arc<Samples>>,
+    found: Option<Samples>,
+    kept: Option<Arc<Samples>>,
 }
 
 impl SeedSamples {
     /// The seed's samples of `map` for `seed` (the type's doc), begun on the terrain `t`.
     pub fn new(seed: u64, map: &Square, lat: (f64, f64), t: &mut Terrain) -> SeedSamples {
-        let (grid, rows, _) = grid_of(map, lat);
+        let made = made_on(map);
+        let (grid, rows, _) = grid_of(&made, lat);
         let by = noise_grid(&grid);
         let read = SeedRead {
             seed,
-            map: map.clone(),
+            wanted: map.clone(),
+            map: made,
             lat,
             grid,
             rows,
@@ -72,9 +79,10 @@ impl SeedSamples {
             noise: Default::default(),
             rim: Vec::new(),
             worn: None,
-            samples: None,
+            found: None,
+            kept: None,
         };
-        let entries = vec![
+        let mut entries = vec![
             Entry::stage("rises", |r: &mut SeedRead, t: &mut Terrain| r.lift = Some(t.lift(r.seed, &r.map))),
             Entry::repeat("noise", SeedRead::noise, |r| slices(r.points() - r.noise[0].len(), NOISE_SLICE)),
             Entry::repeat("rims", SeedRead::rims, |r| slices(r.grid.n() - r.rim.len(), RIM_SLICE)),
@@ -100,24 +108,48 @@ impl SeedSamples {
                 },
                 |r| Found::stages(r.grid.n()),
                 nothing,
-                |r, found, t| r.samples = Some(t.keep_seed(found.samples())),
+                |r, found, _| r.found = Some(found.samples()),
             ),
         ];
+        if map.coarse_ground() {
+            entries.push(Entry::later(
+                |r: &mut SeedRead, t: &mut Terrain| {
+                    let fine = r.found.take().expect("the samples of the ground as made");
+                    let (grid, rows, _) = grid_of(&r.wanted, r.lat);
+                    let draws = t.draws(r.seed, grid.n());
+                    let (h, open, ground) = coarsen(&r.grid, &grid, &fine, &draws);
+                    let ways = (draws, t.channel);
+                    Some(Found::new((r.seed, r.wanted.sample_depth()), (grid, rows), (h, open, false), (ground, None), ways))
+                },
+                |r| Found::stages(grid_of(&r.wanted, r.lat).0.n()),
+                nothing,
+                |r, found, _| r.found = Some(found.samples()),
+            ));
+        }
+        entries.push(Entry::stage("keep", |r: &mut SeedRead, t: &mut Terrain| {
+            r.kept = Some(t.keep_seed(r.found.take().expect("the samples found")));
+        }));
         SeedSamples(Seq::new(read, entries, t))
     }
 
     /// The stages of the job of the seed's samples of `map` (its rows between latitudes `lat`) before it begins.
     pub fn stages(map: &Square, lat: (f64, f64)) -> usize {
-        let (grid, _, _) = grid_of(map, lat);
+        let (grid, _, _) = grid_of(&made_on(map), lat);
         let by = noise_grid(&grid);
         let points = (grid.across / by) * (grid.down / by);
-        1 + slices(points, NOISE_SLICE) + slices(grid.n(), RIM_SLICE) + Wear::stages(&grid, by) + Found::stages(grid.n())
+        let again = if map.coarse_ground() { Found::stages(grid_of(map, lat).0.n()) } else { 0 };
+        1 + slices(points, NOISE_SLICE) + slices(grid.n(), RIM_SLICE) + Wear::stages(&grid, by) + Found::stages(grid.n()) + again + 1
     }
 
     /// The samples found and kept; panics before the job is done.
     pub fn samples(self) -> Arc<Samples> {
-        self.0.into_state().samples.expect("the samples are found only when their job is done")
+        self.0.into_state().kept.expect("the samples are found only when their job is done")
     }
+}
+
+/// The map the ground of `map`'s samples is made on: its squares and cells, read at the finest spacing.
+fn made_on(map: &Square) -> Square {
+    map.clone().sampled(SAMPLE_DEPTH)
 }
 
 impl SeedRead {

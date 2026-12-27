@@ -48,6 +48,11 @@ squares into larger cells when an island is made, so the world runs a little fas
 some even land; shores and large channels keep fine cells. The terrain is the same; a larger cell holds one climate, soil and set of populations for more ground, so
 the history differs. See [Cells](docs/laws.md).
 
+**Coarse ground** (a box in the World panel, `?coarse=1`, or `--coarse-ground` of `ew run`; off by default) reads the
+ground at points twice as far apart, 250 m, so the world runs faster and needs less memory. The island is the same:
+it is made at 125 m and read coarser, so its valleys and lakes stay where they are, and its narrow forms are less
+sharp. The history differs. See [the samples](docs/laws.md). Both boxes may be on.
+
 ## The docs
 
 | File | What it holds |

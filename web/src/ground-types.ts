@@ -13,7 +13,7 @@ export interface TileMeta { size: number; gutter: number; list_rows: number; dep
 /** Whose ground the tiles are of: a new island's, made from its seed, size, band of latitudes (south, north) and
  * its large shape (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
  * is made of (`ground_of_parts`, from the world's worker, `ground_parts`: the relief, terrain, map and laws, not the world). */
-export type GroundOf = { seed: number; size: number; band: [number, number]; shape: IslandShape } | { parts: ArrayBuffer };
+export type GroundOf = { seed: number; size: number; band: [number, number]; shape: IslandShape; coarseGround: boolean } | { parts: ArrayBuffer };
 /** The map the tiles are of: squares across and down, metres a square and the depth of a square. */
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 

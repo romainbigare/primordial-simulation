@@ -84,6 +84,15 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
 - **The samples** are the leaves of the map's sample depth below an air block (`Square::sample_depth`; the finest,
   `SAMPLE_DEPTH`, is 125 m on the island), worn (below), found from the seed when first read (`space::samples`), not
   saved. All that reads them takes their spacing from the map or from the samples.
+- **Coarse ground** (an island made with it: `ew run --coarse-ground`, `?coarse=1`, the World panel;
+  `terrain::island_squares`, `space::samples::coarse`). The ground is made once at the finest spacing, the same island
+  for the same seed, and a map reads it at the spacing it holds, twice the finest here. A coarser sample stands at the
+  height of the fine sample under it that the most liquid drains through, where its liquid leaves it, so a valley
+  narrower than a coarse sample keeps its floor and runs on (a drainage net upscaled by its outlet pixel; Yamazaki et
+  al. 2009, from memory). Its loose ground, settled load, age and dunes are means of the fine samples it covers, and
+  its bed's make is that of one of them, drawn. Its ways, ponds and wetness index are found again from those heights
+  (`found::Found`), as after each build. Every law runs on the coarse samples as on the finest; narrow ridges and
+  gorges are less sharp.
 
 **The wear at the world's start** (`space::wear`, in a fixed serial order in 64-bit numbers, so a seed gives one
 ground on every machine). The sea stands at `LOW_STAND_M` (Fairbanks 1989). Land rises from it to the noise's height

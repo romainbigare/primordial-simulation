@@ -9,6 +9,7 @@
 
 mod build;
 mod built;
+mod coarse;
 mod data;
 mod found;
 mod index;

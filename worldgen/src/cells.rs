@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn the_choice_is_read_from_the_cells() {
         for cells in [Cells::Standard, Cells::Adaptive] {
-            let mut job = NewIsland::new(1, (16, 16), Shape::One, Config::default(), false, cells);
+            let mut job = NewIsland::new(1, island(16, 16), Shape::One, Config::default(), false, cells);
             job.run(&mut ());
             assert_eq!(Cells::of(&job.world()), cells);
         }
