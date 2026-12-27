@@ -7,7 +7,6 @@ use super::super::stems::points;
 use super::{code, most_drained, to_segment, Channels, Law, Window, NO_CHANNEL_M, STEP_MOST};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use std::sync::Arc;
 
 /// The samples of the island of seed 1, 16 x 16 squares, the metres a sample takes, and the default channel law.
@@ -15,7 +14,12 @@ fn island() -> (Arc<Samples>, f64, Law) {
     let cfg = pcore::Config::default();
     let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &cfg.phys);
     let s = terrain.samples(1, &map, (cfg.lat_south, cfg.lat_north));
-    (s, map.length(SAMPLE_DEPTH), Law::of(&cfg.phys))
+    (s, map.sample_m(), Law::of(&cfg.phys))
+}
+
+/// The depth of the island's samples below a block.
+fn sample_depth() -> u8 {
+    worldgen::terrain::island(16, 16).sample_depth()
 }
 
 /// The reaches of the island's channels through the points `at`.
@@ -26,7 +30,7 @@ fn reaches<'a>(s: &'a Samples, at: &'a [[f64; 2]], metres: f64, law: Law) -> Rea
 /// The depth of the tiles whose texels are `LINE_TEXEL_M` m, the finest, for samples of `metres`; and the depth `steps` doublings of the
 /// texel coarser.
 fn finest(metres: f64) -> u8 {
-    SAMPLE_DEPTH + metres.log2().round() as u8
+    sample_depth() + metres.log2().round() as u8
 }
 
 /// The numbers of a texel in a tile's second plane.
@@ -51,7 +55,7 @@ fn a_texel_names_the_channel_it_measures() {
     let most = (0..s.up.len()).filter(|&q| s.to[q] != NONE).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).expect("a river");
     let mut named = 0;
     for k in [TEXEL_SAMPLES, 8.0 * TEXEL_SAMPLES, 64.0 * TEXEL_SAMPLES] {
-        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8, finest(metres));
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), sample_depth() + (1.0 / k).log2().round() as u8, finest(metres));
         let [x0, y0] = [((most % s.across) as f64 / k) as i64 - 64, ((most / s.across) as f64 / k) as i64 - 64];
         let f = ch.field(Window { x0, y0, wide: 128, high: 128, k });
         for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
@@ -238,10 +242,13 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     let (mut again, mut table) = (super::super::Ground::of(&w), crate::Table::new(&w));
     assert!(stroke(&mut w, -10.0), "the second stroke's relief is told before it settles");
     table.update(&w);
-    assert!(
-        table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w),
-        "the cells' table found again"
-    );
+    // (By their bits: the level of an empty place of the ponds' list is NaN.)
+    let numbers = |t: &crate::Table| {
+        let rows = t.frame(&w).1;
+        let all = [&rows.cells, &rows.ponds, &rows.fetch, &t.discharge(&w)];
+        all.map(|v| v.iter().map(|x| x.to_bits()).collect::<Vec<u32>>())
+    };
+    assert!(numbers(&table) == numbers(&crate::Table::new(&w)), "the cells' table found again");
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
     let mut resident = again.rock(&colours);
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
@@ -336,7 +343,7 @@ fn both_lines_reach_the_join() {
     let lines = LineBook::default();
     let depth = finest(metres);
     let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth, depth);
-    let k = 2.0_f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(depth));
+    let k = 2.0_f64.powi(i32::from(sample_depth()) - i32::from(depth));
     let mut checked = 0;
     let mut paired = 0;
     for (q, &to) in s.to.iter().enumerate() {

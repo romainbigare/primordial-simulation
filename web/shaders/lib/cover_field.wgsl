@@ -1,6 +1,7 @@
 // What holds the cover at a point, read once: the clumps the trees stand in and the low plants in their gaps, the marks'
-// mean widths, how far each layer's plants hold there, the trees' field and the light they leave the low plants.
-struct CoverHolds { tc: Clumps, lc: Clumps, wide: vec4f, hold: vec4f, trees: vec4f, leafy: vec4f, shading: f32, closed: f32, wet: vec4f }
+// mean widths, how far each layer's plants hold there, each lattice's field and the sward's (`fields`, the trees' at
+// `STANDS`, the sward's at `HERBS`) and the light the trees leave the low plants.
+struct CoverHolds { tc: Clumps, lc: Clumps, wide: vec4f, hold: vec4f, fields: array<vec4f, 4>, leafy: vec4f, shading: f32, closed: f32, wet: vec4f }
 
 fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   // The clumps the trees stand in, and the low plants in their gaps (clumps.wgsl).
@@ -13,17 +14,24 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   bs.loose_px = max(b.loose_px, loose_unseen(b.loose_mean, e));
   // The marks' mean widths, read once.
   let wide = field_at(at, WIDE_LAYER);
-  var hold = held_at(at, bs);
+  // A lattice no square holds has no field: it is not read.
+  var fields: array<vec4f, 4>;
+  for (var l = 0; l < rolled(HERBS); l++) {
+    if (cover_look.sides[l] > 0.0) { fields[l] = field_smooth(at, l); }
+  }
+  fields[HERBS] = field_smooth(at, SWARD_LAYER);
+  let covers = vec4f(fields[0].a, fields[1].a, fields[2].a, fields[3].a);
+  var hold = held_at(at, bs, covers);
   hold.w *= mix(THIN_COVER, 1.0, ease(THIN_FROM_M - 0.5 * bs.loose_px, THIN_TO_M + 0.5 * bs.loose_px, rooted_loose(b.loose, b.loose_mean)));
-  // The trees' field, read once: their crowns' share on the mean, and at the point in their clumps; less those a flood's
+  // The trees' field: their crowns' share on the mean, and at the point in their clumps; less those a flood's
   // course broke as it ran (fallen.wgsl), whose trunks are logs (logs.wgsl).
-  var trees = vec4f(0.0);
-  if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS) * (1.0 - fallen_at(at)); }
+  if (cover_look.sides[STANDS] > 0.0) { fields[STANDS] *= 1.0 - fallen_at(at); }
+  let trees = fields[STANDS];
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
   // How closed each lattice's crowns are with the leaves they bear (`leafy_at`), and the trees' crowns that shade the
   // point: as far as they are in leaf.
-  let leafy = leafy_at(at);
+  let leafy = leafy_at(at, covers);
   let shading = crowns_here * leafy[STANDS];
   // The low kinds take the light the trees leave (the cover's light law, laws.md 3: a kind below gets the light of
   // the ground the taller does not hold and what passes its layer): they thin under the crowns that stand at the point
@@ -35,17 +43,15 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   // liquid the sward shows as far as its herbs stand out of it (`herbs_out`).
   let wet = field_at(at, WET_LAYER);
   hold = vec4f(hold.xy * min(lit, 1.0), hold.z, hold.w * lit * herbs_out(b.depth, wet));
-  return CoverHolds(tc, lc, wide, hold, trees, leafy, shading, closed, wet);
+  return CoverHolds(tc, lc, wide, hold, fields, leafy, shading, closed, wet);
 }
 
 // The cover of the sward and the low lattices one by one, premultiplied: where their detail does not show they melt into
 // their means (their specks, tufts and swathes fade out by `shows_at`), so one rule draws them at every zoom.
 fn low_cover(at: vec2f, e: f32, b: Beneath, h: CoverHolds, drift: vec3f) -> vec4f {
-  let swarded = field_smooth(at, SWARD_LAYER);
-  var dst = sward(at, e, b, swarded, h.shading, h.hold.w, h.lc, h.closed, drift, h.wet.w);
-  // A lattice no square holds adds nothing: its field is not read.
+  var dst = sward(at, e, b, h.fields[HERBS], h.shading, h.hold.w, h.lc, h.closed, drift, h.wet.w);
   for (var l = 0; l < rolled(STANDS); l++) {
-    if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), h.wide, b, h.hold[l], h.leafy[l], dst, h.lc, h.closed, h.shading); }
+    dst = lattice_field(at, e, l, h.fields[l], h.wide, b, h.hold[l], h.leafy[l], dst, h.lc, h.closed, h.shading);
   }
   return dst;
 }
@@ -70,7 +76,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   let drift = herb_drift(at, e, b.slope) * herb_mottle(at, e);
   var dst = low_cover(at, e, b, h, drift);
   let low = dst.a;
-  dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
+  dst = lattice_field(at, e, STANDS, h.fields[STANDS], h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
   // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
   return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, field_at(at, LAND_LAYER).yz, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns, alpine_living);
 }

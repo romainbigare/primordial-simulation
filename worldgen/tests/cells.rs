@@ -2,7 +2,7 @@
 
 use pcore::job::Job;
 use pcore::space::cells::{blocks, stands_apart, Rule};
-use pcore::space::terrain::{Shape, SAMPLE_DEPTH};
+use pcore::space::terrain::Shape;
 use pcore::Config;
 use worldgen::island::NewIsland;
 use worldgen::terrain::{banded, island_ground, new_globe};
@@ -29,7 +29,7 @@ fn alike_cells_cover_the_island_and_keep_shores_and_channels() {
             assert!(leaf.depth.abs_diff(map.leaves()[j as usize].depth) <= 1);
         }
         if covered[i] > 1 {
-            let ks: Vec<usize> = leaf.split(SAMPLE_DEPTH).map(|f| samples.index(&f)).collect();
+            let ks: Vec<usize> = leaf.split(samples.depth()).map(|f| samples.index(&f)).collect();
             for &k in &ks {
                 assert_eq!(samples.pond[k], samples.pond[ks[0]]);
                 assert!(!stands_apart(&samples, k));
@@ -44,7 +44,7 @@ fn alike_cells_cover_the_island_and_keep_shores_and_channels() {
 #[test]
 fn a_world_holds_its_rule() {
     for rule in [Rule::OpenLow, Rule::Alike] {
-        let mut job = NewIsland::new(1, (16, 16), Shape::One, Config::default(), false, rule);
+        let mut job = NewIsland::new(1, worldgen::terrain::island(16, 16), Shape::One, Config::default(), false, rule);
         job.run(&mut ());
         assert_eq!(job.world().cell_rule, rule);
     }

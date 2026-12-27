@@ -52,7 +52,7 @@ function world() {
   };
   const course = new FloodCourse(() => link, () => {});
   const page = {
-    holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, burnt() {}, wind: () => [1, 0], aim: () => null,
+    holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, sampleM: () => 125, burnt() {}, wind: () => [1, 0], aim: () => null,
     waveReply() {}, warmTool() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => answer.burning ?? false, landAt: () => true,
     slain() {}, struck() {}, undid(id) { edit('undid', id); }, stroked() {}, held: on => held.push(on),
     blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => Promise.resolve([]) },

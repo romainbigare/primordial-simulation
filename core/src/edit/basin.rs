@@ -14,7 +14,6 @@ use super::brush::Covered;
 use super::Brush;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -52,7 +51,7 @@ impl World {
     pub(super) fn dig(&mut self, b: Brush, depth: f64) -> Option<usize> {
         let s = self.terrain_samples();
         let reach = BANKS_REACH * b.radius_m;
-        let wide = Brush { centre: b.centre, radius_m: b.radius_m + reach.max(RIM_SAMPLES * self.map.length(SAMPLE_DEPTH)) };
+        let wide = Brush { centre: b.centre, radius_m: b.radius_m + reach.max(RIM_SAMPLES * s.side_m(&self.map)) };
         let all = self.covered(wide, s.across);
         let inside = |c: &Covered| c.d * wide.radius_m <= b.radius_m;
         let (centre, mid) =
@@ -134,7 +133,7 @@ impl World {
         // read about it: so its bowl deepens from the shore of all the liquid it joins, over the samples it covers and
         // those of the ponds it joins (those whose liquid stands on its samples or its rim) alike, and brushes laid
         // over each other leave one floor with no ridge between.
-        let step = self.map.length(SAMPLE_DEPTH);
+        let step = s.side_m(&self.map);
         let mut shore = vec![false; s.h.len()];
         all.iter().filter(|c| !inside(c) && wet(c.k).is_nan()).for_each(|c| shore[c.k] = true);
         let from_shore = |k: usize, at: f64| nearest(k, &shore, (s.across, s.down, step), wide.radius_m - at) / b.radius_m;
@@ -209,7 +208,7 @@ impl World {
         let s = self.terrain_samples();
         let (mut by, mut room): (BTreeMap<usize, f64>, f64) = (BTreeMap::new(), 0.0);
         for (i, l) in self.map.leaves().iter().enumerate() {
-            let members: Vec<usize> = l.split(SAMPLE_DEPTH.max(l.depth)).map(|f| s.index(&f)).filter(|&k| s.pond[k] == pond).collect();
+            let members: Vec<usize> = l.split(s.depth().max(l.depth)).map(|f| s.index(&f)).filter(|&k| s.pond[k] == pond).collect();
             room += members.iter().map(|&k| (level - s.h[k]).max(0.0) * s.area(k)).sum::<f64>();
             let stands: f64 = members.iter().map(|&k| (level - s.h[k].max(from)).max(0.0) * s.area(k)).sum();
             let covers: f64 = members.iter().filter(|&&k| s.h[k].max(from) < level).map(|&k| s.area(k)).sum();

@@ -14,7 +14,7 @@ import type { GroundOf } from './ground';
 
 interface Core {
   memory: WebAssembly.Memory;
-  ground(seed: number, size: number, south: number, north: number, shape: number): number;
+  ground(seed: number, size: number, south: number, north: number, shape: number, coarseGround: number): number;
   input(len: number): number;
   ground_of_parts(): number;
   tile(depth: number, x: number, y: number): number;
@@ -63,7 +63,7 @@ async function handle(m: Command): Promise<void> {
         const into = core.input(n); // (it may grow the memory: its buffer is read after)
         new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.parts));
         at = core.ground_of_parts();
-      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], SHAPE_CODE[g.shape]);
+      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], SHAPE_CODE[g.shape], Number(g.coarseGround));
       const refused = new TextDecoder().decode(copied(core.memory, at, core.out_len()));
       if (refused) throw new Error(refused);
       // The rock of each of the terrain's samples, with the word that the worker is ready (of the worker that answers;

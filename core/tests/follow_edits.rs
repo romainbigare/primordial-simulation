@@ -18,7 +18,7 @@ fn world(rule: Rule, months: u32) -> World {
     if rule == Rule::OpenLow {
         return living(SIDE, months);
     }
-    let mut job = NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false, rule);
+    let mut job = NewIsland::new(1, worldgen::terrain::island(SIDE, SIDE), Shape::One, pcore::Config::default(), false, rule);
     job.run(&mut ());
     seeded(job.world(), months)
 }

@@ -10,7 +10,6 @@ use crate::flow::parts::{DEEP, LAND, TOP};
 use crate::flow::scratch::Holding;
 use crate::flow::{curve, dry_at, ensure, Scratch};
 use crate::recell::CutCells;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::store::Class;
 use crate::World;
 
@@ -80,7 +79,7 @@ fn weights(w: &World, f: &CutCells, b: &Before) -> (Weights, Vec<Holding>) {
     let mean: Vec<f64> = w.map.leaves().iter().map(|&l| s.over(l, |s, k| s.h[k])).collect();
     let solid: Vec<f64> = mean.iter().zip(&area).map(|(m, a)| (m - w.base_z) * a).collect();
     let mut land: Vec<f64> =
-        w.map.leaves().iter().map(|l| l.split(SAMPLE_DEPTH).map(|x| s.index(&x)).filter(|&k| b.dry[k]).map(|k| s.area(k)).sum()).collect();
+        w.map.leaves().iter().map(|l| l.split(s.depth()).map(|x| s.index(&x)).filter(|&k| b.dry[k]).map(|k| s.area(k)).sum()).collect();
     for parts in &f.parts {
         if parts.iter().all(|&c| land[c] == 0.0) {
             parts.iter().for_each(|&c| land[c] = area[c]);

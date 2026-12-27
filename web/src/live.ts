@@ -248,7 +248,7 @@ export class Live {
   /** A new island of `seed` and `size` between the latitudes `band` (south, north; NaN: the core's default band), its
    * large shape `shape`, its cells holding at most `variety` kinds
    * of cover and the selected weather. */
-  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, weather: Weather, coldRoster: boolean, adaptive: boolean, held: boolean, referenceYear: number | null = null, referenceId = 0): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, weather, coldRoster, adaptive, held, referenceYear, referenceId }); }
+  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, weather: Weather, coldRoster: boolean, adaptive: boolean, coarseGround: boolean, held: boolean, referenceYear: number | null = null, referenceId = 0): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, weather, coldRoster, adaptive, coarseGround, held, referenceYear, referenceId }); }
   /** Stop an optional reference grow at the end of the current month. */
   stopReference(id: number): void { this.worker.postMessage({ cmd: 'stopReference', id }); }
   /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does; held

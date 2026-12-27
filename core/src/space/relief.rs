@@ -109,8 +109,9 @@ impl Index<usize> for Layer {
 /// and shaped, at the last build, m (`offset`, `heights`); how many builds there were (`builds`, one each
 /// `Config::build_years`, which the years of the build are read from); the version of the samples built from it, one
 /// more at every build and every reshape after edits (`version`, by which built samples are kept, `Terrain::built`;
-/// none: the seed's samples); the key of each pond of the samples last built, in the order of their numbers
-/// (`ponds::keys`, by which the next build numbers its ponds, `ponds::renumber`); whether edits shaped it since the
+/// none: the seed's samples); the keys the ponds of the samples last built were numbered after
+/// (`ponds::keys` of the ponds of the samples before them, `World::next_pond_keys`; `ponds::renumber`), so the relief
+/// holds all they were built from; whether edits shaped it since the
 /// samples were last built (`due`, not saved: a world read from a snapshot builds them from it); and whether what they
 /// shaped since was worn as the edits settle (`worn`, `World::wear_edits`; not saved, as `due`).
 #[derive(Clone, Debug, Default, PartialEq)]

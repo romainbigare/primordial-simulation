@@ -41,17 +41,24 @@ Notes on these two tables:
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
-**Adaptive cells** (`--adaptive`), against standard ones: `ew run --seed 1 --band 20,65 --roster --fauna-year 4
---years 12`, `fast` profile, the two run turn about with a load of 2 to 3, the lowest of 3 each. The time is the sum of
-`ms_flow`, `ms_change`, `ms_cover` and `ms_tape`, the mean of years 6 to 12, ms a year. Most of the cells joined are
-sea, so the cover and the takers, which live on land, cost about the same.
+**Adaptive cells** (`--adaptive`) and **coarse ground** (`--coarse-ground`), against a standard island:
+`ew run --seed 1 --band 20,65 --roster --fauna-year 4 --years 12`, `fast` profile, the four run turn about with a load of
+1 to 5, the lowest of 3 each (of 6 at size 32). The time is the sum of `ms_flow`, `ms_change`, `ms_cover` and
+`ms_tape`, the mean of years 6 to 12, ms a year; the memory is the peak resident set of the whole run, MB. Most of the
+cells adaptive cells join are sea, so the cover and the takers, which live on land, cost about the same. Coarse ground
+keeps the cells and reads a quarter of the samples: less work in the liquid's pass and the yearly build, and about half
+the memory on a large map. Making the world costs the same, its ground being made at the finest spacing.
 
-| Size | Cells | Land | 1 thread | 4 threads |
-|---|---|---|---|---|
-| 32, standard | 826 | 517 | 1208 | 760 |
-| 32, adaptive | 631 | 490 | 1071 | 687 |
-| 64, standard | 3070 | 2078 | 4803 | 3239 |
-| 64, adaptive | 2431 | 1895 | 4650 | 2832 |
+| Size | Cells | ms, 1 thread | ms, 4 threads | MB, 1 thread | MB, 4 threads |
+|---|---|---|---|---|---|
+| 32, standard | 826 | 1181 | 758 | 177 | 203 |
+| 32, coarse | 826 | 987 | 648 | 105 | 119 |
+| 32, adaptive | 631 | 1054 | 640 | 171 | 195 |
+| 32, both | 637 | 901 | 525 | 101 | 111 |
+| 64, standard | 3070 | 5300 | 2681 | 574 | 609 |
+| 64, coarse | 3070 | 4001 | 2174 | 277 | 287 |
+| 64, adaptive | 2431 | 4709 | 2423 | 542 | 575 |
+| 64, both | 2452 | 3637 | 1863 | 277 | 281 |
 
 **The takers.** They run inside `life::month` (`core/src/life/mod.rs`) with the cover's step, in one task a chunk, so
 `ms_life` holds them with the cover. The columns `ms_taker_sense` (what they see of the cells, with the ways to liquid),

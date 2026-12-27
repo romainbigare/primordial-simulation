@@ -123,7 +123,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     let s = w.terrain_samples();
     let far = |k: usize| {
         s.h[k] < s.h[centre]
-            && w.map.length(pcore::space::terrain::SAMPLE_DEPTH)
+            && w.map.sample_m()
                 * ((k % s.across) as f64 - (centre % s.across) as f64).hypot((k / s.across) as f64 - (centre / s.across) as f64)
                 > 1500.0
     };

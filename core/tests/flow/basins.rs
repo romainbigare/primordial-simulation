@@ -36,11 +36,7 @@ fn basin_under(w: &World, top: impl Fn(&World, usize) -> f64) -> (Vec<usize>, us
 /// as one with its body).
 fn wholly_under(w: &World, cells: &[usize]) -> Vec<usize> {
     let (s, leaves) = (w.terrain_samples(), w.map.leaves());
-    cells
-        .iter()
-        .copied()
-        .filter(|&i| leaves[i].split(pcore::space::terrain::SAMPLE_DEPTH).all(|f| s.h[s.index(&f)] < liquid_top(w, i)))
-        .collect()
+    cells.iter().copied().filter(|&i| leaves[i].split(w.map.sample_depth()).all(|f| s.h[s.index(&f)] < liquid_top(w, i))).collect()
 }
 
 /// The low basin of each air block mixes its heat in a month (laws.md 1.2): an island's low basin (one block) with

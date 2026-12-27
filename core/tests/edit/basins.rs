@@ -241,7 +241,7 @@ fn a_basin_renumbers_no_pond_it_did_not_reach() {
         assert_eq!(after.pond[k], p, "pond {p}");
     }
     assert!(after.ponds.len() > before.ponds.len(), "the basin's own pond");
-    let keys = w.relief.ponds.clone();
+    let keys = after.pond_keys(&w.relief.ponds);
     assert_eq!(w.edit(&[Edit { place: [place[0] + r / w.map.side, place[1]], act }]), [true]);
     let grown = w.terrain_samples();
     for (p, &k) in keys.iter().enumerate() {

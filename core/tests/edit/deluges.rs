@@ -19,7 +19,7 @@ fn a_floods_dead_lie_on_the_ground_it_flooded() {
             continue;
         };
         let g = pcore::inside::patch_ground(&w, i);
-        let leaves: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        let leaves: Vec<usize> = w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)).collect();
         let share = |of: &dyn Fn(usize) -> bool| {
             (0..leaves.len()).filter(|&p| of(p) && flooded.contains(&leaves[p])).count() as f64
                 / (0..leaves.len()).filter(|&p| of(p)).count().max(1) as f64
@@ -50,7 +50,7 @@ fn a_floods_dead_lie_on_its_lowest_ground_and_a_dry_hill_keeps_its_plants() {
     for i in 0..w.mesh.cells().n() {
         let c = w.life.cover(i);
         let g = pcore::inside::patch_ground(&w, i);
-        let ks: Vec<usize> = w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        let ks: Vec<usize> = w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)).collect();
         // (Of a sample, how far its centre lies from a point, m east and south of the cell's north-west corner: within
         // a sample's diagonal, as the core finds the centres by each row's width.)
         let (wide, high) =
@@ -105,7 +105,7 @@ fn a_deluge_leaves_its_liquid_in_the_crater_it_falls_in() {
         .map(|&k| {
             depth
                 * pcore::edit::falloff(
-                    w.map.length(pcore::space::terrain::SAMPLE_DEPTH)
+                    w.map.sample_m()
                         * ((k % s.across) as f64 + 0.5 - place[0] * (s.across / w.map.w) as f64)
                             .hypot((k / s.across) as f64 + 0.5 - place[1] * (s.across / w.map.w) as f64)
                         / brush,

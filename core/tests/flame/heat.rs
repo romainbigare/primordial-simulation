@@ -3,7 +3,6 @@
 use crate::support::{bed_of, liquid_to, start, HEAT_OVER, REMAINS_KG};
 use pcore::cover::{Parts, MATTER, WALL};
 use pcore::flame::{self};
-use pcore::space::terrain::SAMPLE_DEPTH;
 use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit::{self, dry_lands, small_world, Books};
 
@@ -71,7 +70,7 @@ fn heat_after_a_flood_burns_less_land() {
     let under_sheet = |share: f64| {
         let mut w = dry.clone();
         let s = w.terrain_samples();
-        let mut ks: Vec<u32> = w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| s.index(&f) as u32).collect();
+        let mut ks: Vec<u32> = w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f) as u32).collect();
         ks.truncate((share * ks.len() as f64) as usize);
         ks.sort_unstable();
         w.aftermath.flood = ks.into_iter().map(|k| (k, [0.5, 0.5, 0.0, 0.0])).collect();

@@ -141,7 +141,7 @@ per cell too: a few **slots** per cell, each one kind with its amounts, its gene
 ```
 Layer 3  THE PICTURE  per pixel, on the graphics card, only where one looks. It reads layers 1 and 2 and writes
                       nothing back.
-Layer 2  THE GROUND   fixed samples of 125 m, made once at the world's start by the erosion law, then rebuilt
+Layer 2  THE GROUND   fixed samples of 125 m (250 m on coarse ground), made once at the world's start by the erosion law, then rebuilt
                       slowly from what the running world lays down. It is state.
 Layer 1  THE BOOKS    slow physics and life as fields on the cells. Every element and the energy are kept exactly.
 ```
@@ -1535,7 +1535,7 @@ words are fine (liquid, gas, heat, body, bond, flow, node, kind, state, field, p
 | Word | Meaning here |
 |---|---|
 | **cell** | a square of 2 km, or a block of 2 x 2 or 4 x 4 of them (in the open low ground; with adaptive cells on alike land too); cut smaller where the ground changes, never joined |
-| **sample** | a point of the ground, 125 m apart on the island, where its shape is held |
+| **sample** | a point of the ground, 125 m apart on the island (250 m on coarse ground), where its shape is held |
 | **node, link** | what holds stuff; what joins two nodes and lets stuff pass |
 | **push** | what drives a flow: pressure, height of liquid, concentration, temperature |
 | **the books** | the accounts of every element and the energy |

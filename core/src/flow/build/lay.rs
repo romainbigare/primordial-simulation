@@ -3,7 +3,7 @@
 
 use super::ponds::body_levels;
 use crate::flow::{land::solid, range, runoff, Scratch};
-use crate::space::{delta::flood_depth, lobing::Lobing, network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
+use crate::space::{delta::flood_depth, lobing::Lobing, network::NONE, samples::Samples};
 use crate::World;
 
 /// The load piled at the mouths since the last build (what was laid on the samples of the bodies since, `Relief::since`),
@@ -98,7 +98,7 @@ impl Piles {
 fn cells_of(w: &World, samples: &Samples) -> Vec<Vec<(u32, f64)>> {
     let mut cells = vec![Vec::new(); samples.h.len()];
     for (i, l) in w.map.leaves().iter().enumerate() {
-        l.split(SAMPLE_DEPTH).for_each(|f| cells[samples.index(&f)] = vec![(i as u32, 1.0)]);
+        l.split(samples.depth()).for_each(|f| cells[samples.index(&f)] = vec![(i as u32, 1.0)]);
     }
     cells
 }

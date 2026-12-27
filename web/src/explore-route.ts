@@ -12,7 +12,7 @@ export const routes: Route[] = [{ ...alpineRoute, name: 'Alpine Lake' }, ...warm
 
 /** A route belongs only to its specified island and starting settings. */
 export function matchingRoute(m: Meta, settings?: { weather?: string; variety?: number; coldRoster?: boolean } | null): Route | undefined {
-  return routes.find(({ world: w }) => !m.globe && !m.adaptive && m.seed === w.seed && m.w === w.size && m.h === w.size &&
+  return routes.find(({ world: w }) => !m.globe && !m.adaptive && !m.coarse_ground && m.seed === w.seed && m.w === w.size && m.h === w.size &&
     m.shape?.toLowerCase() === w.shape.toLowerCase() && m.lat_south === w.band[0] && m.lat_north === w.band[1] &&
     (!settings || ((settings.weather === undefined || settings.weather === w.weather) &&
       (settings.variety === undefined || settings.variety === w.variety) &&

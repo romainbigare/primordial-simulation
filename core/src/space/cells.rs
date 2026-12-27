@@ -6,7 +6,6 @@
 use super::network::NONE;
 use super::samples::Samples;
 use super::square::Square;
-use super::terrain::SAMPLE_DEPTH;
 use super::tree::{Leaf, BLOCK};
 use super::wear::STAND_M;
 use serde::{Deserialize, Serialize};
@@ -130,7 +129,7 @@ struct Ground {
 /// The `Ground` of each square of `squares`, its samples `s`, its rows between the latitudes `lat`.
 fn read(squares: &Square, s: &Samples, lat: (f64, f64)) -> Vec<Ground> {
     let square = |&l: &Leaf| {
-        let ks: Vec<usize> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+        let ks: Vec<usize> = l.split(s.depth()).map(|f| s.index(&f)).collect();
         let mean = |x: fn(&Samples, usize) -> f64| s.mean_of(ks.iter().copied(), x);
         let height = mean(|s, k| s.h[k]);
         Ground {

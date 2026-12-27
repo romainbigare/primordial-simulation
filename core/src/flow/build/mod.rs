@@ -33,6 +33,19 @@ pub fn due(w: &World) -> bool {
     w.time.is_multiple_of(cal.year) && year > 0 && year.is_multiple_of(w.cfg.build_years)
 }
 
+impl World {
+    /// The keys the next build of the samples numbers its ponds after (`Relief::ponds`): those of the ponds of the
+    /// samples as they are, none before the first build (the seed's samples). A rebuild takes them as it begins, and a
+    /// shell that tells the relief before the world settles takes the same (`view::Ground::settled_relief_bytes`).
+    pub fn next_pond_keys(&self) -> Vec<u32> {
+        if self.relief.version == 0 {
+            Vec::new()
+        } else {
+            self.terrain_samples().pond_keys(&self.relief.ponds)
+        }
+    }
+}
+
 /// Build the samples anew (the module's doc): the job `Rebuild::build` straight through.
 pub fn build(w: &mut World) {
     Rebuild::build(w).run(w);
@@ -117,7 +130,7 @@ impl Rebuild {
                 b.piles.lay(w, s, old);
                 w.relief.built = w.relief.laid.clone();
                 w.relief.builds += 1;
-                w.relief.ponds = old.compact_keys(&w.relief.ponds);
+                w.relief.ponds = old.compact_keys(&w.next_pond_keys());
             }),
         ];
         first.extend(slices(w).map(|cells| {
@@ -152,7 +165,9 @@ impl Rebuild {
             }
             let s = b.flow.insert(open(w, true));
             super::scratch::refresh(w, s);
-            b.old = Some(w.terrain_samples());
+            let samples = w.terrain_samples();
+            w.relief.ponds = w.next_pond_keys();
+            b.old = Some(samples);
         });
         let reroute = stage("reroute", |b, w, s, old| {
             let full = ponds::spilling(w, s);
@@ -180,7 +195,6 @@ impl Rebuild {
         entries.push(stage("bodies", |b, w, s, old| {
             s.bodies = Bodies::of(w, &s.curves);
             let new = w.terrain_samples();
-            w.relief.ponds = new.pond_keys(&w.relief.ponds);
             b.from = ponds::came_from(old, &new);
             let (was, held) = std::mem::take(&mut b.was);
             s.state.held = ponds::held_by_pond(s, &b.from, (&was, held));

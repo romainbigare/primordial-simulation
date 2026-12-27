@@ -6,7 +6,6 @@ use crate::cover::recell::OnParts;
 use crate::cover::PATCHES;
 use crate::flow::build::recell::Weights;
 use crate::life::{Cell, CoverLight, Life};
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// Which patch of its old cell's cover each of the terrain's samples lies in, the sample each patch was made at, and
@@ -27,7 +26,7 @@ impl Ground {
             if cover.patch_count() < 2 {
                 continue;
             }
-            let ks: Vec<usize> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).collect();
+            let ks: Vec<usize> = l.split(s.depth()).map(|f| s.index(&f)).collect();
             ks.iter().zip(&crate::inside::patch_ground(w, i).of).for_each(|(&k, &p)| of[k] = p);
             for (k, p) in cover.patches.iter().enumerate().take(cover.patch_count()) {
                 made[i][k] = ks.get(p.at as usize).copied().unwrap_or(usize::MAX);
@@ -40,7 +39,7 @@ impl Ground {
 /// The lowest sample of each cell, m.
 fn lows(w: &World) -> Vec<f64> {
     let s = w.terrain_samples();
-    w.map.leaves().iter().map(|l| l.split(SAMPLE_DEPTH).map(|f| s.h[s.index(&f)]).fold(f64::INFINITY, f64::min)).collect()
+    w.map.leaves().iter().map(|l| l.split(s.depth()).map(|f| s.h[s.index(&f)]).fold(f64::INFINITY, f64::min)).collect()
 }
 
 /// Where the new cells of `w` lie on their old cells' covers (`OnParts`), the land of each `land`, m².
@@ -50,7 +49,7 @@ fn on_parts(w: &World, f: &CutCells, land: &[f64], on: &Ground) -> OnParts {
     let mut patch: [Vec<f64>; PATCHES] = std::array::from_fn(|_| vec![0.0; f.n()]);
     let mut at = vec![[0u32; PATCHES]; f.n()];
     for (q, l) in w.map.leaves().iter().enumerate() {
-        let ks: Vec<usize> = l.split(SAMPLE_DEPTH).map(|x| s.index(&x)).collect();
+        let ks: Vec<usize> = l.split(s.depth()).map(|x| s.index(&x)).collect();
         for &k in ks.iter().filter(|&&k| crate::flow::dry_at(&s, &ponds, k)) {
             patch[on.of[k] as usize][q] += s.area(k);
         }

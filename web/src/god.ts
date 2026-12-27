@@ -99,11 +99,14 @@ export class God {
   private pick(t: GodTool | null): void {
     if (t !== this.tool) { this.cancel(); this.end(); }
     this.tool = t; this.says.why = ''; this.says.note = '';
-    if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
+    if (t && this.radius < this.least(t)) this.radius = radiiFor(this.least(t))[0];
     this.page.toolOn(t !== null);
     if (t) this.page.warmTool(t.run);
     this.show(); this.page.wake();
   }
+
+  /** The least radius of tool `t`'s brush on this world, m (`GodTool.least`, `GodTool.leastSamples`). */
+  private least(t: GodTool): number { return Math.max(t.least ?? 0, (t.leastSamples ?? 0) * this.page.sampleM()); }
 
   /** Follow the pointer on `cv`: the place under it is asked of the core. */
   listen(cv: HTMLCanvasElement): void { this.pointer.listen(cv); }
@@ -225,7 +228,7 @@ export class God {
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether there is an event to
    * undo, and what the hand should know of the tool. */
   private show(): void {
-    this.menu.show({ tool: this.tool, probe: this.pointer.probe, radius: this.radius, radii: radiiFor(this.tool?.least), all: RADII_M, undoable: this.events.undoable(), note: this.says.note });
+    this.menu.show({ tool: this.tool, probe: this.pointer.probe, radius: this.radius, radii: radiiFor(this.tool ? this.least(this.tool) : 0), all: RADII_M, undoable: this.events.undoable(), note: this.says.note });
   }
 
   /** Take the brush's radius `m`; it shows its size on the map for `SIZE_SHOWN_MS`. */

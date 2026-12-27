@@ -131,6 +131,21 @@ pub fn island(w: usize, h: usize) -> Square {
     Square::new(w, h, CELL_M, false, AIR_SCALE)
 }
 
+/// How many depths above the finest the samples of coarse ground lie: one, twice the finest spacing.
+const COARSE_STEPS: u8 = 1;
+
+/// The map of an island of `w × h` squares that reads its ground at the finest spacing or, with `coarse`, coarser
+/// (`COARSE_STEPS`).
+pub fn island_squares(w: usize, h: usize, coarse: bool) -> Square {
+    let map = island(w, h);
+    if coarse {
+        let depth = map.sample_depth() - COARSE_STEPS;
+        map.sampled(depth)
+    } else {
+        map
+    }
+}
+
 /// The map of a globe of `rows` rows from pole to pole, with twice as many columns, so a cell is square at the equator.
 pub fn globe(rows: usize) -> Square {
     Square::new(2 * rows, rows, PI * Config::default().radius_m / rows as f64, true, AIR_SCALE)
@@ -145,7 +160,7 @@ pub fn new_map(seed: u64, map: Square) -> World {
 /// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
 /// planet's air, its cells the standard ones: the job `island::NewIsland` straight through.
 pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
-    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false, Rule::OpenLow);
+    let mut job = crate::island::NewIsland::new(seed, island(size.0, size.1), shape, cfg, false, Rule::OpenLow);
     job.run(&mut ());
     job.world()
 }
@@ -153,8 +168,13 @@ pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) ->
 /// The ground of the island of `w × h` squares and the large shape `shape` that `new_island` makes from `seed`: the
 /// map of its squares and its terrain (how its cells are cut does not change the ground).
 pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore::Physics) -> (Square, Terrain) {
+    (island(w, h), island_terrain(seed, shape, ph))
+}
+
+/// The terrain of an island of the large shape `shape` from `seed`, whatever its size and spacing.
+pub fn island_terrain(seed: u64, shape: Shape, ph: &pcore::Physics) -> Terrain {
     let (chem, init) = chemistry0();
-    (island(w, h), Terrain::island(seed, shape, makes_of(&chem, &init), ph))
+    Terrain::island(seed, shape, makes_of(&chem, &init), ph)
 }
 
 /// A new globe of `rows` rows from a seed, every cell a whole air block but in the rectangle `fine` of air blocks

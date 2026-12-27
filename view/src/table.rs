@@ -9,7 +9,6 @@ use pcore::inside::Means;
 use pcore::job::Job;
 use pcore::space::network::NONE;
 use pcore::space::square::Square;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 use std::f64::consts::FRAC_PI_2;
 use tape::{cover_melt, frame, pixels, Ctx};
@@ -121,7 +120,7 @@ impl Job for TableWork {
 /// The cell of each square of world `w`'s map, row by row, and of each of the terrain's samples.
 fn places(w: &World) -> (Vec<usize>, Vec<u32>) {
     let (map, s) = (&w.map, w.terrain_samples());
-    let per = (1u64 << (SAMPLE_DEPTH - map.square_depth())) as f64;
+    let per = (1u64 << (s.depth() - map.square_depth())) as f64;
     let tree = w.mesh.tree();
     let cell = |k: usize| tree.cell_at(map.point_at(((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per));
     (pixels(w), (0..s.h.len()).map(|k| cell(k) as u32).collect())

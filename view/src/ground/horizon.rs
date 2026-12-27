@@ -32,7 +32,6 @@ pub(super) fn horizon(s: &Samples, metres: f64) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::horizon;
-    use pcore::space::terrain::SAMPLE_DEPTH;
 
     /// On the island of seed 1, each sample's horizon is the steepest slope up from it to any sample toward the
     /// north-west on its diagonal, found here one by one, and none where none of them stands higher: its highest
@@ -42,8 +41,8 @@ mod tests {
         let cfg = pcore::Config::default();
         let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &cfg.phys);
         let s = terrain.samples(1, &map, (cfg.lat_south, cfg.lat_north));
-        let step = map.length(SAMPLE_DEPTH) * std::f64::consts::SQRT_2;
-        let found = horizon(&s, map.length(SAMPLE_DEPTH));
+        let step = map.sample_m() * std::f64::consts::SQRT_2;
+        let found = horizon(&s, map.sample_m());
         for k in (0..s.h.len()).step_by(7) {
             let (x, y) = (k % s.across, k / s.across);
             let up = (1..=x.min(y)).map(|n| (s.h[k - n * (s.across + 1)] - s.h[k]) / (n as f64 * step)).fold(0.0, f64::max);

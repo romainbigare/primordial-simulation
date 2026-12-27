@@ -7,7 +7,6 @@ use super::GUTTER;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
 use pcore::space::square::Square;
-use pcore::space::terrain::SAMPLE_DEPTH;
 
 /// The tiles of `map` about a changed sample that change with it, in samples each way: a texel names the channel it
 /// keeps by its step from its own sample, up to `STEP_MOST` (`channels`), which also holds the spline of the shore drawn
@@ -17,7 +16,7 @@ use pcore::space::terrain::SAMPLE_DEPTH;
 /// map, and its texels off it repeat its edge).
 fn tiles_margin(map: &Square) -> i64 {
     let cut = *super::depths(map).start() as i32 + 1;
-    let texel = 2f64.powi(SAMPLE_DEPTH as i32 - cut);
+    let texel = 2f64.powi(map.sample_depth() as i32 - cut);
     STEP_MOST + (GUTTER as f64 * texel).ceil() as i64
 }
 

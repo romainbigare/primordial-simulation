@@ -13,9 +13,10 @@ use worldgen::schedule::Schedule;
 /// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`,
 /// the table the build holds), with the selected `weather` (0 strong, 1 soft, 2 continental), and the starting kinds of
 /// cover (`cold_roster` selects `COLD_ROSTER` instead of `ROSTER`). Its cells are the standard ones, or with `adaptive`
-/// 1 the alike squares joined (`space::cells`), cut smaller where the ground changes; the map draws every zoom from the
-/// ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if the world is refused
-/// (nothing begun).
+/// 1 the alike squares joined (`space::cells`), cut smaller where the ground changes; with `coarse_ground` 1 its ground
+/// is read at twice the finest spacing (`terrain::island_squares`), as long as the world lasts. The map draws every zoom
+/// from the ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if the world is
+/// refused (nothing begun).
 #[no_mangle]
 pub extern "C" fn new_world(
     seed: u32,
@@ -27,20 +28,22 @@ pub extern "C" fn new_world(
     weather: u32,
     cold_roster: u32,
     adaptive: u32,
+    coarse_ground: u32,
 ) -> u32 {
     let band = island((south, north));
     let cfg = Config { variety: variety as usize, ..if weather == 1 { worldgen::terrain::soft_weather(band) } else { band } };
     // (Refused before anything is built: the island keeps these settings as they are.)
-    if adaptive > 1 || cfg.validate().is_err() {
+    if adaptive > 1 || coarse_ground > 1 || cfg.validate().is_err() {
         return 1;
     }
     let cells = if adaptive == 1 { Rule::Alike } else { Rule::OpenLow };
-    let mut island = NewIsland::new(seed as u64, (size as usize, size as usize), shape_of(shape), cfg, south < north, cells);
+    let squares = worldgen::terrain::island_squares(size as usize, size as usize, coarse_ground == 1);
+    let shore = view::TableWork::stages(&squares);
+    let mut island = NewIsland::new(seed as u64, squares, shape_of(shape), cfg, south < north, cells);
     if weather == 2 {
         island = island.continental();
     }
     let plan = starting_plan(cold_roster);
-    let shore = view::TableWork::stages(&worldgen::terrain::island(size as usize, size as usize));
     work::begin(held(|live| NewWorld::begin(island, plan, shore, live)));
     0
 }

@@ -2,7 +2,6 @@
 
 use super::CutCells;
 use crate::flow::build::recell::Weights;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// Carry every per-cell number of `w` (laid out as `f`'s new cells) over the cut.
@@ -28,7 +27,7 @@ fn channels(w: &mut World, f: &CutCells) {
         w.liquid_flux = f.copy(&w.liquid_flux, 1);
         return;
     }
-    let most = |l: &crate::space::tree::Leaf| l.split(SAMPLE_DEPTH).map(|q| w.discharge[s.index(&q)]).fold(0.0, f32::max);
+    let most = |l: &crate::space::tree::Leaf| l.split(s.depth()).map(|q| w.discharge[s.index(&q)]).fold(0.0, f32::max);
     w.liquid_flux = w.map.leaves().iter().map(most).collect();
 }
 

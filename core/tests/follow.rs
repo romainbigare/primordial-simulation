@@ -5,7 +5,6 @@ use pcore::edit::{Act, Edit};
 use pcore::fauna::GROUPS;
 use pcore::job::Job;
 use pcore::recell::Follow;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 use worldgen::testkit::{living, takers, Books};
 
@@ -61,7 +60,7 @@ fn a_cut_keeps_the_books_the_members_and_the_ground() {
         let mean = s.over(leaf, |s, k| s.h[k]);
         assert!((w.ground_z(i) - mean).abs() < 1e-6, "cell {i}: {} m, its samples {mean} m", w.ground_z(i));
         // A cell with no land of its own holds no plants and no takers (seeds may lie under its liquid).
-        if leaf.split(SAMPLE_DEPTH).all(|f| !pcore::flow::dry_at(&s, &ponds, s.index(&f))) {
+        if leaf.split(s.depth()).all(|f| !pcore::flow::dry_at(&s, &ponds, s.index(&f))) {
             let life = w.life.cell_at(i);
             let planted = life.cover.root.iter().any(|&r| r != pcore::life::NO_ROOT);
             assert!(!planted && !life.fauna.any(), "cell {i} lives under the liquid");

@@ -5,7 +5,7 @@
 
 use crate::chemistry::chemistry0;
 use crate::start::{balance, ground_on, Start};
-use crate::terrain::{island, island_ground};
+use crate::terrain::island_terrain;
 use pcore::job::{Entry, Job, Seq};
 use pcore::space::cells::{blocks, Rule};
 use pcore::space::samples::SeedSamples;
@@ -13,10 +13,11 @@ use pcore::space::square::Square;
 use pcore::space::terrain::{Shape, Terrain};
 use pcore::{Config, World};
 
-/// A new island of `size` squares (across, down) from a seed with the large shape `shape` (`space::rises`; `ew run` and
+/// A new island on the map of squares `squares` (which holds the spacing its samples are read at,
+/// `terrain::island_squares`) from a seed with the large shape `shape` (`space::rises`; `ew run` and
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
 /// `Config::lat_south` and `lat_north`, its squares joined into cells as `cells` says, as a job: the island's ground
-/// ("island": its squares and its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
+/// ("island": its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
 /// terrain, so its worn samples are found once), its cells ("cells", `space::cells`), the world on them ("ground": chemistry
 /// 0, ground, bed and air, `start::ground_on`), its soil ("start soil", `Start::soil`), its starting liquid ("start
 /// liquid", `Start::liquid`), at balance with the air with the way its cells face ("balance", `start::balance`); and
@@ -51,14 +52,13 @@ fn world(m: &mut Making) -> &mut World {
 
 impl NewIsland {
     /// The job of the island (the type's doc).
-    pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool, rule: Rule) -> NewIsland {
+    pub fn new(seed: u64, squares: Square, shape: Shape, cfg: Config, planet: bool, rule: Rule) -> NewIsland {
         let lat = (cfg.lat_south, cfg.lat_north);
-        let samples = SeedSamples::stages(&island(size.0, size.1), lat);
+        let samples = SeedSamples::stages(&squares, lat);
         let phys = cfg.phys;
         let mut entries = vec![
             Entry::stage("island", move |m: &mut Making, _: &mut ()| {
-                let (squares, terrain) = island_ground(seed, size, shape, &phys);
-                (m.squares, m.terrain) = (Some(squares), Some(terrain));
+                m.terrain = Some(island_terrain(seed, shape, &phys));
             }),
             Entry::later(
                 move |m: &mut Making, _: &mut ()| {
@@ -95,7 +95,8 @@ impl NewIsland {
         if planet {
             entries.push(Entry::stage("air", |m: &mut Making, _: &mut ()| crate::planet::stand(world(m))));
         }
-        NewIsland(Seq::new(Making::default(), entries, &mut ()), false)
+        let made = Making { squares: Some(squares), ..Making::default() };
+        NewIsland(Seq::new(made, entries, &mut ()), false)
     }
 
     /// Use air that has crossed high inland ground as the subtropical boundary source.
