@@ -24,6 +24,7 @@ export interface Core {
   meta(): number;
   frame(): number;
   squares(): number;
+  grid_version(): number;
   table(whole: number): number;
   ground_parts(): number;
   ground_links(): number;

@@ -121,8 +121,8 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.cells.take(takers, Math.round(m.frames[0].year * YEAR_MONTHS), { w: m.w, h: m.h, cellM: m.cell_m, slots: HERD_SLOTS }, this.ways, between.now().ms / 1000);
   }
 
-  /** All that was held of the world before is let go. */
-  private forget(): void {
+  /** All that was held is let go: of the world before, or of cells that changed (the next takers are taken anew). */
+  forget(): void {
     this.wakes.reset();
     this.chases.clear();
     this.tables.clear();

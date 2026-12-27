@@ -118,6 +118,15 @@ impl Job for TableWork {
     }
 }
 
+/// The cell of each square of world `w`'s map, row by row, and of each of the terrain's samples.
+fn places(w: &World) -> (Vec<usize>, Vec<u32>) {
+    let (map, s) = (&w.map, w.terrain_samples());
+    let per = (1u64 << (SAMPLE_DEPTH - map.square_depth())) as f64;
+    let tree = w.mesh.tree();
+    let cell = |k: usize| tree.cell_at(map.point_at(((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per));
+    (pixels(w), (0..s.h.len()).map(|k| cell(k) as u32).collect())
+}
+
 /// Of each of world `w`'s `n` cells, the terrain's mean height over the squares `square` it holds (the cell of each), m.
 fn means(w: &World, square: &[usize], n: usize) -> Vec<f64> {
     let (map, lat) = (&w.map, (w.cfg.lat_south, w.cfg.lat_north));
@@ -141,15 +150,9 @@ impl Table {
     /// The cells' table of world `w` before its shore is found, and the work that finds it (`TableWork`): the cell of
     /// each square and of each of the terrain's samples, and the cells' mean heights.
     pub fn begin(w: &World) -> (Table, TableWork) {
-        let (map, n) = (&w.map, w.mesh.cells().n());
-        let square = pixels(w);
-        let s = w.terrain_samples();
-        let z = means(w, &square, n);
-        let per = (1u64 << (SAMPLE_DEPTH - map.square_depth())) as f64;
-        let tree = w.mesh.tree();
-        let cell = |k: usize| tree.cell_at(map.point_at(((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per));
-        let cell: Vec<u32> = (0..s.h.len()).map(|k| cell(k) as u32).collect();
-        let (dry, work) = Drying::new(s);
+        let (square, cell) = places(w);
+        let z = means(w, &square, w.mesh.cells().n());
+        let (dry, work) = Drying::new(w.terrain_samples());
         (Table { square, z, cell, dry }, TableWork(work))
     }
 
@@ -158,9 +161,11 @@ impl Table {
         self.again(w).run(self);
     }
 
-    /// The table found again for world `w`'s samples built anew (its cells are those it was made for): the cells' mean
-    /// heights again, and the work that finds the shore again where it moved (`TableWork`).
+    /// The table found again for world `w`'s samples built anew, its cells those of the world now (they may have been
+    /// cut, or put back): each square's and sample's cell and the cells' mean heights again, and the work that finds the
+    /// shore again where it moved (`TableWork`).
     pub fn again(&mut self, w: &World) -> TableWork {
+        (self.square, self.cell) = places(w);
         self.z = means(w, &self.square, w.mesh.cells().n());
         TableWork(Drying::again(&mut self.dry, w.terrain_samples()))
     }

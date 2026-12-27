@@ -91,11 +91,12 @@ impl Monthly {
                 |_, _, _| {},
             ),
             Entry::job(Month::new(&mut l.world), world, |_, _, _| {}),
+            // (Before the month's lots are added to the ways, which a cut of the cells renumbers.)
+            follow(l),
             Entry::stage("after", |_, l: &mut Live| {
                 l.world.drain_events();
                 l.ways.month(&l.world);
             }),
-            follow(l),
         ]);
         Monthly(Seq::new((), entries, l))
     }

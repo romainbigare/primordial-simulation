@@ -63,6 +63,13 @@ pub extern "C" fn squares() -> *const u8 {
     give(cells)
 }
 
+/// The version of the grid of cells: one more each time they changed (`Live::regridded`), so the page takes `squares`
+/// again.
+#[no_mangle]
+pub extern "C" fn grid_version() -> u32 {
+    with(|l| l.grid)
+}
+
 /// The cells' table made with the last frame, handed over once, 32-bit words little-endian: the melting point of the
 /// frozen cover (f32), the kinds a cell holds, the cells, the ponds (u32), the sun's height at noon in the month (f32,
 /// radians), each pond's level then its fetch (f32), the

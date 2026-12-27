@@ -46,7 +46,8 @@ their appearance varies with the seed. Include the seed, size, shape, band, weat
 **Adaptive cells** (a box in the World panel, `?adaptive=1`, or `--adaptive` of `ew run`; off by default) join alike
 squares into larger cells when an island is made, so the world runs a little faster. Most of those joined are sea, with
 some even land; shores and large channels keep fine cells. The terrain is the same; a larger cell holds one climate,
-soil and set of populations for more ground, so the history differs. See [Cells](docs/laws.md).
+soil and set of populations for more ground, so the history differs. Where the ground changes, as where an island is
+raised, the cells are cut small again. See [Cells](docs/laws.md).
 
 ## The docs
 

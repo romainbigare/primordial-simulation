@@ -200,10 +200,10 @@ by row; `Ground::rock_rows` sends the rows a build changed.
 | 4 | slope up to the highest ground toward the light; 0; depth of the load laid on it, m; log10 of the years its loose ground has lain |
 
 **Cells' table** (`view::Table::frame`, `view::Rows`, f32): a row for each cell, built as 32-bit numbers (they hold no
-matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent once with a new
-world). `table` (wasm/src/frames.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
+matter), which a square of the map reads from the cell that holds its centre (`Table::squares`, sent with a new
+world and again whenever the cells change: `grid_version`). `table` (wasm/src/frames.rs) sends it as 32-bit words: the head, then the first `ROW` numbers of every cell's row,
 then the count of the cells whose rest differs from the table the page holds (`Rows::changed`), those cells, and their
-rests, so a frame sends the cover of a cell only where it moved; a new world's is sent whole. The page lays it over its
+rests, so a frame sends the cover of a cell only where it moved; a new world's, and a changed grid's, is sent whole. The page lays it over its
 own (`web/src/cell-table.ts`).
 
 | Part | What it holds |

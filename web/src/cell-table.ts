@@ -35,11 +35,20 @@ export class CellTable {
   /** Of each cell, the version at which its row last changed. */
   private stamp = new Uint32Array(0);
   /** Where the squares of cell `c` start in `squareList`, after those of the cells before it. */
-  private start: Uint32Array;
-  private squareList: Uint32Array;
+  private start: Uint32Array = new Uint32Array(1);
+  private squareList: Uint32Array = new Uint32Array(0);
+  of: Uint32Array = new Uint32Array(0);
 
   /** `of`: the cell of each square of the map, row by row (wasm/src/frames.rs `squares`). */
-  constructor(readonly of: Uint32Array, private shape: RowShape) {
+  constructor(of: Uint32Array, private shape: RowShape) {
+    this.regrid(of);
+  }
+
+  /** The cells of the squares are now `of` (they were cut as the ground rose, or put back by an undo): the rows held are
+   * let go, and the next table (`apply`) is taken whole. */
+  regrid(of: Uint32Array): void {
+    this.of = of;
+    this.rows = new Float32Array(0);
     const cells = of.reduce((m, c) => Math.max(m, c + 1), 0);
     this.start = new Uint32Array(cells + 1);
     of.forEach(c => this.start[c + 1]++);

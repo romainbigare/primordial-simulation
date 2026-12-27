@@ -72,6 +72,18 @@ impl Ways {
         }
     }
 
+    /// The cells were cut or put back: each edge goes on between the cells that hold its places now, `now[c]` for the
+    /// cell `c` of before (an edge inside one cell is none), and the list is made again.
+    pub fn renumber(&mut self, now: &[u32]) {
+        let at = |c: u32| now.get(c as usize).copied().unwrap_or(c);
+        for ((from, to, root), sum) in std::mem::take(&mut self.sums) {
+            if at(from) != at(to) {
+                *self.sums.entry((at(from), at(to), root)).or_insert(0.0) += sum;
+            }
+        }
+        (self.bytes, self.version) = (self.list(), self.version.wrapping_add(1));
+    }
+
     /// The list (the module's), and its version: one more each time its bytes changed.
     pub fn bytes(&self) -> (&[u8], u32) {
         (&self.bytes, self.version)
