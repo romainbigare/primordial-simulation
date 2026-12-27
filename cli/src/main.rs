@@ -57,7 +57,9 @@ fn command(args: &Args) {
                 }
                 w
             } else {
-                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"));
+                let squares = worldgen::terrain::island(size, size);
+                let squares = if args.has("--reduced") { squares.reduced() } else { squares };
+                let mut job = worldgen::island::NewIsland::on(seed, squares, shape, island, args.has("--band"));
                 if weather == args::Weather::Continental {
                     job = job.continental();
                 }

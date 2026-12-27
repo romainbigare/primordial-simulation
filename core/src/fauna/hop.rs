@@ -16,6 +16,18 @@ use crate::World;
 /// The hops of a member in a month: its wandering of 10^`ROAM` m a month is `HOPS` steps of a spread 1 / √`HOPS` of it,
 /// so the month's spread does not depend on how many (a rule of the model).
 pub const HOPS: usize = 4;
+
+/// Longer hops per month at reduced detail, preserving the nominal monthly spread.
+const REDUCED_HOPS: usize = 2;
+
+/// The number of movement decisions a member makes in a month.
+pub(super) fn hops(w: &World) -> usize {
+    if w.map.is_reduced() {
+        REDUCED_HOPS
+    } else {
+        HOPS
+    }
+}
 /// The forage, kg of fuel per m², under which a taker senses no difference in the cell's forage (the forage is counted in the
 /// energy a member digests, J per m²: this times the energy a kg of fuel burnt frees, `Sense::fuel_kg`): about a gram, the
 /// thinnest sward a mouth can find a bite in (a rule of the model).
@@ -120,14 +132,14 @@ impl Taste<'_> {
 
 /// The spreading of a hop, D = σ² / 2, m², of a wandering whose spread σ, each way across the map, is
 /// 10^`ROAM` / √`HOPS` m.
-pub(super) fn spreading(genes: &[f32; NG]) -> f64 {
-    10f64.powf(2.0 * genes[ROAM] as f64) / (2 * HOPS) as f64
+pub(super) fn spreading(w: &World, genes: &[f32; NG]) -> f64 {
+    10f64.powf(2.0 * genes[ROAM] as f64) / (2 * hops(w)) as f64
 }
 
 /// Whether the members of a slot of genes `genes` in cell `i` can cross to any cell (`Level::spread`).
 pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
     let mut any = false;
-    w.mesh.cells().spread(i, spreading(genes), |c, _, share| any |= c as usize != i && share > 0.0);
+    w.mesh.cells().spread(i, spreading(w, genes), |c, _, share| any |= c as usize != i && share > 0.0);
     any
 }
 
@@ -228,7 +240,7 @@ pub(super) fn walks(
     if !w.life.sense.sees(i) || !wanders(w, i, genes) {
         return Hops::default();
     }
-    let spread = spreading(genes);
+    let spread = spreading(w, genes);
     for c in scratch.seen_cells.drain(..) {
         scratch.seen[c as usize] = None;
     }
@@ -245,7 +257,7 @@ pub(super) fn walks(
     options(&mut taste, i as u32, spread, may);
     if let Some(here) = may.iter().find(|m| m.0 == i as u32).map(|m| m.2) {
         let leaving: f64 = may.iter().filter(|m| m.0 != i as u32).map(|m| (m.2 - here).exp()).sum();
-        if HOPS as f64 * leaving < SHARE_LEAST {
+        if hops(w) as f64 * leaving < SHARE_LEAST {
             return Hops::default();
         }
     }
@@ -253,7 +265,7 @@ pub(super) fn walks(
     let (at, next, sums, touched) = (&mut scratch.at, &mut scratch.next, &mut scratch.sums, &mut scratch.touched);
     at.push((i as u32, 1.0));
     let mut walked = 0.0;
-    for _ in 0..HOPS {
+    for _ in 0..hops(w) {
         next.clear();
         for &(a, share) in at.iter() {
             let (start, end, total) = steps.of((&mut taste, spread), a, may);

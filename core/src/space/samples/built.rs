@@ -61,10 +61,10 @@ impl BuiltSamples {
     /// find where `t` keeps them.
     pub fn new(t: &mut Terrain, seed: u64, map: &Square, lat: (f64, f64), relief: &Relief, years: f64) -> BuiltSamples {
         let (grid, rows, _) = grid_of(map, lat);
-        let (s0, r) = (t.kept_seed(seed), relief);
+        let (s0, r) = (t.kept_seed(seed, map.sample_depth()), relief);
         let seeded = r.version == 0 || r.offset.is_empty();
-        let kept = if seeded { s0.clone() } else { t.kept_built(seed, r.version) };
-        let (lift, laid) = (t.kept_lift(&r.offset), (Vec::new(), Vec::new(), None));
+        let kept = if seeded { s0.clone() } else { t.kept_built(seed, r.version, map.sample_depth()) };
+        let (lift, laid) = (t.kept_lift(&r.offset, grid.n()), (Vec::new(), Vec::new(), None));
         let read = BuiltRead {
             seed,
             map: map.clone(),
@@ -119,9 +119,15 @@ impl BuiltSamples {
                     let (h, open, ground) = std::mem::take(&mut b.laid);
                     // (The wetness index is found again where it can differ from that of the samples last built, or the
                     // seed's.)
-                    let was = t.kept_any_built(b.seed).or_else(|| b.s0.clone()).expect(NO_SEED);
+                    let was = t.kept_any_built(b.seed, b.map.sample_depth()).or_else(|| b.s0.clone()).expect(NO_SEED);
                     let (of, ways) = ((b.grid.clone(), b.rows.clone()), (t.draws(b.seed, b.grid.n()), t.channel));
-                    Some(Found::new(b.seed, of, (h, open, false), (ground.expect("the laid ground"), Some(was)), ways))
+                    Some(Found::new(
+                        (b.seed, b.map.sample_depth()),
+                        of,
+                        (h, open, false),
+                        (ground.expect("the laid ground"), Some(was)),
+                        ways,
+                    ))
                 },
                 |b| Found::stages(b.grid.n()),
                 nothing,
@@ -145,8 +151,8 @@ impl BuiltSamples {
     /// seed's where `t` keeps none (`SeedSamples::stages`), the lift where it keeps none for those offsets, the
     /// heights, the open low ground, the laid ground, the ways and the edited ground.
     pub fn stages(t: &Terrain, map: &Square, lat: (f64, f64), offset: Option<&[f64]>) -> usize {
-        let seed = if t.kept_seed(t.seed).is_some() { 0 } else { SeedSamples::stages(map, lat) };
-        let lift = if offset.is_some_and(|o| t.kept_lift(o).is_some()) { 0 } else { Lifting::STAGES };
+        let seed = if t.kept_seed(t.seed, map.sample_depth()).is_some() { 0 } else { SeedSamples::stages(map, lat) };
+        let lift = if offset.is_some_and(|o| t.kept_lift(o, grid_of(map, lat).0.n()).is_some()) { 0 } else { Lifting::STAGES };
         seed + lift + 4 + Found::stages(grid_of(map, lat).0.n())
     }
 

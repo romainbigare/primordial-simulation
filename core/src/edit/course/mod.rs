@@ -110,7 +110,7 @@ impl Course {
     /// A course of `start` on the world `w` as it stands (`join` at its time 0).
     pub(super) fn begin(w: &World, start: Start) -> Course {
         let s = w.terrain_samples();
-        let dy = w.map.length(crate::space::terrain::SAMPLE_DEPTH);
+        let dy = w.map.sample_m();
         let grid = Grid { across: s.across, down: s.down, dy, dx: s.rows.iter().map(|a| a / dy).collect() };
         let mut c = Course {
             edits: Vec::new(),

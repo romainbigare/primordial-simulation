@@ -13,7 +13,6 @@ use super::brush::Covered;
 use super::course::{Course, Forcing, Landing, Start, WET_LEAST_M};
 use super::{Act, Brush, Edit};
 use crate::space::network::NONE;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -143,7 +142,7 @@ impl World {
     /// A surge from the open liquid only: one with no way it comes from has no lines.
     fn surge_inland(&self, landing: &Landing, radius_m: f64) -> [Inland; INLAND_LINES] {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
-        let (side_m, [sx, sy]) = (self.map.length(SAMPLE_DEPTH), landing.seaward);
+        let (side_m, [sx, sy]) = (self.map.sample_m(), landing.seaward);
         let per = self.sample_place(1, s.across)[0] - self.sample_place(0, s.across)[0];
         let sample = |[x, y]: [f64; 2]| {
             let (i, j) = ((x / per).floor(), (y / per).floor());

@@ -15,7 +15,6 @@ use super::bends::ease;
 use super::channels::{each_block, to_segment, Piece, Window};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::Physics;
 
 /// A channel sample's own index falls to its hillslope's over this far from its line on each bank, samples: a sample,
@@ -118,12 +117,12 @@ pub(super) fn bank_lines<'a>(win: &Window, lines: impl Iterator<Item = (usize, b
 /// line, falling to its hillslope's across the bank as 3t² - 2t³.
 pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [wide, high]: [usize; 2], banks: &[(f64, u32)]) -> Vec<f64> {
     let at = |v: &[f64], c: i64, r: i64| v[r.clamp(0, s.down as i64 - 1) as usize * s.across + c.clamp(0, s.across as i64 - 1) as usize];
-    if depth <= SAMPLE_DEPTH {
-        let k = 1i64 << (SAMPLE_DEPTH - depth);
+    if depth <= s.depth() {
+        let k = 1i64 << (s.depth() - depth);
         let mean = |x: i64, y: i64| (0..k * k).map(|q| at(&s.twi, x * k + q % k, y * k + q / k)).sum::<f64>() / (k * k) as f64;
         return (0..wide * high).map(|p| mean(x0 + (p % wide) as i64, y0 + (p / wide) as i64)).collect();
     }
-    let per = (1i64 << (depth - SAMPLE_DEPTH)) as f64;
+    let per = (1i64 << (depth - s.depth())) as f64;
     // The sample before a texel's centre along an axis, and the weights of the four samples from the one before it.
     let weights = |t0: i64, n: usize| -> Vec<(i64, [f64; 4])> {
         (0..n as i64)
@@ -181,8 +180,8 @@ mod tests {
         let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &cfg.phys);
         let s = terrain.samples(1, &map, (cfg.lat_south, cfg.lat_north));
         let hill: Vec<_> = s.twi.iter().enumerate().map(|(i, &v)| v + (i % 7) as f64 * 0.13).collect();
-        for depth in [SAMPLE_DEPTH + 1, SAMPLE_DEPTH + 3, SAMPLE_DEPTH + 6] {
-            let per = 1i64 << (depth - SAMPLE_DEPTH);
+        for depth in [s.depth() + 1, s.depth() + 3, s.depth() + 6] {
+            let per = 1i64 << (depth - s.depth());
             for (x0, y0) in [(0, 0), (per * s.across as i64 - 7, per * s.down as i64 - 9), (per * 3 - 2, per * 4 - 1)] {
                 let (wide, high) = (7, 9);
                 let banks: Vec<_> =

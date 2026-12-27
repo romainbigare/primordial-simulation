@@ -5,7 +5,7 @@
 //! runoff's pass, from its lowest sample up.
 
 use super::{level::level_of, scratch::Holding, Scratch};
-use crate::space::{network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
+use crate::space::{network::NONE, samples::Samples};
 use crate::World;
 use std::borrow::Cow;
 
@@ -310,7 +310,7 @@ pub(super) fn first_held_at(s: &Scratch, i: usize) -> Holding {
 /// grouped by the pond each lies in.
 fn of(w: &World, i: usize) -> Curve {
     let (s, l) = (w.terrain_samples(), w.map.leaves()[i]);
-    let ks: Vec<(usize, f64)> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).map(|k| (k, s.area(k))).collect();
+    let ks: Vec<(usize, f64)> = l.split(w.map.sample_depth()).map(|f| s.index(&f)).map(|k| (k, s.area(k))).collect();
     let (all, area) = (ks.iter().map(|k| k.1).sum::<f64>(), w.mesh.cells().area()[i]);
     let mean = ks.iter().map(|&(k, a)| s.h[k] * a).sum::<f64>() / all;
     let mut ponds: Vec<u32> = ks.iter().map(|k| s.pond[k.0]).filter(|&p| p != NONE).collect();
@@ -327,7 +327,7 @@ fn of(w: &World, i: usize) -> Curve {
     }
     let pond = |q: usize| ponds.get(q).copied().unwrap_or(NONE);
     let parts: Vec<Part> = floors.into_iter().enumerate().map(|(q, f)| Part::new(pond(q), f)).collect();
-    let side = 1usize << (SAMPLE_DEPTH - l.depth);
+    let side = 1usize << (w.map.sample_depth() - l.depth);
     let at_grid = |p: usize| ((s.h[ks[p].0] - mean) as f32, part_of(ks[p].0));
     let pairs =
         (0..ks.len()).flat_map(|p| [(p % side + 1 < side).then(|| (p, p + 1)), (p + side < ks.len()).then(|| (p, p + side))]).flatten();
@@ -382,7 +382,7 @@ pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples, cells: std::ops:
     let all = old.h.len() != new.h.len();
     for i in cells {
         let moved = |k: usize| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k];
-        if all || w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(moved) {
+        if all || w.map.leaves()[i].split(w.map.sample_depth()).map(|f| new.index(&f)).any(moved) {
             s.curves[i] = of(w, i);
         }
     }

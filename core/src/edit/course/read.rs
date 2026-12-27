@@ -136,7 +136,7 @@ impl Reader<'_> {
         let step = ((to % s.across) as i64 - (k % s.across) as i64, (to / s.across) as i64 - (k / s.across) as i64);
         let way = AROUND.iter().position(|&a| a == step)?;
         let c = self.w.cfg.phys.channel(q / read.per_m3?);
-        let wide = s.area(k) / self.w.map.length(crate::space::terrain::SAMPLE_DEPTH);
-        Some((way as u8, c.width.min(wide).min(self.w.map.length(crate::space::terrain::SAMPLE_DEPTH)) as f32, c.depth as f32))
+        let wide = s.area(k) / self.w.map.sample_m();
+        Some((way as u8, c.width.min(wide).min(self.w.map.sample_m()) as f32, c.depth as f32))
     }
 }

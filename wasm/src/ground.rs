@@ -68,9 +68,13 @@ fn keep(g: view::Ground) -> Vec<u8> {
 /// (`view::Ground`): its terrain and its map's squares (`worldgen::terrain::island_ground`; how its cells are cut does
 /// not change the ground), with the default laws. Returns nothing (`out_len` 0), or why it cannot be drawn (`keep`).
 #[no_mangle]
-pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, shape: u32) -> *const u8 {
+pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, shape: u32, reduced: u32) -> *const u8 {
+    if reduced > 1 {
+        return give(b"Unknown terrain detail".to_vec());
+    }
     let (seed, cfg) = (seed as u64, island((south, north)));
     let (map, terrain) = worldgen::terrain::island_ground(seed, (size as usize, size as usize), shape_of(shape), &cfg.phys);
+    let map = if reduced == 1 { map.reduced() } else { map };
     give(keep(view::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity)))
 }
 

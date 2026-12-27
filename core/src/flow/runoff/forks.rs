@@ -1,7 +1,7 @@
 //! A short alternate downhill way that rejoins the ordinary network within one land cell.
 
 use super::{Bodies, World, NONE};
-use crate::space::{samples::Samples, terrain::SAMPLE_DEPTH};
+use crate::space::samples::Samples;
 use std::collections::HashSet;
 
 /// Longest number of primary links searched for a common downstream sample.
@@ -33,7 +33,7 @@ fn height(w: &World, s: &Samples, k: usize, built: bool) -> f64 {
 
 /// Length of a neighbouring link on the physical sample grid, m.
 fn distance(w: &World, s: &Samples, k: usize, j: usize) -> f64 {
-    let dy = w.map.length(SAMPLE_DEPTH);
+    let dy = w.map.sample_m();
     let mut x = (k % s.across).abs_diff(j % s.across);
     if w.map.wrap {
         x = x.min(s.across - x);

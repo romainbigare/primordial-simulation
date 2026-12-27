@@ -165,8 +165,13 @@ pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) ->
 /// The ground of the island of `w × h` squares and the large shape `shape` that `new_island` makes from `seed`: the
 /// map of its squares and its terrain (how its cells are cut does not change the ground).
 pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore::Physics) -> (Square, Terrain) {
+    (island(w, h), island_terrain(seed, shape, ph))
+}
+
+/// The same terrain law at either sampling resolution.
+pub(crate) fn island_terrain(seed: u64, shape: Shape, ph: &pcore::Physics) -> Terrain {
     let (chem, init) = chemistry0();
-    (island(w, h), Terrain::island(seed, shape, makes_of(&chem, &init), ph))
+    Terrain::island(seed, shape, makes_of(&chem, &init), ph)
 }
 
 /// `map` (of squares) with its low ground away from land in coarse cells (`coarsen`): an air block whose squares all

@@ -5,7 +5,6 @@ use crate::chem::Phase;
 use crate::cover::{dec, CrownProfile, Parts, LMA};
 use crate::flame::{Unlit, SORB_T};
 use crate::flow::SHEET_LEAST_M;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// Albini and Baughman's (1979) share of the wind at 20 feet that blows at mid-flame (Andrews 2012): over a bed `depth`
@@ -90,6 +89,6 @@ fn under_sheet(w: &World, i: usize) -> f64 {
     }
     let (s, flood) = (w.terrain_samples(), &w.aftermath.flood);
     let stands = |k: usize| flood.binary_search_by_key(&(k as u32), |f| f.0).is_ok_and(|at| f64::from(flood[at].1[0]) > SHEET_LEAST_M);
-    let under: f64 = w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| s.index(&f)).filter(|&k| stands(k)).map(|k| s.area(k)).sum();
+    let under: f64 = w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)).filter(|&k| stands(k)).map(|k| s.area(k)).sum();
     (under / crate::contract::land(w, i).max(f64::MIN_POSITIVE)).min(1.0)
 }

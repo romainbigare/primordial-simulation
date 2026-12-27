@@ -59,6 +59,37 @@ fn tmp(name: &str) -> std::path::PathBuf {
     d
 }
 
+/// A resumed island must use the same sample grid and step lengths, including when rebuilding its caches.
+#[test]
+fn island_detail_survives_a_snapshot() {
+    use pcore::{check, job::Job, space::terrain::Shape, Config};
+    for reduced in [false, true] {
+        let map = worldgen::terrain::island(8, 8);
+        let map = if reduced { map.reduced() } else { map };
+        let mut job = worldgen::island::NewIsland::on(1, map, Shape::Highlands, Config::default(), true);
+        job.run(&mut ());
+        let mut w = job.world();
+        let start = check::totals(&w);
+        let mut exchanges = 0;
+        pcore::step_marked(&mut w, &mut |_, pass| {
+            if matches!(pass, pcore::Pass::Air) {
+                exchanges += 1;
+            }
+        });
+        assert_eq!(exchanges, if reduced { 1 } else { 2 });
+        let bytes = tape::snapshot_gz(&w, &()).unwrap();
+        let (mut resumed, ()) = tape::open_snapshot(&bytes[..]).unwrap();
+        assert_eq!(resumed.map.is_reduced(), reduced);
+        assert_eq!(resumed.map.sample_m(), if reduced { 250.0 } else { 125.0 });
+        assert_eq!(resumed.cfg.build_years, if reduced { 20 } else { 10 });
+        step(&mut w);
+        step(&mut resumed);
+        assert_eq!(check::broken(&resumed), None);
+        assert_eq!(check::drifted(&resumed, &start), None);
+        assert_eq!(fingerprint(&w), fingerprint(&resumed));
+    }
+}
+
 /// A file without the snapshot header (here: a bare bincode body) is refused with a clear error.
 #[test]
 fn a_file_without_the_snapshot_header_is_refused() {

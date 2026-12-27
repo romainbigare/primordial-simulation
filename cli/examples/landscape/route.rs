@@ -1,6 +1,5 @@
 //! Trace actual sample drainage from a pool's spill and join it to cell state.
 use pcore::space::network::NONE;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 use serde_json::{json, Value};
 
@@ -16,7 +15,7 @@ pub fn trace(w: &World, pond_id: usize) -> Result<Value, String> {
     }
     let mut cells = vec![usize::MAX; samples.h.len()];
     for (i, leaf) in w.map.leaves().iter().enumerate() {
-        for sample in leaf.split(SAMPLE_DEPTH) {
+        for sample in leaf.split(w.map.sample_depth()) {
             cells[samples.index(&sample)] = i;
         }
     }

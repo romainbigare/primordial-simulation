@@ -24,3 +24,21 @@ fn observed_air_transfers_close_and_leave_the_world_unchanged() {
     assert_eq!(observed.store.heat(Class::Air), plain.store.heat(Class::Air));
     assert_eq!(step.daily_weather.len(), 3);
 }
+
+/// A three-day step holds its first draw for two days, then uses day three for only the remaining day.
+#[test]
+fn reduced_weather_keeps_the_last_odd_day() {
+    use pcore::{job::Job, space::terrain::Shape};
+    use worldgen::terrain::{banded, island};
+
+    let mut job = worldgen::island::NewIsland::on(1, island(8, 8).reduced(), Shape::Highlands, banded((20.0, 65.0)), true);
+    job.run(&mut ());
+    let mut w = job.world();
+    pcore::flow::state(&mut w, true);
+    w.scratch.air_observation = Some(AirObservation::new(LIQUID));
+    pcore::flow::air(&mut w, 3.0 * DAY);
+    let wind = &w.scratch.air_observation.as_ref().unwrap().steps[0].daily_weather;
+    assert_eq!(wind.len(), 3);
+    assert_eq!(wind[0], wind[1]);
+    assert_ne!(wind[1], wind[2]);
+}

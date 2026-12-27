@@ -5,7 +5,6 @@ use crate::shown::Area;
 use crate::Live;
 use pcore::edit::{Anew, Brush, Course, CourseEnd};
 use pcore::job::{Entry, Seq};
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::space::tree::Leaf;
 use pcore::World;
 
@@ -248,7 +247,7 @@ impl Live {
 pub(super) fn filled(before: &World, after: &World) -> f64 {
     let s = after.terrain_samples();
     let raised = |l: Leaf| {
-        l.split(SAMPLE_DEPTH.max(l.depth)).any(|f| {
+        l.split(s.depth().max(l.depth)).any(|f| {
             let k = s.index(&f);
             after.relief.shaped_at(k) > before.relief.shaped_at(k)
         })

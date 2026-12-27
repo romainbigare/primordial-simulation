@@ -5,12 +5,15 @@
 
 use crate::chemistry::chemistry0;
 use crate::start::{balance, ground_on, Start};
-use crate::terrain::{coarse_low, island, island_ground};
+use crate::terrain::{coarse_low, island, island_terrain};
 use pcore::job::{Entry, Job, Seq};
 use pcore::space::samples::SeedSamples;
 use pcore::space::square::Square;
 use pcore::space::terrain::{Shape, Terrain};
 use pcore::{Config, World};
+
+/// Reduced islands accumulate deposits for twice as long between scheduled terrain builds.
+const REDUCED_BUILD_FACTOR: u64 = 2;
 
 /// A new island of `size` squares (across, down) from a seed with the large shape `shape` (`space::rises`; `ew run` and
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
@@ -52,13 +55,20 @@ fn world(m: &mut Making) -> &mut World {
 impl NewIsland {
     /// The job of the island (the type's doc).
     pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool) -> NewIsland {
+        Self::on(seed, island(size.0, size.1), shape, cfg, planet)
+    }
+
+    /// Build an island on its chosen grid. Reduced detail also doubles the interval between terrain rebuilds.
+    pub fn on(seed: u64, squares: Square, shape: Shape, mut cfg: Config, planet: bool) -> NewIsland {
+        if squares.is_reduced() {
+            cfg.build_years *= REDUCED_BUILD_FACTOR;
+        }
         let lat = (cfg.lat_south, cfg.lat_north);
-        let samples = SeedSamples::stages(&island(size.0, size.1), lat);
+        let samples = SeedSamples::stages(&squares, lat);
         let phys = cfg.phys;
         let mut entries = vec![
             Entry::stage("island", move |m: &mut Making, _: &mut ()| {
-                let (squares, terrain) = island_ground(seed, size, shape, &phys);
-                (m.squares, m.terrain) = (Some(squares), Some(terrain));
+                m.terrain = Some(island_terrain(seed, shape, &phys));
             }),
             Entry::later(
                 move |m: &mut Making, _: &mut ()| {
@@ -93,7 +103,7 @@ impl NewIsland {
         if planet {
             entries.push(Entry::stage("air", |m: &mut Making, _: &mut ()| crate::planet::stand(world(m))));
         }
-        NewIsland(Seq::new(Making::default(), entries, &mut ()), false)
+        NewIsland(Seq::new(Making { squares: Some(squares), ..Making::default() }, entries, &mut ()), false)
     }
 
     /// Use air that has crossed high inland ground as the subtropical boundary source.

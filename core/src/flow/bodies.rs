@@ -10,7 +10,6 @@ use super::curve::Curve;
 use super::runoff::Carriage;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
-use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// A body of standing liquid: its pond (`Samples::ponds`); its cells in order, each with the index of its part in the
@@ -71,7 +70,7 @@ impl Bodies {
         let (mut cell_of, mut share) = (vec![NONE; s.h.len()], vec![0.0; s.h.len()]);
         for (i, l) in leaves.iter().enumerate() {
             let whole = w.mesh.cells().area()[i];
-            for f in l.split(SAMPLE_DEPTH) {
+            for f in l.split(w.map.sample_depth()) {
                 let k = s.index(&f);
                 (cell_of[k], share[k]) = (i as u32, s.area(k) / whole);
             }

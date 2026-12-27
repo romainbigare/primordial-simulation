@@ -159,7 +159,7 @@ function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
     if (refused) throw new Error(refused);
     return opened(m);
   }
-  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, WEATHERS.find(w => w.value === m.weather)!.code, Number(m.coldRoster)) !== 0) throw new Error('The world was refused.');
+  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, WEATHERS.find(w => w.value === m.weather)!.code, Number(m.coldRoster), Number(m.reduced)) !== 0) throw new Error('The world was refused.');
   begin(() => opened(m));
 }
 
