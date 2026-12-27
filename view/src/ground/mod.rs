@@ -53,8 +53,8 @@ pub const PONDS_EXACT: usize = 2048;
 const FINEST_M: f64 = 1.0;
 
 /// Of world `w`'s relief, what the samples are built from (`Terrain::built`), as the samples of version `version`: not what
-/// lies on each sample now (`Relief::laid`), which a build does not read.
-fn built_relief(w: &World, version: u32) -> Relief {
+/// lies on each sample now (`Relief::laid`), which a build does not read; its ponds numbered after the keys `ponds`.
+fn built_relief(w: &World, version: u32, ponds: Vec<u32>) -> Relief {
     let r = &w.relief;
     Relief {
         laid: Default::default(),
@@ -67,7 +67,7 @@ fn built_relief(w: &World, version: u32) -> Relief {
         offset: r.offset.clone(),
         builds: r.builds,
         version,
-        ponds: r.ponds.clone(),
+        ponds,
         due: false,
         worn: false,
     }
@@ -75,8 +75,8 @@ fn built_relief(w: &World, version: u32) -> Relief {
 
 /// The relief of `built_relief`, with the years since the world's start at its last build and its map, as bytes (bincode;
 /// `Ground::relief_bytes`).
-fn built_bytes(w: &World, version: u32) -> Vec<u8> {
-    bincode::serialize(&(&built_relief(w, version), w.built_years(), &w.map)).expect("a relief serializes")
+fn built_bytes(w: &World, version: u32, ponds: Vec<u32>) -> Vec<u8> {
+    bincode::serialize(&(&built_relief(w, version, ponds), w.built_years(), &w.map)).expect("a relief serializes")
 }
 
 /// The depths of the tiles of `map`, coarsest first: from the finest at which one tile holds the whole map to the first
@@ -195,7 +195,7 @@ impl Ground {
     pub fn parts_bytes(w: &World) -> Vec<u8> {
         let lat = (w.cfg.lat_south, w.cfg.lat_north);
         bincode::serialize(&(
-            &built_relief(w, w.relief.version),
+            &built_relief(w, w.relief.version, w.relief.ponds.clone()),
             w.built_years(),
             &w.map,
             &w.terrain,
@@ -227,11 +227,12 @@ impl Ground {
     /// to build the same samples (`rebuild_from`): the ground's own map may cut the island into other cells (a page's
     /// ground is made of its squares, `worldgen::terrain::island_ground`).
     pub fn relief_bytes(w: &World) -> Vec<u8> {
-        built_bytes(w, w.relief.version)
+        built_bytes(w, w.relief.version, w.relief.ponds.clone())
     }
 
     /// The relief world `w`'s samples will be built from when its edits settle (`World::settle`,
-    /// `flow::build::reshape`: the next version, the offsets kept), as `relief_bytes` gives it after: so a shell's
+    /// `flow::build::reshape`: the next version, the offsets kept, its ponds numbered after `World::next_pond_keys`), as
+    /// `relief_bytes` gives it after: so a shell's
     /// ground can be made again while the world settles. The shell wears the edits' ground first (`World::wear_edits`),
     /// as settling would. None where its edits shaped nothing, or where the reshape will find the offsets (no build
     /// before).
@@ -239,7 +240,7 @@ impl Ground {
         if !w.relief.due || w.relief.offset.len() != w.mesh.cells().n() {
             return None;
         }
-        Some(built_bytes(w, w.relief.version + 1))
+        Some(built_bytes(w, w.relief.version + 1, w.next_pond_keys()))
     }
 
     /// The ground made again on the samples the relief `bytes` builds on the world's cells (`relief_bytes`,

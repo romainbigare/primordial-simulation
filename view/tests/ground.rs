@@ -474,3 +474,24 @@ fn a_tile_is_the_same_on_one_thread_and_on_three() {
     let holds = |k: usize| one.iter().any(|t| (0..SIDE * SIDE).any(|i| t[SIDE * SIDE * TEXEL + i * SECOND + k] != 0));
     assert!(holds(0) && holds(1), "no channel or no pond in the tiles");
 }
+
+/// The relief told before the world settles a stroke (`Ground::settled_relief_bytes`) is the one its samples are then
+/// built from, to the last byte, where the stroke makes a pond too.
+#[test]
+fn a_stroke_that_makes_a_pond_is_told_before_it_settles() {
+    use pcore::edit::{Act, Edit};
+    let mut w = worldgen::testkit::small_world();
+    let [x0, y0, x1, y1] = w.map.bounds(worldgen::testkit::inland(&w));
+    let (place, radius_m) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], 0.3 * w.map.side);
+    let stroke = |place, height_m| Edit { place, act: Act::Ground { radius_m, height_m, stroke_m: 0.0, make: 0 } };
+    // (The first build of the relief finds the cells' offsets, so nothing is told before it.)
+    assert_eq!(w.edit(&[stroke(place, 20.0)]), [true]);
+    w.settle();
+    let ponds = w.terrain_samples().ponds.len();
+    assert_eq!(w.edit(&[stroke([place[0] + 2.0, place[1] + 2.0], -100.0)]), [true]);
+    w.wear_edits();
+    let told = Ground::settled_relief_bytes(&w).expect("the relief told");
+    w.settle();
+    assert!(w.terrain_samples().ponds.len() > ponds, "the stroke made a pond");
+    assert!(told == Ground::relief_bytes(&w), "the relief told is the one the samples were built from");
+}

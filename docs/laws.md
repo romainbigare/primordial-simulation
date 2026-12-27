@@ -733,8 +733,9 @@ store ends each air step (`drain::sink`).
   runoff's pass, from its lowest sample up. The lowest ground is the lowest sample (`flow::levels`, `flow::lowest`).
 - **Bodies of standing liquid** (`flow::bodies`, `flow::basin`): a body is a pond of the samples (0), closed (its
   pass) or a part of the open low ground (no pass). Ponds keep their numbers when the samples are built again
-  (`Relief::ponds`, a pond's key its first sample; `space::ponds::renumber`), so a tile made before a build never reads
-  another pond's level. Only a build of the years drops empty numbers, where they pass `EMPTY_SHARE` of the list
+  (a pond's key its first sample; `space::ponds::renumber`), numbered after the keys of the ponds as they were when the
+  build began (`World::next_pond_keys`, saved in `Relief::ponds` with what the samples are built from), so a tile made
+  before a build never reads another pond's level. Only a build of the years drops empty numbers, where they pass `EMPTY_SHARE` of the list
   (`ponds::compact`). A body's volume by level is its own samples': Σ area × (level − floor). Its liquid stays in the
   ground nodes of its cells, each holding its part. When the samples are built again, a part holds what its part of the
   pond it came from held (`build::held_by_pond`, `came_from`); a new part starts empty.
