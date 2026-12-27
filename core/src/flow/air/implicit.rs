@@ -14,8 +14,23 @@ use crate::{
 /// The implicit part of each day of the wind (`wind`), from the air of the step's start: for each group of what moves
 /// alike (each gas that condenses, by its own halves; the other gases alike; the heat, by mol) and each class of
 /// `lines`, the flows of the links (`solve::line`) and their step, factored.
-pub(super) struct Implicit {
-    groups: Vec<(Vec<usize>, [Flows; 2])>,
+pub(super) struct Implicit<'a> {
+    groups: Vec<(&'a [usize], [Flows; 2])>,
+}
+
+/// The step's starting air and gas groups, shared by each day's implicit wind.
+pub(super) struct WindStart {
+    halves: [Vec<f64>; 3],
+    groups: Vec<Vec<usize>>,
+}
+
+impl WindStart {
+    pub(super) fn new(s: &Scratch, x: &[f64]) -> Self {
+        let ng = s.state.gas.len();
+        let (cond, dry): (Vec<usize>, Vec<usize>) = (0..ng).partition(|&q| s.cond[q]);
+        let groups = cond.iter().map(|&q| vec![q]).chain([dry, vec![ng]]).filter(|g| !g.is_empty()).collect();
+        Self { halves: halves(s, x, s.nt.len()), groups }
+    }
 }
 
 /// The flows of the links of a class of lines for a group (`Implicit`): per link `ca`, `cb`, `k`, and their step.
@@ -26,18 +41,18 @@ struct Flows {
     step: line::Step,
 }
 
-impl Implicit {
+impl<'a> Implicit<'a> {
     /// The eddies and the overturning (`Pushes`) over the links between blocks (`border`, their `lines`, their ends
     /// `a`, `b`), for days of `dd` seconds, from the air `x` (`[gi * na + j]`).
     pub(super) fn of(
         s: &Scratch,
         (push, border, lines): (&Pushes, &[usize], &[Lines; 2]),
         (a, b): (&[u32], &[u32]),
-        x: &[f64],
+        start: &'a WindStart,
         dd: f64,
-    ) -> Implicit {
+    ) -> Implicit<'a> {
         let (na, ng, nb) = (s.nt.len(), s.state.gas.len(), border.len());
-        let [nt, upper, lower] = halves(s, x, na);
+        let [nt, upper, lower] = &start.halves;
         let flows = |q: usize, class: &Lines| {
             let (mut ca, mut cb, mut k) = (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]);
             for p in class.links.iter().map(|&p| p as usize) {
@@ -57,9 +72,7 @@ impl Implicit {
             let step = line::factor(class, a, (&ca, &cb), dd);
             Flows { ca, cb, k, step }
         };
-        let (cond, dry): (Vec<usize>, Vec<usize>) = (0..ng).partition(|&q| s.cond[q]);
-        let groups = cond.iter().map(|&q| vec![q]).chain([dry, vec![ng]]).filter(|g| !g.is_empty());
-        Implicit { groups: groups.map(|g| (g.clone(), [flows(g[0], &lines[0]), flows(g[0], &lines[1])])).collect() }
+        Implicit { groups: start.groups.iter().map(|g| (g.as_slice(), [flows(g[0], &lines[0]), flows(g[0], &lines[1])])).collect() }
     }
 }
 

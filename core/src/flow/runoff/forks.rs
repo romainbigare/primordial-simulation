@@ -16,6 +16,12 @@ const FLOW_MOL_S: f64 = 9_000.0;
 /// The smaller branch cannot take more than this share of the flow.
 const SECONDARY_MOST: f64 = 0.35;
 
+/// The active branch at a carriage key, if any. Non-key samples have index NONE, outside the table.
+pub(super) fn at<'a>(w: &'a World, forks: &[u32], key: usize) -> Option<&'a crate::flow::Fork> {
+    let &index = forks.get(key)?;
+    (index != NONE).then(|| &w.forks[index as usize])
+}
+
 /// Current surface including edits and the material laid since the last sample build.
 fn height(w: &World, s: &Samples, k: usize, built: bool) -> f64 {
     if built {

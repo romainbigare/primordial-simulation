@@ -276,11 +276,15 @@ pub(super) fn covers(s: &Scratch, i: usize, p: &Parts, f: &[Found; PARTS], (v, p
     let left = |x: f64| fill.wet((v - (x - p.wet) * area * lack).max(0.0));
     let (mut lo, mut hi) = (p.wet, top);
     for _ in 0..COVER_HALVINGS {
+        let before = (lo, hi);
         let mid = 0.5 * (lo + hi);
         if left(mid) >= mid {
             lo = mid;
         } else {
             hi = mid;
+        }
+        if (lo, hi) == before {
+            break;
         }
     }
     left(lo)

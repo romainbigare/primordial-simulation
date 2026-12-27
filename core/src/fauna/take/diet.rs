@@ -3,7 +3,7 @@
 //! the layers it reaches, and how they rank; only the stocks, the prey that are out and the walls a full gut splits
 //! change from call to call.
 
-use super::scheme::{Eater, Forage};
+use super::scheme::{EaterRef, Forage};
 use super::visible;
 use crate::fauna::gut::digested_per_kg;
 use crate::units::DAY;
@@ -85,7 +85,7 @@ fn rank(order: &mut [usize], profit: impl Fn(usize) -> f64) {
 
 impl Menu {
     /// The menu of eater `x` of the `layers`.
-    pub(super) fn new(x: &Eater, layers: &Forage) -> Menu {
+    pub(super) fn new(x: &EaterRef, layers: &Forage) -> Menu {
         let items: Vec<Item> = (0..layers.stock.len())
             .filter(|&l| x.reach[l] > 0.0 && layers.stock[l] > 0.0)
             .map(|l| Item {
@@ -107,7 +107,7 @@ impl Menu {
     /// splitting the share `d` of the walls and each prey eater out the share `out` of its working time, into `into`.
     pub(super) fn rate(
         &mut self,
-        x: &Eater,
+        x: &EaterRef,
         (layers, area): (&Forage, f64),
         (at, d, out): (&[f64], f64, &[f64]),
         (rooms, into): (&mut Rooms, &mut Rate),

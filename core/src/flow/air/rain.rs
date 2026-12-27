@@ -78,19 +78,24 @@ impl Wet {
         x: &[f64],
     ) {
         let na = self.nodes.len();
-        let mut nodes: Vec<_> = self.nodes.iter_mut().zip(&base.nodes).enumerate().collect();
-        crate::par::each_init(&mut nodes, na, Vec::new, |order, (j, (seen, source))| {
-            let j = *j;
-            let air_area = w.mesh.level(AIR).area()[j];
-            let lower: f64 = (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum();
-            let density = s.nt[j] / (air_area * super::node_scale_height(s, j, w.cfg.gravity));
-            let (velocity, speed) = (wind[j], wind[j][0].hypot(wind[j][1]));
-            seen.adjust(source, rains, order, |y, e| {
-                let (grade, width) = ground[source.places()[e] as usize];
-                let rise = density * (grade[0] * velocity[0] + grade[1] * velocity[1]);
-                let time = super::rise::crossing(width, speed, w.cfg.rain_time);
-                super::rise::saturates(1.0, rise, lower / air_area, s.split[act[y].gi * na + j], time)
-            });
+        let work = if na >= crate::par::SERIAL_BELOW { crate::par::UNCOUNTED } else { 0 };
+        /// Nodes claimed together in the daily threshold update.
+        const NODE_BATCH: usize = 2;
+        crate::par::rows(&mut self.nodes, NODE_BATCH, work, Vec::new, |order, block, row| {
+            for (offset, seen) in row.iter_mut().enumerate() {
+                let j = block * NODE_BATCH + offset;
+                let source = &base.nodes[j];
+                let air_area = w.mesh.level(AIR).area()[j];
+                let lower: f64 = (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum();
+                let density = s.nt[j] / (air_area * super::node_scale_height(s, j, w.cfg.gravity));
+                let (velocity, speed) = (wind[j], wind[j][0].hypot(wind[j][1]));
+                seen.adjust(source, rains, order, |y, e| {
+                    let (grade, width) = ground[source.places()[e] as usize];
+                    let rise = density * (grade[0] * velocity[0] + grade[1] * velocity[1]);
+                    let time = super::rise::crossing(width, speed, w.cfg.rain_time);
+                    super::rise::saturates(1.0, rise, lower / air_area, s.split[act[y].gi * na + j], time)
+                });
+            }
         });
     }
     /// Node `j`'s entries for active gas `x` in rising order of their ratio (`Seen`): past ratio `r` it holds
@@ -412,10 +417,16 @@ pub(super) type Landed = Vec<(u32, u32, f64)>;
 /// lands: the share of it each entry of the node gets (`Seen::landing`, into `shares`), and the air touching the places
 /// it falls on (`touched`, per place, `Wet::touched` under the day's air), each by its share, K; none where it falls on
 /// no place.
-pub(super) fn rain_air(wet: &Wet, (y, j, ratio): (usize, usize, f64), touched: &[f64], shares: &mut [f64]) -> Option<f64> {
+pub(super) fn rain_air(
+    wet: &Wet,
+    (y, j, ratio): (usize, usize, f64),
+    touched: &[f64],
+    shares: &mut [f64],
+    excess: &mut Vec<f64>,
+) -> Option<f64> {
     let node = &wet.nodes[j];
     let mut sum = -0.0;
-    let falls = node.landing(y, ratio, |e, f| {
+    let falls = node.landing(y, ratio, excess, |e, f| {
         sum += f * touched[node.cell[e] as usize];
         shares[e] = f;
     });

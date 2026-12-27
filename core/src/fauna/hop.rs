@@ -67,7 +67,8 @@ struct Taste<'a> {
     /// cell where its kind's ranges are all held (`range::vacant`)
     floater: bool,
     /// The worth of each cell looked at (`worth`), by cell: none where the kind could not stand in it
-    seen: Vec<(u32, Option<f64>)>,
+    seen: &'a mut Vec<Option<Option<f64>>>,
+    seen_cells: &'a mut Vec<u32>,
 }
 
 impl Taste<'_> {
@@ -78,10 +79,10 @@ impl Taste<'_> {
     /// ground's temperature over `WARM_STEP`, plus `FAITH` times how full the member's store is if it is the cell the member began the month in and the member holds a range. None where it has no land, or the kind would find no room (`lodge::seat`; a floater finds none where its kind's ranges are all held, `range::vacant`),
     /// so no weight.
     fn worth(&mut self, c: u32) -> Option<f64> {
-        let at = match self.seen.binary_search_by_key(&c, |x| x.0) {
-            Ok(k) => return self.seen[k].1,
-            Err(k) => k,
-        };
+        let index = c as usize;
+        if let Some(Some(value)) = self.seen.get(index) {
+            return *value;
+        }
         let (w, i, sense) = (self.w, c as usize, &self.w.life.sense);
         let (land, t) = (contract::land(w, i), contract::place(w, i).t);
         let room = seat(w.cfg.phys.alike, sense.slots(i), (self.genes, self.root), &[]).is_some()
@@ -108,7 +109,11 @@ impl Taste<'_> {
                 + g(WARM) * t / WARM_STEP
                 + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
         });
-        self.seen.insert(at, (c, s));
+        if self.seen.len() <= index {
+            self.seen.resize(index + 1, None);
+        }
+        self.seen[index] = Some(s);
+        self.seen_cells.push(c);
         s
     }
 }
@@ -152,8 +157,9 @@ fn options(taste: &mut Taste, a: u32, d: f64, may: &mut Vec<(u32, f64, f64)>) {
 /// cell and the walker (`Taste`), not on the hop.
 #[derive(Default)]
 struct Steps {
-    /// By cell, sorted: the cell, where its steps lie in `steps`, and the sum of their weights
-    from: Vec<(u32, usize, usize, f64)>,
+    /// By cell: where its steps lie in `steps` and the sum of their weights
+    from: Vec<Option<(usize, usize, f64)>>,
+    from_cells: Vec<u32>,
     /// The cell a step ends in, the step, m, and its weight e^(s − most), s the log of its weight (`options`) and most
     /// the greatest of the cell's
     steps: Vec<(u32, f64, f64)>,
@@ -163,23 +169,40 @@ impl Steps {
     /// Where the steps from cell `a` lie in `steps` and the sum of their weights, weighed from its options (`options`,
     /// into the scratch `may`) the first time the walk stands in it.
     fn of(&mut self, (taste, d): (&mut Taste, f64), a: u32, may: &mut Vec<(u32, f64, f64)>) -> (usize, usize, f64) {
-        match self.from.binary_search_by_key(&a, |x| x.0) {
-            Ok(k) => (self.from[k].1, self.from[k].2, self.from[k].3),
-            Err(k) => {
-                options(taste, a, d, may);
-                self.weigh(k, a, may)
-            }
+        let index = a as usize;
+        if let Some(Some(result)) = self.from.get(index) {
+            *result
+        } else {
+            options(taste, a, d, may);
+            self.weigh(a, may)
         }
     }
-    /// Weighs the options `may` of cell `a`, to be held at `k` in `from`.
-    fn weigh(&mut self, k: usize, a: u32, may: &[(u32, f64, f64)]) -> (usize, usize, f64) {
+    /// Weighs the options `may` of cell `a`, to be held in `from`.
+    fn weigh(&mut self, a: u32, may: &[(u32, f64, f64)]) -> (usize, usize, f64) {
         let most = may.iter().map(|m| m.2).fold(f64::NEG_INFINITY, f64::max);
         let start = self.steps.len();
         self.steps.extend(may.iter().map(|&(c, d, s)| (c, d, (s - most).exp())));
         let total: f64 = self.steps[start..].iter().map(|m| m.2).sum();
-        self.from.insert(k, (a, start, self.steps.len(), total));
+        if self.from.len() <= a as usize {
+            self.from.resize(a as usize + 1, None);
+        }
+        self.from[a as usize] = Some((start, self.steps.len(), total));
+        self.from_cells.push(a);
         (start, self.steps.len(), total)
     }
+}
+
+/// Storage reused by the walks of the cells in a chunk.
+#[derive(Default)]
+pub(super) struct WalkScratch {
+    seen: Vec<Option<Option<f64>>>,
+    seen_cells: Vec<u32>,
+    steps: Steps,
+    may: Vec<(u32, f64, f64)>,
+    at: Vec<(u32, f64)>,
+    next: Vec<(u32, f64)>,
+    sums: Vec<Option<f64>>,
+    touched: Vec<u32>,
 }
 
 /// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body` and store fullness `full` (0 to 1), walk in a month:
@@ -194,38 +217,60 @@ impl Steps {
 /// of the cells' view. A floater (`floater`: a hunter with no range, `range`) has no `FAITH` and no worth in a cell where
 /// its kind's ranges are all held, its own cell among them, so it leaves for a cell with room; with none it stays. The
 /// steps from a cell are weighed once in a walk (`Steps`).
-pub(super) fn walks(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
+pub(super) fn walks(
+    w: &World,
+    i: usize,
+    (genes, root): (&[f32; NG], u32),
+    (body, own, full): (&Body, f64, f64),
+    floater: bool,
+    scratch: &mut WalkScratch,
+) -> Hops {
     if !w.life.sense.sees(i) || !wanders(w, i, genes) {
         return Hops::default();
     }
     let spread = spreading(genes);
-    let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: Vec::new() };
-    let (mut steps, mut may) = (Steps::default(), Vec::new());
-    options(&mut taste, i as u32, spread, &mut may);
+    for c in scratch.seen_cells.drain(..) {
+        scratch.seen[c as usize] = None;
+    }
+    for c in scratch.steps.from_cells.drain(..) {
+        scratch.steps.from[c as usize] = None;
+    }
+    scratch.steps.steps.clear();
+    scratch.at.clear();
+    scratch.next.clear();
+    let mut taste =
+        Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: &mut scratch.seen, seen_cells: &mut scratch.seen_cells };
+    let steps = &mut scratch.steps;
+    let may = &mut scratch.may;
+    options(&mut taste, i as u32, spread, may);
     if let Some(here) = may.iter().find(|m| m.0 == i as u32).map(|m| m.2) {
         let leaving: f64 = may.iter().filter(|m| m.0 != i as u32).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {
             return Hops::default();
         }
     }
-    steps.weigh(0, i as u32, &may);
-    let (mut at, mut next, mut walked) = (vec![(i as u32, 1.0)], Vec::new(), 0.0);
+    steps.weigh(i as u32, may);
+    let (at, next, sums, touched) = (&mut scratch.at, &mut scratch.next, &mut scratch.sums, &mut scratch.touched);
+    at.push((i as u32, 1.0));
+    let mut walked = 0.0;
     for _ in 0..HOPS {
         next.clear();
-        for &(a, share) in &at {
-            let (start, end, total) = steps.of((&mut taste, spread), a, &mut may);
+        for &(a, share) in at.iter() {
+            let (start, end, total) = steps.of((&mut taste, spread), a, may);
             if start == end {
-                share_in(&mut next, a, share);
+                accumulate(sums, touched, a, share);
             }
             for &(c, d, e) in &steps.steps[start..end] {
                 let moved = share * e / total;
-                share_in(&mut next, c, moved);
+                accumulate(sums, touched, c, moved);
                 walked += moved * d;
             }
         }
-        std::mem::swap(&mut at, &mut next);
+        touched.sort_unstable();
+        next.extend(touched.drain(..).map(|c| (c, sums[c as usize].take().unwrap())));
+        std::mem::swap(at, next);
     }
-    let to = at.into_iter().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
+    let to = at.iter().copied().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
     Hops { to, walked }
 }
 
@@ -235,5 +280,20 @@ fn share_in(shares: &mut Vec<(u32, f64)>, c: u32, share: f64) {
     match shares.binary_search_by_key(&c, |x| x.0) {
         Ok(k) => shares[k].1 += share,
         Err(k) => shares.insert(k, (c, share)),
+    }
+}
+
+/// Adds a share in encounter order and remembers each cell for ordered traversal.
+fn accumulate(sums: &mut Vec<Option<f64>>, touched: &mut Vec<u32>, c: u32, share: f64) {
+    let index = c as usize;
+    if sums.len() <= index {
+        sums.resize(index + 1, None);
+    }
+    match &mut sums[index] {
+        Some(sum) => *sum += share,
+        slot @ None => {
+            *slot = Some(share);
+            touched.push(c);
+        }
     }
 }

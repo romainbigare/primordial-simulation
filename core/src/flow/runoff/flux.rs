@@ -50,15 +50,10 @@ fn run_on(s: &Samples, down: &[u32], flux: &mut [[f64; 2]]) {
 /// through each sample in the pass of `dt` seconds (an average that is none stays none where none ran): a cell's flux
 /// is the most through one of its samples in no pond, its main channel; what left each land cell for the cells that
 /// are not land in the step, `left` mol (`drain::OffLand`), runs off the land.
-pub(super) fn follow_flux(w: &mut World, b: &Bodies, (flux, left): (&[[f64; 2]], &[f64]), dt: f64) {
+pub(super) fn follow_flux(w: &mut World, (flux, left, most): (&[[f64; 2]], &[f64], &[f64]), dt: f64) {
     let (ema, n) = (year_weight(w, dt), w.mesh.cells().n());
-    let mut most = vec![0.0f64; n];
     for (avg, f) in w.discharge.iter_mut().zip(flux).filter(|p| *p.0 != 0.0 || p.1[0] != 0.0) {
         follow(avg, (f[0] / dt) as f32, ema);
-    }
-    for &k in &b.land {
-        let i = b.cell_of[k as usize] as usize;
-        most[i] = most[i].max(flux[k as usize][0]);
     }
     w.follow_forks(ema);
     w.liquid_month.resize(n, 0.0);

@@ -51,10 +51,12 @@ pub(in crate::flow) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, boo
     let mut solving = vec![false; s.state.parts.len()];
     mixed.iter().for_each(|m| solving[m.0] = true);
     for (&(i, _), r) in anew.iter().zip(rows.chunks_exact(len)) {
-        match s.mixed(i as usize).map(|m| m.row.clone()) {
-            _ if !has(s, i as usize) => take_row(s, i as usize, r),
-            Some(row) if !solving[i as usize] => take_row(s, i as usize, &row),
-            _ => (),
+        let i = i as usize;
+        if !has(s, i) {
+            take_row(s, i, r);
+        } else if let Some(m) = s.mixed(i).filter(|_| !solving[i]) {
+            let row = m.row.clone();
+            take_row(s, i, &row);
         }
     }
     s.spare.state = rows;
@@ -135,12 +137,6 @@ pub(super) fn skin_of(w: &World, s: &Scratch, i: usize) -> f64 {
     skin_cap(&w.chem, &w.cfg, w.mesh.cells().area()[i], s.state.bedk.iter().copied(), |k| w.store.amounts(Class::Bed)[k * n + i])
 }
 
-/// The parts of `p` in cell `i` (`Found::of`), the heat capacity of its bed's skin found once (`skin_of`).
-pub(super) fn found(w: &World, s: &Scratch, i: usize, p: &Parts) -> [Found; PARTS] {
-    let skin = skin_of(w, s, i);
-    [LAND, TOP, DEEP].map(|q| Found::of(w, s, (i, skin), p, q))
-}
-
 /// The share of the minerals of growth that stays dissolved in each part of `p` in cell `i` (`Parts::free`): what the
 /// exchange sites of the particles it holds (the cell's `Soil::holds` by its share of the cell's ground,
 /// `Parts::ground`) leave in its liquid (`land::dissolved_in`); none in a part that is not there.
@@ -175,9 +171,12 @@ pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, mov
     let por = w.pores(i).porosity;
     let mut p = kept.clone();
     moves::reconcile(w, s, i, &mut p);
-    let mut f = found(w, s, i, &p);
+    let skin = skin_of(w, s, i);
+    let mut f = [LAND, TOP, DEEP].map(|q| Found::of(w, s, (i, skin), &p, q));
     if moving && moves::settle(s, &mut p, &f, por) {
-        f = found(w, s, i, &p);
+        for q in [LAND, TOP] {
+            f[q] = Found::of(w, s, (i, skin), &p, q);
+        }
     }
     let (to, deep) = if moving {
         (moves::covers(s, i, &p, &f, (stands(&f, por), por)), deep::under(w, s.fill(i), liquid(&f, por)))
@@ -191,10 +190,18 @@ pub(in crate::flow) fn solve(w: &World, s: &Scratch, i: usize, kept: &Parts, mov
     if to != p.wet {
         let b = p.bottom();
         moves::strip(s, i, &mut p, (&f[b], por), to);
-        f = found(w, s, i, &p);
+        for q in [LAND, b] {
+            f[q] = Found::of(w, s, (i, skin), &p, q);
+        }
+        // Changing the wet share also changes the top's share when the deep is the bottom.
+        if b == DEEP {
+            f[TOP] = Found::of(w, s, (i, skin), &p, TOP);
+        }
     }
     if moving && deep::layer(s, i, &mut p, &f, (deep, por)) {
-        f = found(w, s, i, &p);
+        for q in [TOP, DEEP] {
+            f[q] = Found::of(w, s, (i, skin), &p, q);
+        }
     }
     p.t = f.each_ref().map(|x| x.th.t);
     p.on = f.each_ref().map(|x| x.th.on);

@@ -3,7 +3,7 @@
 
 use super::{
     basin::movable,
-    curve::with_fill,
+    curve::{with_fill, Fill},
     drain::liquid_heat_at,
     land::layers,
     potential::{scratch_of, stated},
@@ -155,20 +155,25 @@ pub fn sheet_depths(w: &World) -> Vec<(u32, f64)> {
 /// Of each of `cells`: the share of its area that is land, its own ground out of the liquid that stands over its pores
 /// (1 − `curve::Fill::wet`), 0..1, by Flow's state of the ground (`shores`). None before Flow first built the state.
 pub fn land_shares(w: &World, cells: &[usize]) -> Option<Vec<f64>> {
-    shores(w, cells).map(|v| v.into_iter().map(|(land, _)| land).collect())
+    shore_values(w, cells, |f, stands| 1.0 - f.wet(stands))
 }
 
 /// Of each of `cells`: the share of its area that is land (1 − `curve::Fill::wet`), and the level of each of its parts
 /// over its mean surface, m (`curve::Fill::levels`: the lowest floor of a part that holds none), by which `shore::Shore`
 /// finds its ground under the liquid by height. By Flow's state of the ground; None before Flow first built the state.
 pub fn shores(w: &World, cells: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
+    shore_values(w, cells, |f, stands| (1.0 - f.wet(stands), f.levels(stands)))
+}
+
+/// The shore values of each cell, found from its standing liquid.
+fn shore_values<T>(w: &World, cells: &[usize], value: impl Fn(Fill<'_>, f64) -> T) -> Option<Vec<T>> {
     if !stated(w) {
         return None;
     }
     let x = wet(w, &scratch_of(w), cells);
     let one = |c: usize| {
         let stands = (x.vol[c] - x.vol[c].min(x.pores[c])).max(0.0);
-        with_fill(w, &w.scratch, cells[c], |f| (1.0 - f.wet(stands), f.levels(stands)))
+        with_fill(w, &w.scratch, cells[c], |f| value(f, stands))
     };
     Some((0..cells.len()).map(one).collect())
 }

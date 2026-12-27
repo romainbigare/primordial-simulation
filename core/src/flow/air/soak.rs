@@ -161,10 +161,10 @@ pub(super) fn land(
 ) -> Vec<Option<f64>> {
     let na = wet.nodes.len();
     let work = crate::par::shareable((0..rain.len()).filter(|&i| rain[i] > 0.0).map(|i| wet.nodes[i % na].cell.len() * MET_WORK));
-    let fell = crate::par::map_n(rain.len(), work, |i| {
+    let fell = crate::par::map_n_init(rain.len(), work, Vec::new, |excess, i| {
         (rain[i] > 0.0).then(|| {
             let mut shares = vec![0.0; wet.nodes[i % na].cell.len()];
-            (rain_air(wet, (i / na, i % na, ratio[i] / rain[i]), touched, &mut shares), shares)
+            (rain_air(wet, (i / na, i % na, ratio[i] / rain[i]), touched, &mut shares, excess), shares)
         })
     });
     let mut met = vec![None; rain.len()];

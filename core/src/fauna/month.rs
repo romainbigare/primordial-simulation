@@ -29,9 +29,10 @@ use crate::{mols::Mols, units::DAY};
 pub fn step(w: &World, d: &mut Chunk) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
+    let mut scratch = hop::WalkScratch::default();
     for i in d.cells() {
         if d.at(i).fauna.any() {
-            cell(w, d, (&p, &gut), i);
+            cell(w, d, (&p, &gut), i, &mut scratch);
         }
     }
 }
@@ -40,7 +41,7 @@ pub fn step(w: &World, d: &mut Chunk) {
 /// walks they pay for (`hop::walks`, with the walks to liquid in `Liquids::way`), one bite of each layer for all, their
 /// vapour, then each slot's groups' digestion and deaths (`settle`), its growth and births (`grow`), the members it
 /// sends away (`send`), and the books.
-fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
+fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &mut hop::WalkScratch) {
     let (chem, dt, t) = (&w.chem, w.cfg.calendar().month as f64, contract::place(w, i).t);
     let (area, lv, days) = (contract::land(w, i), chem.subs[p.liquid].lv, dt / DAY);
     let mm = mm(chem, p);
@@ -57,17 +58,17 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize) {
     let reach = take::reachable(w, i, gut, &layers, &bodies);
     let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
-    let (mut plan, at_full) = liquids(w, p, (i, &bodies), (&layers, &reach, &most), &found);
-    let (holding, hops) = hops_of(w, (i, d.at(i)), &bodies, &mm);
+    let eaters = take::eaters(&bodies, (&reach.share, &reach.kill), &most);
+    let forage = reach.forage();
+    let mut table = take::Table::new(eaters, &forage, area);
+    let at_full = table.solve(days, &[1.0; GROUPS]);
+    let mut plan = liquids(w, p, (i, &bodies), &layers, &found, &at_full);
+    let (holding, hops) = hops_of(w, (i, d.at(i)), &bodies, &mm, scratch);
     // Their hops about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
     let mut hopped: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS][g / FS].walked);
     (0..GROUPS).for_each(|g| plan.way[g] += hopped[g] * bodies[g].per_m);
     // Where no slot's work is cut the take is the one `liquids` found at full work (the same bodies, layers and days).
-    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] {
-        at_full
-    } else {
-        take::scheme(&take::eaters(&bodies, (&reach.share, &reach.kill), (&plan.work, &most)), &reach.forage(), area, days)
-    };
+    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] { at_full } else { table.solve(days, &plan.work) };
     let afoot: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     show::days(w, p, d, i, &bodies, (&plan.work, &plan.drink, &plan.drunk), &eating);
     let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
@@ -178,7 +179,13 @@ fn lodge_newborns(
 
 /// The walks of the slots of cell `i` (its life `cell`): the share of each slot's adults that hold a range (`range`; the
 /// rest, floaters, bear none and walk away first), and per slot the walks of its adults and of its young (`hop::walks`).
-fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[f64; NF]) -> ([f64; FS], [[Hops; 2]; FS]) {
+fn hops_of(
+    w: &World,
+    (i, cell): (usize, &Cell),
+    bodies: &[Body; GROUPS],
+    mm: &[f64; NF],
+    scratch: &mut hop::WalkScratch,
+) -> ([f64; FS], [[Hops; 2]; FS]) {
     let (f, area) = (&cell.fauna, contract::land(w, i));
     let holding: [f64; FS] =
         std::array::from_fn(|x| if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) });
@@ -188,9 +195,12 @@ fn hops_of(w: &World, (i, cell): (usize, &Cell), bodies: &[Body; GROUPS], mm: &[
             return [Hops::default(), Hops::default()];
         }
         let at = ((&f.genes[x], f.root[x]), (body, f.living(mm, x) / area, satiety::fullness(&w.cfg.phys, f, mm, x)));
-        let ranged = hop::walks(w, i, at.0, at.1, false);
-        let adults =
-            if holding[x] < 1.0 { ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true), 1.0 - holding[x]) } else { ranged.clone() };
+        let ranged = hop::walks(w, i, at.0, at.1, false, scratch);
+        let adults = if holding[x] < 1.0 {
+            ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true, scratch), 1.0 - holding[x])
+        } else {
+            ranged.clone()
+        };
         [adults, ranged]
     });
     (holding, hops)
@@ -216,17 +226,12 @@ fn liquids(
     w: &World,
     p: &Parts,
     (i, bodies): (usize, &[Body; GROUPS]),
-    (layers, reach, most): (&[take::Found], &take::Reach, &[f64; GROUPS]),
+    layers: &[take::Found],
     found: &contract::Liquid,
-) -> (Liquids, take::Solved) {
+    at_full: &take::Solved,
+) -> Liquids {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let at_full = take::scheme(
-        &take::eaters(bodies, (&reach.share, &reach.kill), (&[1.0; GROUPS], most)),
-        &reach.forage(),
-        contract::land(w, i),
-        days,
-    );
     let (full, searching) = (&at_full.0, &at_full.1);
     let matter = chem.subs[p.sub[MATTER]].molar_mass;
     let wet: Vec<f64> =
@@ -244,7 +249,7 @@ fn liquids(
         drunk[x] = given[x].min((thirsts[x].asks() - thirsts[x].eaten).max(0.0));
     }
     let (work, lack) = thirst::work(bodies, &thirsts, &afoot, &given, (dt, lv));
-    (Liquids { work, lack, way: work_of_way, drink, drunk }, at_full)
+    Liquids { work, lack, way: work_of_way, drink, drunk }
 }
 
 /// Group `g` of `f`, its members `b`, digests `took` (mol of each substance) for the energy it burns, `burnt` W a member

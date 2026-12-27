@@ -9,7 +9,7 @@ use super::draw::Draw;
 use super::edge::Edges;
 use super::geometry::Built;
 use super::ground::{given, Ground};
-use super::implicit::{wind, Implicit};
+use super::implicit::{wind, Implicit, WindStart};
 use super::rain::Wet;
 use super::rise::through;
 use super::soak::{land, Soaks};
@@ -107,9 +107,10 @@ pub(super) fn run(
     // start; with weather, each day lifts the nodes' air, drawing their lower halves toward the lift and
     // their upper halves away (`Draw`), and moves where the edges' air comes from. The ground reads the
     // resulting signed lower flow; each implicit part is found from the air of the step's start.
+    let wind_start = WindStart::new(s, &x);
     let winds = match Weather::of(w, s, ends, days as usize, draws) {
-        None => Winds::Plain(Implicit::of(s, (&push, border, lines), (&out.moved.a, &out.moved.b), &x, dd)),
-        Some(wx) => Winds::Drawn(Box::new((Draw::of(&w.cfg, air, (links, border, block), ends), wx)), x.clone()),
+        None => Winds::Plain(Implicit::of(s, (&push, border, lines), (&out.moved.a, &out.moved.b), &wind_start, dd)),
+        Some(wx) => Winds::Drawn(Box::new((Draw::of(&w.cfg, air, (links, border, block), ends), wx))),
     };
     let mut ground_slopes = None;
     let rains: Vec<bool> = act.iter().map(|ac| ac.cond).collect();
@@ -118,19 +119,19 @@ pub(super) fn run(
     for d in 0..days as usize {
         if s.air_observation.is_some() {
             out.observed_weather.push(match &winds {
-                Winds::Drawn(drawn, _) => drawn.1.wind(d),
+                Winds::Drawn(drawn) => drawn.1.wind(d),
                 Winds::Plain(_) => [0.0; 2],
             });
         }
         if s.chained && !w.map.wrap {
             out.gusts.push(match &winds {
-                Winds::Drawn(drawn, _) => air.centre().iter().map(|&at| drawn.1.surface(at, d)).collect(),
+                Winds::Drawn(drawn) => air.centre().iter().map(|&at| drawn.1.surface(at, d)).collect(),
                 Winds::Plain(_) => vec![[0.0; 2]; na],
             });
         }
         let drawn_push = match &winds {
             Winds::Plain(_) => None,
-            Winds::Drawn(drawn, _) => Some(push.drawn(ends, links, border, &drawn.0.flows(&drawn.1.lift(w, d)), &w.cfg)),
+            Winds::Drawn(drawn) => Some(push.drawn(ends, links, border, &drawn.0.flows(&drawn.1.lift(w, d)), &w.cfg)),
         };
         let today = drawn_push.as_ref().unwrap_or(&push);
         let drawn_wind = drawn_push.as_ref().map(|today| through(w, ends, links, border, blocks, today));
@@ -151,8 +152,8 @@ pub(super) fn run(
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
         match &winds {
             Winds::Plain(imp) => wind(w, s, (today, border, lines, imp), (&mut x, &mut e), dd, &mut out.moved),
-            Winds::Drawn(drawn, start) => {
-                let imp = Implicit::of(s, (today, border, lines), (&out.moved.a, &out.moved.b), start, dd);
+            Winds::Drawn(drawn) => {
+                let imp = Implicit::of(s, (today, border, lines), (&out.moved.a, &out.moved.b), &wind_start, dd);
                 wind(w, s, (today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
                 out.edges.weather(w, s, (ends, cell), |xy| drawn.1.shift(xy, d));
             }
@@ -163,11 +164,10 @@ pub(super) fn run(
 }
 
 /// The wind of a step's days over the links between blocks (`run`): with no weather, its implicit part for every day
-/// (`Implicit`); with weather, what draws the day's flows (`Draw`), the step's weather, and the air of the step's start
-/// (`[gi * na + j]`, mol) that each day's implicit part is found from.
-enum Winds {
-    Plain(Implicit),
-    Drawn(Box<(Draw, Weather)>, Vec<f64>),
+/// (`Implicit`); with weather, what draws the day's flows (`Draw`) and the step's weather.
+enum Winds<'a> {
+    Plain(Implicit<'a>),
+    Drawn(Box<(Draw, Weather)>),
 }
 
 /// The temperature of each air node with gases `x` (`[gi * na + j]`) and heat `e`, K, into `t`.

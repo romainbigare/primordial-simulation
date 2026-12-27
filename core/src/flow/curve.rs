@@ -216,8 +216,18 @@ impl Fill<'_> {
         match &self.c.parts[..] {
             _ if v <= 0.0 => self.c.low,
             [p] => p.level(v),
-            _ => self.sum(v, |p, x| p.volume(x) * x) / self.sum(v, Part::volume),
+            _ => self.mean_level(&self.levels(v)),
         }
+    }
+    /// The mean of the parts' levels weighted by their actual volumes after rounding.
+    fn mean_level(&self, levels: &[f64]) -> f64 {
+        let (mut weighted, mut volume) = (-0.0, -0.0);
+        for (part, &x) in self.c.parts.iter().zip(levels) {
+            let v = part.volume(x);
+            weighted += v * x;
+            volume += v;
+        }
+        weighted / volume
     }
     /// The share of the cell's area under the liquid where `v` m³ stand (the ground they cover), 0..1: none for none.
     /// What is not under it is summed, so ground all under it is all of it (no share left by rounding).
@@ -231,13 +241,23 @@ impl Fill<'_> {
     pub(super) fn deep(&self, v: f64, h: f64) -> f64 {
         self.sum(v, |p, x| p.volume(x - h))
     }
-    /// The first moment of what stands about the cell's mean surface where `v` m³ stand, m⁴: Σ area × (level - floor)
-    /// × (level + floor) / 2 over the floors under each part's level, so its centroid lies `moment / v` over the surface.
-    pub(super) fn moment(&self, v: f64) -> f64 {
+    /// The mean level and first moment at `v`, sharing the parts' level searches.
+    pub(super) fn level_moment(&self, v: f64) -> (f64, f64) {
         if v <= 0.0 {
-            return 0.0;
+            return (self.c.low, 0.0);
         }
-        self.sum(v, Part::moment)
+        match &self.c.parts[..] {
+            [p] => {
+                let x = p.level(v);
+                (x, p.moment(x))
+            }
+            parts => {
+                let levels = self.levels(v);
+                let level = self.mean_level(&levels);
+                let moment = parts.iter().zip(levels).map(|(p, x)| p.moment(x)).sum();
+                (level, moment)
+            }
+        }
     }
     /// The length of the edge of the ground under the liquid where `v` m³ stand, m: a sample's side for each two samples
     /// beside each other of which one lies under its part's level.
@@ -364,6 +384,36 @@ pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples, cells: std::ops:
         let moved = |k: usize| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k];
         if all || w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(moved) {
             s.curves[i] = of(w, i);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_level_and_moment_match_separate_searches() {
+        let parts = vec![Part::new(0, vec![(-2.0, 3.0), (1.0, 2.0)]), Part::new(1, vec![(-1.0, 4.0), (2.0, 1.0)])];
+        let curve = Curve { parts, area: 10.0, apart: 0.0, low: -2.0, sides: Sides::default(), side: 1.0 };
+        for held in [&[][..], &[2.0, 3.0][..]] {
+            let fill = Fill { c: &curve, held };
+            for v in [0.0, 0.1, 5.0, 100.0] {
+                let (level, moment) = fill.level_moment(v);
+                let separate_level = if v <= 0.0 { curve.low } else { fill.sum(v, |p, x| p.volume(x) * x) / fill.sum(v, Part::volume) };
+                assert_eq!(level.to_bits(), separate_level.to_bits());
+                assert_eq!(level.to_bits(), fill.level(v).to_bits());
+                let separate = if v <= 0.0 { 0.0 } else { fill.sum(v, Part::moment) };
+                assert_eq!(moment.to_bits(), separate.to_bits());
+            }
+        }
+        let curve = Curve { parts: vec![curve.parts[0].clone()], ..curve };
+        let fill = Fill { c: &curve, held: &[] };
+        for v in [0.0, 0.1, 5.0, 100.0] {
+            let (level, moment) = fill.level_moment(v);
+            assert_eq!(level.to_bits(), fill.level(v).to_bits());
+            let separate = if v <= 0.0 { 0.0 } else { fill.sum(v, Part::moment) };
+            assert_eq!(moment.to_bits(), separate.to_bits());
         }
     }
 }

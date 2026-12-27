@@ -59,7 +59,7 @@ pub(super) struct Passed {
 
 /// What the ways down read, for every block alike: the world, its samples and its carriage, what ran through each sample (mol and
 /// kg), the work and what each cell picked up (rows of the solids then the heat), of each solid its molar volume, m³/mol,
-/// and its molar mass, kg/mol, and the forks (from, via, by their key samples' places, and the share that takes `via`).
+/// and its molar mass, kg/mol, and the index of each key sample's fork in the world's forks (or `NONE`).
 pub(super) struct Way<'a> {
     pub(super) w: &'a World,
     pub(super) samples: &'a Samples,
@@ -69,7 +69,7 @@ pub(super) struct Way<'a> {
     pub(super) picked: &'a [f64],
     pub(super) sol_v: Vec<f64>,
     pub(super) mm: Vec<f64>,
-    pub(super) forks: Vec<(usize, usize, f64)>,
+    pub(super) forks: Vec<u32>,
 }
 
 /// The sum of `row`'s mol, each by its number of `by`.
@@ -157,7 +157,7 @@ impl Way<'_> {
         let (c, at) = (self.c, |key: usize| self.c.trees.at[key] as usize - start);
         let next = at(c.next[q] as usize);
         let arrives = |l: usize, o: f64| o * f64::from(c.skip[q][l]);
-        let Ok(f) = self.forks.binary_search_by_key(&q, |f| f.0) else {
+        let Some(fork) = super::forks::at(self.w, &self.forks, q) else {
             pools.add(next, row);
             for (l, &o) in out.iter().enumerate() {
                 (pools.came[next][l], pools.dropped[next][l]) =
@@ -165,7 +165,7 @@ impl Way<'_> {
             }
             return;
         };
-        let (_, via, share) = self.forks[f];
+        let (via, share) = (c.place[fork.via as usize] as usize, fork.share as f64);
         debug_assert!(via > q && c.cell[via] == c.cell[q] && c.link[q] == NONE);
         let alternate: Vec<f64> = row.iter().map(|&m| m * share).collect();
         row.iter_mut().zip(&alternate).for_each(|(m, part)| *m -= part);

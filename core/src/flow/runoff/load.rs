@@ -26,7 +26,7 @@ use crate::{space::network::NONE, store::Move, World};
 /// body, with the load that came in there, kg/s; the volumes of the month (`Volumes`); of each cell the volume of
 /// each class that settled on it, m³ (`mix`); and what the month laid on the samples' relief (taken where under none),
 /// m (`Relief`): what settles at a key sample lies on it; what reaches a body piles on its entry sample, until the next
-/// build lays it out (`flow::build`).
+/// build lays it out (`flow::build`); and each cell's greatest liquid flow, mol.
 pub(super) struct Carried {
     pub(super) broke: Vec<Move>,
     pub(super) loads: Vec<[f32; 2]>,
@@ -34,6 +34,7 @@ pub(super) struct Carried {
     pub(super) volumes: Volumes,
     pub(super) settled: Vec<[f64; CLASS_COUNT]>,
     pub(super) relief: Vec<(u32, f64)>,
+    pub(super) most: Vec<f64>,
 }
 
 /// The volumes of the load in a month, m³: picked up, carried into the open low ground, carried into the other bodies,
@@ -75,11 +76,12 @@ impl Links {
 pub(super) fn carry(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f64; 2]], &[usize]), x: &mut Crossings, dt: f64) -> Carried {
     let c = b.carriage(w);
     let (n, width, samples) = (w.mesh.cells().n(), sol.len() + 1, w.terrain_samples());
-    let mut forks: Vec<_> =
-        w.forks.iter().map(|f| (c.place[f.from as usize] as usize, c.place[f.via as usize] as usize, f.share as f64)).collect();
-    forks.sort_unstable_by_key(|f| f.0);
+    let mut forks = if w.forks.is_empty() { Vec::new() } else { vec![NONE; c.keys.len()] };
+    for (index, fork) in w.forks.iter().enumerate() {
+        forks[c.place[fork.from as usize] as usize] = index as u32;
+    }
     let mut picked = std::mem::take(&mut s.spare.picked);
-    let (work, broke, taken) = pick_up(w, s, b, (flux, sol), &mut picked, c);
+    let (work, broke, taken) = pick_up(w, s, b, (flux, sol), &mut picked, (c, &forks));
     let mut relief: Vec<(u32, f64)> = taken.into_iter().map(|(k, m)| (k, -m)).collect();
     let (sol_v, mm) = (sol.iter().map(|&k| s.sp[k].v[0]).collect(), sol.iter().map(|&k| s.sp[k].mm).collect());
     let way = Way { w, samples: &samples, c, flux, work: &work, picked: &picked, sol_v, mm, forks };
@@ -112,7 +114,7 @@ pub(super) fn carry(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f64
     let area = w.mesh.cells().area();
     loads.iter_mut().zip(&settled).zip(area).for_each(|((l, v), a)| l[1] = (v.iter().sum::<f64>() / a) as f32);
     s.spare.picked = picked;
-    Carried { broke, loads, plumes, volumes, settled, relief }
+    Carried { broke, loads, plumes, volumes, settled, relief, most: work.most }
 }
 
 /// The load down every block of trees, on the pool: what each key sample did, and the row of each that crosses to

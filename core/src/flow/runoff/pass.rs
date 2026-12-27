@@ -107,7 +107,7 @@ fn follow_load(
     mut off: OffLand,
     dt: f64,
 ) {
-    carry_load(w, s, b, (flux, liq, tmin), dt);
+    let most = carry_load(w, s, b, (flux, liq, tmin), dt);
     for (l, row) in x.rows.chunks_exact(x.width).enumerate() {
         off.moved((x.a[l] as usize, x.b[l] as usize), row[..x.width - 1].iter().sum());
     }
@@ -115,13 +115,14 @@ fn follow_load(
     for (l, row) in edge.rows.chunks_exact(edge.width).enumerate() {
         off.left(edge.b[l] as usize, -row[..edge.width - 1].iter().sum::<f64>());
     }
-    follow_flux(w, b, (flux, &off.mol), dt);
+    follow_flux(w, (flux, &off.mol, &most), dt);
 }
 
 /// The load the liquid that ran through each sample (`flux`) carries in a month of `dt` s (`load::carry`), of the solids
 /// of the loose ground at the liquids `liq`'s lowest temperature `tmin`: booked through the store, mixed into the
-/// texture where it settles, laid on the relief or taken from it, and the bed it wore broken.
-pub(super) fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[[f64; 2]], &[usize], f64), dt: f64) {
+/// texture where it settles, laid on the relief or taken from it, and the bed it wore broken. Returns each cell's
+/// greatest liquid flow, mol.
+pub(super) fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq, tmin): (&[[f64; 2]], &[usize], f64), dt: f64) -> Vec<f64> {
     let sol = s.solids(tmin, liq);
     let mut load = Crossings { a: Vec::new(), b: Vec::new(), rows: Vec::new(), width: sol.len() + 1, class: [Class::Ground; 2] };
     let carried = load::carry(w, s, b, (flux, &sol), &mut load, dt);
@@ -138,6 +139,7 @@ pub(super) fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq,
         }
     }
     apply(w, s, &[], &carried.broke);
+    carried.most
 }
 
 /// A cell's sheet thinner than this on its mean, m, is gone.

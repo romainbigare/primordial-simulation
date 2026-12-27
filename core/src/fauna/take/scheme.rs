@@ -11,7 +11,8 @@ pub const SUBSTEPS: usize = 6;
 /// it searches for prey, m²/s (`Body::hunt`), how far it sees prey in the open, m (`Body::sight`), its working time, s a day, its chewing power, W, the walls its gut splits a
 /// s per member, mol (`Body::gut`), the most energy a member digests a day, J (`satiety::most`), and the share of each
 /// layer's reachable stock it reaches, and the time a kg of each layer costs it to chase and subdue besides breaking it, s (`kill_time`; none for cover).
-pub struct Eater {
+#[derive(Clone, Copy)]
+pub struct Eater<R = Vec<f64>> {
     pub n: f64,
     pub search: f64,
     pub hunt: f64,
@@ -20,8 +21,28 @@ pub struct Eater {
     pub chew: f64,
     pub gut: f64,
     pub most: f64,
-    pub reach: Vec<f64>,
-    pub kill: Vec<f64>,
+    pub reach: R,
+    pub kill: R,
+}
+
+/// A borrowed view of an eater, retaining its original group index.
+pub(in crate::fauna) type EaterRef<'a> = Eater<&'a [f64]>;
+
+impl Eater {
+    fn as_ref(&self) -> EaterRef<'_> {
+        EaterRef {
+            n: self.n,
+            search: self.search,
+            hunt: self.hunt,
+            sight: self.sight,
+            busy: self.busy,
+            chew: self.chew,
+            gut: self.gut,
+            most: self.most,
+            reach: &self.reach,
+            kill: &self.kill,
+        }
+    }
 }
 
 /// The layers of a cell as the scheme takes them: the stock within reach, kg, the energy to break a kg, J, the energy a kg
@@ -66,54 +87,67 @@ pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
 /// the first), a resting member in its shelter being hard to find as the risk of a prey grows with its activity (Lima
 /// and Dill 1990; Werner and Anholt 1993), the hunters and the prey working in the same part of the day.
 pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved {
-    let (nl, step) = (layers.stock.len(), days / SUBSTEPS as f64);
-    let mut table = Table::new(eaters, layers, area);
-    let mut s = layers.stock.to_vec();
-    let (mut taken, mut searching, mut eating) = (vec![vec![0.0; nl]; eaters.len()], vec![0.0; eaters.len()], vec![0.0; eaters.len()]);
-    let (mut start, mut r, mut middle) = (Vec::new(), Vec::new(), vec![0.0; nl]);
-    // An eater with no seat keeps all its members out: a prey layer of its members is found as they are.
-    let mut out = vec![1.0; eaters.len()];
-    if layers.prey.iter().any(Option::is_some) {
-        table.rates(&s, &out, &mut r);
-        table.seats.iter().zip(&r).for_each(|(seat, x)| out[seat.eater] = x.out);
-    }
-    for _ in 0..SUBSTEPS {
-        table.rates(&s, &out, &mut start);
-        for l in 0..nl {
-            middle[l] = s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0);
+    let views: Vec<_> = eaters.iter().map(Eater::as_ref).collect();
+    let mut table = Table::new(views, layers, area);
+    table.solve(days, &vec![1.0; eaters.len()])
+}
+
+impl Table<'_, '_> {
+    pub(in crate::fauna) fn solve(&mut self, days: f64, work: &[f64]) -> Solved {
+        for seat in &self.seats {
+            self.eaters[seat.eater].n = seat.members * work[seat.eater];
         }
-        table.rates(&middle, &out, &mut r);
-        for (seat, x) in table.seats.iter().zip(&r) {
-            let e = seat.eater;
-            out[e] = x.out;
-            searching[e] += x.searching / SUBSTEPS as f64;
-            eating[e] += x.out * eaters[e].busy / SUBSTEPS as f64;
+        let layers = self.layers;
+        let (nl, step) = (layers.stock.len(), days / SUBSTEPS as f64);
+        let mut s = layers.stock.to_vec();
+        let (mut taken, mut searching, mut eating) =
+            (vec![vec![0.0; nl]; self.eaters.len()], vec![0.0; self.eaters.len()], vec![0.0; self.eaters.len()]);
+        let (mut start, mut r, mut middle) = (Vec::new(), Vec::new(), vec![0.0; nl]);
+        // An eater with no seat keeps all its members out: a prey layer of its members is found as they are.
+        let mut out = vec![1.0; self.eaters.len()];
+        if layers.prey.iter().any(Option::is_some) {
+            self.rates(&s, &out, &mut r);
+            self.seats.iter().zip(&r).for_each(|(seat, x)| out[seat.eater] = x.out);
         }
-        share_step((&table.seats, &r), step, &mut s, &mut taken);
+        for _ in 0..SUBSTEPS {
+            self.rates(&s, &out, &mut start);
+            for l in 0..nl {
+                middle[l] = s[l] * (1.0 - fall(&start, l) * step / 2.0).max(0.0);
+            }
+            self.rates(&middle, &out, &mut r);
+            for (seat, x) in self.seats.iter().zip(&r) {
+                let e = seat.eater;
+                out[e] = x.out;
+                searching[e] += x.searching / SUBSTEPS as f64;
+                eating[e] += x.out * self.eaters[e].busy / SUBSTEPS as f64;
+            }
+            share_step((&self.seats, &r), step, &mut s, &mut taken);
+        }
+        (taken, searching, eating)
     }
-    (taken, searching, eating)
 }
 
 /// An eater at work in the month: its place among the eaters and what it keeps for the month (`Menu`).
 struct Seat {
     eater: usize,
     menu: Menu,
+    members: f64,
 }
 
 /// The eaters at work in the month, on their ground. An eater with no working time (the body of an empty group) has no
 /// seat: it takes and searches nothing.
-struct Table<'a> {
-    eaters: &'a [Eater],
-    layers: &'a Forage<'a>,
+pub(in crate::fauna) struct Table<'a, 'b> {
+    eaters: Vec<EaterRef<'b>>,
+    layers: &'a Forage<'b>,
     area: f64,
     seats: Vec<Seat>,
     rooms: Rooms,
 }
 
-impl<'a> Table<'a> {
-    fn new(eaters: &'a [Eater], layers: &'a Forage<'a>, area: f64) -> Table<'a> {
+impl<'a, 'b> Table<'a, 'b> {
+    pub(in crate::fauna) fn new(eaters: Vec<EaterRef<'b>>, layers: &'a Forage<'b>, area: f64) -> Table<'a, 'b> {
         let at_work = eaters.iter().enumerate().filter(|(_, x)| x.busy > 0.0);
-        let seats = at_work.map(|(eater, x)| Seat { eater, menu: Menu::new(x, layers) }).collect();
+        let seats = at_work.map(|(eater, x)| Seat { eater, menu: Menu::new(x, layers), members: x.n }).collect();
         Table { eaters, layers, area, seats, rooms: Rooms::default() }
     }
 
@@ -155,5 +189,59 @@ fn share_step((seats, r): (&[Seat], &[Rate]), step: f64, s: &mut [f64], taken: &
         }
         taken[seats[last].eater][l] += left.max(0.0);
         s[l] -= got;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reused_menu_matches_fresh_solve_with_prey_and_reduced_work() {
+        let eaters = [
+            Eater {
+                n: 8.0,
+                search: 0.3,
+                hunt: 0.0,
+                sight: 1.0,
+                busy: 20.0,
+                chew: 2.0,
+                gut: 0.1,
+                most: 1e6,
+                reach: vec![1.0, 0.0],
+                kill: vec![0.0, 0.0],
+            },
+            Eater {
+                n: 2.0,
+                search: 0.0,
+                hunt: 0.4,
+                sight: 2.0,
+                busy: 20.0,
+                chew: 2.0,
+                gut: 0.1,
+                most: 1e6,
+                reach: vec![0.0, 1.0],
+                kill: vec![0.0, 1.0],
+            },
+        ];
+        let forage = Forage {
+            prey: &[None, Some(0)],
+            screen: &[0.0, 0.2],
+            stock: &[10.0, 5.0],
+            breaking: &[2.0, 2.0],
+            energy: &[20.0, 20.0],
+            walls: &[1.0, 0.0],
+            per_wall: 2.0,
+            chewed: 1.0,
+            opened: 1.0,
+        };
+        let views: Vec<_> = eaters.iter().map(Eater::as_ref).collect();
+        let mut table = Table::new(views, &forage, 100.0);
+        table.solve(30.0, &[1.0, 1.0]);
+        let reused = table.solve(30.0, &[0.3, 0.6]);
+        let mut reduced = eaters;
+        reduced[0].n *= 0.3;
+        reduced[1].n *= 0.6;
+        assert_eq!(reused, scheme(&reduced, &forage, 100.0, 30.0));
     }
 }

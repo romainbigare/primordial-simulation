@@ -15,6 +15,8 @@ use crate::World;
 
 mod diet;
 mod scheme;
+use scheme::EaterRef;
+pub(super) use scheme::Table;
 pub use scheme::{scheme, Eater, Forage, Solved, SUBSTEPS};
 
 /// The members of one group of takers as prey: the group (`GROUPS`), the living mass of a member, kg, the starting kind of
@@ -205,8 +207,9 @@ impl Reach {
 pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
     let snow = contract::place(w, i).snow;
     let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(gut, snow)).collect();
-    let reach: Vec<Vec<f64>> = bodies.iter().map(|b| fodder.iter().map(|f| f.reached(w, b)).collect()).collect();
-    let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().map(|r| r[l]).fold(0.0, f64::max)).collect();
+    let reach: Vec<Vec<f64>> =
+        bodies.iter().map(|b| if b.n > 0.0 { fodder.iter().map(|f| f.reached(w, b)).collect() } else { Vec::new() }).collect();
+    let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
     let breaking = layers.iter().map(|f| f.shown.breaking / f.shown.kg).collect();
     let energy = fodder.iter().map(|f| f.energy).collect();
@@ -218,6 +221,9 @@ pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies
         bodies
             .iter()
             .map(|b| {
+                if b.busy <= 0.0 {
+                    return Vec::new();
+                }
                 layers
                     .iter()
                     .map(|f| {
@@ -233,16 +239,15 @@ pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies
     Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
 }
 
-/// The slots of `bodies` as eaters of the scheme, each of its members at work the share `work` of its working time (a
-/// slot cut to the share f works as f of its members would) and digesting at most `most` J a day.
-pub(super) fn eaters(
+/// The slots of `bodies` as eaters of the scheme, digesting at most `most` J a day.
+pub(super) fn eaters<'a>(
     bodies: &[Body; GROUPS],
-    (share, kill): (&[Vec<f64>], &[Vec<f64>]),
-    (work, most): (&[f64; GROUPS], &[f64; GROUPS]),
-) -> Vec<Eater> {
+    (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]),
+    most: &[f64; GROUPS],
+) -> Vec<EaterRef<'a>> {
     (0..GROUPS)
-        .map(|x| Eater {
-            n: bodies[x].n * work[x],
+        .map(|x| EaterRef {
+            n: bodies[x].n,
             search: bodies[x].search,
             hunt: bodies[x].hunt,
             sight: bodies[x].sight,
@@ -250,8 +255,8 @@ pub(super) fn eaters(
             chew: bodies[x].chew,
             gut: bodies[x].gut,
             most: most[x],
-            reach: share[x].clone(),
-            kill: kill[x].clone(),
+            reach: &share[x],
+            kill: &kill[x],
         })
         .collect()
 }

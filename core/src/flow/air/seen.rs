@@ -55,19 +55,12 @@ impl Seen {
         (rains, parts): (&[bool], &[f64]),
         (kept, drift): (Vec<f64>, Vec<f64>),
     ) -> Seen {
-        let mut steps = Vec::with_capacity(ratio.len() * parts.len());
-        for (by, &rain) in ratio.chunks(share.len().max(1)).zip(rains) {
-            if !rain {
-                steps.resize(steps.len() + by.len() * parts.len(), [0.0; 3]);
-                continue;
-            }
-            let mut order: Vec<(f64, f64)> =
-                by.iter().zip(&share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))).collect();
-            order.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
-            let mut sum = [0.0; 2];
-            for (r, a) in order {
-                sum = [sum[0] + a, sum[1] + a * r];
-                steps.push([r, sum[0], sum[1]]);
+        let mut steps = vec![[0.0; 3]; ratio.len() * parts.len()];
+        let mut order = Vec::new();
+        let len = share.len();
+        for (y, (by, &rain)) in ratio.chunks(len.max(1)).zip(rains).enumerate() {
+            if rain {
+                thresholds(by, &share, parts, &mut order, &mut steps[y * len * parts.len()..(y + 1) * len * parts.len()]);
             }
         }
         Seen { cell, share, ratio, parts: parts.to_vec(), steps, kept, drift }
@@ -75,24 +68,19 @@ impl Seen {
     /// Reuse the day's thresholds and sorting buffer, leaving the places and their geometry unchanged.
     pub(super) fn adjust(&mut self, base: &Seen, rains: &[bool], order: &mut Vec<(f64, f64)>, factor: impl Fn(usize, usize) -> f64) {
         let len = self.share.len();
-        for (i, (out, &r)) in self.ratio.iter_mut().zip(&base.ratio).enumerate() {
-            *out = r * factor(i / len, i % len);
-        }
-        self.steps.clear();
-        for (by, &rain) in self.ratio.chunks(len.max(1)).zip(rains) {
-            if !rain {
-                self.steps.resize(self.steps.len() + by.len() * self.parts.len(), [0.0; 3]);
+        for (y, &rain) in rains.iter().enumerate() {
+            let start = y * len;
+            let mut changed = false;
+            for e in 0..len {
+                let next = base.ratio[start + e] * factor(y, e);
+                changed |= self.ratio[start + e].to_bits() != next.to_bits();
+                self.ratio[start + e] = next;
+            }
+            if !rain || !changed {
                 continue;
             }
-            order.clear();
-            let parts = &self.parts;
-            order.extend(by.iter().zip(&self.share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))));
-            order.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
-            let mut sum = [0.0; 2];
-            for &(r, a) in order.iter() {
-                sum = [sum[0] + a, sum[1] + a * r];
-                self.steps.push([r, sum[0], sum[1]]);
-            }
+            let by = &self.ratio[start..start + len];
+            thresholds(by, &self.share, &self.parts, order, &mut self.steps[y * len * self.parts.len()..(y + 1) * len * self.parts.len()]);
         }
     }
     /// The places that contribute to the saturation thresholds, in their order.
@@ -117,19 +105,33 @@ impl Seen {
     /// holds over the part's ratio) lands there by the share `kept` of it, and the rest drifts with the wind before it
     /// falls, over its entries by their share of the drift (`drift`, Smith and Barstad 2004): `each(entry, share)` for
     /// each entry that gets any, in order. Whether any condenses.
-    pub(super) fn landing(&self, y: usize, r: f64, mut each: impl FnMut(usize, f64)) -> bool {
+    pub(super) fn landing(&self, y: usize, r: f64, excess: &mut Vec<f64>, mut each: impl FnMut(usize, f64)) -> bool {
         let len = self.share.len();
         let over = |e: usize| {
             self.share[e] * self.parts.iter().map(|&u| (r - self.ratio[y * len + e] * u).max(0.0)).sum::<f64>() / self.parts.len() as f64
         };
-        let all: f64 = (0..len).map(over).sum();
+        excess.clear();
+        excess.extend((0..len).map(over));
+        let all: f64 = excess.iter().copied().sum();
         if all <= 0.0 {
             return false;
         }
-        let drift = (0..len).map(|e| (1.0 - self.kept[e]) * over(e)).sum::<f64>() / all;
-        let kept = |e: usize| if e < len { self.kept[e] * over(e) / all } else { 0.0 };
+        let drift = (0..len).map(|e| (1.0 - self.kept[e]) * excess[e]).sum::<f64>() / all;
+        let kept = |e: usize| if e < len { self.kept[e] * excess[e] / all } else { 0.0 };
         (0..self.cell.len()).map(|e| (e, kept(e) + drift * self.drift[e])).filter(|p| p.1 > 0.0).for_each(|(e, f)| each(e, f));
         true
+    }
+}
+
+/// Sort one gas's thresholds and accumulate their shares in that order.
+fn thresholds(by: &[f64], share: &[f64], parts: &[f64], order: &mut Vec<(f64, f64)>, steps: &mut [[f64; 3]]) {
+    order.clear();
+    order.extend(by.iter().zip(share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))));
+    order.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
+    let mut sum = [0.0; 2];
+    for (step, &(r, a)) in steps.iter_mut().zip(order.iter()) {
+        sum = [sum[0] + a, sum[1] + a * r];
+        *step = [r, sum[0], sum[1]];
     }
 }
 
@@ -148,16 +150,30 @@ mod tests {
         let drift = vec![0.2, 0.3, 0.5];
         let base = Seen::new(vec![0, 1, 2], shares.clone(), ratios.clone(), (&rains, &parts), (kept.clone(), drift.clone()));
         let (mut reused, mut order) = (base.clone(), Vec::new());
-        for factors in [[0.8, 1.0, 1.2], [1.3, 0.9, 0.7], [1.0; 3]] {
+        for factors in [[0.8, 1.0, 1.2], [0.8, 1.0, 1.2], [1.3, 0.9, 0.7], [1.0; 3]] {
             reused.adjust(&base, &rains, &mut order, |_, e| factors[e]);
             let updated = ratios.iter().enumerate().map(|(i, &r)| r * factors[i % 3]).collect();
             let fresh = Seen::new(vec![0, 1, 2], shares.clone(), updated, (&rains, &parts), (kept.clone(), drift.clone()));
             assert_eq!(reused.ratio, fresh.ratio);
             assert_eq!(reused.steps, fresh.steps);
             let (mut a, mut b) = (Vec::new(), Vec::new());
-            assert_eq!(reused.landing(0, 1.0, |e, v| a.push((e, v))), fresh.landing(0, 1.0, |e, v| b.push((e, v))));
+            assert_eq!(
+                reused.landing(0, 1.0, &mut Vec::new(), |e, v| a.push((e, v))),
+                fresh.landing(0, 1.0, &mut Vec::new(), |e, v| b.push((e, v)))
+            );
             assert_eq!(a, b);
         }
+    }
+
+    /// Equal thresholds retain the same order and sums when the ratios do not change.
+    #[test]
+    fn unchanged_equal_thresholds_keep_their_order() {
+        let base = Seen::new(vec![0, 1, 2], vec![0.2, 0.3, 0.5], vec![1.0; 3], (&[true], &[1.0, 1.0]), (vec![1.0; 3], vec![0.0; 3]));
+        let mut adjusted = base.clone();
+        let mut order = vec![(42.0, 42.0)];
+        adjusted.adjust(&base, &[true], &mut order, |_, _| 1.0);
+        assert_eq!(adjusted.steps, base.steps);
+        assert_eq!(order, vec![(42.0, 42.0)]);
     }
 
     /// Opposite local slopes retain their separate saturation and landing shares in one vapour pool.
@@ -167,7 +183,7 @@ mod tests {
         let mut local = seen.clone();
         local.adjust(&seen, &[true], &mut Vec::new(), |_, e| if e == 0 { 0.8 } else { 1.25 });
         let mut landed = Vec::new();
-        assert!(local.landing(0, 1.0, |e, share| landed.push((e, share))));
+        assert!(local.landing(0, 1.0, &mut Vec::new(), |e, share| landed.push((e, share))));
         assert_eq!(landed, vec![(0, 1.0)]);
         assert_eq!(local.steps(0).len(), 2);
         assert!((local.steps(0)[0][0] - 0.8).abs() < 1e-12);
@@ -190,7 +206,7 @@ mod tests {
                 (vec![kept; 3], share.iter().map(|a| a / all).collect()),
             );
             let mut land = Vec::new();
-            seen.landing(0, r, |e, f| land.push((e, f)));
+            seen.landing(0, r, &mut Vec::new(), |e, f| land.push((e, f)));
             let got = |e: usize| land.iter().find(|p| p.0 == e).map_or(0.0, |p| p.1);
             assert!((land.iter().map(|p| p.1).sum::<f64>() - 1.0).abs() < 1e-12, "kept {kept}: {land:?}");
             for e in 0..3 {

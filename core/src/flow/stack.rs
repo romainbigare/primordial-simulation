@@ -71,17 +71,23 @@ impl Column {
     }
     /// The potential energy of its liquid of mass `kg`, J, under gravity `g`: what its pores hold at the middle of the
     /// depth it fills, and what stands at its centroid over its own ground (`Fill::moment`); its mass at its top where
-    /// it fills no volume (a gas).
-    pub(super) fn energy(&self, kg: f64, g: f64, fill: Fill) -> f64 {
+    /// it fills no volume (a gas); and its top, m (`Column::top`).
+    pub(super) fn energy_top(&self, kg: f64, g: f64, fill: Fill) -> (f64, f64) {
         if self.vol <= 0.0 {
-            return kg * g * self.top(fill);
+            let top = self.top(fill);
+            return (kg * g * top, top);
         }
         let [pore, stands] = self.parts();
-        let mut moment = pore * (self.bed + self.table(pore)) / 2.0;
-        if stands > 0.0 {
-            moment += stands * self.z + fill.moment(stands);
-        }
-        kg * g * moment / self.vol
+        let table = self.table(pore);
+        let mut moment = pore * (self.bed + table) / 2.0;
+        let top = if stands > 0.0 {
+            let (level, standing_moment) = fill.level_moment(stands);
+            moment += stands * self.z + standing_moment;
+            (self.z + level).max(table)
+        } else {
+            table
+        };
+        (kg * g * moment / self.vol, top)
     }
 }
 
@@ -160,7 +166,7 @@ pub(super) fn stack(w: &World, s: &Scratch, x: &[f64; LAYERS], i: usize) -> [f64
     let (area, g, p) = (w.mesh.cells().area()[i], w.cfg.gravity, w.cfg.phys);
     let c = Column::of(w, s, x, i);
     let solids = x[0] * g * (w.base_z + c.bed) / 2.0 + x[1] * g * (c.bed + c.z) / 2.0;
-    let (liquid, top) = with_fill(w, s, i, |f| (c.energy(x[2], g, f), c.top(f)));
+    let (liquid, top) = with_fill(w, s, i, |f| c.energy_top(x[2], g, f));
     let (e, head) = (solids + liquid, c.head());
     let (floor, fill) = (w.base_z + x[3] / area - p.bed_depth, x[7] / (p.bed_porosity * area));
     [e, x[6] * g * (floor + fill / 2.0), head, floor + fill, x[HEAD] * g * head, top]
