@@ -146,11 +146,33 @@ fn named(t: &[u16], x: usize, y: usize) -> (usize, f64) {
 /// A texel is named in a pond by the place alone (`view/src/ground/shore.rs`), so every tile agrees on where a lake
 /// is: where a texel finer than the samples named in a pond meets one named in none, that one lies over its level (to
 /// `HEIGHT_M`), so no tile cuts liquid off along its texels; and the finer tile names each place that lies under a
-/// pond's level at the samples' depth in that pond. The island has ponds a tile names exactly.
+/// pond's level at the samples' depth in that pond. The islands have ponds a tile names exactly, on samples at the
+/// finest spacing and coarser.
 #[test]
 fn every_tile_agrees_on_where_a_pond_is() {
-    let (g, depths) = ground();
-    let depth = worldgen::terrain::island(SIDE_SQUARES, SIDE_SQUARES).sample_depth();
+    // (Islands with ponds that spill down steep ground.)
+    assert_ponds_agree(4, false);
+    assert_ponds_agree(2, true);
+}
+
+/// The same on the islands of seeds 1 to 8 at each spacing.
+#[test]
+#[ignore]
+fn every_tile_agrees_on_where_a_pond_is_on_many_islands() {
+    for coarse in [false, true] {
+        (1..=8).for_each(|seed| assert_ponds_agree(seed, coarse));
+    }
+}
+
+/// `every_tile_agrees_on_where_a_pond_is` over the whole island of `seed`, its ground coarse or not.
+fn assert_ponds_agree(seed: u64, coarse: bool) {
+    let cfg = Config::default();
+    let map = worldgen::terrain::island_squares(SIDE_SQUARES, SIDE_SQUARES, coarse);
+    let terrain = worldgen::terrain::island_terrain(seed, pcore::space::terrain::Shape::One, &cfg.phys);
+    let (depth, depths) = (map.sample_depth(), view::depths(&map));
+    let square = map.square_depth();
+    let per = |d: u8| SIDE_SQUARES << (d - square);
+    let g = Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity);
     assert!(depths.contains(&(depth + 1)) && !g.ponds().is_empty(), "the island's ponds at the samples' depth and one finer");
     assert!(g.drawable().is_ok(), "{} ponds, more than a tile names", g.ponds().len());
     let level = |q: usize| {
@@ -161,19 +183,24 @@ fn every_tile_agrees_on_where_a_pond_is() {
             p.level
         }
     };
-    let (coarse, fine) = (g.tile(depth, 0, 0), [[0, 0], [1, 0], [0, 1], [1, 1]].map(|[x, y]| g.tile(depth + 1, x, y)));
-    let fine_at = |x: usize, y: usize| named(&fine[(y / TILE) * 2 + x / TILE], x % TILE, y % TILE);
+    // The whole island's texels at a depth, as its tiles name them (`named`), row by row.
+    let whole = |d: u8| {
+        let (n, t) = (per(d), per(d).div_ceil(TILE));
+        let tiles: Vec<Vec<u16>> = (0..t * t).map(|i| g.tile(d, (i % t) as i64, (i / t) as i64)).collect();
+        (0..n * n).map(|i| named(&tiles[i / n / TILE * t + i % n / TILE], i % n % TILE, i / n % TILE)).collect::<Vec<_>>()
+    };
+    let (coarse_texels, fine) = (whole(depth), whole(depth + 1));
+    let (n, m) = (per(depth + 1), per(depth));
     let (mut edges, mut under) = (0, 0);
-    let n = 2 * TILE;
     for y in 0..n {
         for x in 0..n {
-            let (q, h) = fine_at(x, y);
-            for (q2, h2) in [(x + 1 < n).then(|| fine_at(x + 1, y)), (y + 1 < n).then(|| fine_at(x, y + 1))].into_iter().flatten() {
+            let (q, h) = fine[y * n + x];
+            for (q2, h2) in [(x + 1 < n).then(|| fine[y * n + x + 1]), (y + 1 < n).then(|| fine[(y + 1) * n + x])].into_iter().flatten() {
                 for (named_in, beyond) in [(q, h2), (q2, h)].into_iter().filter(|_| q != q2 && q * q2 == 0) {
                     if named_in > 0 {
                         assert!(
                             beyond > level(named_in) - HEIGHT_M,
-                            "past an edge of pond {named_in} texel ({x}, {y}) at {beyond} m, under its level {} m",
+                            "seed {seed}, coarse {coarse}: past an edge of pond {named_in} texel ({x}, {y}) at {beyond} m, under its level {} m",
                             level(named_in)
                         );
                         edges += 1;
@@ -182,18 +209,18 @@ fn every_tile_agrees_on_where_a_pond_is() {
             }
         }
     }
-    for y in 0..TILE {
-        for x in 0..TILE {
-            let (q, h) = named(&coarse, x, y);
+    for y in 0..m {
+        for x in 0..m {
+            let (q, h) = coarse_texels[y * m + x];
             if q > 0 && h < level(q) - HEIGHT_M {
                 under += 1;
                 for (fx, fy) in [(2 * x, 2 * y), (2 * x + 1, 2 * y), (2 * x, 2 * y + 1), (2 * x + 1, 2 * y + 1)] {
-                    assert_eq!(fine_at(fx, fy).0, q, "the place of texel ({x}, {y}) under pond {q} in the coarser tile");
+                    assert_eq!(fine[fy * n + fx].0, q, "seed {seed}: the place of texel ({x}, {y}) under pond {q} in the coarser tile");
                 }
             }
         }
     }
-    assert!(edges > 100 && under > 100, "{edges} edges of named texels, {under} texels under a pond");
+    assert!(edges > 100 && under > 100, "seed {seed}, coarse {coarse}: {edges} edges of named texels, {under} texels under a pond");
 }
 
 /// The ground made again where a world built its samples anew (`Ground::rebuild`) draws every tile as the ground made

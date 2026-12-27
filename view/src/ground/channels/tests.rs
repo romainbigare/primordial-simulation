@@ -200,7 +200,7 @@ fn the_smooth_shore_keeps_the_area_under_the_level() {
                 continue;
             }
             let under = h(p) < by.level;
-            moved += (shore.drawn(p, h(p), &by, [0.0; 2]).0 < by.level) as i64 - under as i64;
+            moved += (shore.ground(p, |_| h(p), &by, [0.0; 2]).0 < by.level) as i64 - under as i64;
             crossings += (last.is_some_and(|l| l != under)) as i64;
             last = Some(under);
         }

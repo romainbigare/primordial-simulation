@@ -12,9 +12,13 @@
 //! that stands high by the water rises from the shore as a slope, not a wall at the zero line. Under the level the
 //! bed leans to a smooth depth, the offset at the shore and farther out the samples' depth held within `WATER_M` and
 //! blurred alike (`depth`), all of it in the shallows and less the deeper, so the shallows' colour follows the coast as
-//! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and the ground drawn
-//! there lies over the level wherever the offset does (`drawn`): the edge of where it may stand is dry ground, a smooth
-//! line of the place, so no tile at any depth draws an edge of liquid along its texels or the samples. Each number is a
+//! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and one rule makes
+//! the ground beside it stand over it (`ground`): where the offset lies over 0, the ground drawn stands over the level of
+//! the liquid that may stand at the place or within `EDGE_REACH_SAMPLES` of it, the highest where two ponds' places
+//! meet, and eases back to its own where the offset there rises to `SHORE_M`. No texel finer than the samples is longer
+//! than that reach, so the texel next to one the liquid may stand on lies over its level, however deep its own ground
+//! lies (below a pond's outlet it falls by hundreds of metres within a sample): the edge of where liquid may stand is
+//! dry ground, a smooth line of the place, and no such tile draws an edge of liquid along its texels. Each number is a
 //! function of the samples and of the levels the ponds' liquid stands at (`Shore::stand`): a pond is drawn at its
 //! pass, or at its liquid's level where that lies lower, and one that holds no liquid draws no shore.
 
@@ -22,6 +26,7 @@ use super::bends::ease;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
 
+mod drawn;
 mod redraw;
 mod stand;
 pub(super) use redraw::{Redraw, SLICE_SAMPLES};
@@ -53,11 +58,6 @@ const SIDE_FROM: f64 = 0.5;
 /// crease between a flat floor and steep walls; at the shore, where the least height is none, the two meet exactly.
 const SIDE_SOFT: f64 = 6.0;
 
-/// The larger of `a` and `b`, met smoothly over `k` (a hyperbola: `a` or `b` where they lie far apart, half `k` over
-/// both where they meet).
-fn soft_max(a: f64, b: f64, k: f64) -> f64 {
-    0.5 * (a + b + ((a - b) * (a - b) + k * k).sqrt())
-}
 /// Over the level the ground drawn leans to the level plus the offset at the shore, all of it at the zero line and none
 /// from this offset on, m: the bed leans to the offset there too, so the ground is one smooth surface across the shore.
 const LEAN_M: f64 = 1.0;
@@ -81,10 +81,11 @@ const MOUTH_STEP: f64 = 0.1;
 const MOUTH_DROWN: f64 = 0.25;
 const MOUTH_WIDE: f64 = 5.0;
 const MOUTH_LONG: f64 = 4.0;
-/// Liquid may stand on a point beside a pond where the offset drawn lies under this, m; the ground drawn lies over the
-/// level by `SIDE` of the offset at least (by all of it where no sample about it has a pond near, `Shore::beside`), all
-/// the way to here and none from `SHORE_M` on: the edge of where liquid may stand lies on dry ground.
+/// Liquid may stand on a point beside a pond where the offset drawn lies under this, m.
 const EDGE_M: f64 = 2.0;
+/// The reach about a place liquid may stand on within which the ground beside it stands over its level, samples: the
+/// side of the longest texel finer than the samples.
+const EDGE_REACH_SAMPLES: f64 = 0.5;
 
 /// A channel's mouth at a point `off` m from the line of a channel whose bed is `width` m wide and `depth` m deep:
 /// how far the offset lies lower at the shore, m, and the way from the shore over which that fades out, m
@@ -317,52 +318,6 @@ impl Shore {
             p = [p[0] - MOUTH_STEP * slope[0] / steep, p[1] - MOUTH_STEP * slope[1] / steep];
         }
         from
-    }
-
-    /// The height drawn at `p` (samples from the map's corner) whose own height is `h`, m, beside the pond `by`
-    /// (`beside`): the module's doc, as far as the share of the point's weight on samples beside a pond, so the ground
-    /// has no step where a sample beside a pond meets one beside none, and over the level where the offset lies under
-    /// `EDGE_M` whatever that share; its offset lower by its channel's mouth (`drowned`: `mouth[0]` m at the shore, none
-    /// `mouth[1]` samples from it, the way from the shore taken as the offset over its slope). And whether `by`'s
-    /// liquid may stand on the point: where the offset lies under `EDGE_M`.
-    pub(super) fn drawn(&self, p: [f64; 2], h: f64, by: &Beside, mouth: [f64; 2]) -> (f64, bool) {
-        let own = (p[1] as usize).min(self.down - 1) * self.across + (p[0] as usize).min(self.across - 1);
-        let stands = |d: f64| d < EDGE_M;
-        if by.pond == NONE {
-            return (h, false);
-        }
-        if self.far[own] {
-            return (h, stands(self.offset[own]));
-        }
-        let (level, share) = (by.level, by.share);
-        let (mut d, depth) = self.at(p);
-        if mouth[0] > 0.0 {
-            let slope = [
-                self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0,
-                self.at([p[0], p[1] + MOUTH_STEP]).0 - self.at([p[0], p[1] - MOUTH_STEP]).0,
-            ];
-            let from_shore = d.abs() * 2.0 * MOUTH_STEP / slope[0].hypot(slope[1]).max(1e-9);
-            d -= mouth[0] * (1.0 - ease(0.0, mouth[1], from_shore));
-        }
-        let side = if d < 0.0 { -1.0 } else { 1.0 };
-        let push = SIDE * d.abs() * (1.0 - ease(SIDE_FROM * SHORE_M, SHORE_M, d.abs()));
-        let sided = level + side * soft_max(side * (h - level), push, SIDE_SOFT * push);
-        if d >= 0.0 {
-            let leaned = level + d + (sided - level - d) * ease(0.0, LEAN_M, d);
-            // Where a sample about the point has no pond near (the ground a pond spills down below its pass), the
-            // share blends in ground under the level: it is lifted over the level by the push, and by as much as the
-            // offset where none of the samples about it has a pond near, all of it to `EDGE_M`, so the edge of where
-            // liquid may stand lies as high over the level as the offset says.
-            let blended = h + (leaned - h) * share;
-            let least = level + push + (d - push) * (1.0 - share);
-            return (blended + (blended.max(least) - blended) * (1.0 - ease(EDGE_M, SHORE_M, d)), stands(d));
-        }
-        // Under the level: the bed leans to a smooth depth, the offset's at the shore and the blurred depth's farther
-        // out, the more the shallower (all of it at the shore, so the shallows have no bumps a sample wide).
-        let deep = d + (depth.min(d) - d) * ease(0.0, SHORE_M, -d);
-        let f = 1.0 - ease(0.0, WATER_M, -deep);
-        let w = f / (1.0 - f).max(1e-12);
-        (h + ((sided + w * (level + deep)) / (1.0 + w) - h) * share, stands(d))
     }
 }
 
