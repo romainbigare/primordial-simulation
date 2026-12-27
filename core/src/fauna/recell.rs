@@ -1,8 +1,8 @@
-//! The takers over a cut of the cells (`recell`): each part takes its old cell's members by its land. Counts are real:
-//! a whole count goes member by member, each to a part drawn by its land, a count held as a mean by the shares of land;
-//! what the members hold goes with them.
+//! The takers over a cut of the cells (`recell`): each part takes its old cell's members by its land. Counts are real
+//! (whole below `N_WHOLE`, a mean above it, `members`); what the members hold goes with them.
 
-use super::{Fauna, FS, GROUPS, NF, NG, NO_ROOT};
+use super::grow::whole;
+use super::{Fauna, FS, GROUPS, NF, NG, NO_ROOT, N_WHOLE};
 use crate::recell::CutCells;
 use crate::rng::{Purpose, Rng};
 
@@ -31,25 +31,32 @@ pub(crate) fn recell(old: &[&Fauna], f: &CutCells, land: &[f64], (seed, month): 
     new
 }
 
-/// The `n` members of a group of old cell `i` among its parts, into `count`: a whole count member by member, by `draws`;
-/// else by the shares of land.
+/// The `n` members of a group of old cell `i` among its parts, into `count`, by the shares of land. Under `N_WHOLE` the
+/// count is whole and each member draws its part. Else each part but the heir takes its share, made whole where that is
+/// under `N_WHOLE` (`grow::whole`, never more than is left), and the heir takes the rest, made whole the same way: so the
+/// parts add up to `n`, save the fraction of a member where the heir too falls under `N_WHOLE` with a fraction.
 fn members(n: f64, f: &CutCells, i: usize, land: &[f64], mut draws: Rng, count: &mut [f64]) {
     let parts = &f.parts[i];
     parts.iter().for_each(|&q| count[q] = 0.0);
-    let all: f64 = parts.iter().map(|&q| land[q]).sum();
-    if n.fract() != 0.0 || all <= 0.0 {
-        f.share_of(i, n, land, |p, v| count[p] = v);
+    let (heir, all) = (f.heir(i, land), parts.iter().map(|&q| land[q]).sum::<f64>());
+    if n < N_WHOLE && all > 0.0 {
+        for _ in 0..n as u64 {
+            let mut x = draws.f64() * all;
+            let to = parts.iter().copied().find(|&q| {
+                x -= land[q];
+                x < 0.0
+            });
+            count[to.unwrap_or(heir)] += 1.0;
+        }
         return;
     }
-    for _ in 0..n as u64 {
-        let mut x = draws.f64() * all;
-        let last = f.heir(i, land);
-        let to = parts.iter().copied().find(|&q| {
-            x -= land[q];
-            x < 0.0
-        });
-        count[to.unwrap_or(last)] += 1.0;
+    let mut left = n;
+    for &q in parts.iter().filter(|&&q| q != heir && all > 0.0) {
+        let share = n * (land[q] / all);
+        count[q] = if share < N_WHOLE { whole(share, &mut draws).min(left.floor()) } else { share };
+        left -= count[q];
     }
+    count[heir] = whole(left, &mut draws);
 }
 
 /// Empty each slot of `c` that no member and no matter is left in.
@@ -59,6 +66,24 @@ fn empty_slots(c: &mut Fauna) {
         let none = |g: usize| c.n[g] == 0.0 && c.mol[g].iter().all(|&m| m == 0.0);
         if none(x) && none(FS + x) && c.e[x] == 0.0 {
             (c.genes[x], c.root[x], c.net[x]) = ([0.0; NG], NO_ROOT, 0.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A group over `N_WHOLE` whose parts fall under it: each part whole, and their sum the group's members.
+    #[test]
+    fn a_large_group_cut_into_small_parts_is_whole_in_each() {
+        let f = CutCells { parent: vec![0; 16], parts: vec![(0..16).collect()] };
+        let land: Vec<f64> = (0..16).map(|q| 1.0 + (q % 3) as f64).collect();
+        let mut count = vec![0.0; 16];
+        for (n, seed) in [(N_WHOLE, 1), (200.0, 2), (1000.0, 3)] {
+            members(n, &f, 0, &land, Rng::new(seed, 0, 0, Purpose::Cut), &mut count);
+            assert_eq!(count.iter().sum::<f64>(), n);
+            assert!(count.iter().all(|&c| c >= 0.0 && (c >= N_WHOLE || c.fract() == 0.0)), "{count:?}");
         }
     }
 }
