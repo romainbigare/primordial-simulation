@@ -10,8 +10,6 @@ pub const USAGE: &str = "usage:
   ew run      simulate a new world, write the tape and a snapshot at the end to --out
     --seed N              world seed (1)
     --size N              cells along a side (128); of a globe, its rows from pole to pole (even)
-    --adaptive            group uniform island squares into larger simulation cells at creation. Keeps fine shores
-                          and major channels. Can be combined with --reduced.
     --reduced             island with 250 m samples, less frequent terrain and weather updates, fewer movement and
                           feeding steps. Changes the landscape and the course of life. Fixed for the whole run.
     --globe               a globe whose rows wrap east to west, twice as many columns as rows (not an island)
@@ -153,10 +151,8 @@ impl Args {
     /// (`Config::validate`).
     pub fn island(&self) -> Result<(Config, Weather), String> {
         let weather = self.weather()?;
-        for flag in ["--reduced", "--adaptive"] {
-            if self.has("--globe") && self.has(flag) {
-                return Err(format!("{flag} is only available for islands"));
-            }
+        if self.has("--globe") && self.has("--reduced") {
+            return Err("--reduced is only available for islands".into());
         }
         if self.has("--globe") && weather == Weather::Continental {
             return Err("--weather continental is only available for islands, not --globe".into());
@@ -331,11 +327,9 @@ mod tests {
     }
 
     #[test]
-    fn only_islands_allow_detail_options() {
-        assert!(Args(vec!["--reduced".into(), "--adaptive".into()]).island().is_ok());
-        for flag in ["--reduced", "--adaptive"] {
-            assert!(Args(vec!["--globe".into(), flag.into()]).island().is_err());
-        }
+    fn only_islands_allow_reduced_detail() {
+        assert!(Args(vec!["--reduced".into()]).island().is_ok());
+        assert!(Args(vec!["--globe".into(), "--reduced".into()]).island().is_err());
     }
 
     #[test]

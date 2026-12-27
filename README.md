@@ -41,17 +41,11 @@ high plateau north of the main ridge. Highlands is the default. Choose Drawn, On
 
 Try Dunes with Subtropical climate and Continental weather at
 `?seed=5&size=24&shape=dunes&band=18,35&weather=continental`. Dunes are fossil deposits and can green up in other climates;
-their appearance varies with the seed. Include the seed, size, shape, band, weather and both detail settings when sharing a world.
+their appearance varies with the seed. Include the seed, size, shape, band, weather and detail setting when sharing a world.
 
-Two optional settings let you trade accuracy for speed on a new island. You can combine them with
-`?adaptive=1&reduced=1` or `ew run --adaptive --reduced`. Both are off by default.
-
-**Adaptive cells** (`?adaptive=1` or `--adaptive`) groups similar squares into larger simulation cells. Shores and
-major channels keep fine cells. The island spans the same area and keeps its terrain samples, but a larger cell
-shares soil, climate and populations across more ground. The grid stays fixed through play, edits and saves.
-
-**Reduced detail** (`?reduced=1` or `--reduced`) changes the sample spacing and time steps.
-The setting stays with the save. It uses 250 m terrain samples and longer weather, movement and feeding steps. Even with the same seed, rivers, climate and species survival can change substantially.
+For a faster new island, select **Reduced detail** in the World panel, use `?reduced=1` or add `--reduced` to `ew run`.
+The setting stays with the save. It doubles terrain sample spacing to 250 m and uses longer weather, movement and
+feeding steps. Even with the same seed, rivers, climate and species survival can change substantially.
 See [Island detail](docs/laws.md) for the trade-offs.
 
 ## The docs

@@ -23,16 +23,6 @@ The tables give standard detail. The reduced island setting doubles `build_years
 air to ground monthly, and uses two-day weather intervals, two moisture parts, two movement hops and three feeding
 steps per month. See [Island detail](laws.md) for the numerical approximations and their effects.
 
-The independent [adaptive cells setting](laws.md) uses numerical resolution limits in `worldgen/src/adaptive.rs`.
-These limits control which squares may share one cell at creation.
-
-| name | value | meaning | anchor | mark |
-|---|---|---|---|---|
-| `CHANNEL_AREA_M2` | 16 km² | drainage area that keeps a channel in single squares | area of the smallest merged cell | setting |
-| `HEIGHT_SPAN_M` | 400 m | maximum range of mean heights on merged land | about 2.6 K of cooling at the starting lapse rate | setting |
-| `TEMP_SPAN_K` | 3 K | maximum range of starting temperatures on merged land | comparable to the height limit, including the latitude gradient | setting |
-| `WETNESS_SPAN` | ln(10) | maximum range of mean wetness indices on merged land | one order of magnitude in the ratio of contributing area to slope | setting |
-
 A search over worlds may vary only tuned and anchored numbers, within their anchors (about a factor of 3 each way unless
 the row says more), never the physical ones. The budget for tuned numbers is in handover 14.3; the count is at the end.
 

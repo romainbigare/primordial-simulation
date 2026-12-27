@@ -70,7 +70,6 @@ test('other worlds match their settings and never request a watercourse', () => 
     assert.equal(found.name, r.name);
     assert.equal(matchingRoute(meta, { coldRoster: !w.coldRoster }), undefined);
     assert.equal(matchingRoute({ ...meta, reduced: true }), undefined);
-    assert.equal(matchingRoute({ ...meta, adaptive: true }), undefined);
     assert.equal(matchingRoute({ ...meta, seed: w.seed + 1 }), undefined);
     assert.equal(fields['route-water-box'].hidden, true);
     tour.groundChanged();

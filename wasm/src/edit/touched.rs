@@ -98,7 +98,7 @@ mod tests {
 
     /// A new live world, the middle of one of its land cells (squares) and that cell's squares.
     fn world() -> ([f64; 2], BTreeSet<u32>, usize) {
-        assert_eq!(crate::world::new_world(1, 16, 20.0, 65.0, 0, 4, 0, 0, 0, 0), 0);
+        assert_eq!(crate::world::new_world(1, 16, 20.0, 65.0, 0, 4, 0, 0, 0), 0);
         finish();
         crate::world::month();
         finish();

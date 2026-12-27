@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 
-const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', 'weather', 'cold-roster', 'reduced', 'adaptive', 'reference-year'].map(id => [id, {
+const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', 'weather', 'cold-roster', 'reduced', 'reference-year'].map(id => [id, {
   dataset: {}, value: '', innerHTML: '', output: { textContent: '' },
   querySelector(selector) {
     if (selector === 'output') return this.output;
@@ -106,19 +106,4 @@ test('reduced detail is optional, preserves variety, and cannot use a reference 
   assert.equal(readForm().reduced, true);
   assert.equal(readForm().variety, w.variety);
   assert.equal(fields['reference-year'].disabled, true);
-});
-
-test('adaptive cells are independent of reduced detail and cannot use a reference year', () => {
-  const w = route.world;
-  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: '1' });
-  for (const reduced of ['0', '1']) {
-    for (const adaptive of ['0', '1']) {
-      q.set('reduced', reduced); q.set('adaptive', adaptive); fillForm(q);
-      assert.equal(readForm().reduced, reduced === '1');
-      assert.equal(readForm().adaptive, adaptive === '1');
-      assert.equal(fields['reference-year'].disabled, reduced === '1' || adaptive === '1');
-    }
-  }
-  fillForm(new URLSearchParams());
-  assert.equal(readForm().adaptive, false);
 });

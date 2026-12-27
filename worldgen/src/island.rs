@@ -15,34 +15,12 @@ use pcore::{Config, World};
 /// Reduced islands accumulate deposits for twice as long between scheduled terrain builds.
 const REDUCED_BUILD_FACTOR: u64 = 2;
 
-/// How an island groups its squares into simulation cells at creation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cells {
-    /// Keep land in squares and merge whole air blocks of distant open liquid.
-    Standard,
-    /// Merge uniform regions, preserving shores, channels and sharp terrain changes.
-    Adaptive,
-}
-
-impl Cells {
-    /// The saved leaves of an island fully specify its grid. A layout identical to the standard grid
-    /// can use the same reference routes, regardless of how the island was made.
-    pub fn of(w: &World) -> Cells {
-        let standard = coarse_low(w.seed, w.map.samples(), &w.terrain, &w.cfg);
-        if w.map.leaves() == standard.leaves() {
-            Cells::Standard
-        } else {
-            Cells::Adaptive
-        }
-    }
-}
-
 /// A new island of `size` squares (across, down) from a seed with the large shape `shape` (`space::rises`; `ew run` and
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
 /// `Config::lat_south` and `lat_north`, its low ground away from land in coarse cells, as a job: the island's ground
 /// ("island": its squares and its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
-/// terrain, so its worn samples are found once), its simulation cells ("cells", `Cells`), the world on them
-/// ("ground": chemistry 0, ground, bed and air, `start::ground_on`), its soil
+/// terrain, so its worn samples are found once), its low ground away from land in coarse cells ("cells",
+/// `terrain::coarse_low`), the world on them ("ground": chemistry 0, ground, bed and air, `start::ground_on`), its soil
 /// ("start soil", `Start::soil`), its starting liquid ("start liquid", `Start::liquid`), at balance with the air with
 /// the way its cells face ("balance", `start::balance`); and where `planet`, the world standing in the planet's air
 /// ("air", `planet::stand`).
@@ -81,12 +59,7 @@ impl NewIsland {
     }
 
     /// Build an island on its chosen grid. Reduced detail also doubles the interval between terrain rebuilds.
-    pub fn on(seed: u64, squares: Square, shape: Shape, cfg: Config, planet: bool) -> NewIsland {
-        Self::with_cells(seed, squares, shape, cfg, planet, Cells::Standard)
-    }
-
-    /// Choose the permanent cells after terrain wear and before allocating matter or life.
-    pub fn with_cells(seed: u64, squares: Square, shape: Shape, mut cfg: Config, planet: bool, cells: Cells) -> NewIsland {
+    pub fn on(seed: u64, squares: Square, shape: Shape, mut cfg: Config, planet: bool) -> NewIsland {
         if squares.is_reduced() {
             cfg.build_years *= REDUCED_BUILD_FACTOR;
         }
@@ -110,10 +83,7 @@ impl NewIsland {
                 let cfg = cfg.clone();
                 move |m: &mut Making, _: &mut ()| {
                     let (squares, terrain) = (m.squares.take().expect(NOT_MADE), m.terrain.as_ref().expect(NOT_MADE));
-                    m.map = Some(match cells {
-                        Cells::Standard => coarse_low(seed, squares, terrain, &cfg),
-                        Cells::Adaptive => crate::adaptive::cells(seed, squares, terrain, &cfg),
-                    });
+                    m.map = Some(coarse_low(seed, squares, terrain, &cfg));
                 }
             }),
             Entry::stage("ground", move |m: &mut Making, _: &mut ()| {
