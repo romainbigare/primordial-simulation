@@ -104,7 +104,7 @@ fn tall(w: &World, i: usize) -> (f64, f64) {
 fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
     let [x0, y0, x1, y1] = w.map.bounds(i);
     let top = w.map.leaves()[i]
-        .split(pcore::space::terrain::SAMPLE_DEPTH)
+        .split(w.map.sample_depth())
         .map(|f| w.terrain_samples().h[w.terrain_samples().index(&f)])
         .fold(f64::MIN, f64::max);
     pcore::edit::Flow {
@@ -276,7 +276,7 @@ fn a_surge_comes_ashore_from_the_open_ground_where_its_wave_can_reach() {
         .iter()
         .map(|&k| ((k % s.across) as f64 + 0.5 - from_coast.at[0] * per).hypot((k / s.across) as f64 + 0.5 - from_coast.at[1] * per))
         .fold(0.0f64, f64::max)
-        * w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
+        * w.map.sample_m();
     assert!(far > 4.0 * r, "it ran {far} m inland, no farther than a search of 4 radii of {r} m");
     // (Running down the ground it does not deepen: no flow stands deeper over the ground than the wave stood over the open ground.)
     let deepest = from_coast.levels.iter().map(|l| l.2).fold(0.0f64, f64::max);

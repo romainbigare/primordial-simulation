@@ -26,7 +26,7 @@ fn a_brush_covers_its_disc_of_the_cells_under_it() {
     }
     assert!(under.windows(2).all(|p| p[0].cell < p[1].cell), "the cells in their order");
     let fine = w.under(&[Brush { centre, radius_m: 1.0 }]);
-    let samples = (side / w.map.length(pcore::space::terrain::SAMPLE_DEPTH)).powi(2);
+    let samples = (side / w.map.sample_m()).powi(2);
     assert_eq!(fine.len(), 1, "{fine:?}");
     assert!((fine[0].share * w.map.squares(fine[0].cell) * samples - 1.0).abs() < 1e-12, "one sample: {fine:?}");
 }
@@ -101,7 +101,7 @@ fn a_steep_raised_hill_thins_its_flanks() {
     let read = w.loose_to_build(&ks, &|j| after.h[j]);
     assert!(ks.iter().zip(&read).all(|(&k, &m)| m == after.loose[k]), "the shell reads the build's loose ground");
     // The share of its own loose ground each sample keeps, by its slope across it (as the mantle reads it).
-    let dy = w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
+    let dy = w.map.sample_m();
     let slope = |k: usize| {
         ((after.h[k + 1] - after.h[k - 1]) / (2.0 * after.rows[k / after.across] / dy))
             .hypot((after.h[k + after.across] - after.h[k - after.across]) / (2.0 * dy))
@@ -135,7 +135,6 @@ fn a_steep_raised_hill_thins_its_flanks() {
 /// sample stands lower than before, and the books are kept.
 #[test]
 fn a_held_brush_stands_no_steeper_than_loose_ground_rests() {
-    use pcore::space::terrain::SAMPLE_DEPTH;
     let mut w = small_world();
     let i = inland(&w);
     let books = Books::now(&w);
@@ -148,7 +147,7 @@ fn a_held_brush_stands_no_steeper_than_loose_ground_rests() {
     }
     books.assert_kept(&w, 1e-9);
     let s = w.terrain_samples();
-    let (per, dy) = ((s.across / w.map.w) as f64, w.map.length(SAMPLE_DEPTH));
+    let (per, dy) = ((s.across / w.map.w) as f64, w.map.sample_m());
     let near = |k: usize| {
         (((k % s.across) as f64 + 0.5) / per - centre[0]).hypot(((k / s.across) as f64 + 0.5) / per - centre[1]) * w.map.side < 3.0 * r
     };
@@ -282,9 +281,7 @@ fn a_basin_holds_its_liquid() {
     let mut w = small_world();
     // An inland cell whose samples and its neighbours' lie in no pond: a basin of its own.
     let s0 = w.terrain_samples();
-    let dry = |i: usize| {
-        w.map.leaves()[i].split(pcore::space::terrain::SAMPLE_DEPTH).all(|f| s0.pond[s0.index(&f)] == pcore::space::network::NONE)
-    };
+    let dry = |i: usize| w.map.leaves()[i].split(w.map.sample_depth()).all(|f| s0.pond[s0.index(&f)] == pcore::space::network::NONE);
     let i = (0..w.mesh.cells().n())
         .find(|&i| w.is_land(i) && dry(i) && w.mesh.cells().around(i).1.iter().all(|&j| dry(j as usize)))
         .expect("dry ground");

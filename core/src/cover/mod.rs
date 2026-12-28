@@ -22,6 +22,7 @@ mod grown;
 mod lying;
 mod month;
 mod patches;
+pub(crate) mod recell;
 mod season;
 mod seed;
 mod show;

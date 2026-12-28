@@ -1,7 +1,7 @@
 //! Periodic wind redistribution acts on real coarse ground without changing cell stocks.
 
 use pcore::job::Job;
-use pcore::space::{terrain::SAMPLE_DEPTH, transport::Drift};
+use pcore::space::transport::Drift;
 use pcore::store::Class;
 use worldgen::testkit::{self, Books};
 
@@ -45,7 +45,7 @@ fn periodic_wind_moves_only_available_coarse_ground_and_rebuilds_drainage() {
     for (i, leaf) in wind.map.leaves().iter().enumerate() {
         let mut net = 0.0;
         let mut positive = 0.0;
-        for f in leaf.split(SAMPLE_DEPTH) {
+        for f in leaf.split(samples.depth()) {
             let k = samples.index(&f);
             let delta = wind.relief.wind.get(k).copied().unwrap_or(0.0);
             let area = samples.area(k);

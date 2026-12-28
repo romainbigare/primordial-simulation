@@ -126,11 +126,15 @@ fn joined(s: &Samples, from: u32, via: u32) -> Option<u32> {
     None
 }
 
+/// The forks a shell draws: those that run now, and those whose mean still shows (`RESIDUAL_SHARE`), one of each source.
+/// Where each joins is found on the samples as they stand: those of a saved world are built again, and another machine's
+/// rounding may turn a sample on the way.
 fn visible(w: &pcore::World) -> impl Iterator<Item = Fork> {
     use std::collections::BTreeMap;
-    let mut selected: BTreeMap<u32, (Fork, f32)> =
-        w.forks.iter().map(|f| (f.from, (Fork { from: f.from, via: f.via, join: f.join }, f32::INFINITY))).collect();
     let samples = w.terrain_samples();
+    let on_samples = |from, via| joined(&samples, from, via).map(|join| Fork { from, via, join });
+    let mut selected: BTreeMap<u32, (Fork, f32)> =
+        w.forks.iter().filter_map(|f| Some((f.from, (on_samples(f.from, f.via)?, f32::INFINITY)))).collect();
     for (&(from, via), &mean) in &w.fork_means {
         let source = w.discharge.get(from as usize).copied().unwrap_or(0.0);
         if !mean.is_finite() || mean <= 0.0 || !source.is_finite() || source <= 0.0 || mean < source * RESIDUAL_SHARE {
@@ -139,8 +143,8 @@ fn visible(w: &pcore::World) -> impl Iterator<Item = Fork> {
         if selected.get(&from).is_some_and(|(_, old)| *old >= mean) {
             continue;
         }
-        if let Some(join) = joined(&samples, from, via) {
-            selected.insert(from, (Fork { from, via, join }, mean));
+        if let Some(fork) = on_samples(from, via) {
+            selected.insert(from, (fork, mean));
         }
     }
     selected.into_values().map(|(f, _)| f)
@@ -204,9 +208,15 @@ mod tests {
         let mut w = worldgen::testkit::small_world();
         let s = w.terrain_samples();
         let land = |&k: &usize| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0;
-        let from = (0..s.h.len()).filter(land).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).unwrap();
-        let via = (0..s.h.len()).filter(land).min_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).unwrap();
-        let join = s.to[via];
+        // The most fed sample with a neighbour, off its own way down, whose way meets its own.
+        let beside = |k: usize| [k - 1, k + 1, k - s.across, k + s.across].into_iter().filter(land);
+        let (from, via, join) = (s.across..s.h.len() - s.across)
+            .filter(land)
+            .flat_map(|k| beside(k).map(move |v| (k, v)))
+            .filter_map(|(k, v)| Some((k, v, joined(&s, k as u32, v as u32)?)))
+            .filter(|&(k, v, join)| v != join as usize && s.to[v] as usize != k && v != s.to[k] as usize)
+            .max_by(|a, b| s.up[a.0].total_cmp(&s.up[b.0]))
+            .unwrap();
         let table = crate::Table::new(&w);
         w.discharge.resize(s.h.len(), 0.0);
         w.discharge[via] = 1.0e9;
@@ -216,6 +226,10 @@ mod tests {
         assert!(linked[via] > original[via]);
         assert_eq!(linked[via], crate::held_flow(w.cfg.phys.channel_width_exp)(s.up[from] + s.up[via]) as f32);
         assert_eq!(linked[join as usize], original[join as usize]);
+        // A saved world's samples are built again: a join told on others is found on these.
+        w.forks[0].join = NONE;
+        assert_eq!(table.discharge(&w), linked);
+        assert_eq!(visible(&w).next(), Some(Fork { from: from as u32, via: via as u32, join }));
     }
 
     #[test]

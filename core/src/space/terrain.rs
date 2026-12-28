@@ -1,10 +1,10 @@
 //! The terrain (laws.md 0 and 5): the height of the ground at any point of the map, one function of the world's seed,
 //! its map and its level (`Terrain`), at any size. Value noise summed over octaves (fractal noise), with ridges, its
 //! domain warped so coasts and ridges bend (Perlin 1985; Musgrave 1989), raised to heights, says how high the ground
-//! would stand; an island's falls away from its rises (`space::rises`). The ground at the samples (`SAMPLE_DEPTH`) is
-//! that worn at the world's start (`space::samples`, `space::wear`). It gives the cells their starting heights
-//! (`worldgen`). Below `SAMPLE_DEPTH` the ground goes on smooth (`space::below`), so a leaf of any depth has a mean
-//! height, and a shell draws that ground.
+//! would stand; an island's falls away from its rises (`space::rises`). The ground at the samples (at the map's spacing,
+//! `Square::sample_depth`) is that worn at the world's start (`space::samples`, `space::wear`). It gives the cells their
+//! starting heights (`worldgen`). Below the samples the ground goes on smooth (`space::below`), so a leaf of any depth
+//! has a mean height, and a shell draws that ground.
 
 pub use super::rises::{Lift, Shape};
 use super::samples::Samples;
@@ -50,8 +50,9 @@ pub const ISLAND_LEVEL: f64 = 0.27;
 const SCALES: [f64; 2] = [0.2, 3.0];
 const SCALE_STEPS: usize = 14;
 const SCALE_HALVINGS: usize = 6;
-/// The depth below its air block whose leaves' centres sample the terrain inside a coarser cell (`Terrain::inside`):
-/// 1/64 of a block's side, 125 m on the island, finer than the noise's finest octave there.
+/// The finest spacing of the terrain's samples, at which the ground is made: the depth below its air block of leaves
+/// 1/64 of a block's side, 125 m on an island, finer than the noise's finest octave there. A map reads the ground at its
+/// own depth (`Square::sample_depth`), this or coarser.
 pub const SAMPLE_DEPTH: u8 = 6;
 
 /// What the terrain of a world needs beside its map: the seed of its noise (the world's as built: a run that draws
@@ -322,13 +323,13 @@ impl Terrain {
         (height_of(above), cap)
     }
     /// The terrain's mean height by area over leaf `l` of `map` (its rows between latitudes `south` and `north`), m.
-    /// The ground is sampled at the centres of the leaves of `SAMPLE_DEPTH`, worn (`Terrain::samples`). A cell is of
-    /// `SAMPLE_DEPTH` or coarser: the mean of its samples.
+    /// The ground is sampled at the centres of the leaves of the map's sample depth, worn (`Terrain::samples`). A cell
+    /// is of that depth or coarser: the mean of its samples.
     pub fn inside(&self, seed: u64, map: &Square, l: Leaf, lat: (f64, f64)) -> f64 {
         self.over(seed, map, l, lat, |s, k| s.h[k])
     }
-    /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` of `map` (of `SAMPLE_DEPTH` or coarser;
-    /// for `seed`, its rows between latitudes `south` and `north`).
+    /// The mean by area of `x(samples, k)` over the samples `k` of leaf `l` of `map` (of the map's sample depth or
+    /// coarser; for `seed`, its rows between latitudes `south` and `north`).
     pub fn over(&self, seed: u64, map: &Square, l: Leaf, lat: (f64, f64), x: impl Fn(&Samples, usize) -> f64) -> f64 {
         self.samples(seed, map, lat).over(l, x)
     }

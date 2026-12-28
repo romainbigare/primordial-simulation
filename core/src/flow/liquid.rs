@@ -161,8 +161,10 @@ pub(super) fn liquid(w: &mut World, s: &mut Scratch, dt: f64) {
 /// The liquid settled over the ground as it stands now, in no time (`World::settle`, laws.md 0): the runoff's pass alone
 /// (`runoff::surface`) over a span of none, so what stands runs to the bodies and each stands at one level, and what a
 /// body holds over its pass runs on; nothing drains, seeps or mixes (no pores drain to the channels in no time, whatever
-/// their slope), and the yearly means of what runs do not move.
+/// their slope), and the yearly means of what runs do not move. What runs is what the nodes hold now: first the parts
+/// of each cell whose node was moved since their last solve, by an edit, are found again (`parts::catch_up`).
 pub(super) fn settle(w: &mut World, s: &mut Scratch) {
+    super::parts::catch_up(w, s);
     let (tmin, tmax) = range(&s.state.tg);
     let liq = s.liquids(&w.chem, (tmin, tmax), true);
     let none = vec![0.0; w.mesh.cells().n()];

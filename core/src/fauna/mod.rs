@@ -18,6 +18,7 @@ mod kill;
 mod lodge;
 mod month;
 mod range;
+pub(crate) mod recell;
 mod satiety;
 mod sense;
 mod show;

@@ -8,11 +8,38 @@ use super::{land::NONE, scratch::Sp, Scratch};
 use crate::{store::Class, World, AIR};
 
 /// Numbers of a ground cell's row in `potential`: the potential energy of its stack and of its bed's store, J; its head
-/// (`Column::head`), m; the height its store's liquid reaches, m; the potential energy of the matter at its head, J; and
-/// the height its liquid leaves from (`Column::top`), m.
-pub(super) const ROW: usize = 6;
+/// (`Column::head`), m; the height its store's liquid reaches, m; the potential energy of the matter at its head, J; the
+/// height its liquid leaves from (`Column::top`), m; and what its liquid is held in (`Held`).
+pub(super) const ROW: usize = 6 + HELD_NUMBERS;
 /// Where `ROW` holds the height the cell's liquid leaves from.
 pub(super) const LEAVES: usize = 5;
+/// The numbers of `Held` in `ROW`, after the rest.
+const HELD_NUMBERS: usize = 7;
+
+/// A cell's liquid with the column that holds it: its mass, kg, and the column, so the energy any part of it held is
+/// found later (`Held::top_of`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Held {
+    column: Column,
+    pub(super) kg: f64,
+}
+
+impl Held {
+    /// Of the row `r` of cell `i` (`ROW`).
+    pub(super) fn of(w: &World, r: &[f64], i: usize) -> Held {
+        let h = &r[ROW - HELD_NUMBERS..];
+        let column = Column { bed: h[0], z: h[1], area: w.mesh.cells().area()[i], por: h[2], loose: h[3], dry: h[4], vol: h[5] };
+        Held { column, kg: h[6] }
+    }
+    /// The potential energy the top `kg` of the liquid of cell `i` held, J: what the column holds less what it holds
+    /// without them, over its own ground as `s` has it. Of no more than it holds.
+    pub(super) fn top_of(&self, w: &World, s: &Scratch, i: usize, kg: f64) -> f64 {
+        let left = self.kg - kg.min(self.kg);
+        let without = Column { vol: self.column.vol * (left / self.kg), ..self.column };
+        let g = w.cfg.gravity;
+        with_fill(w, s, i, |f| self.column.energy_top(self.kg, g, f).0 - without.energy_top(left, g, f).0)
+    }
+}
 
 /// What a ground cell's stack is made of: the mass, kg, and the volume, m³, of each layer (bed, solids, liquid), then
 /// of its store, then the mass at its head, kg (its aside node's gas and its life), then the volume of its loose
@@ -169,7 +196,8 @@ pub(super) fn stack(w: &World, s: &Scratch, x: &[f64; LAYERS], i: usize) -> [f64
     let (liquid, top) = with_fill(w, s, i, |f| c.energy_top(x[2], g, f));
     let (e, head) = (solids + liquid, c.head());
     let (floor, fill) = (w.base_z + x[3] / area - p.bed_depth, x[7] / (p.bed_porosity * area));
-    [e, x[6] * g * (floor + fill / 2.0), head, floor + fill, x[HEAD] * g * head, top]
+    let Column { bed, z, por, loose, dry, vol, .. } = c;
+    [e, x[6] * g * (floor + fill / 2.0), head, floor + fill, x[HEAD] * g * head, top, bed, z, por, loose, dry, vol, x[2]]
 }
 
 /// The matter of the cells' life, which lies at their heads: the substances of life's parts.

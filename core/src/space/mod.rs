@@ -7,6 +7,7 @@
 
 pub(crate) mod bedforms;
 pub mod below;
+pub mod cells;
 pub(crate) mod delta;
 mod drain;
 pub mod dunes;

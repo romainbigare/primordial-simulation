@@ -29,6 +29,8 @@ export function meterFrom(now: number): void {
 let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
+/** The version of the grid of cells (`grid_version`) whose squares the page has. */
+let sentGrid = 0;
 /** The version of the takers (`takers_version`) the page has: a frame carries them when it moved (a new world's always). */
 let sentTakers = -1;
 /** The version of the ways (`ways_version`) the page has the list of: a frame carries the list when it moved (a new world's always). */
@@ -52,8 +54,10 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   const head = kind === 'world' ? text(c.meta()) : '';
   const kinds = kind === 'world' ? text(c.kinds()) : '';
   const frame = bytes(c.frame(), c.out_len());
-  // (A new world's table is sent whole, with the cell of each square, and the parts of its ground where it is a saved one's.)
-  const squares = kind === 'world' ? bytes(c.squares(), c.out_len()) : null;
+  // (A new world's table is sent whole, with the cell of each square, and the parts of its ground where it is a saved one's;
+  // so is the table of a world whose cells changed.)
+  const squares = kind === 'world' || c.grid_version() !== sentGrid ? bytes(c.squares(), c.out_len()) : null;
+  sentGrid = c.grid_version();
   const table = bytes(c.table(kind === 'world' ? 1 : 0), c.out_len());
   const ground = kind === 'world' && run.fromSaved ? bytes(c.ground_parts(), c.out_len()) : null;
   const runoff = kind === 'world' || edited || date !== runoffOf;

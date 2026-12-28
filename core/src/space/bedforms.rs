@@ -4,7 +4,6 @@ use super::dunes;
 use super::grid::Grid;
 use super::network::NONE;
 use super::samples::Samples;
-use super::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// A sample draining more ground than this is kept as an open channel, m².
@@ -136,7 +135,7 @@ pub fn shift(w: &mut World) {
         return;
     }
     let seed = w.terrain.samples(w.terrain.seed, &w.map, (w.cfg.lat_south, w.cfg.lat_north));
-    let dy = w.map.length(SAMPLE_DEPTH);
+    let dy = w.map.length(s.depth());
     let dx: Vec<f64> = s.rows.iter().map(|a| a / dy).collect();
     let grid = Grid::new(s.across, s.down, w.map.wrap, dy, dx);
     let envelope = eligible(&s, &grid);
@@ -147,7 +146,7 @@ pub fn shift(w: &mut World) {
         if d.dry_months == 0 || d.gross_m2 <= 0.0 || d.vector_m2 == [0.0; 2] {
             continue;
         }
-        for f in leaf.split(SAMPLE_DEPTH) {
+        for f in leaf.split(s.depth()) {
             let k = s.index(&f);
             if envelope[k] > 0.0 {
                 interior[i] += s.area(k) * envelope[k];

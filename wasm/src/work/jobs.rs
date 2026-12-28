@@ -60,8 +60,8 @@ impl NewWorld {
 
 /// A month of the live world as a job: a stroke still under way ends and settles first (`Settling`); then the last
 /// stroke can no longer be undone (the one timeline goes on from it) and what the plan places at a year's start
-/// (`worldgen::schedule::Founding`); the month's passes (`pcore::schedule::Month`); then the shell's work after it
-/// ("after": the events drained, the takers' ways), and the cells' table following a build (`follow`).
+/// (`worldgen::schedule::Founding`); the month's passes (`pcore::schedule::Month`); the cells' table following a build
+/// (`follow`); then the shell's work after it ("after": the events drained, the takers' ways).
 pub(crate) struct Monthly(Seq<(), Live>);
 
 pcore::sequence_job!(Monthly, Live);
@@ -91,11 +91,12 @@ impl Monthly {
                 |_, _, _| {},
             ),
             Entry::job(Month::new(&mut l.world), world, |_, _, _| {}),
+            // (Before the month's lots are added to the ways, which a cut of the cells renumbers.)
+            follow(l),
             Entry::stage("after", |_, l: &mut Live| {
                 l.world.drain_events();
                 l.ways.month(&l.world);
             }),
-            follow(l),
         ]);
         Monthly(Seq::new((), entries, l))
     }

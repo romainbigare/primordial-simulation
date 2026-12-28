@@ -82,7 +82,7 @@ fn flood_warp(at: vec2f, e: f32) -> vec2f {
   return d;
 }
 fn flood_over(at: vec2f, h: f32, slope: f32, e: f32) -> f32 {
-  // (Far from the flooded samples the warp, a few metres against their 125 m, would change nothing: it is not drawn.)
+  // (Far from the flooded samples the warp, a few metres against their spacing, would change nothing: it is not drawn.)
   if (flood_level(at).z <= 0.0) { return -NO_LIQUID_M; }
   return flood_surface(flood_level(at + flood_warp(at, e)), at, h, slope, e);
 }

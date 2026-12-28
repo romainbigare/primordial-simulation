@@ -137,7 +137,8 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> s
 /// for the new relief), as a job (`work::answer`; it answers `{"work": true}`): each lake (`Fill`, a job of the core,
 /// told as `World::edit` tells it), the cells' table following the samples built again (`work::follow`), and the ground
 /// it may have moved kept for the preview ("lake moved"). The job's answer, as JSON, of the last: a frame, and the whole
-/// preview until the page's ground shows it. It names no cells, as `shape`.
+/// preview until the page's ground shows it. It names no cells, as `shape`; of a lake not dug it says why (`why`, the
+/// core's `Undug`; "" where one was).
 pub(super) fn lake(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
     l.edited();
     let fresh = Fill::stages(&mut l.world);
@@ -149,9 +150,10 @@ pub(super) fn lake(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> ser
             move |_| fresh,
             work::world,
             |answer: &mut serde_json::Value, lake: Fill, l: &mut Live| {
+                let why = lake.refused().map_or_else(String::new, |u| format!("{u:?}"));
                 let done = lake.tell(&mut l.world);
                 made(l, done);
-                *answer = json!({"cells": [], "changed": done, "preview": "whole", "frame": done});
+                *answer = json!({"cells": [], "changed": done, "why": why, "preview": "whole", "frame": done});
             },
         ));
         entries.push(work::follow(l));

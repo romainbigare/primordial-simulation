@@ -15,10 +15,11 @@ struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, l
 // not: the compose tints and snows them as their kinds', season.wgsl).
 struct CoverAt { cover: vec4f, canopy: f32, shed: f32, forest: vec2f, wet: vec4f, herbs: f32, low: f32, far: f32, alpine_living: vec4f }
 
-// Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`:
+// Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`,
+// where their fields cover `covers` of the ground (`field_smooth`):
 // where their roots hold (land_soil.wgsl `rooted`, over the share of their square that holds them, so the square keeps its
 // cover). Each layer is read only where it may limit them. The roots'
-// rule is read in each of the four squares about the point by its own need and the cover it holds where they hold
+// rule is read in each of the squares about the point by its own need and the cover it holds where they hold
 // (`HELD_LAYER`), and blended after, as the marks sum the squares (mark_foot.wgsl `counts`): a rule this sharp read on a
 // blended need, or over a blended share, holds a stand's plants on the ground of its neighbours' and thins them where
 // it is their own. Plants thin
@@ -30,24 +31,23 @@ const ROOTS_SOFT = 0.3; const ROOTS_REACH = 0.2;
 // The depth of loose ground plants' roots hold by, m, where it lies `seen` m deep with its patches and `mean` m without
 // them (rock.wgsl `loose_seen`, `loose_at`).
 fn rooted_loose(seen: f32, mean: f32) -> f32 { return mix(seen, mean, ROOTS_REACH); }
-fn held_at(at: vec2f, b: Beneath) -> vec4f {
-  if (!any(field_at(at, NEED_LAYER) > vec4f(0.0))) { return vec4f(1.0); }
+fn held_at(at: vec2f, b: Beneath, covers: vec4f) -> vec4f {
+  if (!any(field_smooth(at, NEED_LAYER) > vec4f(0.0))) { return vec4f(1.0); }
   let loose = rooted_loose(b.loose, b.loose_mean);
-  // The four squares blended as `field_at` blends them (over the squares with land, `on_land`), and over the share of
+  // The squares blended as `field_smooth` blends them (over the squares with land, `on_land`), and over the share of
   // the point a patch takes, the patch's (`with_patch`).
   let patched = patch_share + other_share;
   var held = vec4f(0.0);
   if (patched < 1.0) {
-    let cs = corners(at / land.map.x);
+    let c = b_spline(at / land.map.x - 0.5);
     let last = vec2i(land.map.yz) - 1;
-    for (var s = 0; s < 4; s++) {
-      let q = clamp(cs.at[s], vec2i(0), last);
-      held += cs.w[s] * held_on(field_texel(q, HELD_LAYER), field_texel(q, NEED_LAYER), loose, b.loose_px);
+    for (var n = 0; n < rolled(B_TAPS); n++) {
+      let q = clamp(b_texel(c, n), vec2i(0), last);
+      held += b_weight(c, n) * held_on(field_texel(q, HELD_LAYER), field_texel(q, NEED_LAYER), loose, b.loose_px);
     }
-    held = on_land(held, land_plain);
+    held = on_land(held, land_smooth);
   }
   if (patched > 0.0) { held = mix(held, held_on(patches_field(HELD_LAYER), patches_field(NEED_LAYER), loose, b.loose_px), min(patched, 1.0)); }
-  let covers = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, STANDS).a, field_at(at, SWARD_LAYER).a);
   return select(held / max(covers, vec4f(1e-6)), vec4f(1.0), covers <= vec4f(0.0));
 }
 

@@ -111,7 +111,7 @@ export class Blow {
   private press(m: Extract<Moment, { is: 'press' }>, t: number): void {
     const ports = this.hooks.ports(), victims = m.victims;
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
-    this.hooks.strike(m.stroke, { ...m.mark, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null });
+    this.hooks.strike(m.stroke, { ...m.mark, victims: victims.map(v => ({ at: [v.sx + 0.5, v.sy + 0.5] as Point, group: v.group, members: 1, lies: null })), to: null });
     this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * m.sizeM, size: m.mark.widthM / 2, seed: m.seed, a: bootTurn(m.seed), b: m.sizeM / 2, c: 0 });
   }
 

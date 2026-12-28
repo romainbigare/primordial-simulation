@@ -26,7 +26,7 @@ fn stand_share(u: f32, s: f32) -> f32 {
 // The kinds at `at`, seen at `e` m a pixel, of layer l whose field is `f` (premultiplied), its kinds in stands of
 // about `m` m: its mean colour, its first kind's (layer `first`) and the rest's (layer `rest`), the first's share of
 // it, and how far its stands show (where a stand takes a pixel or more; the layer is its mean where they do not). The
-// first kind's share and the rest's colour are read between the texels as plainly blended, both alike, so the rest's
+// first kind's share and the rest's colour are read blended as the layer is (`field_smooth`), so the rest's
 // colour is its kinds' own; a rest under `REST_LEAST` of the layer is too small to tell its colour from the field's
 // rounding, and the layer is its mean there (in full from twice that share).
 const REST_LEAST = 0.01;
@@ -37,13 +37,13 @@ fn stands_of(at: vec2f, e: f32, f: vec4f, l: i32, first: i32, rest: i32, m: f32)
   if (least_e() >= 2.0 * STAND_CALM_E) { return out; }
   let shows = shows_at(m, e) * (1.0 - ease(STAND_CALM_E, 2.0 * STAND_CALM_E, e));
   if (shows <= 0.0) { return out; }
-  let whole = field_at(at, l);
-  let one = field_at(at, first);
-  let others = field_at(at, rest);
-  out.shows = shows * ease(REST_LEAST, 2.0 * REST_LEAST, others.a / max(whole.a, 1e-6));
+  let one = field_smooth(at, first);
+  let others = field_smooth(at, rest);
+  let whole = max(one.a + others.a, 1e-6);
+  out.shows = shows * ease(REST_LEAST, 2.0 * REST_LEAST, others.a / whole);
   out.first = one.rgb / max(one.a, 1e-6);
   out.rest = others.rgb / max(others.a, 1e-6);
-  out.share = clamp(one.a / whole.a, 0.0, 1.0);
+  out.share = one.a / whole;
   return out;
 }
 // The colour of the kinds `k` (`stands_of`) where the first kind's share of the plants is `first`.
@@ -354,7 +354,7 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
   let flowers = shows_at(FLOWER_COLONY_M, e);
   let alpine_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
   if (max(flowers, alpine_shows) > 0.0 && b.depth <= 0.0) {
-    let fl = field_at(at, FLOWER_LAYER);
+    let fl = field_smooth(at, FLOWER_LAYER);
     let bloom = clamp(fl.a / f.a, 0.0, 1.0) * max(1.0 - reeds - ferns, 0.0) * (1.0 - min(canopy, 1.0));
     if (bloom > 0.0) {
       let petal = fl.rgb / fl.a;

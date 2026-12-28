@@ -53,7 +53,7 @@ export class Sweep {
     this.act(this.finger.lift());
     if (!this.last) return false;
     const sq = this.hooks.squareM(), { to, way, speed } = this.last, far = throwOf(speed) * (REACH_SHARE[0] + REACH_SHARE[1]) / 2;
-    const victims = this.dead.map(({ victim: v, lies }) => ({ cell: v.cell, group: v.group, members: 1, lies: [lies[0] / sq, lies[1] / sq] as Point }));
+    const victims = this.dead.map(({ victim: v, lies }) => ({ at: [v.sx + 0.5, v.sy + 0.5] as Point, group: v.group, members: 1, lies: [lies[0] / sq, lies[1] / sq] as Point }));
     // (The tall plants it tore up are carried to where the last leg throws; the core lays a heap there only where it killed some.)
     this.hooks.strike(this.stroke, { ...this.mark(), victims, to: [(to[0] + way[0] * far) / sq, (to[1] + way[1] * far) / sq] });
     return true;

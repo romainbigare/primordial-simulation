@@ -40,6 +40,8 @@ pub enum Purpose {
     WeatherEast,
     /// Which trees a flood breaks make logs, and where on their ground
     Drift,
+    /// Which part of a cut cell each of its takers goes to (`recell`)
+    Cut,
 }
 
 /// The number of values of a 16-bit uniform.

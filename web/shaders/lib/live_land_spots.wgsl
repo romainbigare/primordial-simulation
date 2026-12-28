@@ -263,7 +263,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
 }
 
 // Bounded local coastal openness: two heights along each of eight directions.
-// Land at either sample limits its direction. The terrain's 125 m heights are read
+// Land at either sample limits its direction. The terrain's sample heights are read
 // linearly so moving over sample boundaries does not make the shore flicker.
 // This is a short-range obstruction proxy, not a full wind or wave forecast.
 const COAST_NEAR_M = 250.0; const COAST_FAR_M = 2000.0;

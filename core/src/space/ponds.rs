@@ -3,11 +3,12 @@
 //! start (`space::wear`) carries into them, which fills them from the floor up. A basin the load fills is a plain;
 //! one it leaves is a pond (`samples::Pond`). The parts of the open low ground are ponds too, of no pass (`open_parts`).
 
-use super::drain::Flood;
+use super::drain::{Flood, Low};
 use super::grid::Grid;
 use super::network::NONE;
 use super::samples::Pond;
 use crate::math::ways_down;
+use std::collections::BinaryHeap;
 
 /// The least depth under its level of a closed basin's deepest sample that the floods over a plain leave, m.
 const GRADED_M: f64 = 1.0;
@@ -143,6 +144,36 @@ pub(super) fn shallow(h: &[f64], f: &Flood, members: &[u32]) -> bool {
     members.iter().all(|&k| level - h[k as usize] < GRADED_M)
 }
 
+/// Would a pond hold sample `k` of heights `h` on grid `g`, off the open low ground `open`: does it lie in a closed basin
+/// that is not `shallow`? It floods the other way from a build, outward from `k` across sides, the lowest sample first,
+/// until it reaches the open low ground: the highest sample passed is the level of `k`'s basin, its lowest pass, and the
+/// samples taken before that one are the basin's.
+pub(super) fn holds(g: &Grid, h: &[f64], open: &[bool], k: usize) -> bool {
+    let mut seen = vec![false; g.n()];
+    let mut edge = BinaryHeap::from([Low(h[k], h[k], k)]);
+    let (mut level, mut lowest) = (h[k], h[k]);
+    seen[k] = true;
+    while let Some(Low(_, _, i)) = edge.pop() {
+        if h[i] > level {
+            // All that lies under this height and is joined to `k` has been taken.
+            level = h[i];
+            if level - lowest >= GRADED_M {
+                return true;
+            }
+        }
+        if open[i] {
+            break;
+        }
+        lowest = lowest.min(h[i]);
+        for (j, _) in g.sides(i) {
+            if !std::mem::replace(&mut seen[j], true) {
+                edge.push(Low(h[j], h[j], j));
+            }
+        }
+    }
+    false
+}
+
 /// Where the load of a step of `dt` years settles (each sample's rise at `up` less how far it rose from heights `was`,
 /// m³; none on the open low ground): in the flood's order from the last reached, each sample's load spreads down as
 /// the liquid does (`math::ways_down`, on the flood's surface), so it reaches every hollow below what was cut; a closed
@@ -216,7 +247,10 @@ fn fill(g: &Grid, h: &mut [f64], members: &[u32], volume: f64, pass: u32) -> f64
 
 #[cfg(test)]
 mod tests {
-    use super::{compact, Pond, NONE};
+    use super::{basins, compact, holds, shallow, Pond, NONE};
+    use crate::rng::{Purpose, Rng};
+    use crate::space::drain::{flood, open_low, starts};
+    use crate::space::grid::Grid;
 
     /// The list of ponds does not only grow: its empty places are dropped once they are more than `EMPTY_SHARE` of it,
     /// and kept, with their keys, while they are fewer.
@@ -226,5 +260,28 @@ mod tests {
         let keys = [10, 20, 30, 40];
         assert_eq!(compact(&keys, &[full, empty, full, full]), keys);
         assert_eq!(compact(&keys, &[full, empty, empty, full]), [10, 40]);
+    }
+
+    /// The flood outward from one sample answers as the flood of the whole ground does, at every sample of rough and of
+    /// stepped ground (level ties), round a globe and on an island.
+    #[test]
+    fn the_flood_from_a_sample_finds_the_basin_a_build_finds() {
+        let (side, dy) = (16, 100.0);
+        let mut held = 0;
+        for seed in 0..24 {
+            let g = Grid::new(side, side, seed % 2 == 0, dy, vec![dy; side]);
+            let step = if seed % 3 == 0 { 0.5 } else { 1e-9 };
+            let h: Vec<f64> =
+                (0..g.n()).map(|k| (6.0 * Rng::new(seed, 0, k as u64, Purpose::Terrain).f64() / step).floor() * step - 1.0).collect();
+            let open = open_low(&g, &h, 0.0);
+            let f = flood(&g, &h, &open, (&starts(&g, &open, false), &vec![0.0; g.n()]));
+            let (of, members) = basins(&g, &h, &f);
+            for k in (0..g.n()).filter(|&k| !open[k]) {
+                let built = of[k] != NONE && !shallow(&h, &f, &members[of[k] as usize]);
+                assert_eq!(holds(&g, &h, &open, k), built, "seed {seed}, sample {k}");
+                held += built as usize;
+            }
+        }
+        assert!(held > 100, "{held}");
     }
 }

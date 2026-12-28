@@ -81,6 +81,13 @@ pub(in crate::flow) fn solve_nodes(w: &World, s: &mut Scratch, anew: &[(u32, boo
     }
 }
 
+/// The parts of every cell of parts whose node was moved since their last solve (`moves::unmoved`) are solved again,
+/// so they share what moved (`moves::reconcile`); the others stand as they are (`solve_nodes`).
+pub(in crate::flow) fn catch_up(w: &World, s: &mut Scratch) {
+    let cells: Vec<(u32, bool)> = (0..w.mesh.cells().n()).filter(|&i| has(s, i)).map(|i| (i as u32, false)).collect();
+    solve_nodes(w, s, &cells, (false, true));
+}
+
 /// A part as one solve finds it: its heat capacity, J/K, where it stands on its melting plateaus (`land::thaw_at`), the
 /// share of the minerals of growth that stays dissolved in it (`Parts::free`), and its layers, solid surface and soft
 /// cover (`land::layers`).

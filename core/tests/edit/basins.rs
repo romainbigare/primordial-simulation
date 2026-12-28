@@ -1,7 +1,8 @@
 //! Basins dug in the ground: what they hold, the ponds they reach and the hills that dam them.
 
 use crate::support::{kept, shape};
-use pcore::edit::{Act, Edit};
+use pcore::edit::{Act, Edit, Fill, Undug};
+use pcore::job::Job;
 use pcore::World;
 use worldgen::testkit::{inland, small_world, Books};
 
@@ -241,7 +242,7 @@ fn a_basin_renumbers_no_pond_it_did_not_reach() {
         assert_eq!(after.pond[k], p, "pond {p}");
     }
     assert!(after.ponds.len() > before.ponds.len(), "the basin's own pond");
-    let keys = w.relief.ponds.clone();
+    let keys = after.pond_keys(&w.relief.ponds);
     assert_eq!(w.edit(&[Edit { place: [place[0] + r / w.map.side, place[1]], act }]), [true]);
     let grown = w.terrain_samples();
     for (p, &k) in keys.iter().enumerate() {
@@ -358,4 +359,24 @@ fn a_copy_of_a_stepped_world_is_the_world_and_undoes_an_edit_exactly() {
     assert!(kept(&undone) == was && books.drift(&undone) == (0.0, 0.0), "the undone world is not the world before the edit");
     pcore::step(&mut undone);
     books.assert_kept(&undone, 1e-9);
+}
+
+/// A basin dug where the ground falls from under its bowl to the open low ground, which its banks do not close, would
+/// hold no liquid at its centre: it is refused before the ground is cut (`World::dig`, `World::would_stand`).
+#[test]
+fn a_basin_that_would_hold_nothing_is_refused() {
+    let mut w = worldgen::testkit::living(16, 9);
+    let (place, r) = ([1.0, 1.0], 2500.0);
+    let make = w.draw_make(1);
+    let rise = Act::Ground { radius_m: r, height_m: 3000.0, stroke_m: 0.0, make };
+    assert_eq!(w.edit(&[Edit { place, act: rise }]), [true]);
+    w.settle();
+    let (books, heights) = (Books::now(&w), w.terrain_samples().h.clone());
+    let basin = Edit { place, act: Act::Basin { radius_m: r, depth_m: 50.0 } };
+    let mut fill = Fill::new(&mut w, basin);
+    fill.run(&mut w);
+    assert_eq!(fill.refused(), Some(Undug::Drains));
+    assert!(!fill.tell(&mut w));
+    assert!(w.terrain_samples().h == heights, "a refused basin cut the ground");
+    books.assert_kept(&w, 1e-9);
 }

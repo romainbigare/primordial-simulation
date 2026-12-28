@@ -10,11 +10,11 @@ mod writer;
 
 use args::{Args, FRAMES_EVERY, PICTURES_EVERY, SNAPSHOTS_EVERY, USAGE};
 use pcore::job::Job;
+use pcore::space::cells::Rule;
 use pcore::World;
 use report::Clock;
 use std::time::Instant;
 use tape::{Kept, Recorder, TAPE};
-use worldgen::cells::Cells;
 use worldgen::schedule::Schedule;
 use writer::Writer;
 
@@ -58,8 +58,9 @@ fn command(args: &Args) {
                 }
                 w
             } else {
-                let cells = if args.has("--adaptive") { Cells::Adaptive } else { Cells::Standard };
-                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"), cells);
+                let cells = if args.has("--adaptive") { Rule::Alike } else { Rule::OpenLow };
+                let squares = worldgen::terrain::island_squares(size, size, args.has("--coarse-ground"));
+                let mut job = worldgen::island::NewIsland::new(seed, squares, shape, island, args.has("--band"), cells);
                 if weather == args::Weather::Continental {
                     job = job.continental();
                 }

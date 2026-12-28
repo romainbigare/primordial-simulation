@@ -3,21 +3,22 @@
 //! the island is made. `ew run`, the page and the tests make an island with this one job (`terrain::new_island` runs
 //! it straight through).
 
-use crate::cells::Cells;
 use crate::chemistry::chemistry0;
 use crate::start::{balance, ground_on, Start};
-use crate::terrain::{island, island_ground};
+use crate::terrain::island_terrain;
 use pcore::job::{Entry, Job, Seq};
+use pcore::space::cells::{blocks, Rule};
 use pcore::space::samples::SeedSamples;
 use pcore::space::square::Square;
 use pcore::space::terrain::{Shape, Terrain};
 use pcore::{Config, World};
 
-/// A new island of `size` squares (across, down) from a seed with the large shape `shape` (`space::rises`; `ew run` and
+/// A new island on the map of squares `squares` (which holds the spacing its samples are read at,
+/// `terrain::island_squares`) from a seed with the large shape `shape` (`space::rises`; `ew run` and
 /// the page draw it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
 /// `Config::lat_south` and `lat_north`, its squares joined into cells as `cells` says, as a job: the island's ground
-/// ("island": its squares and its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
-/// terrain, so its worn samples are found once), its cells ("cells", `Cells`), the world on them ("ground": chemistry
+/// ("island": its terrain), the stages of the terrain's samples (`SeedSamples`, a job of its own; one
+/// terrain, so its worn samples are found once), its cells ("cells", `space::cells`), the world on them ("ground": chemistry
 /// 0, ground, bed and air, `start::ground_on`), its soil ("start soil", `Start::soil`), its starting liquid ("start
 /// liquid", `Start::liquid`), at balance with the air with the way its cells face ("balance", `start::balance`); and
 /// where `planet`, the world standing in the planet's air ("air", `planet::stand`).
@@ -51,14 +52,13 @@ fn world(m: &mut Making) -> &mut World {
 
 impl NewIsland {
     /// The job of the island (the type's doc).
-    pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool, cells: Cells) -> NewIsland {
+    pub fn new(seed: u64, squares: Square, shape: Shape, cfg: Config, planet: bool, rule: Rule) -> NewIsland {
         let lat = (cfg.lat_south, cfg.lat_north);
-        let samples = SeedSamples::stages(&island(size.0, size.1), lat);
+        let samples = SeedSamples::stages(&squares, lat);
         let phys = cfg.phys;
         let mut entries = vec![
             Entry::stage("island", move |m: &mut Making, _: &mut ()| {
-                let (squares, terrain) = island_ground(seed, size, shape, &phys);
-                (m.squares, m.terrain) = (Some(squares), Some(terrain));
+                m.terrain = Some(island_terrain(seed, shape, &phys));
             }),
             Entry::later(
                 move |m: &mut Making, _: &mut ()| {
@@ -73,13 +73,15 @@ impl NewIsland {
                 let cfg = cfg.clone();
                 move |m: &mut Making, _: &mut ()| {
                     let (squares, terrain) = (m.squares.take().expect(NOT_MADE), m.terrain.as_ref().expect(NOT_MADE));
-                    m.map = Some(cells.cut(seed, squares, terrain, &cfg));
+                    let lat = (cfg.lat_south, cfg.lat_north);
+                    let samples = terrain.samples(seed, &squares, lat);
+                    m.map = Some(rule.cut(blocks(squares), &samples, lat));
                 }
             }),
             Entry::stage("ground", move |m: &mut Making, _: &mut ()| {
                 let (chem, init) = chemistry0();
                 let (map, terrain) = (m.map.take().expect(NOT_MADE), m.terrain.take().expect(NOT_MADE));
-                let (world, start) = ground_on(seed, map, terrain, (chem, &init), cfg);
+                let (world, start) = ground_on(seed, (map, rule), terrain, (chem, &init), cfg);
                 (m.world, m.start) = (Some(Box::new(world)), Some(Box::new(start)));
             }),
             Entry::stage("start soil", |m: &mut Making, _: &mut ()| {
@@ -93,7 +95,8 @@ impl NewIsland {
         if planet {
             entries.push(Entry::stage("air", |m: &mut Making, _: &mut ()| crate::planet::stand(world(m))));
         }
-        NewIsland(Seq::new(Making::default(), entries, &mut ()), false)
+        let made = Making { squares: Some(squares), ..Making::default() };
+        NewIsland(Seq::new(made, entries, &mut ()), false)
     }
 
     /// Use air that has crossed high inland ground as the subtropical boundary source.

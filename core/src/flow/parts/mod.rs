@@ -22,6 +22,6 @@ pub(super) use deep::mix;
 pub(crate) use kinds::Parts;
 pub(in crate::flow) use kinds::{has, Mixed, Piece, DEEP, LAND, PARTS, TOP};
 pub(super) use moves::{after_air, drain_land, to_liquid, Leaves};
-pub(in crate::flow) use solve::{dissolved, solve_nodes};
+pub(in crate::flow) use solve::{catch_up, dissolved, solve_nodes};
 use solve::{stands, Found};
 pub(super) use view::{amounts, liquid_movable, pores_first, under_liquid};

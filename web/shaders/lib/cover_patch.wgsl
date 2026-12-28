@@ -289,12 +289,11 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
 // Warm wet forest opportunity in the current field and patch, 0..1; no new cover is implied.
 fn wet_forest_at(at: vec2f) -> f32 { return clamp(field_at(at, LAND_LAYER).z, 0.0, 1.0); }
 
-// The share of the cover of each lattice and of the sward (`leafy_at(at)[l]`, the sward's fourth) that its leaves close at
-// `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, each blended as `field_at` blends it,
-// so the share of a blend of squares is its leaves' over its cover, not a blend of their shares. 1 where none covers.
-fn leafy_at(at: vec2f) -> vec4f {
-  let cover = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, 2).a, field_at(at, SWARD_LAYER).a);
-  return select(vec4f(1.0), min(field_at(at, LEAVES_LAYER) / max(cover, vec4f(1e-6)), vec4f(1.0)), cover > vec4f(1e-6));
+// The share of the cover of each lattice and of the sward (the sward's fourth, `HERBS`) that its leaves close at
+// `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, `covers` (`field_smooth`), so the
+// share of a blend of squares is its leaves' over its cover, not a blend of their shares. 1 where none covers.
+fn leafy_at(at: vec2f, covers: vec4f) -> vec4f {
+  return select(vec4f(1.0), min(field_smooth(at, LEAVES_LAYER) / max(covers, vec4f(1e-6)), vec4f(1.0)), covers > vec4f(1e-6));
 }
 
 // The field of lattice l at uv, blended between its texels.
@@ -304,9 +303,12 @@ fn field_tap(uv: vec2f, l: i32) -> vec4f {
   return between_amount(textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l + field_layers(), 0.0), latest);
 }
 
-// The field of lattice l at `at` through its texels' centres as a B-spline read texel by texel (draw.wgsl `b_spline`)
+// The field of layer l at `at` through its texels' centres as a B-spline read texel by texel (draw.wgsl `b_spline`)
 // over the squares with land (`on_land`, `land_smooth`): no square shows in it, and no staircase of the GPU's blend. Over
 // the share of the point a patch past the first of its cell's cover takes, that patch's (`with_patch`).
+// A share of the cover (what its roots hold, what bears leaves, what its first kind makes, what is in flower) is
+// a layer over the cover's, and both are blended so: where a square with cover meets one with none, two blends of
+// different reach would part, and the share would jump along a straight line through the squares' centres.
 fn field_smooth(at: vec2f, l: i32) -> vec4f {
   if (patch_share + other_share >= 1.0) { return patches_field(l); }
   return with_patch(on_land(spline_field(at, l), land_smooth), l);

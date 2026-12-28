@@ -94,9 +94,14 @@ pub fn liquid(w: &mut World, dt: f64) {
     with(w, true, |w, s| liquid::liquid(w, s, dt));
 }
 
-/// The liquid settled over the ground as it stands now, in no time (`liquid::settle`).
+/// The liquid settled over the ground as an edit left it, in no time (`liquid::settle`). Ground the hand raises lifts what
+/// stands on it as slowly as it rises, and it runs off with no fall to speak of, so no heat is made: the outside node,
+/// which paid the lift (`build::reshape`), takes the potential energy back (`book_by`).
 pub fn settle(w: &mut World) {
-    with(w, true, liquid::settle);
+    let mut s = open(w, true);
+    liquid::settle(w, &mut s);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
 }
 
 /// The liquid settled as `settle` does, with the liquid `laid` (each a cell and its m³) that an edit put on those cells
@@ -193,6 +198,14 @@ pub fn ensure(w: &mut World) {
     with(w, false, |_, _| {});
 }
 
+/// `ensure` over cells just cut: what finding the new cells' parts moves of potential energy the outside node pays, as
+/// it pays the rest of a cut's (`recell`), so no cell's heat moves.
+pub(crate) fn ensure_cut(w: &mut World) {
+    let mut s = open(w, false);
+    book_by(w, &mut s, Some(crate::store::Boundary::Outside));
+    close(w, s);
+}
+
 /// Run `f` on the world and the law's working memory, built first where it is missing (a new or loaded world): its
 /// tables, a new world's state, and its caches from the world now, as at a liquid step. Where `f` moves matter, or the
 /// caches of a world with a state are built (its phases may change), its lifts and falls are booked (`potential::Lifts`):
@@ -273,8 +286,7 @@ fn book_by(w: &mut World, s: &mut Scratch, by: Option<crate::store::Boundary>) {
 
 /// The parts of Flow that run from now until `chain(w, false)` follow each other, and the last part of Flow at the
 /// world's time now, with nothing else between: their lifts and falls are booked once, at its end (`potential::Lifts`),
-/// each mass at the mean of its node's heights at the start and at the end of them all, from the potential energy the
-/// last part left (not found again).
+/// as one part from the start to the end of them all, from the potential energy the last part left (not found again).
 pub fn chain(w: &mut World, on: bool) {
     let mut s = std::mem::take(&mut w.scratch);
     if !on {

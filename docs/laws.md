@@ -25,32 +25,60 @@ only on links; each link takes one of 8 compass directions (`Level::way`). A map
 spread evenly from `Config::lat_south` to `lat_north`, or a globe (`--globe`) of latitude-longitude squares whose rows
 wrap east to west. An air block is 4 x 4 squares. The cells are the leaves of a quadtree under each air block
 (`space/tree.rs`; only the leaves are kept, `Square::leaves`, placed in 64-bit integers of `DEPTH_MOST`); a square is
-depth 2. A world's cells are made once, of 1, 2 or 4 squares a side (**Cells**, below). Cells across a border differ by
-one depth at most; one builder cuts every map (`worldgen::cells`) and one makes its mesh (`Square::mesh`). Cells link
+depth 2. A cell is 1, 2 or 4 squares a side, and follows the ground (**Cells**, below). Cells across a border differ by
+one depth at most; one builder cuts every map (`space::cells`) and one makes its mesh (`Square::mesh`). Cells link
 across a border by its width, as far apart as their centres across it, so a steady change passes exactly between two
 sizes. Across a corner (width 0) two cells link if they are one depth apart at most and neither has 8 links; heat, pore
 liquid and creep pass none across a corner (width 0), the downhill path of surface liquid may use all 8 ways. A cell's
 height is the terrain's mean over it
 (`Terrain::inside`).
 
-**Cells** (`worldgen::cells`). One builder cuts every map: from each air block down, a region of squares that lies
-inside the map is one cell where a rule says it fits, else it is cut in four, down to single squares; then cells are
-split where they border finer ones until cells across a border differ by one depth at most. No law reads which rule
-cut a map. The rules:
+**Cells** (`space::cells`). One builder cuts every map: a world's rule (`World::cell_rule`, saved) says which region
+of squares may be one cell. Of each cell there is, a region that lies inside the map and fits the rule is one cell,
+else it is cut in four, down to single squares; then cells are split where they border finer ones until cells across a
+border differ by one depth at most. A world's first cut starts with every air block one cell. The rules read the
+samples of the ground as they stand. No law reads which rule cut a map. The rules:
 
-- **The open low ground** (an island's standard cells): a whole air block is one cell where all its squares lie below
-  0 m, none within `LAND_RING` squares of one that does not. Land stays in squares.
+- **The open low ground** (an island's standard cells): a region is one cell where no sample of land (ground above
+  0 m) lies in it, nor in the squares within `LAND_RING` of it. Land and the liquid beside it stay in squares; open
+  liquid away from land is in cells of up to an air block.
 - **The window** (a globe): squares in the window `--fine`, one cell per air block elsewhere.
-- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel), read on
-  the worn terrain before the world holds matter or life. A square stays by itself where one of its samples borders,
-  across a side, a sample of another pond or of none (the shore of a pond or of the open low ground), or where a sample
-  of land in it drains `CHANNEL_AREA_M2` or more. Any other region is one cell where its squares lie in one pond; on
-  land only where also, over the whole region, their mean heights span at most `HEIGHT_SPAN_M`, their starting
-  temperatures at most `TEMP_SPAN_K` and their mean wetness indices at most `WETNESS_SPAN`.
+- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel). A square
+  stays by itself where one of its samples borders, across a side, a sample of another pond or of none (the shore of a
+  pond or of the open low ground), or where a sample of land in it drains `CHANNEL_AREA_M2` or more. Any other region is
+  one cell where its squares lie in one pond; on land only where also, over the whole region, their mean heights span at
+  most `HEIGHT_SPAN_M`, their starting temperatures at most `TEMP_SPAN_K` and their mean wetness indices at most
+  `WETNESS_SPAN`.
 
-The cells stay as cut while the ground under them changes, and a snapshot keeps them. A larger cell is one ground, one
-climate and one set of slots, as many as a small cell's: its founders take their draws from its north-west square
-(5), a small refuge or barrier inside it is lost, and a channel a later build moves may run inside it.
+A larger cell is one ground, one climate and one set of slots, as many as a small cell's: its founders take their draws
+from its north-west square (5), a small refuge or barrier inside it is lost, and a channel a later build moves may run
+inside it. A snapshot keeps the cells.
+
+**A cut** (`recell::Follow`). When the edits settle and after each build of the years, the rule is asked of the
+samples as they stand, and a cell it no longer fits is cut in
+four, down to single squares, then balanced; cells are never joined again, as joining would mix what lives on them. One
+place carries over everything held per cell (`core/src/recell/`):
+
+- An amount is shared among the parts so that they add up to the whole. Solids: each part takes what makes its column
+  stand at the mean of its own samples. Liquid: what lies under the old cell's level over its own samples, pond by pond,
+  and of what the pores hold as its solids; a mineral of growth, what is dissolved of it as the liquid and the rest as the
+  solids. Heat: with the matter that holds it, at the old cell's temperature and molten share, so a cut leaves every part
+  as warm as the whole was (its land and its liquid are found again from the node at the next solve). Cover:
+  what a patch holds by the part's land samples in the patch. Takers: a count under `N_WHOLE` member by member, each to
+  a part drawn by its land; a larger one by the shares of land, each share under `N_WHOLE` made whole by a draw, the
+  rest to the part with the most land. What lies on a cell at large: by the land.
+- A state (a temperature, a texture, a mean per area) is the old cell's. A sleeping node wakes and brings its part up to
+  date. What names a cell takes the part with the most land.
+- A cache is built again by the code that builds it: the samples over the new cells' offsets, Flow's curves and bodies,
+  the passes of a month's start.
+
+A cell counts the height of its mean column; its parts count the relief that was inside it. The outside node pays that
+difference, and no cell's heat moves.
+
+**The relief told before a settle** (`view::Ground::settled_relief_bytes`) is a forecast on the cells as they are, by
+which the page makes its ground while the world settles; the settled relief, whose version is newer, always takes its
+place. Where the settle cuts no cell the two are equal to the last byte; where it cuts, the grounds they build differ by
+the offsets of the new parts, millimetres.
 
 **The terrain** (`space::terrain`) is one function of the seed and a point, at any size: value noise over octaves,
 with ridges, its domain warped (Perlin 1985; Musgrave 1989). On an island a unit of the noise has a fixed length
@@ -82,8 +110,18 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
   and a channel can cut through to other layers. The uplift and cap fade toward the low ground and blend
   across blocks before wear. The worn ground sets the actual basin, spill and path. Only the running
   liquid supply determines how much a basin holds and whether it spills.
-- **The samples** are the leaves of `SAMPLE_DEPTH` (125 m on the island), worn (below), found from the seed when first
-  read (`space::samples`), not saved.
+- **The samples** are the leaves of the map's sample depth below an air block (`Square::sample_depth`; the finest,
+  `SAMPLE_DEPTH`, is 125 m on the island), worn (below), found from the seed when first read (`space::samples`), not
+  saved. All that reads them takes their spacing from the map or from the samples.
+- **Coarse ground** (an island made with it: `ew run --coarse-ground`, `?coarse=1`, the World panel;
+  `terrain::island_squares`, `space::samples::coarse`). The ground is made once at the finest spacing, the same island
+  for the same seed, and a map reads it at the spacing it holds, twice the finest here. A coarser sample stands at the
+  height of the fine sample under it that the most liquid drains through, where its liquid leaves it, so a valley
+  narrower than a coarse sample keeps its floor and runs on (a drainage net upscaled by its outlet pixel; Yamazaki et
+  al. 2009, from memory). Its loose ground, settled load, age and dunes are means of the fine samples it covers, and
+  its bed's make is that of one of them, drawn. Its ways, ponds and wetness index are found again from those heights
+  (`found::Found`), as after each build. Every law runs on the coarse samples as on the finest; narrow ridges and
+  gorges are less sharp.
 
 **The wear at the world's start** (`space::wear`, in a fixed serial order in 64-bit numbers, so a seed gives one
 ground on every machine). The sea stands at `LOW_STAND_M` (Fairbanks 1989). Land rises from it to the noise's height
@@ -232,6 +270,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   depth × (1 − (d/r)²) / (1 − (d₀/r)²), d measured from the shore, so brushes laid over each other make one pond with
   one floor. Dry rim samples that would let the liquid out are raised to `edit_bank_m` over the level, but the outlet;
   banks past the brush are cut toward the level with no step. Nothing is filled; no pond it does not reach is lowered.
+  The banks do not close a way into the open low ground, so where the ground falls to it under the bowl no liquid would
+  stand at the middle: the basin is then refused before any ground is cut (`World::would_stand`, the pond finding of a
+  build of the samples).
   The key liquid fills the pond to its pass, with what the pores under it lack (`flow::pores_lack`), from the outside
   node at the ground's temperature, poured into each cell's part of that pond (`flow::pour`); none where the floor opens
   to the sea. What pores and other liquid took is poured again, at most `TOP_UPS` times.
@@ -511,17 +552,22 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   `course_join` joins another flood to it at the course time the page gives, run there first; `course_end` lays it).
 - **Settling** (`World::settle`): what an edit starts that the laws treat as instant in a month runs at once, with no
   time on the clock. What it returns (`Settled`) holds the takers the edits and their flames killed since the last
-  settling (`Counters::taker_slain`, handover 11.3). Where the ground was shaped: (a) it is worn (`World::wear_edits`, `World::worn`, `space/shaped.rs`)
-  as the start's wear would after `edit_wear_years`: the terrain's swells (`terrain::swells`) by how far each sample
-  moved, then `WORN_STEPS` steps of the start's law, no sample going under where it stood before the edits; what the
-  wear takes leaves the world; a basin's ground and an impact's crater are not worn. (b) The samples are built again (`flow::build::reshape`:
-  no lobes, the offsets and pond numbers kept, a new `Relief::version`), and what runs through each sample is rerouted
-  down the new ways (`build::reroute`), so a river runs round a raised hill at once. A new pond whose body does not
-  stand full to its pass (`flow::spills`: a crater, a pit, a dammed valley) passes nothing on from its pass: it takes
-  all that comes into it till the month's passes fill it, and the channel past it runs dry (the page draws a river
-  into such a hollow only as far as it runs down, `view::Table::discharge`). (c) The month's start runs
-  (`month_start`). (d) The liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes
-  or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
+  settling (`Counters::taker_slain`, handover 11.3). Where the ground was shaped: (a) it is worn (`World::wear_edits`,
+  `World::worn`, `space/shaped.rs`) as the start's wear would after `edit_wear_years`: the terrain's swells
+  (`terrain::swells`) by how far each sample moved, then `WORN_STEPS` steps of the start's law, no sample going under
+  where it stood before the edits; what the wear takes leaves the world; a basin's ground and an impact's crater are not
+  worn. (b) The samples are built again (`flow::build::reshape`: no lobes, the offsets and pond numbers kept, a new
+  `Relief::version`), and what runs through each sample is rerouted down the new ways (`build::reroute`), so a river
+  runs round a raised hill at once. A new pond whose body does not stand full to its pass (`flow::spills`: a crater, a
+  pit, a dammed valley) passes nothing on from its pass: it takes all that comes into it till the month's passes fill
+  it, and the channel past it runs dry (the page draws a river into such a hollow only as far as it runs down,
+  `view::Table::discharge`). (c) The month's start runs (`month_start`). Then, whether or not ground was shaped (a basin
+  or a flood builds the samples itself), the cells follow the ground (`recell::Follow`, above). (d) Where ground or
+  cells changed, the liquid settles (`flow::settle`: the runoff's pass over no time; nothing drains, seeps, mixes or
+  carries load). Ground the hand raises lifts what stands on it as slowly as it rises, so it runs off with no fall:
+  the settling makes no heat, and the outside node, which paid the lift, takes the potential energy back (a flood's
+  falls do heat). What runs is what the nodes hold now: of a cell of parts (1.1) what an edit put in its node or took out
+  is first shared between its parts; a flood settles its sheet the same way (`flow::lay_sheet`). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
 - **The ground read anew** (`edit::anew`, `World::stale`): an edit that reads the samples (a basin, a flood) reads
@@ -602,9 +648,12 @@ for the sun, space and outside (`store::Boundary`; edits by `World::cross`).
   from the bed's top, the rest standing over the cell's own ground at its centroid; its store `bed_depth` under the bed's
   top, filled from the bottom. An air node's matter lies at the mean head of its cells (the column's height is in its
   heat at constant pressure). An aside node's gas and a cell's life (cover, seeds until they land) lie at the cell's head.
-- **Booking.** Each move carries its potential energy from the height it leaves (a ground node's liquid top,
-  `stack::Column::top`, which never rises as liquid leaves; an aside node's head; an air node's mean head; a store's
-  table), the mean of the booking's start and end. What only passes through a ground node in one booking carries on what
+- **Booking.** Each move carries potential energy from the node it leaves. What leaves a ground node that ends the
+  booking with less matter than it began with takes what that much of the node's liquid held, from the top of its column
+  at the start (`stack::Held::top_of`), so all the liquid of a node that empties takes what it held, however high it
+  stood. What leaves any other node leaves from the height of its matter (a ground node's liquid top,
+  `stack::Column::top`; an aside node's head; an air node's mean head; a store's table), the mean of the booking's start
+  and end; what comes from outside brings none. What only passes through a ground node in one booking carries on what
   came in, mixed (`potential::relayed`), so a fall lands where the matter stays. Each node's heat takes what came in less
   what left less the change of its own (`store::fall_heat`): a fall heats where it lands, a lift is paid by the node it
   enters, and the matter's gain is one number (`Store::lifted`). A month's Flow after its start is booked as one
@@ -724,8 +773,9 @@ store ends each air step (`drain::sink`).
   runoff's pass, from its lowest sample up. The lowest ground is the lowest sample (`flow::levels`, `flow::lowest`).
 - **Bodies of standing liquid** (`flow::bodies`, `flow::basin`): a body is a pond of the samples (0), closed (its
   pass) or a part of the open low ground (no pass). Ponds keep their numbers when the samples are built again
-  (`Relief::ponds`, a pond's key its first sample; `space::ponds::renumber`), so a tile made before a build never reads
-  another pond's level. Only a build of the years drops empty numbers, where they pass `EMPTY_SHARE` of the list
+  (a pond's key its first sample; `space::ponds::renumber`), numbered after the keys of the ponds as they were when the
+  build began (`World::next_pond_keys`, saved in `Relief::ponds` with what the samples are built from), so a tile made
+  before a build never reads another pond's level. Only a build of the years drops empty numbers, where they pass `EMPTY_SHARE` of the list
   (`ponds::compact`). A body's volume by level is its own samples': Σ area × (level − floor). Its liquid stays in the
   ground nodes of its cells, each holding its part. When the samples are built again, a part holds what its part of the
   pond it came from held (`build::held_by_pond`, `came_from`); a new part starts empty.
@@ -780,8 +830,8 @@ store ends each air step (`drain::sink`).
 - **What goes with it**: its share of every liquid and of what is dissolved, with heat. Liquid passing through a node
   keeps its fusion heat whatever the node's phase and leaves at the temperature of the node mixed with what came in (on a
   plateau the plateau's substance melts or freezes first), so it never takes more heat than the node holds. A salt is a
-  liquid that never boils: it moves with the liquid and stays when it evaporates. Each move carries its potential energy
-  from the height it leaves (`potential::apply`; 0, "The books"), and the fall turns to heat where it lands. The head it
+  liquid that never boils: it moves with the liquid and stays when it evaporates. Each move carries potential energy from
+  the node it leaves (`potential::apply`; 0, "The books"), and the fall turns to heat where it lands. The head it
   loses on the way does work (1.3).
 
 ### 1.3 Erosion and creep
@@ -840,6 +890,8 @@ settles there.
 4. The cells' ground, the bodies, the key samples and their rooms are found again; the parts' liquid follows their
    ponds (a new pond comes from the old one that held most of its samples). The relief joins the samples' loose ground
    (`Samples::loose`, `settled`); the loose bins and the facing are found again.
+5. The cells follow the ground as built (`recell::Follow`, **Cells**): a delta grown into the open low ground is cut
+   into small cells, and where any was cut the samples are built again over them and the month's start runs anew.
 
 `World::is_land` stays the cell's own (its surface with snow and ice over 0 m), so a cell can be land while its samples,
 built at its ground without them, lie under the level.

@@ -11,9 +11,9 @@ const FILLED_LEAST_M2 = 1e4;
 const FILLED = 'This buried water under land. Undo brings it back.';
 
 /** The plain reason a paint of `tool` edited none of the cells under the brush ('': it did). The ground's tools and a lake
- * answer no cells: only whether they changed the world. */
+ * answer no cells: only whether they changed the world, and a lake why not. */
 export function paintWhy(tool: GodTool, r: Brushed): string {
-  if (!r.cells.length) return r.changed ? '' : tool.reason(UNCHANGED);
+  if (!r.cells.length) return r.changed ? '' : tool.reason(r.why || UNCHANGED);
   const done = (c: Brushed['cells'][number]) => c.done!.every(d => d);
   return r.cells.some(done) ? '' : tool.reason(mostWhy(r.cells.filter(c => !done(c))));
 }

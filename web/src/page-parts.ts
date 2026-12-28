@@ -178,6 +178,7 @@ function layersOf(run: Run): { warm(gpu: Gpu): void }[] {
 }
 const godPage: GodPage = {
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
+  sampleM: () => { const m = page.world?.meta; return m?.samples ? (m.cell_m * m.w) / m.samples.across : 0; },
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
   waveReply: (stroke, ms, status) => debug.event('wave-reply', { stroke, ms: Math.round(ms), status }),

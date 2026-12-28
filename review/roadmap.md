@@ -27,9 +27,9 @@ These stand until the owner says otherwise. Their own words are in quotes; the o
   their own matter.
 - No speed target now: "build the most true, most interesting and best-made system; cut back when it has become too
   slow." Never remove a law to get speed.
-- A new island may be made lighter by an option of the page, off by default (adaptive cells). An option changes what a
-  world is made of, never a law: no law asks whether it is on. It must keep a normal climate against the same island
-  without it, over several seeds, or it stays on a branch.
+- A new island may be made lighter by an option of the page, off by default (adaptive cells, coarse ground). An option
+  changes what a world is made of, never a law: no law asks whether it is on. It must keep a normal climate against the
+  same island without it, over several seeds, or it stays on a branch.
 
 **The world's size and shape**
 - No globe as a world to play. The globe stays only for the climate's slow test and the CLI.
@@ -124,11 +124,11 @@ landscape and god mode, side by side; the rest waits.
 
 What `main` holds. The laws are in `docs/laws.md`.
 
-- **Ground** (`core/src/space/`): fixed cells of 2 km for a world's whole life; samples of 125 m made once by the
-  erosion law (valleys, one network of channels, ponds with one level, drowned coasts); drawn worlds of one to several
-  rises and rings (`space/rises.rs`; one island with `--shape one`); a bed of several makes in folded layers, with seams
-  of clay, coal, rock salt and an iron ore, a copper ore round hard bodies (`space/strata.rs`; nothing uses them yet);
-  delta lobes at the mouths built at the start (`space/delta.rs`).
+- **Ground** (`core/src/space/`): cells of squares of 2 km and blocks of them, cut where the ground changes; samples of
+  125 m made once by the erosion law (valleys, one network of channels, ponds with one level, drowned coasts); drawn
+  worlds of one to several rises and rings (`space/rises.rs`; one island with `--shape one`); a bed of several makes in
+  folded layers, with seams of clay, coal, rock salt and an iron ore, a copper ore round hard bodies (`space/strata.rs`;
+  nothing uses them yet); delta lobes at the mouths built at the start (`space/delta.rs`).
 - **Water and air** (`core/src/flow/`): an island in a band of the planet's air (the page: Wide, Mild, Warm); the open
   low ground held at the planet's level at the edge (`flow/runoff/edge.rs`); sunlight absorbed by gases and reflected by
   clouds; eddies and an overturning that follows the month's sun; a wet windward east and a dry lee (`flow/air/rise.rs`);

@@ -46,12 +46,12 @@ export interface BlowPorts {
 }
 
 /** What a blow asks of the core (wasm `stomp` and `flick`): the path of its middle (squares) and its width, how deep it presses, the stroke's
- * seed, who stood in it (the members of a group of a cell, and of a flick where each lies, squares) and, of a flick, where the
+ * seed, who stood in it (where each stood, squares, so the core finds the cell that holds it then; its group, and of a flick where it lies) and, of a flick, where the
  * tall plants it tore up are carried to (squares). The answer is the brush's (`Brushed`): the takers that died, `slain`. */
 export interface BlowAsk {
   kind: 'stomp' | 'flick';
   path: Point[]; widthM: number; depthM: number; seed: number;
-  victims: { cell: number; group: number; members: number; lies: Point | null }[];
+  victims: { at: Point; group: number; members: number; lies: Point | null }[];
   to: Point | null;
 }
 

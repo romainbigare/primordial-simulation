@@ -2,10 +2,10 @@
 
 use crate::{give, with, DISCHARGE_SHOWS, LOAD_SHOWS, OUT};
 use pcore::edit::Shown;
+use pcore::space::cells::Rule;
 use pcore::World;
 use serde_json::json;
 use tape::LAYERS;
-use worldgen::cells::Cells;
 
 /// The header of a tape for this world, as JSON (no frames, series or events yet), with what a shell draws the ground
 /// by: the tiles (`view::Ground`: texels a side, the gutter, the depths from the coarsest to the finest, the most steps
@@ -33,9 +33,9 @@ pub extern "C" fn meta() -> *const u8 {
         let liquid_m3 = parts.map_or(0.0, |p| w.chem.molar_volume(p.liquid, pcore::chem::Phase::Liquid));
         json!({
             "w": g.w, "h": g.h, "cell_m": g.side, "square_depth": g.square_depth(), "globe": g.wrap, "lat_north": w.cfg.lat_north, "lat_south": w.cfg.lat_south,
-            "seed": w.seed, "adaptive": Cells::of(w) == Cells::Adaptive, "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
+            "seed": w.seed, "adaptive": w.cell_rule == Rule::Alike, "coarse_ground": w.map.coarse_ground(), "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
             "tiles": {"size": view::TILE, "gutter": view::GUTTER, "list_rows": view::LIST_ROWS, "depths": [depths.start(), depths.end()], "step_most": view::STEP_MOST, "along_wrap": view::ALONG_WRAP_M, "row": view::ROW, "kind_row": view::KIND_ROW, "place_row": view::PLACE_ROW, "dead_row": view::DEAD_ROW, "walls": walls},
-            "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH, "dunes": !w.map.wrap,
+            "samples": {"across": s.across, "down": s.down, "depth": s.depth(), "dunes": !w.map.wrap,
                 "duneAngle": (w.terrain.shape == pcore::space::terrain::Shape::Dunes).then(|| pcore::space::dunes::formation_angle(w.seed))},
             "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": view::TYPICAL_RUNOFF * view::SHOW_M, "line_law": [view::LINE_PX, view::LINE_GROW, view::LINE_MOST], "flood": view::FLOOD, "station": view::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M, "flood_load": pcore::flow::SHEET_LOAD_G, "liquid_m3": liquid_m3},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
@@ -61,6 +61,13 @@ pub extern "C" fn frame() -> *const u8 {
 pub extern "C" fn squares() -> *const u8 {
     let cells: Vec<u32> = with(|l| l.cells.squares().iter().map(|&i| i as u32).collect());
     give(cells)
+}
+
+/// The version of the grid of cells: one more each time they changed (`Live::regridded`), so the page takes `squares`
+/// again.
+#[no_mangle]
+pub extern "C" fn grid_version() -> u32 {
+    with(|l| l.grid)
 }
 
 /// The cells' table made with the last frame, handed over once, 32-bit words little-endian: the melting point of the

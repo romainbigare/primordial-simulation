@@ -4,7 +4,6 @@
 
 use pcore::chem::Phase;
 use pcore::space::network::NONE;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::store::Class;
 use pcore::units::DAY;
 use pcore::World;
@@ -69,7 +68,7 @@ fn the_cells_of_a_body_end_a_month_at_one_level() {
 fn reached(w: &World, i: usize) -> Vec<usize> {
     let s = w.terrain_samples();
     let mut ponds: Vec<usize> = w.map.leaves()[i]
-        .split(SAMPLE_DEPTH)
+        .split(w.map.sample_depth())
         .filter_map(|f| {
             let mut k = s.index(&f);
             while s.pond[k] == NONE && s.to[k] != NONE {
@@ -156,7 +155,7 @@ fn the_discharge_at_a_sample_is_what_the_samples_above_it_pass_on() {
     }
     let mut checked = 0;
     for (i, l) in w.map.leaves().iter().enumerate().filter(|p| !w.in_body(p.0)) {
-        let ks: Vec<usize> = l.split(SAMPLE_DEPTH).map(|f| s.index(&f)).filter(|&k| !in_body(k) && !pass[k]).collect();
+        let ks: Vec<usize> = l.split(w.map.sample_depth()).map(|f| s.index(&f)).filter(|&k| !in_body(k) && !pass[k]).collect();
         let heads: Vec<f64> = ks.iter().filter(|&&k| from[k] == 0.0).map(|&k| w.discharge[k] as f64).collect();
         let Some(&own) = heads.first().filter(|&&x| x > 0.0) else { continue };
         assert!(heads.iter().all(|&x| (x / own - 1.0).abs() < 1e-6), "cell {i}: its first samples send {heads:?}");

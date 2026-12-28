@@ -22,7 +22,7 @@ const FLOOD_RISE: f64 = 1e-6;
 
 /// A sample waiting in the flood, by its level and then its height on the flood's surface: the lowest first, then the
 /// lowest index.
-struct Low(f64, f64, usize);
+pub(super) struct Low(pub(super) f64, pub(super) f64, pub(super) usize);
 
 impl Ord for Low {
     fn cmp(&self, o: &Self) -> Ordering {

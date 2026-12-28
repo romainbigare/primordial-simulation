@@ -10,6 +10,7 @@ mod book;
 mod gather;
 pub mod moves;
 pub mod nodes;
+mod recell;
 
 pub(crate) use apply::ROUNDING;
 pub use apply::{apply, fall_heat};

@@ -180,8 +180,8 @@ fn decide(l: i32, k: vec2f) -> Mark {
 // holds them, not as their leaves close it this season (canopy.ts `FIELD`): the clumps, and the marks in them, keep
 // their places through the year.
 fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
-  let trees = min(field_at(at, STANDS).a, 1.0);
-  let own = min(min(select(field_at(at, l).a, trees, l == STANDS), 1.0) * hold, 1.0);
+  let trees = min(field_smooth(at, STANDS).a, 1.0);
+  let own = min(min(select(field_smooth(at, l).a, trees, l == STANDS), 1.0) * hold, 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
   if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
@@ -190,11 +190,16 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
   return more_marks(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)), own);
 }
 
+// The share of the ground each lattice and the sward cover at a mark's foot at `at` (`field_smooth`).
+fn covers_at(at: vec2f) -> vec4f {
+  return vec4f(field_smooth(at, 0).a, field_smooth(at, 1).a, field_smooth(at, STANDS).a, field_smooth(at, SWARD_LAYER).a);
+}
+
 // The share of the ground at `at` that lattice l's plants cover where their roots hold, over the share the field
 // holds there (cover_roots.wgsl `held_at`, as the field reads it with `loose` m of loose ground their roots hold by,
 // `foot_loose`, and `lush` for the ground's lushness), so the clumps the marks stand in are the field's.
 fn marks_hold(l: i32, at: vec2f, loose: f32, lush: f32) -> f32 {
-  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, lush, 0.0, vec2f(0.0), vec2f(0.5), vec2f(0.0), 0, false))[l];
+  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, lush, 0.0, vec2f(0.0), vec2f(0.5), vec2f(0.0), 0, false), covers_at(at))[l];
 }
 
 // How many times as many marks of a lattice whose marks cover `own` of the ground cover `want` of it. Marks at random places whose crowns sum to x of the ground cover 1 - e^-x of it
@@ -209,7 +214,8 @@ fn more_marks(want: f32, own: f32) -> f32 {
 // ground is as lush as `lush`, as the field draws them (cover_field.wgsl `cover_field`): a low plant there stands in
 // their shade, as the sward does (`SWARD_SHADE`).
 fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
-  let trees = min(field_at(at, STANDS).a, 1.0);
+  let covers = covers_at(at);
+  let trees = min(covers[STANDS], 1.0);
   let crowns = lushed(trees, lush);
-  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns) * leafy_at(at)[STANDS];
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns) * leafy_at(at, covers)[STANDS];
 }

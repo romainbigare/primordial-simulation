@@ -40,6 +40,8 @@ fn field_texel(q: vec2i, l: i32) -> vec4f {
 // made whole (`on_land`): a square with none is no bare ground beside them. A blend whose cover's squares weigh less
 // than `LAND_LEAST` is none (it lies out in the liquid, where no cover is drawn).
 const LAND_LEAST = 1e-3;
+// The place of the sward among the four numbers a layer holds of each lattice and the sward.
+const HERBS = 3;
 // Of the sward and of the lattice of stands, what the kinds but the first make (canopy.ts `FIELD`).
 // Of the plants that stand in liquid (canopy.ts `FIELD.wet`): the share of the cover that is of kinds the core stands
 // on the ground under liquid there, the depth they stand in (down to their line), m, and the herbs' depth and height, m.

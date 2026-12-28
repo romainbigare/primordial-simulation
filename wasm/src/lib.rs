@@ -71,6 +71,7 @@ struct Live {
     plan: Schedule,
     kept: tape::Kept,
     cells: view::Table,
+    grid: u32,
     made: Option<view::Rows>,
     held: Option<view::Rows>,
     sent: Vec<[f32; 2]>,
@@ -122,6 +123,7 @@ impl Live {
             plan,
             kept,
             cells,
+            grid: 0,
             made: None,
             held: None,
             sent: Vec::new(),
@@ -145,7 +147,24 @@ impl Live {
     /// (`view::Table::again`), and the work that finds its shore again, which a job runs in stages (`work::follow`) before
     /// `followed`.
     fn following(&mut self) -> Option<view::TableWork> {
-        (self.world.relief.version != self.built).then(|| self.cells.again(&self.world))
+        (self.world.relief.version != self.built).then(|| {
+            let was = self.cells.squares().to_vec();
+            let work = self.cells.again(&self.world);
+            if was != self.cells.squares() {
+                self.regridded(&was);
+            }
+            work
+        })
+    }
+    /// The cells changed (cut as the ground rose, or put back by an undo), `was` the cell of each square before: what
+    /// is kept by cell goes over to the cells now, and the grid takes its next version (`frames::grid_version`), by
+    /// which the page takes the cells of its squares again.
+    fn regridded(&mut self, was: &[usize]) {
+        let mut now = vec![0; was.iter().max().map_or(0, |&m| m + 1)];
+        was.iter().zip(self.cells.squares()).for_each(|(&a, &b)| now[a] = b as u32);
+        self.ways.renumber(&now);
+        (self.made, self.held) = (None, None);
+        self.grid = self.grid.wrapping_add(1);
     }
     /// The cells' table is of the version of the world's samples now, and what edits had shaped is kept as its.
     fn followed(&mut self) {

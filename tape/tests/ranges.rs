@@ -20,18 +20,18 @@
 //! ice, and its surface, vapour and rain on land within wide bounds around Earth's.
 //!
 //! The speed settings keep a small world's climate, each seed against itself: the air's long step against a shorter one,
-//! and adaptive cells (`worldgen::cells`) against the standard ones.
+//! and adaptive cells (`space::cells`) and coarse ground (`terrain::island_squares`) against the standard ones.
 
 mod common;
 
 use common::{run, run_stepped, LIFE_YEAR};
 use pcore::chem::Phase;
 use pcore::job::Job;
+use pcore::space::cells::Rule;
 use pcore::space::terrain::Shape;
 use pcore::store::Class;
 use pcore::{Config, World};
 use std::fmt;
-use worldgen::cells::Cells;
 use worldgen::island::NewIsland;
 use worldgen::life::{KINDS, ONE, ROSTER};
 use worldgen::testkit::{ABSORBER, LIQUID};
@@ -421,25 +421,38 @@ fn the_long_step_keeps_the_climate() {
     assert!(out.is_empty(), "the long step changed: {out:?}");
 }
 
-/// Adaptive cells against standard ones (a speed setting of a new island, `worldgen::cells`): on small islands with life,
+/// An island of the climate check for `seed`, its cells cut as `cells` says, on coarse ground or not.
+fn climate_island(seed: u64, cells: Rule, coarse_ground: bool) -> World {
+    let squares = worldgen::terrain::island_squares(CLIMATE_SIDE, CLIMATE_SIDE, coarse_ground);
+    let mut job = NewIsland::new(seed, squares, Shape::One, Config::default(), false, cells);
+    job.run(&mut ());
+    job.world()
+}
+
+/// Adaptive cells against standard ones (a speed setting of a new island, `space::cells`): on small islands with life,
 /// each made both ways, the adaptive cells keep the climate (`off_climate`) of the standard ones, with fewer cells.
 #[test]
 #[ignore = "slow: six 20-year runs of a 32 x 32 world with life"]
 fn adaptive_cells_keep_the_climate() {
-    let island = |seed, cells| {
-        let size = (CLIMATE_SIDE, CLIMATE_SIDE);
-        let mut job = NewIsland::new(seed, size, Shape::One, Config::default(), false, cells);
-        job.run(&mut ());
-        job.world()
-    };
     for seed in CLIMATE_SEEDS {
-        let [adaptive, standard] = [Cells::Adaptive, Cells::Standard].map(|c| island(seed, c).mesh.cells().n());
+        let [adaptive, standard] = [Rule::Alike, Rule::OpenLow].map(|c| climate_island(seed, c, false).mesh.cells().n());
         println!("seed {seed}: {adaptive} adaptive cells against {standard} standard");
         assert!(adaptive < standard);
     }
-    let pairs = climate_pairs(|seed, control| climate(island(seed, if control { Cells::Standard } else { Cells::Adaptive }), pcore::step));
+    let pairs =
+        climate_pairs(|seed, control| climate(climate_island(seed, if control { Rule::OpenLow } else { Rule::Alike }, false), pcore::step));
     let out = off_climate(&pairs, "adaptive cells against standard ones");
     assert!(out.is_empty(), "adaptive cells changed the climate: {out:?}");
+}
+
+/// Coarse ground against the finest (a speed setting of a new island, `terrain::island_squares`): on small islands with
+/// life, each made both ways, coarse ground keeps the climate (`off_climate`) of the finest.
+#[test]
+#[ignore = "slow: six 20-year runs of a 32 x 32 world with life"]
+fn coarse_ground_keeps_the_climate() {
+    let pairs = climate_pairs(|seed, control| climate(climate_island(seed, Rule::OpenLow, !control), pcore::step));
+    let out = off_climate(&pairs, "coarse ground against the finest");
+    assert!(out.is_empty(), "coarse ground changed the climate: {out:?}");
 }
 
 /// The globe of the climate check: its rows (twice as many columns), its years, and the years its means are over.

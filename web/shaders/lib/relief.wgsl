@@ -1,5 +1,5 @@
-// The ground's relief finer than its tiles (land.wgsl): the terrain's samples stand 125 m apart and the tiles draw the
-// ground between them smooth, so a sample's worth of ground would be one soft swell. Here the drawing adds detail at
+// The ground's relief finer than its tiles (land.wgsl): the terrain's samples stand 125 m apart or more (the
+// world's spacing) and the tiles draw the ground between them smooth, so a sample's worth of ground would be one soft swell. Here the drawing adds detail at
 // every scale from the gullies' longest octave (gullies.wgsl) down to the pixel, fixed in the world, each scale fading
 // out as it shrinks to a few pixels (draw.wgsl `shows_at`; it would only shimmer), so its cost does not grow with the
 // zoom. From kilometres down to a few metres steep ground is cut into branching gullies and the rills down their sides

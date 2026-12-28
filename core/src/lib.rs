@@ -20,6 +20,7 @@ mod math;
 pub mod mols;
 pub mod par;
 mod params;
+pub mod recell;
 pub mod rng;
 pub mod schedule;
 pub mod soil;

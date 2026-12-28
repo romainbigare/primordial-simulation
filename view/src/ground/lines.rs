@@ -6,7 +6,6 @@ use super::belt::STEPS;
 use super::bends::{ease, Mark, Start};
 use super::channels::{to_segment, Channels};
 use pcore::space::network::NONE;
-use pcore::space::terrain::SAMPLE_DEPTH;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -201,7 +200,7 @@ impl Channels<'_> {
         if self.depth >= self.finest {
             return 0.0;
         }
-        TOLERANCE_TEXELS * self.r.metres * 2f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(self.depth))
+        TOLERANCE_TEXELS * self.r.metres * 2f64.powi(i32::from(self.r.s.depth()) - i32::from(self.depth))
     }
 
     /// The line of sample `k` as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than

@@ -41,17 +41,26 @@ Notes on these two tables:
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
-**Adaptive cells** (`--adaptive`), against standard ones: `ew run --seed 1 --band 20,65 --roster --fauna-year 4
---years 12`, `fast` profile, the two run turn about with a load of 2 to 3, the lowest of 3 each. The time is the sum of
-`ms_flow`, `ms_change`, `ms_cover` and `ms_tape`, the mean of years 6 to 12, ms a year. Most of the cells joined are
-sea, so the cover and the takers, which live on land, cost about the same.
+**Adaptive cells** (`--adaptive`) and **coarse ground** (`--coarse-ground`), against a standard island:
+`ew run --seed 1 --band 20,65 --roster --fauna-year 4 --years 12`, `fast` profile, the four run turn about with a load of
+1 to 5, the lowest of 3 each (of 6 at size 32). The time is the sum of `ms_flow`, `ms_change`, `ms_cover` and
+`ms_tape`, the mean of years 6 to 12, ms a year; the memory is the peak resident set of the whole run, MB. Most of the
+cells adaptive cells join are sea, so the cover and the takers, which live on land, cost about the same. Coarse ground
+keeps the cells and reads a quarter of the samples: less work in the liquid's pass and the yearly build, and about half
+the memory on a large map. Making the world costs the same, its ground being made at the finest spacing. What it
+changes in the world: the small lakes cover more ground than on the finest samples and are on the mean more in number,
+by amounts that differ from seed to seed as much as their means.
 
-| Size | Cells | Land | 1 thread | 4 threads |
-|---|---|---|---|---|
-| 32, standard | 826 | 517 | 1208 | 760 |
-| 32, adaptive | 631 | 490 | 1071 | 687 |
-| 64, standard | 3070 | 2078 | 4803 | 3239 |
-| 64, adaptive | 2431 | 1895 | 4650 | 2832 |
+| Size | Cells | ms, 1 thread | ms, 4 threads | MB, 1 thread | MB, 4 threads |
+|---|---|---|---|---|---|
+| 32, standard | 826 | 1181 | 758 | 177 | 203 |
+| 32, coarse | 826 | 987 | 648 | 105 | 119 |
+| 32, adaptive | 631 | 1054 | 640 | 171 | 195 |
+| 32, both | 637 | 901 | 525 | 101 | 111 |
+| 64, standard | 3070 | 5300 | 2681 | 574 | 609 |
+| 64, coarse | 3070 | 4001 | 2174 | 277 | 287 |
+| 64, adaptive | 2431 | 4709 | 2423 | 542 | 575 |
+| 64, both | 2452 | 3637 | 1863 | 277 | 281 |
 
 **The takers.** They run inside `life::month` (`core/src/life/mod.rs`) with the cover's step, in one task a chunk, so
 `ms_life` holds them with the cover. The columns `ms_taker_sense` (what they see of the cells, with the ways to liquid),
@@ -133,6 +142,14 @@ again over the whole grid (`Terrain::built`: 0.26, 1.0 and 4.2 million samples a
 finds each sample's way down (`space::drain::flood`) is 60 to 70 % of that and every sample's way and pond can change
 with one sample's height, so it cannot work on the box of the edit and give the same world. What reads the box alone
 is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`).
+
+**A stroke in the page** (ground raised in the sea; a browser that draws on the processor, on a loaded machine, so the
+times are high), from the stroke: the relief is told in 0.2 to 0.6 s and the world has settled in 2 to 5 s. Where the
+settle cuts cells the ground is built a second time, and the last tile comes after 9 to 11 s at size 32 and 10 to 19 s
+at size 64; where it cuts none, after 7 to 8 s.
+
+**The card set** (`npm run look -- ground OUT --scenes card_ground --phone yes --px 160`, the same kind of browser): the
+16 scenes take 142 s in all at 0.02 m a pixel (forest 44 s, sward 8 s), and 22 to 23 s at each of 0.1, 0.5 and 2.
 
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|

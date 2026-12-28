@@ -48,7 +48,7 @@ pub(crate) fn built(w: &World) -> Vec<f64> {
 pub(crate) fn disc_samples(w: &World, place: [f64; 2], r: f64) -> Vec<usize> {
     let s = w.terrain_samples();
     let per = (s.across / w.map.w) as f64;
-    let m = w.map.length(pcore::space::terrain::SAMPLE_DEPTH);
+    let m = w.map.sample_m();
     (0..s.h.len())
         .filter(|&k| (((k % s.across) as f64 + 0.5 - place[0] * per).hypot((k / s.across) as f64 + 0.5 - place[1] * per)) * m <= r)
         .collect()
@@ -92,11 +92,7 @@ pub(crate) fn over_the_land(w: &World) -> f64 {
 /// The lowest terrain sample of cell `i` (its valley floor).
 pub(crate) fn floor_of(w: &World, i: usize) -> usize {
     let s = w.terrain_samples();
-    w.map.leaves()[i]
-        .split(pcore::space::terrain::SAMPLE_DEPTH)
-        .map(|f| s.index(&f))
-        .min_by(|&a, &b| s.h[a].total_cmp(&s.h[b]))
-        .expect("a sample")
+    w.map.leaves()[i].split(w.map.sample_depth()).map(|f| s.index(&f)).min_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("a sample")
 }
 
 /// The centre of terrain sample `k`, in squares.
