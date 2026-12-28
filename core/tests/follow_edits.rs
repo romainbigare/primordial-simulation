@@ -1,7 +1,7 @@
 //! Every act of the hand where the cells follow the ground: in the open low ground (where the ground raised first
 //! stands for the acts after it), on the largest cell, across its border and on the middle of the land, on an island
-//! with standard cells and on one with adaptive cells, on the finest ground and on coarse. The books hold through every edit and its settling, and the
-//! world as it was before stays as it was, so it can be put back.
+//! with standard cells and on one with adaptive cells, on the finest ground and on coarse. The books hold through every
+//! edit and its settling, and the world as it was before stays as it was, so it can be put back.
 
 use pcore::edit::{Act, Edit, Source, PRINT, SCRAPE};
 use pcore::space::cells::Rule;
@@ -95,9 +95,6 @@ fn every_act_on(rule: Rule, coarse_ground: bool) {
             let cuts = name == "raise" && (place == "low ground" || (place == "big cell" && rule == Rule::Alike));
             assert!(!cuts || w.mesh.cells().n() > cells, "{name} on the {place} cut no cell");
         }
-        // (The coarse island of standard cells has its snow on the big cell that month, where heat then lights nothing.)
-        let snowed = place == "big cell" && (rule, coarse_ground) == (Rule::OpenLow, true);
-        let refused = [refused, if snowed { &["heat"][..] } else { &[] }].concat();
         assert_eq!(not, refused, "refused on the {place}");
     }
     pcore::step(&mut w);
@@ -114,7 +111,6 @@ fn every_act_keeps_the_books_on_adaptive_cells() {
 }
 
 #[test]
-#[ignore = "a wide sweep: the same acts run on coarse ground with adaptive cells"]
 fn every_act_keeps_the_books_on_coarse_ground() {
     every_act_on(Rule::OpenLow, true);
 }
