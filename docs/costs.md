@@ -143,6 +143,14 @@ finds each sample's way down (`space::drain::flood`) is 60 to 70 % of that and e
 with one sample's height, so it cannot work on the box of the edit and give the same world. What reads the box alone
 is already done so (the cells' curves, `curve::update`; the wetness index, `index_from`).
 
+**A stroke in the page** (ground raised in the sea; a browser that draws on the processor, on a loaded machine, so the
+times are high), from the stroke: the relief is told in 0.2 to 0.6 s and the world has settled in 2 to 5 s. Where the
+settle cuts cells the ground is built a second time, and the last tile comes after 9 to 11 s at size 32 and 10 to 19 s
+at size 64; where it cuts none, after 7 to 8 s.
+
+**The card set** (`npm run look -- ground OUT --scenes card_ground --phone yes --px 160`, the same kind of browser): the
+16 scenes take 142 s in all at 0.02 m a pixel (forest 44 s, sward 8 s), and 22 to 23 s at each of 0.1, 0.5 and 2.
+
 | The page, size 32, band 20,65 (a new world) | Value |
 |---|---|
 | `ew.wasm` (MB; gzip MB) | 4.36; 1.47 |
