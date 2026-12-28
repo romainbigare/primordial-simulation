@@ -301,6 +301,16 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 - **Water:** liquid poured over a one-sample pond stands over that part only, as a pillar. Where a level truly moves
   (ice, a god's hand) the ground must be worn again there.
 - **The page:** a cell with no cover takes green from the cells about it through the smooth blend.
+- **The Plants tool where a cell's patches are all in use:** the ground the brush clears joins an old patch and keeps no
+  place, and the plants go into the youngest patch (`World::newest`), which can lie a kilometre away. The design: where
+  all `PATCHES` are in use the two most alike join first, so new ground is always a patch of its own, and a planting goes
+  into the patch made at its own place. `cover::patches::open` serves the fires and the gaps too, so it changes every
+  world: a law change of its own, judged over seeds.
+- **Straight marks in the drawing:** a flame burning at about 1 m a pixel can show a straight level edge in its
+  brightness; a long straight smooth band crosses the snow of a mountain of the owner's page world (seed 1, size 32, band
+  20 to 65); a small dark patch with stepped edges can lie on a lake's shore. Causes not looked for.
+- **Coarse ground at steep places:** the drawn lip past a lake's pass is as steep as the samples, up to about 150 m over
+  one of them, and where two ponds meet the blend can leave a cut of up to about 9 m.
 - **The picture tool under load:** some views can wait past their 900 s limit ("not whole") when the machine is busy,
   then pass on a second run: phone far 12 m/px, phone herd_a 40 m/px, forest 0.02 m/px in July, herd_a 20 m/px. A
   meteor film can wait for ever on the stroke's end (`godBusy` stays true). What `map.settled()` waits on then is not

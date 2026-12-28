@@ -46,19 +46,19 @@ Notes on these two tables:
 1 to 5, the lowest of 3 each (of 6 at size 32). The time is the sum of `ms_flow`, `ms_change`, `ms_cover` and
 `ms_tape`, the mean of years 6 to 12, ms a year; the memory is the peak resident set of the whole run, MB. Most of the
 cells adaptive cells join are sea, so the cover and the takers, which live on land, cost about the same. Coarse ground
-keeps the cells and reads a quarter of the samples: less work in the liquid's pass and the yearly build, and about half
+keeps nearly all the cells and reads a quarter of the samples: less work in the liquid's pass and the yearly build, and about half
 the memory on a large map. Making the world costs the same, its ground being made at the finest spacing. What it
 changes in the world: the small lakes cover more ground than on the finest samples and are on the mean more in number,
 by amounts that differ from seed to seed as much as their means.
 
 | Size | Cells | ms, 1 thread | ms, 4 threads | MB, 1 thread | MB, 4 threads |
 |---|---|---|---|---|---|
-| 32, standard | 826 | 1181 | 758 | 177 | 203 |
-| 32, coarse | 826 | 987 | 648 | 105 | 119 |
+| 32, standard | 784 | 1181 | 758 | 177 | 203 |
+| 32, coarse | 781 | 987 | 648 | 105 | 119 |
 | 32, adaptive | 631 | 1054 | 640 | 171 | 195 |
 | 32, both | 637 | 901 | 525 | 101 | 111 |
-| 64, standard | 3070 | 5300 | 2681 | 574 | 609 |
-| 64, coarse | 3070 | 4001 | 2174 | 277 | 287 |
+| 64, standard | 2920 | 5300 | 2681 | 574 | 609 |
+| 64, coarse | 2899 | 4001 | 2174 | 277 | 287 |
 | 64, adaptive | 2431 | 4709 | 2423 | 542 | 575 |
 | 64, both | 2452 | 3637 | 1863 | 277 | 281 |
 
