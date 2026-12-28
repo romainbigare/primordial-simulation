@@ -47,7 +47,9 @@ Notes on these two tables:
 `ms_tape`, the mean of years 6 to 12, ms a year; the memory is the peak resident set of the whole run, MB. Most of the
 cells adaptive cells join are sea, so the cover and the takers, which live on land, cost about the same. Coarse ground
 keeps the cells and reads a quarter of the samples: less work in the liquid's pass and the yearly build, and about half
-the memory on a large map. Making the world costs the same, its ground being made at the finest spacing.
+the memory on a large map. Making the world costs the same, its ground being made at the finest spacing. What it
+changes in the world: the small lakes cover more ground than on the finest samples and are on the mean more in number,
+by amounts that differ from seed to seed as much as their means.
 
 | Size | Cells | ms, 1 thread | ms, 4 threads | MB, 1 thread | MB, 4 threads |
 |---|---|---|---|---|---|
