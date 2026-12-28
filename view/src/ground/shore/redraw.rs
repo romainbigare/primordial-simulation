@@ -71,7 +71,7 @@ impl Redraw {
             }
             2 => {
                 for k in ks {
-                    let mut o = blur(s, &self.kernel, |j| self.rows[0][j], k, [0, 1]);
+                    let mut o = if shore.pond[k] == NONE { SHORE_M } else { blur(s, &self.kernel, |j| self.rows[0][j], k, [0, 1]) };
                     let q = s.pond[k];
                     if q != NONE && s.ponds[q as usize].pass != NONE && s.h[k] < shore.level(k) - KEEP_M {
                         o = o.min(-KEPT * SHORE_M);

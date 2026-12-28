@@ -11,7 +11,7 @@ import { kindHeld, kindSlot } from './kinds_before';
 import { K, groupsOf, lookOfRow } from './kind_row';
 import { detailWidth, LATTICES, marksOf, SIZE_SPREAD } from './lattices';
 import { Paint, leavesFalling, putField, swardOf } from './paint';
-import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
+import { CELL_SIDE_AT, DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
 /** A kind whose mean rooted share in its square is this near 1 is held at every point of it: its root need is sent as 0
  * (mark_foot.wgsl `holds`, cover_roots.wgsl `held_at`), so the marks and the field read no loose ground there. */
@@ -107,6 +107,17 @@ export function patched(t: CellTable, n: number): boolean {
   return false;
 }
 
+/** The side of the cell of square `i`, squares, by the cell of each square `of` of a map `w` squares across. Cells are
+ * square blocks on multiples of their side from the map's north-west corner (core `space/tree.rs`), so the cell holds
+ * such a block whole where it holds two opposite corners of it. */
+export function cellSide(of: Uint32Array, w: number, i: number): number {
+  const x = i % w, y = Math.floor(i / w), h = of.length / w;
+  for (let side = 1; ; side *= 2) {
+    const wide = 2 * side, x0 = x - (x % wide), y0 = y - (y % wide);
+    if (x0 + wide > w || y0 + wide > h || of[y0 * w + x0] !== of[i] || of[(y0 + wide - 1) * w + x0 + wide - 1] !== of[i]) return side;
+  }
+}
+
 /** Square `i` of `s` made anew from its cell's row: its planes and layers cleared, then its kinds set out (`placesOf`,
  * `patchOf`); and what it adds to the map's (`tall`, `wide`, `felled`). */
 export function makeSquare(s: Sheet, i: number, layers: number): void {
@@ -122,6 +133,7 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   for (let k = 0; k < t.kinds && !holds; k++) holds = holdsKind(s, i, k);
   if (!holds) return;
   placesOf(s, i);
+  s.field[4 * (DEAD_LAYER * n + i) + CELL_SIDE_AT] = cellSide(t.of, s.w, i);
   // From `DEAD_LAYER`, of each of the cell's patches (x, y, z), the dead walls left on it (view/src/stands.rs `dead`,
   // mark_dead.wgsl `dead_at`): kg a m² of its land, the height they stood to, m, the years since they died, and how they
   // lie, east and south (the mean of a unit vector foot to top along each trunk a blast felled: its length the share lying).

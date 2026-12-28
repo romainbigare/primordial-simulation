@@ -458,8 +458,8 @@ impl Ground {
         // The valleys about the channels drawn into the ground out of the ponds (`channels::Field::drawn`); near a pond
         // (`shore::Shore::beside`) a valley only lowers the ground, and never under the pond's level where the ground is
         // not: its mouth meets the level of the pond it runs into. Then the shore drawn smooth (`shore`). Which of
-        // these a texel takes is blended between the samples' centres (the share of its weight on the samples in a
-        // pond, and on those beside one), so the ground has no step along a sample's edge. The pond whose liquid may
+        // these a texel takes is blended by the weights of the samples about it (the share of its weight on the samples
+        // in a pond, and on those beside one), so the ground has no step along a sample's edge. The pond whose liquid may
         // stand on a texel is the shore's (`shore::Shore::drawn`): a function of the place, the same in every tile.
         let mut ponds = vec![0; wide * high];
         let sample_m = self.samples.side_m(&self.map);
@@ -484,10 +484,9 @@ impl Ground {
                         self.shore.drawn(p, met + (h - met) * in_pond, b, mouth)
                     };
                     let (mut drawn, wet) = drawn_by(&by);
-                    // (Where other ponds' samples are about the point, each pond's ground blended by its share.)
+                    // (Where more ponds than one are about the point, each pond's ground blended by its share.)
                     if let Some(ponds) = self.shore.ponds_about(&by) {
-                        let all: f64 = ponds.iter().map(|q| q.1).sum();
-                        drawn = ponds.iter().map(|(b, w)| w * if b.pond == by.pond { drawn } else { drawn_by(b).0 }).sum::<f64>() / all;
+                        drawn = ponds.map(|(b, w)| w * if b.pond == by.pond { drawn } else { drawn_by(&b).0 }).sum::<f64>() / by.share;
                     }
                     *height = drawn;
                     *pond = if wet { half((by.pond + 1) as f32) } else { 0 };
