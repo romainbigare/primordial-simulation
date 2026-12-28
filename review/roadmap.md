@@ -27,9 +27,9 @@ These stand until the owner says otherwise. Their own words are in quotes; the o
   their own matter.
 - No speed target now: "build the most true, most interesting and best-made system; cut back when it has become too
   slow." Never remove a law to get speed.
-- A new island may be made lighter by an option of the page, off by default (adaptive cells, coarse ground). An option
-  changes what a world is made of, never a law: no law asks whether it is on. It must keep a normal climate against the
-  same island without it, over several seeds, or it stays on a branch.
+- A new island of the page is made light: adaptive cells and coarse ground are on by default, and the World panel turns
+  each off. An option changes what a world is made of, never a law: no law asks whether it is on. It must keep a normal
+  climate against the same island without it, over several seeds, or it stays on a branch.
 
 **The world's size and shape**
 - No globe as a world to play. The globe stays only for the climate's slow test and the CLI.

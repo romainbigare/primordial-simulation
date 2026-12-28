@@ -151,7 +151,7 @@ at size 64; where it cuts none, after 7 to 8 s.
 **The card set** (`npm run look -- ground OUT --scenes card_ground --phone yes --px 160`, the same kind of browser): the
 16 scenes take 142 s in all at 0.02 m a pixel (forest 44 s, sward 8 s), and 22 to 23 s at each of 0.1, 0.5 and 2.
 
-| The page, size 32, band 20,65 (a new world) | Value |
+| The page, size 32, band 20,65 (a new world of standard cells on the finest ground) | Value |
 |---|---|
 | `ew.wasm` (MB; gzip MB) | 4.36; 1.47 |
 | Wasm memory of the world (MB) | 1 thread: 69 new, 133 at year 20, 172 after a stroke, its undo and a save; some 5 more on 3 threads; size 48: 151, 299, 345 |
@@ -273,7 +273,7 @@ snapshot at the end of a run, with `tape::load_snapshot(path)`, then `pcore::flo
 `table()`, `discharge()`, `plumes()`, `flood()` and `takers()`, each followed by `out_len()` for its bytes. `frame` makes
 the table, so `table` shows no time.
 
-**The page's memory.** Serve `web/dist`, open `index.html?seed=1&size=32&band=20,65` in a browser, press the `cost`
+**The page's memory.** Serve `web/dist`, open `index.html?seed=1&size=32&band=20,65&adaptive=0&coarse=0` in a browser, press the `cost`
 button of the World panel and read the line (`gpu MB`, `wasm MB`, `world`, `page /s`). The Debug button's log has the
 same numbers each second in its `perf` lines (`world_mb`, `js_heap_mb`, `gpu_ms_per_frame`, `page_world_frames_ms`;
 `web/src/debug-report.ts`). A GPU time a frame needs a real card; software GL has none.

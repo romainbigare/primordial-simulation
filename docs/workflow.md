@@ -160,7 +160,8 @@ picture tool's own server sends the two headers.
 `index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). A new world grows until the first frame at or past year 20 (`GROW_YEARS`, `web/src/boot-watch.ts`). To compare
 the default island at that age and in its first summer on screen, use
 `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 21 --snapshots-at 20,20.416666666666668 --out DIR`.
-The picture tool's `owner` set takes the second snapshot and plays one month into July.
+The picture tool's `owner` set takes the second snapshot and plays one month into July. That is the island on standard
+cells and the finest ground, where the sets' places were found; the page's default adds `--adaptive --coarse-ground`.
 
 ## 8. Leading helpers
 

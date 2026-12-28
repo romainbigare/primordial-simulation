@@ -74,7 +74,7 @@ writeFileSync('dist/index.html', html);
 // The service worker beside the page: a browser takes it from an address of its own alone.
 writeFileSync('dist/service-worker.js', serviceWorker);
 // Recreate the reference terrain before the world form reads the address. Preserve a supplied saved world.
-const coastDefaults = 'seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong&coldRoster=0';
+const coastDefaults = 'seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong&coldRoster=0&adaptive=0&coarse=0';
 writeFileSync('dist/coast.html', page(`<script>{const u=new URL(location.href);for(const [k,v] of new URLSearchParams('${coastDefaults}'))if(!u.searchParams.has(k))u.searchParams.set(k,v);history.replaceState(null,'',u)}</script>`, coastal));
 // `node build.mjs world.ewf.gz` also writes dist/standalone.html with the world embedded.
 const embed = process.argv[2];

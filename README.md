@@ -43,16 +43,18 @@ Try Dunes with Subtropical climate and Continental weather at
 `?seed=5&size=24&shape=dunes&band=18,35&weather=continental`. Dunes are fossil deposits and can green up in other climates;
 their appearance varies with the seed. Include the seed, size, shape, band, weather and cells when sharing a world.
 
-**Adaptive cells** (a box in the World panel, `?adaptive=1`, or `--adaptive` of `ew run`; off by default) join alike
+**Adaptive cells** (a box in the World panel, on by default; `?adaptive=0` for none; `--adaptive` of `ew run`) join alike
 squares into larger cells when an island is made, so the world runs a little faster. Most of those joined are sea, with
 some even land; shores and large channels keep fine cells. The terrain is the same; a larger cell holds one climate,
 soil and set of populations for more ground, so the history differs. Where the ground changes, as where an island is
 raised, the cells are cut small again. See [Cells](docs/laws.md).
 
-**Coarse ground** (a box in the World panel, `?coarse=1`, or `--coarse-ground` of `ew run`; off by default) reads the
+**Coarse ground** (a box in the World panel, on by default; `?coarse=0` for none; `--coarse-ground` of `ew run`) reads the
 ground at points twice as far apart, 250 m, so the world runs faster and needs less memory. The island is the same:
 it is made at 125 m and read coarser, so its valleys and lakes stay where they are, and its narrow forms are less
-sharp. The history differs. See [the samples](docs/laws.md). Both boxes may be on.
+sharp. The history differs. See [the samples](docs/laws.md). `ew run` makes standard
+cells on the finest ground unless asked. A landscape of the World panel turns both boxes off: its places were found on
+such an island.
 
 ## The docs
 

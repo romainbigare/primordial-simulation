@@ -43,7 +43,7 @@ samples of the ground as they stand. No law reads which rule cut a map. The rule
   0 m) lies in it, nor in the squares within `LAND_RING` of it. Land and the liquid beside it stay in squares; open
   liquid away from land is in cells of up to an air block.
 - **The window** (a globe): squares in the window `--fine`, one cell per air block elsewhere.
-- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`, `?adaptive=1`, the World panel). A square
+- **Alike ground** (an island made with adaptive cells: `ew run --adaptive`; the page's own choice, the World panel). A square
   stays by itself where one of its samples borders, across a side, a sample of another pond or of none (the shore of a
   pond or of the open low ground), or where a sample of land in it drains `CHANNEL_AREA_M2` or more. Any other region is
   one cell where its squares lie in one pond; on land only where also, over the whole region, their mean heights span at
@@ -113,7 +113,7 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
 - **The samples** are the leaves of the map's sample depth below an air block (`Square::sample_depth`; the finest,
   `SAMPLE_DEPTH`, is 125 m on the island), worn (below), found from the seed when first read (`space::samples`), not
   saved. All that reads them takes their spacing from the map or from the samples.
-- **Coarse ground** (an island made with it: `ew run --coarse-ground`, `?coarse=1`, the World panel;
+- **Coarse ground** (an island made with it: `ew run --coarse-ground`; the page's own choice, the World panel;
   `terrain::island_squares`, `space::samples::coarse`). The ground is made once at the finest spacing, the same island
   for the same seed, and a map reads it at the spacing it holds, twice the finest here. A coarser sample stands at the
   height of the fine sample under it that the most liquid drains through, where its liquid leaves it, so a valley

@@ -65,7 +65,7 @@ test('climate, shape and weather remain independent', () => {
 
 test('the surveyed month is optional and follows only its own starting mix and settings', () => {
   const w = route.world;
-  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety });
+  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, adaptive: '0', coarse: '0' });
   fillForm(q);
   assert.equal(readForm().coldRoster, false);
   assert.equal(fields['reference-year'].disabled, true);
@@ -85,7 +85,7 @@ test('the surveyed month is optional and follows only its own starting mix and s
 test('each reference year requires its own full settings and clears on a change', () => {
   for (const r of routes) {
     const w = r.world;
-    fillForm(new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: w.coldRoster ? '1' : '0' }));
+    fillForm(new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: w.coldRoster ? '1' : '0', adaptive: '0', coarse: '0' }));
     assert.equal(fields['reference-year'].disabled, false);
     assert.equal(referenceYearAsked(), null);
     fields['reference-year'].checked = true;
@@ -95,22 +95,16 @@ test('each reference year requires its own full settings and clears on a change'
   }
 });
 
-test('adaptive cells come from the URL, are off by default and cannot use a reference year', () => {
-  const w = route.world;
-  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: '1', adaptive: '1' });
-  fillForm(q);
-  assert.equal(readForm().adaptive, true);
-  assert.equal(fields['reference-year'].disabled, true);
-  fillForm(new URLSearchParams());
-  assert.equal(readForm().adaptive, false);
-});
-
-test('coarse ground comes from the URL, is off by default and cannot use a reference year', () => {
-  const w = route.world;
-  const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: '1', coarse: '1' });
-  fillForm(q);
-  assert.equal(readForm().coarseGround, true);
-  assert.equal(fields['reference-year'].disabled, true);
-  fillForm(new URLSearchParams());
-  assert.equal(readForm().coarseGround, false);
-});
+for (const [name, query, read] of [['adaptive cells', 'adaptive', 'adaptive'], ['coarse ground', 'coarse', 'coarseGround']]) {
+  test(`${name}: on unless the URL turns it off, and no reference year with it`, () => {
+    const w = route.world;
+    const q = new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: '1', adaptive: '0', coarse: '0' });
+    fillForm(q);
+    assert.equal(readForm()[read], false);
+    assert.equal(fields['reference-year'].disabled, false);
+    q.delete(query);
+    fillForm(q);
+    assert.equal(readForm()[read], true);
+    assert.equal(fields['reference-year'].disabled, true);
+  });
+}

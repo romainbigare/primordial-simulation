@@ -1,6 +1,7 @@
 // The form of a new live world (the World panel): its seed, size, variety, climate, shape and weather, first from the
 // page's URL (`?seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong`), each kept within what the core runs;
-// `coldRoster=1` chooses the cold-hardy starting mix, `adaptive=1` adaptive cells, `coarse=1` coarse ground; and the files the page opens are a saved world, or a tape picked or dropped on it.
+// `coldRoster=1` chooses the cold-hardy starting mix; adaptive cells and coarse ground are on unless `adaptive=0`, `coarse=0`;
+// and the files the page opens are a saved world, or a tape picked or dropped on it.
 import type { IslandShape } from './shape';
 import { routes, type Route } from './explore-route';
 import { rampAt, rgb } from './earth';
@@ -70,8 +71,8 @@ function bandArt(band: string): string {
 export function fillForm(q: URLSearchParams): void {
   field<HTMLInputElement>('seed').value = q.get('seed') ?? '1';
   field<HTMLInputElement>('cold-roster').checked = q.get('coldRoster') === '1';
-  field<HTMLInputElement>('adaptive').checked = q.get('adaptive') === '1';
-  field<HTMLInputElement>('coarse-ground').checked = q.get('coarse') === '1';
+  field<HTMLInputElement>('adaptive').checked = q.get('adaptive') !== '0';
+  field<HTMLInputElement>('coarse-ground').checked = q.get('coarse') !== '0';
   setStepper(field('size'), Math.floor(+(q.get('size') ?? LIVE_SIZE)), SIZE_LEAST, SIZE_MOST, SIZE_STEP);
   setStepper(field('variety'), Math.floor(+(q.get('variety') ?? LIVE_VARIETY)), 1, VARIETY_MOST, VARIETY_STEP);
   // The climate: a band of latitudes the island stands for, from the URL's `band=S,N` or the first preset (`BANDS`).
@@ -157,7 +158,8 @@ export function listenForm(fresh: () => void, open: (gz: ArrayBuffer) => void, t
     const route = routes.find(r => r.name === preset.value);
     if (!route) return;
     const w = route.world;
-    fillForm(new URLSearchParams({ seed: String(w.seed), size: String(w.size), band: w.band.join(','), shape: w.shape, weather: w.weather, variety: String(w.variety), coldRoster: w.coldRoster ? '1' : '0' }));
+    // (A route's places were found on an island of standard cells on the finest ground: `formRoute`.)
+    fillForm(new URLSearchParams({ seed: String(w.seed), size: String(w.size), band: w.band.join(','), shape: w.shape, weather: w.weather, variety: String(w.variety), coldRoster: w.coldRoster ? '1' : '0', adaptive: '0', coarse: '0' }));
     preset.value = '';
   };
   field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); refreshReferenceChoice(); };
