@@ -87,6 +87,9 @@ pub fn numbers() -> Vec<(&'static str, Number)> {
         ("MARK_HEAP", Number::Whole(pcore::edit::HEAP as usize)),
         ("MARKS_KEPT", Number::Whole(pcore::edit::MARKS_KEPT)),
         ("PATCHES", Number::Whole(PATCHES)),
+        // Of a square's texel in the first layer of the dead walls, which holds a number for each patch: the channel past
+        // them, which holds its cell's side in squares (canopy.ts `cellSide`; cover_patch.wgsl `patch_of`).
+        ("CELL_SIDE_AT", Number::Whole(PATCHES)),
         ("NOT_LOW_M", Number::Real(crate::stands::NOT_LOW_M)),
         ("ASHORE_RADII", Number::Real(pcore::edit::ASHORE_RADII)),
         ("FULL_SHARE", Number::Real(pcore::edit::FULL_SHARE)),

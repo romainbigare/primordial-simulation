@@ -23,17 +23,23 @@ var<private> patch_near: f32 = 0.0;
 var<private> cell_across: vec2i = vec2i(0);
 var<private> across_share: vec2f = vec2f(0.0);
 
-// Of the point `at`, m from the map's north-west corner, seen at `e` m a pixel: the square of the cell its warped place
-// lies in (`PATCH_WARP`; x -1 off the map), the patch past the first of that cell's cover (view/src/stands.rs `places`,
-// canopy.ts `PLACES`) it takes the most of (0: none) and the share of the point that patch takes, and the cell's other
-// patch's where the two meet (`PATCH_MEET_M`), as they meet the rest of their cell over its margin (`PATCH_EDGE_M`, ragged.wgsl `meet`) and as far as the point is its cell's;
-// the steps to the cells across the nearer of its cell's edges along x and along y, and the share of the point each
-// takes, as the cells meet across their edges over theirs (`CELL_EDGE_M`: so the rest of a cell, and its dead walls,
-// meet its neighbours' over a band, not along a line). A patch is its own cell's alone (the cell across does not read
-// it): it thins out to none at its cell's edge (its share of the point times one less twice the cells' across, each
-// way), the edge's patches fingering it into the cells' meeting band, so it meets no cell's edge along a line. Where
-// no cell holds a patch (the field has no patch's layers) no noise is read: the square the point lies in, none of its
-// neighbours'. With `cells` the shares of the cells across are found everywhere (as a mark's foot reads them).
+// What a point reads of the patches at `at`, m from the map's north-west corner, seen at `e` m a pixel (`patch_of`):
+// - `cell`: the square its warped place lies in (`PATCH_WARP`; x -1 off the map), of a cell `wide` squares a side;
+// - `which`, `share`: the patch past the first of that cell's cover it takes the most of (0: none; view/src/stands.rs
+//   `places`, canopy.ts `PLACES`) and the share of the cell it takes there; `second`: the other patch's share, where
+//   the two meet (`PATCH_MEET_M`), and `near`: how near their middle the point lies;
+// - `step`, `across`: the steps to the squares across its square's nearer edge along x and along y, and the share of the
+//   point each takes, as cells meet across their edges over `CELL_EDGE_M` (so the rest of a cell, and its dead walls,
+//   meet its neighbours' over a band, not along a line);
+// - `mine`: the share of the point its own cell takes; its patches take of the point their shares of the cell by it.
+// A patch is its own cell's alone (the cells across do not read it) and thins out to none at its cell's edge: how far
+// inside it a point lies is the least of how far inside its reach, under its level and inside its cell (`cell_inside`),
+// so its margin there is as ragged as its others. An axis is open, setting no limit and taking none of the point from
+// the cell, where the ground across the square's nearer edge is the patch's own: a square of the same cell, or, of a
+// flood's patch, one with no land or a flood patch of its own (the drowned ground runs on to the shore and across the
+// cells' edge, as the core lays it, `inside::patch_ground`; the rest of the cell does not meet that one there either).
+// Without patches in the field no noise is read. With `cells` the shares across are found everywhere (as a mark's foot
+// reads them).
 // Any level above this is a flood patch's (view/src/stands.rs `NOT_LOW_M`, -1e4, none), and how far a point lies inside
 // or outside its level's contour is held to `LOW_REACH_M` m (a flat shore's contour lies kilometres off).
 const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAST = 0.02;
@@ -43,6 +49,13 @@ const NOT_LOW_LEAST_M = -9000.0; const LOW_REACH_M = 400.0; const LOW_SLOPE_LEAS
 fn low_inside(level: f32, tilt: vec2f, off: vec2f, g: vec3f, side: f32) -> f32 {
   let over = g.x - dot(tilt, off * side);
   return clamp((level - over) / max(length(g.yz - tilt), LOW_SLOPE_LEAST), -LOW_REACH_M, LOW_REACH_M) / side;
+}
+// How far inside its cell's patches a point `d` m from the cell's nearer edge along x and along y lies, in squares of
+// `side` m: -2 `PATCH_EDGE_M` at the edge, where `meet` gives a patch none whatever its noise, and none taken
+// `PATCH_EDGE_M` inside, where the margin has half. An axis that is `open` sets no limit.
+fn cell_inside(d: vec2f, open: vec2<bool>, side: f32) -> f32 {
+  let at = select(2.0 * (d - PATCH_EDGE_M), vec2f(side), open);
+  return min(at.x, at.y) / side;
 }
 // How far inside a patch a point lies, in squares: `reach` inside its reach and, of a flood's (`low`), `under` its level's
 // contour too (`low_inside`), the lesser.
@@ -56,7 +69,9 @@ fn drowned_or_dry(c: vec2i) -> bool {
   let b = textureLoad(cover_field_tex, at, PLACES_LAYER + 1, 0);
   return cell(GROUND, at).z < 0.0 || textureLoad(cover_field_tex, at, LAND_LAYER, 0).x <= 0.0 || b.z > NOT_LOW_LEAST_M || b.w > NOT_LOW_LEAST_M;
 }
-struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32 }
+struct PatchAt { cell: vec2i, which: i32, share: f32, step: vec2i, across: vec2f, second: f32, near: f32, wide: i32, mine: f32 }
+// The cell of square `c`, `wide` squares a side, by the place of its block among those of that side.
+fn block_of(c: vec2i, wide: i32) -> vec2i { return vec2i(floor(vec2f(c) / f32(wide))); }
 fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   let side = land.map.x;
   var s = at / side;
@@ -67,7 +82,7 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
     s += PATCH_WARP_MOST * tanh(clamp(PATCH_WARP * lobes / PATCH_WARP_MOST, vec2f(-10.0), vec2f(10.0)));
   }
   let q = vec2i(floor(s));
-  var out = PatchAt(q, 0, 0.0, vec2i(0), vec2f(0.0), 0.0, 0.0);
+  var out = PatchAt(q, 0, 0.0, vec2i(0), vec2f(0.0), 0.0, 0.0, 1, 1.0);
   if (any(q < vec2i(0)) || any(q >= vec2i(land.map.yz))) { out.cell.x = -1; return out; }
   if (!patches) { return out; }
   // The cells across: how far past the edge between the lower and the higher cell along each axis the point lies, m,
@@ -82,8 +97,10 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
   if (cells || a.z > 0.0 || walls_about(q, out.step)) {
     let higher = vec2f(meet(at, e, past.x, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 1), meet(at, e, past.y, CELL_EDGE_M, 1.0, 0.0, 0.0, 2.0 * CELL_EDGE_M, PATCH_NOISE + 2));
     out.across = select(1.0 - higher, higher, up);
+    out.mine = (1.0 - out.across.x) * (1.0 - out.across.y);
   }
   if (a.z <= 0.0) { return out; }
+  out.wide = i32(textureLoad(cover_field_tex, q, DEAD_LAYER, 0)[CELL_SIDE_AT]);
   let b = textureLoad(cover_field_tex, q, PLACES_LAYER + 1, 0);
   // How far inside each patch's reach the point lies, m, and the second's share of the two where they meet
   // (`PATCH_MEET_M`): as the core lays them, the first takes its ground first and the second the ground inside it
@@ -118,15 +135,18 @@ fn patch_of(at: vec2f, e: f32, cells: bool) -> PatchAt {
     inside = max(inside, deep);
   }
   if (inside * side <= -2.0 * PATCH_EDGE_M) { return out; }
-  // (A point under a flood patch's level is its own cell's along an axis whose cell across holds no land, or a flood
-  // patch of its own: the drowned ground runs on to the shore and across the cells' edge, as the core lays it
-  // (`inside::patch_ground`), and does not thin out to the cell across's living rest.)
+  let block = block_of(q, out.wide);
+  var open = vec2<bool>(all(block_of(q + vec2i(out.step.x, 0), out.wide) == block), all(block_of(q + vec2i(0, out.step.y), out.wide) == block));
   if ((low1 || low2) && inside > 0.0) {
-    out.across *= vec2f(select(1.0, 0.0, drowned_or_dry(q + vec2i(out.step.x, 0))), select(1.0, 0.0, drowned_or_dry(q + vec2i(0, out.step.y))));
+    let drowned = vec2<bool>(!open.x && drowned_or_dry(q + vec2i(out.step.x, 0)), !open.y && drowned_or_dry(q + vec2i(0, out.step.y)));
+    out.across = select(out.across, vec2f(0.0), drowned);
+    open = vec2<bool>(open.x || drowned.x, open.y || drowned.y);
   }
+  let mine = select(1.0 - out.across, vec2f(1.0), open);
+  out.mine = mine.x * mine.y;
+  inside = min(inside, cell_inside(abs(past), open, side));
   out.which = select(1, 2, t > 0.5);
-  let own = clamp(1.0 - 2.0 * out.across, vec2f(0.0), vec2f(1.0));
-  let both = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE) * own.x * own.y;
+  let both = meet(at, e, inside * side, PATCH_EDGE_M, 1.0, 0.0, 0.0, 2.0 * PATCH_EDGE_M, PATCH_NOISE);
   out.share = both * max(t, 1.0 - t);
   out.second = both - out.share;
   return out;
@@ -138,8 +158,8 @@ fn cell_patch_at(at: vec2f, e: f32) {
   let p = patch_of(at, e, false);
   cell_patch = p.which;
   patch_cell = p.cell;
-  patch_share = p.share;
-  other_share = p.second;
+  patch_share = p.share * p.mine;
+  other_share = p.second * p.mine;
   patch_near = p.near;
   cell_across = p.step;
   across_share = p.across;
@@ -155,10 +175,10 @@ fn foot_patch(at: vec2f) -> vec3i {
   let place = vec2i(floor(at / FOOT_DRAW_M));
   let draw = vec3f(f32(lowbias(place, PATCH_NOISE) & 1023u), f32(lowbias(place, PATCH_NOISE + 1) & 1023u), f32(lowbias(place, PATCH_NOISE + 2) & 1023u)) / 1024.0;
   let cell = p.cell + vec2i(select(0, p.step.x, p.across.x > draw.x), select(0, p.step.y, p.across.y > draw.y));
-  // (The patches are their own cell's: their shares are of the point and that cell's alone.)
-  let mine = 1.0 / max((1.0 - p.across.x) * (1.0 - p.across.y), 1e-6);
-  let first = all(cell == p.cell) && p.share * mine > draw.z;
-  let second = all(cell == p.cell) && !first && (p.share + p.second) * mine > draw.z;
+  // (The patches are their own cell's: their shares are of it, in whichever of its squares the draw falls.)
+  let ours = all(block_of(cell, p.wide) == block_of(p.cell, p.wide));
+  let first = ours && p.share > draw.z;
+  let second = ours && !first && p.share + p.second > draw.z;
   return vec3i(select(select(0, 3 - p.which, second), p.which, first), cell);
 }
 // Set `cell_patch`, `patch_cell` and `patch_share` at a mark's foot at `at` (`foot_patch`, which it returns), and no

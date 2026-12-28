@@ -73,6 +73,8 @@ export const MARK_HEAP = 2;
 export const MARKS_KEPT = 64;
 /** The core's `PATCHES`. */
 export const PATCHES = 3;
+/** The core's `CELL_SIDE_AT`. */
+export const CELL_SIDE_AT = 3;
 /** The core's `NOT_LOW_M`. */
 export const NOT_LOW_M = -10000.0;
 /** The core's `ASHORE_RADII`. */
