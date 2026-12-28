@@ -145,8 +145,10 @@ fn named(t: &[u16], x: usize, y: usize) -> (usize, f64) {
 
 /// A texel is named in a pond by the place alone (`view/src/ground/shore.rs`), so every tile agrees on where a lake
 /// is: where a texel finer than the samples named in a pond meets one named in none, that one lies over its level (to
-/// `HEIGHT_M`), so no tile cuts liquid off along its texels; and the finer tile names each place that lies under a
-/// pond's level at the samples' depth in that pond. The island has ponds a tile names exactly.
+/// `HEIGHT_M`), so no tile cuts liquid off along its texels; and where a texel at the samples' depth lies under the level
+/// of its pond, the finer tile names a pond on all of it: that pond, or (as which pond is named is a function of the
+/// place, and a finer texel's centre is another place) one the coarser tile names within a texel of it. The island has
+/// ponds a tile names exactly.
 #[test]
 fn every_tile_agrees_on_where_a_pond_is() {
     let (g, depths) = ground();
@@ -188,7 +190,10 @@ fn every_tile_agrees_on_where_a_pond_is() {
             if q > 0 && h < level(q) - HEIGHT_M {
                 under += 1;
                 for (fx, fy) in [(2 * x, 2 * y), (2 * x + 1, 2 * y), (2 * x, 2 * y + 1), (2 * x + 1, 2 * y + 1)] {
-                    assert_eq!(fine_at(fx, fy).0, q, "the place of texel ({x}, {y}) under pond {q} in the coarser tile");
+                    let other = fine_at(fx, fy).0;
+                    let about = |v: usize| v.saturating_sub(1)..=(v + 1).min(TILE - 1);
+                    let near = about(y).any(|j| about(x).any(|i| named(&coarse, i, j).0 == other));
+                    assert!(other > 0 && near, "texel ({x}, {y}) under pond {q} in the coarser tile, in pond {other} finer");
                 }
             }
         }

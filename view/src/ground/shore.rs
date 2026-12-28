@@ -1,22 +1,30 @@
 //! The shore as a shell draws it: where the ground crosses the level of the liquid beside it. The terrain's samples
-//! stand 125 m or 250 m apart on an island. Along a coast they lie over and under the level by turns, so the line where the ground drawn
-//! between them crosses the level is a chain of scallops a sample wide, and the shallows' depth jumps from sample to
-//! sample. The shore is drawn instead where a smooth field crosses 0: each sample's height over the level of the
-//! nearest pond (`level`), held within `SHORE_M` either side of it, blurred over the samples by a Gaussian of
-//! `SMOOTH_SAMPLES` (`offset`). Its zero line is a long smooth line with capes and bays as large as the samples' coast
-//! has over a few samples, nothing a sample wide (a contour of a smoothed field, the same idea as cutting a polygon's
-//! corners, Chaikin 1974); held evenly either side, it keeps the land's area of a straight coast. The ground drawn
-//! keeps its own height where it lies on the offset's side of the level, and is lifted or lowered to that side by
+//! stand 125 m or 250 m apart on an island. Along a coast they lie over and under the level by turns, so the line where
+//! the ground drawn between them crosses the level is a chain of scallops a sample wide, and the shallows' depth jumps
+//! from sample to sample. The shore is drawn instead where a smooth field crosses 0: each sample's height over the
+//! level of the nearest pond (`level`), held within `SHORE_M` either side of it, blurred over the samples by a Gaussian
+//! of `SMOOTH_SAMPLES` (`offset`). Its zero line is a long smooth line with capes and bays as large as the samples'
+//! coast has over a few samples, nothing a sample wide (a contour of a smoothed field, the same idea as cutting a
+//! polygon's corners, Chaikin 1974); held evenly either side, it keeps the land's area of a straight coast. The ground
+//! drawn keeps its own height where it lies on the offset's side of the level, and is lifted or lowered to that side by
 //! `SIDE` of the offset where it does not; a closed pond's deep samples stay under it (`KEEP_M`). Over the level the
-//! ground leans to the level plus the offset at the shore and takes its own height from `LEAN_M` of offset on, so ground
-//! that stands high by the water rises from the shore as a slope, not a wall at the zero line. Under the level the
-//! bed leans to a smooth depth, the offset at the shore and farther out the samples' depth held within `WATER_M` and
-//! blurred alike (`depth`), all of it in the shallows and less the deeper, so the shallows' colour follows the coast as
-//! one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and the ground drawn
-//! there lies over the level wherever the offset does (`drawn`): the edge of where it may stand is dry ground, a smooth
-//! line of the place, so no tile at any depth draws an edge of liquid along its texels or the samples. Each number is a
-//! function of the samples and of the levels the ponds' liquid stands at (`Shore::stand`): a pond is drawn at its
-//! pass, or at its liquid's level where that lies lower, and one that holds no liquid draws no shore.
+//! ground leans to the level plus the offset at the shore and takes its own height from `LEAN_M` of offset on, so
+//! ground that stands high by the water rises from the shore as a slope, not a wall at the zero line. Under the level
+//! the bed leans to a smooth depth, the offset at the shore and farther out the samples' depth held within `WATER_M`
+//! and blurred alike (`depth`), all of it in the shallows and less the deeper, so the shallows' colour follows the
+//! coast as one band. Liquid may stand on a texel beside a pond where the offset drawn lies under `EDGE_M`, and the
+//! ground drawn there lies over the level wherever the offset does (`drawn`): the edge of where it may stand is dry
+//! ground, a smooth line of the place, so no tile at any depth draws an edge of liquid along its texels or the samples.
+//!
+//! Two rules keep the ground drawn without a step. A sample beside no pond is land: its offset is `SHORE_M`. And all
+//! that a point reads of the samples it reads of the same sixteen, by the same weights, those of the cubic B-spline
+//! through their centres: its offset and depth, the ponds about it (those of samples with a weight in it), each of
+//! which draws the ground by its own level, and the share of each, by which the ponds' grounds are blended; what no
+//! pond's samples weigh is the ground's own height. So where the last pond's sample leaves a point's sixteen, its share
+//! and its lift fade to none together. The pond whose liquid may stand on the point is the one of the most weight
+//! there, a choice that moves no height. Each number is a function of the samples and of the levels the ponds' liquid
+//! stands at (`Shore::stand`): a pond is drawn at its pass, or at its liquid's level where that lies lower, and one
+//! that holds no liquid draws no shore.
 
 use super::bends::ease;
 use pcore::space::network::NONE;
@@ -109,28 +117,29 @@ pub(super) struct Shore {
     far: Vec<bool>,
 }
 
-/// The pond beside a point (`Shore::beside`; `NONE`: none) and its level, m (NaN: none), the share of the point's
-/// weight on the samples about it that have a pond near, and those samples with their weights (`Shore::about`), found
-/// once for all a point reads of them.
+/// The ponds beside a point (`Shore::beside`), as one of them: the pond (`NONE`: none) and its level, m (NaN: none), the
+/// share of the point's weight on the samples that have a pond near, the sixteen samples with their weights
+/// (`Shore::spline`) and their ponds, found once for all a point reads of them.
 #[derive(Clone, Copy)]
 pub(super) struct Beside {
     pub(super) pond: u32,
     pub(super) level: f64,
     pub(super) share: f64,
-    pub(super) about: [(usize, f64); 4],
+    about: [(usize, f64); ABOUT],
+    /// The ponds of those samples that have a weight there, each with the sum of its samples' weights, in the order the
+    /// samples come: the first `count` of the list.
+    ponds: [(u32, f64); ABOUT],
+    count: usize,
 }
+
+/// The samples a point reads: four by four (`Shore::spline`).
+const ABOUT: usize = 16;
 
 impl Beside {
-    /// The share of the point's weight on the samples about it that `on` holds for: 1 at such a sample's centre, 0 at
-    /// another's, even between.
+    /// The share of the point's weight on the samples about it that `on` holds for.
     pub(super) fn share(&self, on: impl Fn(usize) -> bool) -> f64 {
-        share_of(&self.about, on)
+        self.about.iter().filter(|(k, _)| on(*k)).map(|(_, w)| w).sum()
     }
-}
-
-/// The share of the weights `about` on the samples that `on` holds for.
-fn share_of(about: &[(usize, f64); 4], on: impl Fn(usize) -> bool) -> f64 {
-    about.iter().filter(|(k, _)| on(*k)).map(|(_, w)| w).sum()
 }
 
 impl Shore {
@@ -211,70 +220,45 @@ impl Shore {
         all(&|j| self.offset[j] >= SHORE_M) || all(&|j| self.offset[j] <= -SHORE_M && self.depth[j] <= -WATER_M)
     }
 
-    /// The four samples between whose centres the point `p` (samples from the map's corner) lies, each with its weight
-    /// there (bilinear over the smooth step of the point's place between them, so a blend by these weights has no kink
-    /// along the lines through the samples' centres, and its mean between two centres is the even one's; off the map,
-    /// the edge's).
-    fn about(&self, p: [f64; 2]) -> [(usize, f64); 4] {
-        let (u, w) = (p[0] - 0.5, p[1] - 0.5);
-        let (fx, fy) = (ease(0.0, 1.0, u - u.floor()), ease(0.0, 1.0, w - w.floor()));
-        let at = |dc: i64, dr: i64| {
-            (w.floor() as i64 + dr).clamp(0, self.down as i64 - 1) as usize * self.across
-                + (u.floor() as i64 + dc).clamp(0, self.across as i64 - 1) as usize
-        };
-        [(at(0, 0), (1.0 - fx) * (1.0 - fy)), (at(1, 0), fx * (1.0 - fy)), (at(0, 1), (1.0 - fx) * fy), (at(1, 1), fx * fy)]
-    }
-
-    /// The pond beside the point `p` (samples from the map's corner): its own sample's (the nearest within
-    /// `NEAR_SAMPLES`), or where that has none, the heaviest's of the samples about it that have one, or of the samples
-    /// its offset is drawn from (`at`), so every point whose offset lies under `SHORE_M` has one; and the share of the
-    /// point's weight on the samples about it that have one (`Beside::share`).
+    /// The ponds about the point `p` (samples from the map's corner), as the one of the most weight there (of equals,
+    /// the first in the samples' order).
     pub(super) fn beside(&self, p: [f64; 2]) -> Beside {
-        let own = (p[1] as usize).min(self.down - 1) * self.across + (p[0] as usize).min(self.across - 1);
-        let heaviest = |about: &[(usize, f64)]| {
-            about.iter().filter(|(k, _)| self.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| self.pond[*k])
-        };
-        let about = self.about(p);
-        let pond = if self.pond[own] != NONE {
-            self.pond[own]
-        } else {
-            heaviest(&about).or_else(|| self.pond_in_spline(p).then(|| heaviest(&self.spline(p))).flatten()).unwrap_or(NONE)
-        };
-        let level = if pond == NONE { f64::NAN } else { self.levels[pond as usize] };
-        Beside { pond, level, share: share_of(&about, |k| self.pond[k] != NONE), about }
-    }
-
-    /// Whether the spline's clamped four by four footprint contains a sample beside a pond.
-    fn pond_in_spline(&self, p: [f64; 2]) -> bool {
-        let (c, r) = ((p[0] - 0.5).floor() as i64, (p[1] - 0.5).floor() as i64);
-        let x0 = c.saturating_sub(1).clamp(0, self.across as i64 - 1) as usize;
-        let x1 = c.saturating_add(2).clamp(0, self.across as i64 - 1) as usize;
-        let y0 = r.saturating_sub(1).clamp(0, self.down as i64 - 1) as usize;
-        let y1 = r.saturating_add(2).clamp(0, self.down as i64 - 1) as usize;
-        (y0..=y1).any(|y| self.pond[y * self.across + x0..=y * self.across + x1].iter().any(|&pond| pond != NONE))
-    }
-
-    /// The ponds of the samples about the point `by` is beside (`beside`) and the share of the point's weight on the
-    /// samples of each (`Beside::about`), `by`'s own first, each as the point beside it: where two ponds' samples meet,
-    /// the ground is drawn by each and blended by these shares (`Ground::tile`), so it has no step where one pond's
-    /// samples meet another's at another level. None where no other pond has positive weight.
-    pub(super) fn ponds_about(&self, by: &Beside) -> Option<Vec<(Beside, f64)>> {
-        if !by.about.iter().any(|&(k, weight)| weight > 0.0 && self.pond[k] != NONE && self.pond[k] != by.pond) {
-            return None;
-        }
-        let mut out = vec![(Beside { ..*by }, by.share(|k| self.pond[k] == by.pond))];
-        for &(k, weight) in &by.about {
+        let about = self.spline(p);
+        let mut by = Beside { pond: NONE, level: f64::NAN, share: 0.0, about, ponds: [(NONE, 0.0); ABOUT], count: 0 };
+        for (k, weight) in about {
             let q = self.pond[k];
-            if weight > 0.0 && q != NONE && out.iter().all(|o| o.0.pond != q) {
-                out.push((Beside { pond: q, level: self.levels[q as usize], ..*by }, by.share(|j| self.pond[j] == q)));
+            if q == NONE || weight <= 0.0 {
+                continue;
+            }
+            match by.ponds[..by.count].iter_mut().find(|o| o.0 == q) {
+                Some(o) => o.1 += weight,
+                None => {
+                    by.ponds[by.count] = (q, weight);
+                    by.count += 1;
+                }
             }
         }
-        Some(out)
+        let mut most = 0.0;
+        for &(q, weight) in &by.ponds[..by.count] {
+            by.share += weight;
+            if weight > most {
+                (most, by.pond, by.level) = (weight, q, self.levels[q as usize]);
+            }
+        }
+        by
+    }
+
+    /// The ponds about the point `by` is beside, where more than one is: each as the point beside it, with the sum of its
+    /// weights there. The ground is drawn by each and blended by these (`Ground::tile`), so it has no step where the
+    /// samples of one pond meet another's at another level.
+    pub(super) fn ponds_about<'a>(&'a self, by: &'a Beside) -> Option<impl Iterator<Item = (Beside, f64)> + 'a> {
+        let of = |&(q, weight): &(u32, f64)| (Beside { pond: q, level: self.levels[q as usize], ..*by }, weight);
+        (by.count > 1).then(|| by.ponds[..by.count].iter().map(of))
     }
 
     /// The sixteen samples whose centres a cubic B-spline at `p` (samples from the map's corner) runs through, each with
     /// its weight there, row by row (off the map, the edge's).
-    fn spline(&self, p: [f64; 2]) -> [(usize, f64); 16] {
+    fn spline(&self, p: [f64; 2]) -> [(usize, f64); ABOUT] {
         let (u, w) = (p[0] - 0.5, p[1] - 0.5);
         let (c, r) = (u.floor() as i64, w.floor() as i64);
         let (wx, wy) = (bspline(u - u.floor()), bspline(w - w.floor()));
@@ -289,7 +273,12 @@ impl Shore {
     /// The offset and the depth at `p` (samples from the map's corner) as cubic B-splines through the samples' centres:
     /// smooth with their slopes, so the shore is a smooth line.
     fn at(&self, p: [f64; 2]) -> (f64, f64) {
-        self.spline(p).iter().fold((0.0, 0.0), |(offset, depth), &(k, w)| (offset + w * self.offset[k], depth + w * self.depth[k]))
+        self.blend(&self.spline(p))
+    }
+
+    /// The offset and the depth by the weights `about`.
+    fn blend(&self, about: &[(usize, f64); ABOUT]) -> (f64, f64) {
+        about.iter().fold((0.0, 0.0), |(offset, depth), &(k, w)| (offset + w * self.offset[k], depth + w * self.depth[k]))
     }
 
     /// Whether the shore drawn leaves sample `k` out of its pond's liquid (the offset drawn at its centre over minus
@@ -320,9 +309,8 @@ impl Shore {
     }
 
     /// The height drawn at `p` (samples from the map's corner) whose own height is `h`, m, beside the pond `by`
-    /// (`beside`): the module's doc, as far as the share of the point's weight on samples beside a pond, so the ground
-    /// has no step where a sample beside a pond meets one beside none, and over the level where the offset lies under
-    /// `EDGE_M` whatever that share; its offset lower by its channel's mouth (`drowned`: `mouth[0]` m at the shore, none
+    /// (`beside`): the module's doc, as far as the share of the point's weight on samples beside a pond, and over the
+    /// level where the offset lies under `EDGE_M` whatever that share; its offset lower by its channel's mouth (`drowned`: `mouth[0]` m at the shore, none
     /// `mouth[1]` samples from it, the way from the shore taken as the offset over its slope). And whether `by`'s
     /// liquid may stand on the point: where the offset lies under `EDGE_M`.
     pub(super) fn drawn(&self, p: [f64; 2], h: f64, by: &Beside, mouth: [f64; 2]) -> (f64, bool) {
@@ -335,7 +323,7 @@ impl Shore {
             return (h, stands(self.offset[own]));
         }
         let (level, share) = (by.level, by.share);
-        let (mut d, depth) = self.at(p);
+        let (mut d, depth) = self.blend(&by.about);
         if mouth[0] > 0.0 {
             let slope = [
                 self.at([p[0] + MOUTH_STEP, p[1]]).0 - self.at([p[0] - MOUTH_STEP, p[1]]).0,
@@ -373,91 +361,4 @@ fn bspline(t: f64) -> [f64; 4] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{share_of, Beside, Shore, NONE};
-
-    /// Select a pond by the weighted samples, including the full spline fallback.
-    fn weighted_beside(shore: &Shore, p: [f64; 2]) -> Beside {
-        let own = (p[1] as usize).min(shore.down - 1) * shore.across + (p[0] as usize).min(shore.across - 1);
-        let heaviest = |about: &[(usize, f64)]| {
-            about.iter().filter(|(k, _)| shore.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| shore.pond[*k])
-        };
-        let about = shore.about(p);
-        let pond =
-            if shore.pond[own] != NONE { shore.pond[own] } else { heaviest(&about).or_else(|| heaviest(&shore.spline(p))).unwrap_or(NONE) };
-        Beside {
-            pond,
-            level: if pond == NONE { f64::NAN } else { shore.levels[pond as usize] },
-            share: share_of(&about, |k| shore.pond[k] != NONE),
-            about,
-        }
-    }
-
-    #[test]
-    fn dry_footprint_and_each_pond_position_match_weighted_selection() {
-        for (across, down) in [(1, 1), (2, 3), (5, 4)] {
-            let mut shore = Shore { across, down, pond: vec![NONE; across * down], levels: vec![10.0, 20.0], ..Default::default() };
-            for pond_at in 0..=shore.pond.len() + 1 {
-                shore.pond.fill(NONE);
-                if pond_at < shore.pond.len() {
-                    shore.pond[pond_at] = (pond_at % 2) as u32;
-                }
-                if pond_at == shore.pond.len() + 1 {
-                    for (i, pond) in shore.pond.iter_mut().enumerate() {
-                        if i % 3 != 0 {
-                            *pond = (i % 2) as u32;
-                        }
-                    }
-                }
-                for x in [-2.0, 0.0, 0.5, 1.0, 1.5, 2.25, 4.5, 6.0] {
-                    for y in [-2.0, 0.0, 0.5, 1.0, 1.5, 2.75, 3.5, 5.0] {
-                        let p = [x, y];
-                        let actual = shore.beside(p);
-                        let expected = weighted_beside(&shore, p);
-                        assert_eq!(actual.pond, expected.pond, "{across}x{down}, {pond_at}, {p:?}");
-                        assert_eq!(actual.level.to_bits(), expected.level.to_bits());
-                        assert_eq!(actual.share.to_bits(), expected.share.to_bits());
-                        for ((ak, aw), (ek, ew)) in actual.about.into_iter().zip(expected.about) {
-                            assert_eq!((ak, aw.to_bits()), (ek, ew.to_bits()));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn zero_weight_neighbours_do_not_make_a_pond_blend() {
-        let shore = Shore { across: 2, down: 2, pond: vec![NONE, 0, 1, 1], levels: vec![10.0, 20.0], ..Default::default() };
-        let beside = shore.beside([0.5, 0.5]);
-        assert!(shore.ponds_about(&beside).is_none(), "only the chosen shore is drawn at the sample centre");
-    }
-
-    #[test]
-    fn dry_and_same_pond_samples_need_no_blend() {
-        let shore = Shore { pond: vec![0, NONE, 0, 1], levels: vec![10.0, 20.0], ..Default::default() };
-        let by = Beside { pond: 0, level: 10.0, share: 0.75, about: [(0, 0.25), (1, 0.25), (2, 0.5), (3, 0.0)] };
-        assert!(shore.ponds_about(&by).is_none());
-    }
-
-    #[test]
-    fn multiple_ponds_keep_sample_order_and_shares() {
-        let shore = Shore { pond: vec![1, 0, 2, 1], levels: vec![10.0, 20.0, 30.0], ..Default::default() };
-        let by = Beside { pond: 0, level: 10.0, share: 1.0, about: [(0, 0.25), (1, 0.25), (2, 0.25), (3, 0.25)] };
-        let ponds = shore.ponds_about(&by).unwrap();
-        assert_eq!(
-            ponds.iter().map(|(p, w)| (p.pond, p.level, *w)).collect::<Vec<_>>(),
-            vec![(0, 10.0, 0.25), (1, 20.0, 0.5), (2, 30.0, 0.25)]
-        );
-    }
-
-    #[test]
-    fn dry_chosen_pond_keeps_its_share_in_a_blend() {
-        let shore = Shore { pond: vec![NONE, 0, NONE, 0], levels: vec![10.0], ..Default::default() };
-        let by = Beside { pond: NONE, level: f64::NAN, share: 0.5, about: [(0, 0.25), (1, 0.25), (2, 0.25), (3, 0.25)] };
-        let ponds = shore.ponds_about(&by).unwrap();
-        assert_eq!((ponds[0].0.pond, ponds[0].1), (NONE, 0.5));
-        assert!(ponds[0].0.level.is_nan());
-        assert_eq!((ponds[1].0.pond, ponds[1].0.level, ponds[1].1), (0, 10.0, 0.5));
-    }
-}
+mod tests;
