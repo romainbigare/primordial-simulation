@@ -137,16 +137,12 @@ pub(super) fn send(f: &mut Fauna, x: usize, hops: &[Hops; 2], grown: &Grown, r: 
     for g in [x, FS + x] {
         let hops = &hops[g / FS];
         let young = g >= FS;
-        let (born, born_body, stored) = if young { (grown.born, grown.born_body, grown.stored) } else { (0.0, 0.0, 0.0) };
+        let born = if young { grown.born } else { 0.0 };
         let n = f.n[g] - born;
         if n <= 0.0 || hops.to.is_empty() {
             continue;
         }
-        let ready = |q: usize, mol: f64| match q {
-            super::BODY if young => mol - born_body,
-            super::STORE if young => mol - stored,
-            _ => mol,
-        };
+        let ready = |q: usize, mol: f64| if young { mol - grown.newborn[q] } else { mol };
         let base: [f64; NF] = std::array::from_fn(|q| ready(q, f.mol[g][q]).max(0.0));
         let counted = f.n[g] < N_WHOLE;
         let members: Vec<f64> = if counted { whole_draws(n, hops, r) } else { hops.to.iter().map(|&(_, s)| n * s).collect() };
@@ -352,7 +348,7 @@ mod tests {
         let mut empty = 0;
         for seed in 0..DRAWS {
             let mut f = Fauna::default();
-            let lot = Lot { to: 0, slot: 0, root: 0, genes: [0.0; NG], young: false, n: 0.25, mol: [2.0, 3.0], heat: 7.0 };
+            let lot = Lot { to: 0, slot: 0, root: 0, genes: [0.0; NG], young: false, n: 0.25, mol: [2.0, 3.0, 4.0, 5.0], heat: 7.0 };
             let mut rng = Rng::taker(seed, 1, Stream::Landing, 0);
             let mut events = Vec::new();
             let landed = arrive(1.0, &[1.0; NF], &mut f, (0, &lot), &mut rng, &mut events).unwrap();

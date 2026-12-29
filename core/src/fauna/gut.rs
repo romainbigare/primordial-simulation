@@ -129,6 +129,8 @@ impl Gut {
 /// free them, less what it could not pay).
 pub(super) struct Digested {
     pub(super) unpaid: f64,
+    /// Energy in contents that stayed behind walls, J.
+    pub(super) shut: f64,
     pub(super) matter: f64,
     pub(super) gained: f64,
     pub(super) balance: f64,
@@ -163,7 +165,8 @@ fn work_through(
         b.run(chem, &p.sub, &mut held.took, rx, split / per_wall);
     }
     let sub = super::sub(p);
-    let mut eaten = [held.took[FUEL].max(0.0), 0.0];
+    let mut eaten = [0.0; NF];
+    eaten[STORE] = held.took[FUEL].max(0.0);
     let left = burn(chem, gut, (&sub, &mut eaten), energy, b);
     let left = gut.burn_matter(chem, (&p.sub, &mut held.took), left, b);
     held.own[STORE] += eaten[STORE];
@@ -228,6 +231,8 @@ pub(super) fn digest(
     let mut held = Held { took, own: f.mol[x] };
     let could = gut.splits(chem, p, &took, most);
     let split = wet_split(chem, (p, gut), &held, (walled, could, energy), (*liquid, b));
+    let shut = gut.shut(&held.took, split, walled);
+    let shut = shut[FUEL] * gut.fuel() + shut[MATTER] * gut.matter();
     let (before, asked) = (held.own[STORE], b.ext[p.liquid]);
     let unpaid = work_through(chem, (p, gut), &mut held, (walled, split, energy), b);
     *liquid -= (b.ext[p.liquid] - asked).max(0.0);
@@ -235,7 +240,7 @@ pub(super) fn digest(
     (0..NP).filter(|&q| q != FUEL && q != MATTER).for_each(|q| b.dead[p.sub[q]] += held.took[q].max(0.0));
     let (change, matter) = (held.own[STORE] - before, held.took[MATTER].max(0.0));
     let balance = change * gut.fuel() + matter * gut.matter() - unpaid;
-    Digested { unpaid: if energy > 0.0 { unpaid / energy } else { 0.0 }, matter, gained: change.max(0.0), balance }
+    Digested { unpaid: if energy > 0.0 { unpaid / energy } else { 0.0 }, shut, matter, gained: change.max(0.0), balance }
 }
 
 impl Gut {
@@ -289,7 +294,9 @@ impl Gut {
         if net <= 0.0 || units <= 0.0 {
             return 0.0;
         }
-        let mut mol = [*store, units * matter_in];
+        let mut mol = [0.0; NF];
+        mol[STORE] = *store;
+        mol[BODY] = units * matter_in;
         b.run(chem, sub, &mut mol, rx, units);
         *liquid -= units * per_liquid;
         burn(chem, self, (sub, &mut mol), units * work, b);

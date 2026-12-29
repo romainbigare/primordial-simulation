@@ -95,7 +95,7 @@ fn counts_are_never_rounded_up() {
         for (g, &n) in f.n.iter().enumerate() {
             assert!(n <= was[g], "month {k}, group {g}: {n} members after {}", was[g]);
             assert!(n >= N_WHOLE || n.fract() == 0.0, "month {k}, group {g}: {n} members, not whole");
-            assert!(n > 0.0 || f.mol[g] == [0.0; 2], "month {k}, group {g}: a group of none holds {:?}", f.mol[g]);
+            assert!(n > 0.0 || f.mol[g] == [0.0; fauna::NF], "month {k}, group {g}: a group of none holds {:?}", f.mol[g]);
             assert!(n == 0.0 || f.mol[g][BODY] > 0.0, "month {k}, group {g}: members with no body");
         }
         assert!((0..FS).all(|x| f.members(x) > 0.0 || f.root[x] == NO_ROOT), "month {k}: a slot of none is held");

@@ -1,4 +1,4 @@
-//! `docs/numbers.md` has one row for every field of `Physics` and `Config`, and no row for a field that does not
+//! The common and human-layer parameter registers together have one row for every field of `Physics` and `Config`, and no row for a field that does not
 //! exist: a number cannot be added without saying what it is.
 
 use std::collections::BTreeSet;
@@ -17,8 +17,10 @@ struct Row {
 
 /// Every table row of `docs/numbers.md` but the header rows and the rules (`|---`).
 fn rows() -> Vec<Row> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/numbers.md");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
+    let text = ["numbers.md", "human-layer/phase-0.5/numbers.md"]
+        .map(|file| std::fs::read_to_string(docs.join(file)).unwrap_or_else(|e| panic!("read {file}: {e}")))
+        .join("\n");
     let (mut heading, mut out) = (String::new(), Vec::new());
     for line in text.lines() {
         if let Some(h) = line.strip_prefix("## ") {
@@ -58,14 +60,14 @@ fn fields() -> BTreeSet<String> {
 fn every_field_has_a_row() {
     let have: BTreeSet<String> = field_rows().into_iter().map(|r| r.0).collect();
     let missing: Vec<String> = fields().into_iter().filter(|f| !have.contains(f)).collect();
-    assert!(missing.is_empty(), "docs/numbers.md has no row for: {missing:?}");
+    assert!(missing.is_empty(), "parameter registers have no row for: {missing:?}");
 }
 
 #[test]
 fn no_row_is_for_a_field_that_does_not_exist() {
     let want = fields();
     let stale: Vec<String> = field_rows().into_iter().map(|r| r.0).filter(|n| !want.contains(n)).collect();
-    assert!(stale.is_empty(), "docs/numbers.md has rows for fields that do not exist: {stale:?}");
+    assert!(stale.is_empty(), "parameter registers have rows for fields that do not exist: {stale:?}");
 }
 
 #[test]

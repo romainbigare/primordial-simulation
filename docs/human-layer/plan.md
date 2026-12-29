@@ -54,7 +54,7 @@ The owner's words: "Let's finish only what is essential for humans. Additional g
 **Essential.** People need these:
 
 - [ ] **The counts are right** (0A).
-- [ ] **The land can feed a body like a person** (0D). This is the largest risk of the whole plan.
+- [ ] **The land can feed a body like a person** (0D and [0.5](#p05)). This is the largest risk of the whole plan.
 - [ ] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
       animals came.
 - [ ] **We can run and judge pairs of worlds** (0B), and we know the noise and the cost (0C).
@@ -84,6 +84,7 @@ Phases 0 and 1 may start now, side by side. Phase 2 needs every box above.
 | Phase | What one can see at the end | Needs |
 |---|---|---|
 | [0 · Ready for people](#p0) | Counts are right, and the land can feed a person | nothing |
+| [0.5 · Biological viability](#p05) | A mixed feeder can grow, carry provisions and feed its young | 0 |
 | [1 · People on the screen](#p1) | Made-up people live a calm day at true speed: they walk, talk, ride and build | nothing |
 | [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | section 2 |
 | [3 · The flooded bank](#p3) | The player changes who can come back. **First to play** | 2 |
@@ -514,6 +515,22 @@ Read the log: it says which cell was cleared. If the world changed and the place
 runs. In `series.csv` skip the row of year 0: its times are empty.
 
 **Show.** The table of slots before and after, the noise table, the cost table.
+
+<a id="p05"></a>
+
+## Phase 0.5 · Biological viability
+
+Use the [biological viability trials](phase-0.5/README.md) to separate what the land supplies from what a
+body can reach, digest, save and share. Keep the original P0.4 body and compare the same founders with
+paid capabilities, then vary where they start. Report the three outcomes separately. The ordinary hunter
+is the control. The results determine whether the proposed way of feeding can support the start of phase 2.
+
+| Trial | What it checks | Pass condition |
+|---|---|---|
+| P0.5.1 | One adult, an immature member, large groups and transfers | Whole births have paid mass, maturity follows growth, and the books close |
+| P0.5.2 | Layer choice, joint pursuit, reserves and aid | Time, fuel, air and the matter available locally bound the take and its use |
+| P0.5.3 | Five islands, four starting conditions | Report P0.4 for each condition and the separate 200-year prey check |
+| P0.5.4 | Readiness | Name the supported starting conditions, remaining risks and any decisions still open in 5.9 |
 
 <a id="p1"></a>
 

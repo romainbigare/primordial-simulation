@@ -3,7 +3,7 @@
 //! of its kind it is alike to, or founds one of its own. Slots of takers join only when alike in every gene, never
 //! because the cell's slots are all held: a mean of two unlike kinds would be good at neither.
 
-use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE, STORE};
+use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE};
 use crate::life::kin::{self, APART};
 use crate::life::{Books, NO_ROOT};
 use crate::rng::Rng;
@@ -13,8 +13,7 @@ use crate::World;
 pub(super) struct Packet {
     pub(super) x: usize,
     pub(super) n: f64,
-    pub(super) body: f64,
-    pub(super) store: f64,
+    pub(super) mol: [f64; NF],
 }
 
 /// A slot that something landing took because it was in deficit (`room`): its members and its amounts, mol of each
@@ -101,11 +100,14 @@ pub(super) fn lodge(
     let (Some((to, founds)), evicted) = room(w.cfg.phys.alike, f, (&genes, root), &not) else { return };
     *died += evicted.n;
     (0..NF).for_each(|q| b.dead[sub[q]] += evicted.mol[q]);
-    let kg = crate::life::living_kg(p.body, mm[BODY]);
+    let kg = crate::life::living_kg(p.mol[BODY], mm[BODY]);
     if to != x {
-        (f.n[FS + x], f.mol[FS + x][BODY]) = (f.n[FS + x] - p.n, f.mol[FS + x][BODY] - p.body);
-        (f.n[FS + to], f.mol[FS + to][BODY]) = (f.n[FS + to] + p.n, f.mol[FS + to][BODY] + p.body);
-        (f.mol[FS + x][STORE], f.mol[FS + to][STORE]) = (f.mol[FS + x][STORE] - p.store, f.mol[FS + to][STORE] + p.store);
+        f.n[FS + x] -= p.n;
+        f.n[FS + to] += p.n;
+        for (q, &m) in p.mol.iter().enumerate() {
+            f.mol[FS + x][q] -= m;
+            f.mol[FS + to][q] += m;
+        }
         f.n[FS + to] = whole(f.n[FS + to], r);
     }
     let living = f.living(mm, to);

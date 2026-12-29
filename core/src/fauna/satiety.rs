@@ -6,7 +6,7 @@
 use super::body::Body;
 use super::grow::builds;
 use super::gut::Gut;
-use super::{adult, Fauna, CHILD, FS, GROUPS, NF, STORE};
+use super::{adult, provision::capacity, Fauna, CARGO, CHILD, FS, GROUPS, NF, STORE};
 use crate::life::Parts;
 use crate::math::dec;
 use crate::params::Physics;
@@ -27,7 +27,7 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
             return 0.0;
         }
         let child = (g < FS).then(|| dec(f.genes[g][CHILD]));
-        let room = (ph.store_most * f.living_of(&mm, g) / mm[STORE] - f.mol[g][STORE]).max(0.0) * gut.fuel() / days / b.n;
+        let room = (capacity(ph, f, &mm, g) - f.mol[g][STORE] - f.mol[g][CARGO]).max(0.0) * gut.fuel() / days / b.n;
         ((b.heat(b.walking * b.busy / DAY, 1.0) + builds(w, b, (cost, adult(&f.genes[g % FS])), child)) * DAY + room)
             / (1.0 - ph.feeding_heat)
     })
@@ -38,7 +38,7 @@ pub(super) fn most(w: &World, (p, gut): (&Parts, &Gut), f: &Fauna, bodies: &[Bod
 pub(super) fn fullness(ph: &Physics, f: &Fauna, mm: &[f64; NF], x: usize) -> f64 {
     let (stored, most) = [x, FS + x]
         .iter()
-        .fold((0.0, 0.0), |(stored, most), &g| (stored + f.mol[g][STORE], most + ph.store_most * f.living_of(mm, g) / mm[STORE]));
+        .fold((0.0, 0.0), |(stored, most), &g| (stored + f.mol[g][STORE] + f.mol[g][CARGO], most + capacity(ph, f, mm, g)));
     if most > 0.0 {
         (stored / most).min(1.0)
     } else {

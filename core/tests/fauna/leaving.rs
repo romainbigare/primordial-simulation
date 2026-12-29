@@ -49,12 +49,12 @@ fn no_young_comes_to_a_cell_with_no_land() {
 }
 
 /// Adults on fed land with a store large enough to bear young in the first month.
-fn starting_group() -> (pcore::World, usize, Books) {
+fn starting_group(row: usize) -> (pcore::World, usize, Books) {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
     testkit::cover(&mut w, i, FED_KG);
     (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
-    let (row, ph) = (1, w.cfg.phys);
+    let ph = w.cfg.phys;
     let books = Books::now(&w);
     testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * fauna::adult(&TAKER_KINDS[row].genes)));
     (w, i, books)
@@ -64,29 +64,44 @@ fn starting_group() -> (pcore::World, usize, Books) {
 /// members have landed in other cells.
 #[test]
 fn leaving_keeps_the_books() {
-    let (mut w, i, books) = starting_group();
-    let mut left = 0.0;
-    for _ in 0..12 {
-        testkit::takers_month(&mut w, i);
-        fauna::deliver(&mut w);
-        left += w.counts.taker_flows.iter().filter(|f| f.from as usize == i).map(|f| f.members).sum::<f64>();
-        let f = of(&w, i);
-        assert!(f.n.iter().all(|&n| n >= 0.0) && f.mol.iter().flatten().all(|&m| m >= 0.0), "below none: {:?}", f.n);
+    for (row, months) in [(0, 12), (1, 24)] {
+        let (mut w, i, books) = starting_group(row);
+        let mut left = 0.0;
+        for _ in 0..months {
+            testkit::takers_month(&mut w, i);
+            fauna::deliver(&mut w);
+            left += w.counts.taker_flows.iter().filter(|f| f.from as usize == i).map(|f| f.members).sum::<f64>();
+            let f = of(&w, i);
+            assert!(f.n.iter().all(|&n| n >= 0.0) && f.mol.iter().flatten().all(|&m| m >= 0.0), "below none: {:?}", f.n);
+        }
+        assert!(left > 0.0, "no member left the cell");
+        books.assert_kept(&w, 1e-9);
     }
-    assert!(left > 0.0, "no member left the cell");
-    books.assert_kept(&w, 1e-9);
 }
 
 /// A small leaving share splits the maturing young into lots smaller than one member.
-/// The first month makes young, the second lands them on otherwise empty ground.
+/// Follow the young to the first large cohort that disperses onto otherwise empty ground.
 #[test]
 fn fractional_landings_leave_no_empty_matter() {
-    let (mut w, i, books) = starting_group();
+    let (mut w, i, books) = starting_group(0);
     w.cfg.phys.leave_share = 0.001;
-    for _ in 0..2 {
+    let mut fractional = false;
+    for _ in 0..12 {
+        w.counts.taker_meals.clear();
         testkit::takers_month(&mut w, i);
         fauna::deliver(&mut w);
+        for row in &w.counts.taker_meals {
+            if row.matured >= N_WHOLE {
+                let (_, each, chance) = fauna::leave_lots(w.cfg.phys.leave_share, row.matured);
+                assert!(each > 0.0 && each < 1.0 && chance == 1.0);
+                fractional = true;
+            }
+        }
+        if fractional {
+            break;
+        }
     }
+    assert!(fractional, "no large cohort matured");
     for j in 0..w.mesh.cells().n() {
         let f = of(&w, j);
         for x in (0..fauna::FS).filter(|&x| f.members(x) == 0.0) {

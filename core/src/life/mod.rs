@@ -123,6 +123,7 @@ pub fn month(w: &mut World) {
     }
     let load = w.life.cells.iter().filter(|c| c.cover.any() || c.fauna.any()).count();
     w.counts.taker_kills.clear();
+    w.counts.taker_meals.clear();
     w.counts.taker_days.clear();
     w.counts.taker_slain.clear();
     run(w, load, |w, d| {

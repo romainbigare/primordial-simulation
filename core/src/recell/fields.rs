@@ -60,6 +60,7 @@ fn places(w: &mut World, f: &CutCells, x: &Weights) {
     w.strikes.iter_mut().for_each(to);
     w.events.iter_mut().for_each(|e| to(&mut e.node));
     w.counts.taker_slain.iter_mut().for_each(|k| to(&mut k.cell));
+    w.counts.taker_meals.iter_mut().for_each(|k| to(&mut k.cell));
     w.counts.taker_kills.iter_mut().for_each(|k| to(&mut k.cell));
     w.counts.taker_days.iter_mut().for_each(|d| {
         to(&mut d.cell);

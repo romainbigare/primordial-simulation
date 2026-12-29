@@ -26,6 +26,7 @@ pub(super) fn kills(
     (layers, taken): (&[Found], &[Vec<f64>]),
     (took, walled, heat): (&mut [Mols; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]),
     counts: &mut Counters,
+    meals: &mut [super::Meal; GROUPS],
 ) -> [f64; GROUPS] {
     let mut alive = [1.0; GROUPS];
     // The members each eater group took of each prey group (prey group, eater group, members).
@@ -50,6 +51,7 @@ pub(super) fn kills(
         let k = killed / n;
         let (mol, warmth) = f.remove(&w.chem, &sub, g, killed);
         counts.takers_died[TAKEN as usize] += killed;
+        meals[g].deaths[TAKEN as usize] += killed;
         alive[g] = 1.0 - k;
         let (gut, gut_heat) = (Mols::from_fn(took[g].len(), |q| took[g][q] * k), heat[g] * k);
         took[g].iter_mut().zip(&gut).for_each(|(a, b)| *a -= b);
@@ -58,6 +60,7 @@ pub(super) fn kills(
         heat[g] -= gut_heat;
         for (e, t) in taken.iter().enumerate().filter(|(_, t)| t[l] > 0.0) {
             let part = t[l] / want;
+            meals[e].prey += part * k * found.shown.kg;
             record(&mut by_group, (i as u32, g as u32, e as u32), killed * part);
             (0..NF).for_each(|q| took[e][sub[q]] += part * mol[q]);
             took[e].iter_mut().zip(&gut).for_each(|(a, b)| *a += part * b);

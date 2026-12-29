@@ -1,14 +1,10 @@
-//! What a slot of takers does with its surplus in a month (laws.md 3b): the share `YOUNG` of the fuel its store gained,
-//! what its store holds beyond `store_most` and the share `YOUNG` of the body matter it took and did not burn build body
-//! matter, first into its young that live, then into newborns of its adults; its young that grow past its adults' mass
-//! join them; the rest of the fuel goes back to its store, the body matter left fills the store by the reverse of
-//! growth (`Gut::store_matter`), and what is left passes to the ground. The work of building is
-//! paid by burning the fuel, then body matter. Building is limited by the rate of living (West, Brown and Enquist 2001).
+//! Surplus builds young and paid prenatal matter. Whole newborn bodies leave the prenatal reservoir, and young
+//! mature as they approach adult mass. Building consumes fuel and matter; unused surplus returns to stores or remains.
 
 use super::body::Body;
 use super::deliver::disperse;
 use super::gut::{burn, Gut};
-use super::{adult, sub, Fauna, BODY, CHILD, FS, NF, N_WHOLE, STORE, YOUNG};
+use super::{adult, sub, Fauna, BODY, CHILD, FS, NF, N_WHOLE, PRENATAL, STORE, YOUNG};
 use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
 use crate::math::dec;
 use crate::rng::Rng;
@@ -31,8 +27,8 @@ const MOTHERS: f64 = 0.5;
 #[derive(Default)]
 pub(super) struct Grown {
     pub(super) born: f64,
-    pub(super) born_body: f64,
-    pub(super) stored: f64,
+    pub(super) matured: f64,
+    pub(super) newborn: [f64; NF],
 }
 
 /// The most living mass a member like `b` builds a s, kg: the power its body's network delivers, Kleiber's rest
@@ -71,21 +67,8 @@ pub(super) fn builds(w: &World, b: &Body, (cost, adult): (f64, f64), child: Opti
     }
 }
 
-/// Slot `x` of `f` in cell `i` (its adults `bodies.0`, its young `bodies.1`) grows on its `surplus` over `dt` s: its pot of fuel is
-/// the share `YOUNG` of what each group's store gained and what each store holds beyond `store_most` of its group's
-/// living mass; the pot pays the work of building, `c_copy` a kg of body matter, by burning (`gut::burn`) and, where it
-/// falls short, by burning body matter it took (`Gut::burn_matter`), and the body matter comes from the share `YOUNG` of
-/// what it took and did not burn. First its young grow, each at most at `growing`; of them the share that
-/// crosses its adults' mass in the month joins its adults (von Foerster's flux across a mass: their masses taken as
-/// even in log mass between a newborn's and an adult's, the share min(1, Δln m / ln(M / m0))), with its share of the
-/// young's amounts, and of those that matured the ones that leave go at once (`disperse`); then its adults that hold
-/// a range (`Surplus::holding`) bear newborns of `CHILD` of their mass, each adult at most at the share `bearing` of its
-/// cap.
-/// Below `N_WHOLE` the young that mature are a binomial draw from `r` and the newborns the whole part of what was built
-/// and one more by a draw on the rest, so a draw never makes matter; a count that falls below `N_WHOLE` becomes whole
-/// (`whole`). What is left of the pot goes back to the stores up to their most; the body matter left fills what room
-/// they have by the reverse of growth (`Gut::store_matter`, the key liquid `liquid` mol the ground holds lessened by
-/// it); the rest of both goes to the remains. Returns what grew (`Grown`).
+/// Builds young and prenatal matter from surplus, transfers mature young and releases whole viable newborns.
+/// Unused fuel returns to stores; unused matter fills their remaining room or goes to remains.
 pub(super) fn grow(
     w: &World,
     (p, gut): (&Parts, &Gut),
@@ -97,7 +80,7 @@ pub(super) fn grow(
     let (sub, mm, g) = (sub(p), super::mm(chem, p), f.genes[x]);
     let (old, young) = (x, FS + x);
     let mut out = Grown::default();
-    let store_most = |f: &Fauna, k: usize| ph.store_most * f.living_of(&mm, k) / mm[STORE];
+    let store_most = |f: &Fauna, k: usize| super::provision::capacity(ph, f, &mm, k);
     let mut pot = 0.0;
     for (k, gained) in [old, young].into_iter().zip(surplus.gained) {
         let to_young = (g[YOUNG].clamp(0.0, 1.0) as f64 * gained).min(f.mol[k][STORE].max(0.0));
@@ -113,7 +96,7 @@ pub(super) fn grow(
     // Builds at most `upto` kg of living mass into group `k` at `per_kg` J a kg: the pot's fuel pays the work first, then
     // body matter burnt (`Gut::burn_matter`, as the gut burns it for upkeep); the body is made of the matter that is left.
     // Returns the kg.
-    let mut build = |f: &mut Fauna, (k, upto, per_kg): (usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
+    let mut build = |f: &mut Fauna, (k, part, upto, per_kg): (usize, usize, f64, f64), pot: &mut f64, matter: &mut f64| -> f64 {
         let (by_fuel, by_matter) = (*pot * gut.fuel(), *matter * kg_of);
         // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
         let most = if per_matter <= 0.0 {
@@ -124,7 +107,8 @@ pub(super) fn grow(
             (*matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter)
         };
         let kg = upto.min(most).max(0.0);
-        let mut fuel = [*pot, 0.0];
+        let mut fuel = [0.0; NF];
+        fuel[STORE] = *pot;
         let short = burn(chem, gut, (&sub, &mut fuel), kg * per_kg, b);
         let mut parts = [0.0; NP];
         parts[MATTER] = *matter;
@@ -132,7 +116,7 @@ pub(super) fn grow(
         let kg = kg * if kg > 0.0 { 1.0 - unpaid / (kg * per_kg) } else { 0.0 };
         *pot = fuel[STORE];
         *matter = parts[MATTER] - kg / kg_of;
-        f.mol[k][BODY] += kg / kg_of;
+        f.mol[k][part] += kg / kg_of;
         kg
     };
     // The young grow, and those past an adult's mass join the adults.
@@ -140,34 +124,45 @@ pub(super) fn grow(
     if f.n[young] > 0.0 {
         let before = f.living_of(&mm, young);
         let upto = growing(w, bodies.1, (cost, m_adult)) * f.n[young] * dt;
-        build(f, (young, upto, work), &mut pot, &mut matter);
-        let (m, grown) = (f.living_of(&mm, young) / f.n[young], (f.living_of(&mm, young) / before.max(1e-300)).ln());
-        let share = if m >= m_adult { 1.0 } else { (grown / (m_adult / m_child).ln().max(1e-9)).clamp(0.0, 1.0) };
+        build(f, (young, BODY, upto, work), &mut pot, &mut matter);
+        let m_before = before / f.n[young];
+        let m = f.living_of(&mm, young) / f.n[young];
+        let share = maturity_share(m_before, m, m_adult, ph.maturity);
         let n = f.n[young];
         let matured = if n < N_WHOLE { r.binomial(n as u32, share) as f64 } else { n * share };
+        out.matured = matured;
         let part = matured / n;
-        let moved: [f64; NF] = std::array::from_fn(|q| f.mol[young][q] * part);
+        let mut moved: [f64; NF] = std::array::from_fn(|q| f.mol[young][q] * part);
         for (q, &m) in moved.iter().enumerate() {
-            (f.mol[young][q], f.mol[old][q]) = (f.mol[young][q] - m, f.mol[old][q] + m);
+            f.mol[young][q] -= m;
+        }
+        super::provision::pack(ph, &mut moved, &mm);
+        for (q, &m) in moved.iter().enumerate() {
+            f.mol[old][q] += m;
         }
         (f.n[young], f.n[old]) = (n - matured, f.n[old] + matured);
         disperse(w, (f, x, i), (matured, &moved), r);
+        // Those remaining in the slot share one capacity when the stores are filled.
+        f.mol[old][STORE] += std::mem::take(&mut f.mol[old][super::CARGO]);
     }
     // The adults bear newborns, each at the share `bearing` of its cap, paying their building and their burning before
     // birth (`unborn`).
     if f.n[old] > 0.0 && m_child > 0.0 {
         let (u, upto) =
             ((m_child / m_adult).powf(0.25), cap(w, bodies.0, cost) * bearing(m_child / m_adult) * f.n[old] * surplus.holding * dt);
-        let kg = build(f, (young, upto, work + (unborn(u) - 1.0) * cost), &mut pot, &mut matter);
-        let mut born = kg / m_child;
-        if f.n[young] + born < N_WHOLE {
-            born = born.floor() + (r.f64() < born.fract()) as u8 as f64;
-        }
+        build(f, (old, PRENATAL, upto, work + (unborn(u) - 1.0) * cost), &mut pot, &mut matter);
+        let birth_mol = m_child / kg_of;
+        let born = viable_births(f.mol[old][PRENATAL], birth_mol);
+        let born_body = born * birth_mol;
+        f.mol[old][PRENATAL] -= born_body;
+        f.mol[young][BODY] += born_body;
         f.n[young] += born;
-        // Each newborn carries the store its mother holds per kg of her living mass: the fuel moves from her store to theirs.
-        let stored = (f.mol[old][STORE] * kg / f.living_of(&mm, old).max(1e-300)).clamp(0.0, f.mol[old][STORE].max(0.0));
+        let stored = (f.mol[old][STORE] * (born * m_child) / f.living_of(&mm, old).max(1e-300))
+            .clamp(0.0, f.mol[old][STORE].max(0.0))
+            .min(ph.store_most * born * m_child / mm[STORE]);
         (f.mol[old][STORE], f.mol[young][STORE]) = (f.mol[old][STORE] - stored, f.mol[young][STORE] + stored);
-        (out.born, out.born_body, out.stored) = (born, kg / kg_of, stored);
+        out.born = born;
+        out.newborn[BODY] = born_body;
     }
     for k in [old, young] {
         f.n[k] = whole(f.n[k], r);
@@ -179,9 +174,39 @@ pub(super) fn grow(
         let room = (store_most(f, k) - f.mol[k][STORE]).max(0.0);
         spare -= gut.store_matter(chem, ph.c_copy, (&sub, &mut f.mol[k][STORE]), (room, spare, liquid), b);
     }
+    // Provisions and stored fuel belong to young in proportion to body matter, including those born this month.
+    for k in [old, young] {
+        super::provision::pack(ph, &mut f.mol[k], &mm);
+    }
+    if out.born > 0.0 {
+        let part = (out.newborn[BODY] / f.mol[young][BODY]).min(1.0);
+        for q in [STORE, super::CARGO] {
+            out.newborn[q] = part * f.mol[young][q];
+        }
+    }
     b.dead[sub[STORE]] += pot;
     b.dead[sub[BODY]] += spare;
     out
+}
+
+/// Only complete newborn bodies leave the paid reservoir.
+fn viable_births(reservoir: f64, birth_mol: f64) -> f64 {
+    (reservoir / birth_mol).floor()
+}
+
+/// Conditional share of remaining immature members whose maturity threshold the group crosses.
+/// The band ends below the asymptotic adult mass so even a lone feeding member can finish growing.
+fn maturity_share(before: f64, after: f64, adult: f64, [low, high]: [f64; 2]) -> f64 {
+    let full = high * adult;
+    if after >= full {
+        return 1.0;
+    }
+    let start = before.max(low * adult);
+    if after <= start || full <= start {
+        0.0
+    } else {
+        ((after - start) / (full - start)).clamp(0.0, 1.0)
+    }
 }
 
 /// The newborn mass a mother bears a s over her cap (`cap`), where her newborns, young that feed themselves, hold the
@@ -220,5 +245,31 @@ pub(super) fn whole(n: f64, r: &mut Rng) -> f64 {
         n.floor() + (r.f64() < n.fract()) as u8 as f64
     } else {
         n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::viable_births;
+
+    #[test]
+    fn paid_birth_mass_is_never_rounded_up() {
+        assert_eq!(viable_births(0.99, 1.0), 0.0);
+        assert_eq!(viable_births(1.01, 1.0), 1.0);
+        assert_eq!(viable_births(101.75, 1.0), 101.0);
+    }
+
+    #[test]
+    fn maturation_tracks_accumulated_mass_for_singletons_and_cohorts() {
+        let maturity_share = |before, after, adult| super::maturity_share(before, after, adult, [0.75, 0.95]);
+        assert_eq!(maturity_share(0.2, 0.7, 1.0), 0.0);
+        assert_eq!(maturity_share(0.7, 0.75, 1.0), 0.0);
+        let mut remaining = 1.0;
+        for (a, b) in [(0.75, 0.80), (0.80, 0.90), (0.90, 0.94)] {
+            remaining *= 1.0 - maturity_share(a, b, 1.0);
+        }
+        assert!((remaining - 0.05).abs() < 1e-12);
+        assert_eq!(maturity_share(0.94, 0.95, 1.0), 1.0);
+        assert!((1000.0 * (1.0 - remaining) - 950.0).abs() < 1e-9);
     }
 }

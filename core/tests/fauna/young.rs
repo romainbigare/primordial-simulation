@@ -1,7 +1,7 @@
 //! Newborns and the store they carry.
 
 use crate::support::{of, FED_KG, MANY};
-use pcore::fauna::{self, FS, KEEP, N_WHOLE, STORE};
+use pcore::fauna::{self, FS, KEEP, N_WHOLE, PRENATAL, STORE};
 use pcore::life::Parts;
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
@@ -59,7 +59,8 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let mm = fauna::mm(&w.chem, &p);
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
+    let newborn = f.living_of(&mm, FS);
+    let (built, law) = (newborn + pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]), litter(&w, row, f.n[0]));
     println!(
         "month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)",
         f.n[0],
@@ -67,7 +68,7 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
         bearing(child / m)
     );
     assert!((built - law).abs() <= 1e-6 * law, "the newborns hold {built} kg, the law of growth gives {law} kg");
-    assert!((f.n[FS] - built / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
+    assert!((f.n[FS] - newborn / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
     for k in 2..=6 {
         testkit::takers_month(&mut w, i);
         let f = of(&w, i);
@@ -119,7 +120,7 @@ fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (built, law) = (f.living_of(&mm, FS), litter(&w, row, f.n[0]));
+    let (built, law) = (f.living_of(&mm, FS) + pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]), litter(&w, row, f.n[0]));
     println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
     assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
     books.assert_kept(&w, 1e-9);

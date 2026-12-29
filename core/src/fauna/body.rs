@@ -2,7 +2,7 @@
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
 //! capacity, and the liquid it turns over a day.
 
-use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, REACH, REPAIR, STRENGTH};
+use super::{Fauna, BODY, CARGO, COAT, COOP, ENZYME, FS, KEEP, NF, PRENATAL, REACH, REPAIR, STRENGTH};
 use crate::contract;
 use crate::life::Parts;
 use crate::math::dec;
@@ -62,6 +62,8 @@ pub(super) struct Body {
     pub(super) hunt: f64,
     pub(super) sight: f64,
     pub(super) kin: u32,
+    /// Effort to process walled tissue and coordinate with members of this group.
+    pub(super) cooperation: f64,
 }
 
 /// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) on ground at `t` K, its gut splitting walls
@@ -118,7 +120,8 @@ pub(super) fn body(
     let speed = walk_speed(w, m) * work;
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let walking = day_range(ph, m) / busy * work;
-    let field = (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
+    let load = 1.0 + (f.mol[x][CARGO] * mm[CARGO] + crate::life::living_kg(f.mol[x][PRENATAL], mm[PRENATAL])) / (n * m).max(1e-300);
+    let field = load * (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
@@ -146,7 +149,7 @@ pub(super) fn body(
         walking,
         chew: ph.chew * m.powf(ph.upkeep_exp) / DAY * work,
         busy,
-        per_m: move_work(ph, m),
+        per_m: move_work(ph, m) * load,
         fed: 0.0,
         widest: contract::widest(w, p, ph.jaw * m.powf(ph.jaw_exp)),
         band,
@@ -157,10 +160,21 @@ pub(super) fn body(
         hunt,
         sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
         kin: f.root[x % FS],
+        cooperation: (g[COOP] as f64).max(0.0),
     }
 }
 
 impl Body {
+    /// Participants needed to subdue a member of this mass, or infinity if cooperation cannot add grip.
+    pub(super) fn party(&self, mass: f64) -> f64 {
+        if mass <= self.grip {
+            return 1.0;
+        }
+        if self.grip <= 0.0 || self.cooperation <= 0.0 {
+            return f64::INFINITY;
+        }
+        (1.0 + (mass / self.grip - 1.0) / self.cooperation.min(1.0)).ceil()
+    }
     /// The heat its body loses a s in the mean over the day where it makes `made` W: in the open for its working time,
     /// in its shell for the rest, where it loses no less than it makes (a body sheds its shell before it must sweat in
     /// it) and no more than in the open.
@@ -305,4 +319,17 @@ pub fn shell(ph: &crate::Physics, area: f64, coat: f64, lying: f64) -> f64 {
     let r = (area / four_pi).sqrt();
     let outer = (r.powi(3) + 3.0 * lying.max(0.0) / ph.litter_rho / four_pi).cbrt();
     1.0 / (1.0 / coat + (1.0 / r - 1.0 / outer) / (four_pi * ph.litter_k))
+}
+
+#[cfg(test)]
+mod party_tests {
+    use super::Body;
+    #[test]
+    fn group_uses_only_the_members_needed_for_prey() {
+        let body = Body { n: 10.0, grip: 50.0, cooperation: 1.0, ..Body::default() };
+        assert_eq!(body.party(40.0), 1.0);
+        assert_eq!(body.party(100.0), 2.0);
+        assert_eq!(body.party(101.0), 3.0);
+        assert!(Body { cooperation: 0.0, ..body }.party(100.0).is_infinite());
+    }
 }

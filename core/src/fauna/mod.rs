@@ -16,7 +16,9 @@ mod hop;
 mod introduce;
 mod kill;
 mod lodge;
+mod meal;
 mod month;
+mod provision;
 mod range;
 pub(crate) mod recell;
 mod satiety;
@@ -32,6 +34,7 @@ pub use body::{
 pub use deliver::{deliver, leave_jump, leave_lots, leave_to, TakerFlow, TakerKill};
 pub use harm::{slay, Blow, Dead, TakerSlain, Toll};
 pub use introduce::introduce;
+pub use meal::Meal;
 pub use month::step;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
@@ -52,11 +55,14 @@ pub(crate) const DELIVER_TIME: usize = 2;
 pub const FS: usize = 8;
 /// The groups of members of a cell's takers: of each slot its adults (group x), then its young (group `FS` + x).
 pub const GROUPS: usize = 2 * FS;
-/// The parts of a taker, by their place in `Fauna::mol`: the fuel it stores and its body matter (life's `FUEL` and
-/// `MATTER`).
-pub const NF: usize = 2;
+/// The parts of a taker in `Fauna::mol`: stored fuel, body matter, prenatal matter and carried fuel.
+pub const NF: usize = 4;
 pub const STORE: usize = 0;
 pub const BODY: usize = 1;
+/// Paid matter in developing offspring.
+pub const PRENATAL: usize = 2;
+/// Fuel carried outside the body store.
+pub const CARGO: usize = 3;
 
 // The genes of a kind of takers.
 /// Living mass of an adult, log10 kg
@@ -90,7 +96,9 @@ pub const FAITH: usize = 12;
 pub const STRENGTH: usize = 13;
 /// Weight of the danger of a cell (the mass there of the takers that could take a member, its ln, taken away) in choosing where to walk (0: it ignores it)
 pub const FEAR: usize = 14;
-pub const NG: usize = 15;
+/// Effort in joint capture, processing and carrying provisions, 0 to 1. Nonpositive values commit no effort.
+pub const COOP: usize = 15;
+pub const NG: usize = 16;
 /// The range of the `CHILD` gene, log10 of the share of its adult's mass a young holds when it feeds itself: 17 to 40% (the
 /// mass real young are weaned at, from memory).
 const WEANED: (f32, f32) = (-0.77, -0.4);
@@ -111,6 +119,7 @@ pub const RANGE: [(f32, f32, f32); NG] = [
     (0.05, 0.0, 8.0),
     (0.05, -1.0, 3.0),
     (0.05, -2.0, 4.0),
+    (0.05, -1.0, 1.0),
 ];
 
 /// Below this many members a slot's count is whole and changes by draws: the relative noise of a count of 64 is an
@@ -122,7 +131,7 @@ pub const N_WHOLE: f64 = 64.0;
 pub struct Fauna {
     /// Per group (`GROUPS`): its members, a real count (whole below `N_WHOLE`)
     pub n: [f64; GROUPS],
-    /// Per group: mol of each part (`STORE`, `BODY`)
+    /// Per group: mol of each part (`STORE`, `BODY`, `PRENATAL`, `CARGO`)
     pub mol: [[f64; NF]; GROUPS],
     /// Per slot: its heat, J (its members at their own temperature)
     pub e: [f64; FS],
@@ -208,30 +217,25 @@ impl Fauna {
         self.e[x] -= warmth;
         (mol, warmth)
     }
-    /// Slot `x` after members left it or died: a group of no members gives its amounts to the slot's other group
-    /// (matter built into newborns none of whom was drawn stays in their mother); a slot of no members is empty, and all
-    /// it held is given, part by part (the part's place, mol), to `gone` (the remains).
+    /// With no members to carry them, the group's tissue and provisions become remains.
     pub(crate) fn tidy(&mut self, x: usize, mut gone: impl FnMut(usize, f64)) {
-        for (from, to) in [(FS + x, x), (x, FS + x)] {
-            if self.n[from] <= 0.0 && self.n[to] > 0.0 {
-                for q in 0..NF {
-                    (self.mol[to][q], self.mol[from][q]) = (self.mol[to][q] + self.mol[from][q], 0.0);
+        for g in [x, FS + x] {
+            if self.n[g] <= 0.0 {
+                for (q, m) in self.mol[g].iter_mut().enumerate() {
+                    gone(q, std::mem::take(m));
                 }
+                self.n[g] = 0.0;
             }
         }
         if self.members(x) <= 0.0 {
-            for g in [x, FS + x] {
-                (0..NF).for_each(|q| gone(q, self.mol[g][q]));
-                (self.n[g], self.mol[g]) = (0.0, [0.0; NF]);
-            }
             self.root[x] = NO_ROOT;
         }
     }
 }
 
-/// The substances of a taker's parts (`STORE`, `BODY`) among life's parts.
+/// The substances of a taker's parts among life's parts.
 pub fn sub(p: &Parts) -> [usize; NF] {
-    [p.sub[FUEL], p.sub[MATTER]]
+    [p.sub[FUEL], p.sub[MATTER], p.sub[MATTER], p.sub[FUEL]]
 }
 
 /// The molar mass of a taker's parts, kg/mol.

@@ -56,8 +56,9 @@ pub(super) struct Rooms {
 }
 
 /// The energy a member digests of a kg of layer `l`, J, its gut splitting the share `d` of the walls (`digested_per_kg`).
-fn item_energy(layers: &Forage, l: usize, d: f64) -> f64 {
-    digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (layers.chewed, layers.opened), d)
+fn item_energy(layers: &Forage, l: usize, d: f64, processing: f64) -> f64 {
+    let chewed = 1.0 - (1.0 - layers.chewed) / (1.0 + processing);
+    digested_per_kg((layers.energy[l], layers.walls[l]), layers.per_wall, (chewed, layers.opened), d)
 }
 
 /// The profit of an item of energy `energy` J a kg and handling time `handle` s a kg, J a s.
@@ -91,10 +92,10 @@ impl Menu {
             .map(|l| Item {
                 layer: l,
                 prey: layers.prey[l],
-                found: layers.prey[l].map_or(x.search, |_| x.hunt * visible(layers.screen[l], x.sight)),
+                found: layers.prey[l].map_or(x.search, |_| x.hunt * visible(layers.screen[l], x.sight) / x.party[l].max(1.0)),
                 reach: x.reach[l],
-                handle: layers.breaking[l] / x.chew.max(1e-300) + x.kill[l],
-                energy: item_energy(layers, l, 1.0),
+                handle: layers.breaking[l] / x.chew.max(1e-300) * if layers.walls[l] > 0.0 { 1.0 + x.processing } else { 1.0 } + x.kill[l],
+                energy: item_energy(layers, l, 1.0, x.processing),
             })
             .collect();
         let mut best: Vec<usize> = (0..items.len()).filter(|&k| items[k].energy > 0.0).collect();
@@ -117,7 +118,7 @@ impl Menu {
         let found = |it: &Item| it.prey.map_or(it.found, |e| it.found * out[e]);
         rooms.meet.clear();
         rooms.meet.extend(self.items.iter().map(|it| found(it) * it.reach * at[it.layer] / area));
-        self.choose(layers, d, rooms);
+        self.choose(layers, d, x.processing, rooms);
         let Rooms { meet, energy, on, each } = rooms;
         let slow = 1.0 + self.items.iter().enumerate().filter(|&(k, _)| on[k]).map(|(k, it)| meet[k] * it.handle).sum::<f64>();
         each.clear();
@@ -137,14 +138,14 @@ impl Menu {
     /// the rate of those taken before it, Σ meet energy / (1 + Σ meet handle) J a s (Holling's disk law): an item that pays
     /// less than that costs more of the time than it brings. An item that holds nothing to digest is not taken; one that is
     /// not met adds nothing to the rate, and is taken as it is found.
-    fn choose(&mut self, layers: &Forage, d: f64, rooms: &mut Rooms) {
+    fn choose(&mut self, layers: &Forage, d: f64, processing: f64, rooms: &mut Rooms) {
         let Rooms { meet, energy, on, .. } = rooms;
         energy.clear();
         let order = if d == 1.0 {
             energy.extend(self.items.iter().map(|f| f.energy));
             &self.best
         } else {
-            energy.extend(self.items.iter().map(|f| item_energy(layers, f.layer, d)));
+            energy.extend(self.items.iter().map(|f| item_energy(layers, f.layer, d, processing)));
             rank(&mut self.full_gut, |k| profit(energy[k], self.items[k].handle));
             &self.full_gut
         };
@@ -160,5 +161,48 @@ impl Menu {
             }
             (on[k], gain, time) = (true, gain + meet[k] * energy[k], time + meet[k] * self.items[k].handle);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fauna::take::Eater;
+
+    #[test]
+    fn processing_opens_contents_at_a_handling_cost() {
+        let layers = Forage {
+            prey: &[None],
+            screen: &[0.0],
+            stock: &[10.0],
+            breaking: &[4.0],
+            energy: &[100.0],
+            walls: &[1.0],
+            per_wall: 0.0,
+            chewed: 0.2,
+            opened: 0.5,
+        };
+        let base = Eater {
+            n: 1.0,
+            search: 1.0,
+            hunt: 0.0,
+            sight: 0.0,
+            busy: 10.0,
+            chew: 2.0,
+            gut: 0.0,
+            processing: 0.0,
+            most: 1e9,
+            reach: &[1.0][..],
+            kill: &[0.0][..],
+            party: &[1.0][..],
+        };
+        let mut more = base;
+        more.processing = 1.0;
+        let normal = Menu::new(&base, &layers);
+        let processed = Menu::new(&more, &layers);
+        assert_eq!(normal.items[0].handle, 2.0);
+        assert_eq!(processed.items[0].handle, 4.0);
+        assert!((item_energy(&layers, 0, 0.0, 0.0) - 20.0).abs() < 1e-12);
+        assert!((item_energy(&layers, 0, 0.0, 1.0) - 60.0).abs() < 1e-12);
     }
 }
