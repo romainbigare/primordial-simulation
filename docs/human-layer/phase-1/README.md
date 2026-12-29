@@ -16,7 +16,9 @@ npm run look -- bench look/bench/people-phone.json ../out/phone --phone yes --co
 
 For a film, put a copy of the day scene in the output folder. Replace `times` with
 `"film": {"seconds": 60, "fps": 12}`. Use a single value for `camera.mpp` to film one zoom.
-The phone scene checks the layout with 200 bodies. Only the device test on a real iPhone can settle frame rate.
+The phone scene checks the layout with 200 bodies. For each picture the bench finishes the motion keys
+due at that instant. The live map spreads that work across frames. Only the device test on a real iPhone
+can settle frame rate.
 
 ## What to check
 

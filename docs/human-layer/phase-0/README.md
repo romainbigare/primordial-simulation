@@ -11,7 +11,7 @@ The cell records the transfer and the world applies it in lot order. The draw co
 Use size 32, band 20 to 65, the roster, adaptive cells and coarse ground. Place the first animals at year 4.
 For each seed from 1 through 5, compare the world left alone, a split and a clearing. Apply the stroke at year 8
 at the same land point in each pair. Check the selected cell in the log. Compare plant mass in kg and members
-of each starting kind at year 12. Count a missing kind as zero. The split measures the noise of changing the mesh.
+of each starting kind at year 12. Count a missing kind as zero. The split measures how much changes when a patch of cover becomes two alike patches.
 
 ## Food trial
 
@@ -41,5 +41,19 @@ The reader takes the expected years, seeds and number of starting kinds. The exp
 asked before the run, so it can detect a whole missing seed. Each row reports one measure. The hash belongs to the
 whole world at the end of that year. To check repeatability, run a seed twice and compare the complete rows.
 
-Use [the cost protocol](../../costs.md) for sizes 32 and 64. Alternate the two builds on an idle machine and use
-the lowest of three runs each. Exclude year zero and sum Flow, Change, Cover and Tape once each.
+## Cost before people
+
+These are the [reference costs](../../costs.md#the-table) for a standard island with animals, in microseconds
+per cell per month. They come from the shared machine described there. Compare the two builds on the same
+quiet machine before drawing a conclusion about a change.
+
+| Size | Cells | Flow | Change | Cover | Tape | Total |
+|---|---|---|---|---|---|---|
+| 32 | 757 | 88 | 5 | 111 | 0.5 | 204 |
+| 64 | 2896 | 106 | 6 | 113 | 0.7 | 226 |
+
+Use seed 1, the roster, band 20 to 65, animals from year 4 and four threads. Run size 32 for 12 years and
+size 64 for 8. Alternate the two builds and use the lowest of three runs each. Take the mean from year 6
+on and sum Flow, Change, Cover and Tape once each. Report the peak resident memory of each run too.
+For the separate trials with both adaptive cells and coarse ground, the reference times are 525 ms per year
+at size 32 and 1,863 ms at size 64.
