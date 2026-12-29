@@ -1,652 +1,979 @@
-# The human layer · Implementation plan for the lead agent
+# The plan for people
 
-## Vision
+How we add people to the world, step by step. This is a plan: nothing in it is built until its phase is done. It does
+not allow anyone to publish.
 
-A player lifts a ridge. A river spreads across a low crossing. People lose a store, save what they can and take a longer way over the pass. Others learn the journey. A hundred years later, the player can still find the abandoned foundations and follow the traffic to a different valley. Perhaps nobody stayed. Both histories should make sense.
+The other papers win over this one. The rules are in `CLAUDE.md`, the spec is `docs/handover.md`, the owner's decisions
+are in `review/roadmap.md`, and how we work is in `docs/workflow.md`. If this plan and one of them disagree, stop and
+ask the owner.
 
-Build a world that can surprise us and show us why. From the island we should see changes in land use, settlement and connections. At the riverbank we should see a particular person struggle with a load, an animal hesitate at a gate, or the last beam of a damaged shelter fall. Every scale tells the same story. The same material, effort, knowledge and loss explain what happened.
+[Goal](#goal) · [Before you start](#entry) · [Phases](#phases) · [Rules](#rules) · [Design](#design) ·
+[Where the code goes](#code) · [How to work](#work) · [How to test](#test) · Phase [0](#p0) [1](#p1) [2](#p2) [3](#p3)
+[4](#p4) [5](#p5) [6](#p6) [7](#p7) [8](#p8) [9](#p9) · [Cost](#cost) · [Pictures](#pictures) ·
+[Accept or stop](#decide) · [Forms](#forms) · [Not in this plan](#later)
 
-**Write the causes. Let the world make the history. Let the map explain it.** Give bodies costly capabilities. Let them learn what to do with those capabilities. Give materials properties and enforce the consequences. Keep the dates, names and appearances of familiar inventions out of the simulation. A mobile society with a rich culture and no cities is a successful possible world.
+<a id="goal"></a>
 
-The proposed compromise is a declared Earth-like founding body plan for experiments. Dexterity, perception, learning and communication cost resources. Discovering the uses of those abilities is the experiment. Do not claim that the anatomy itself evolved in these runs. Agree the founding assumptions with the owner during the people design round before making them the live default.
+## 1. The goal
 
-**First playable milestone · Phase 3.** Follow the bundle across the bank, flood the crossing, and find out what became of the people and the bundle. The rest of the project must earn its complexity by making a scene this clear.
+A player lifts a ridge. A river moves over a low crossing. Some people lose a store of food. They save what they can and
+take a longer way over the pass. Others learn that way. A hundred years later the player still finds the old
+foundations, and the paths go to another valley. Or perhaps nobody stayed. Both stories must make sense.
 
-## How to use this document
+**Write the causes. Let the world make the history. Let the map explain it.**
 
-This is a standing plan for future work. It grants no release authority. It contains the operating instructions, architecture, work packages, experiments, decisions and report format. Existing paths refer to the current repository. A path marked **+** is a proposed addition. Verify paths and assumptions at the start of each phase. Only create a module when its first caller and test are ready.
+- We give bodies abilities that cost something. They must learn what to do with them.
+- We give materials properties. What follows from them always happens.
+- We never write an invention, a date or a town into the code.
+- A world where people move around, know a lot and build no town is a good result too.
 
-| Phase | Demonstration | Required work before it starts |
+**The first thing to play is the end of phase 3, the flooded bank.** Follow one person with a bundle. Flood the crossing.
+See what became of the person and the bundle. Everything after that must be as clear as this scene.
+
+### Words used here
+
+| Word | Meaning |
+|---|---|
+| square | one piece of the map, 2 km wide |
+| cell | the piece the laws work on: a square, or a part of one |
+| slot | one kind of animal in one cell, held as a count |
+| the books | the sums of matter and energy; nothing may appear or vanish |
+| the contract | `core/src/contract/`: the only door between bodies and the land |
+| seed | the number a world is made from; the same seed gives the same world |
+| null run | the same world with all choice weights at zero |
+| lead | the main agent: plans, checks, merges, talks to the owner |
+| helper | an agent that writes code for the lead |
+| **+** | before a path: this file does not exist yet, and this package makes it. Later phases name it without the **+** |
+
+<a id="entry"></a>
+
+## 2. Before you start
+
+The owner's words: "The small game (god mode) comes before people. People come after the animal layer is done; no work
+on them before."
+
+| Work | May start when |
+|---|---|
+| Phase 0 (measure, mend a count) | now: it is about animals, not people |
+| Phase 1 (habits of animals: the roadmap's F5) | F1 to F4 are done |
+| Phase 2 and later (people) | all boxes below are true, and the owner has said yes to the page of decisions (5.9) |
+
+Look up the state of each box in the roadmap. Do not trust a list copied from somewhere else. A file that exists is not
+proof. A nice picture is not proof.
+
+- [ ] **God mode is finished** (roadmap 3, item 1): every "soon" tool in `web/src/god-tools.ts` works or was dropped by
+      the owner; there is a save before each action, and "then and now".
+- [ ] **F1, the animals live**: the gate of roadmap 5.4 is a slow test, and it passes.
+- [ ] **F2, the animals move**: kinds sort by place; there is a law for how adults meet.
+- [ ] **F3, the food web**: hunters and prey both last.
+- [ ] **F4, animals on the page**: the owner has said yes to how they look.
+- [ ] **F5, habits**: phase 1 of this plan.
+
+If a box is not true, finish that work first, or ask the owner to change the order.
+
+<a id="phases"></a>
+
+## 3. The phases
+
+| Phase | What one can see at the end | Needs |
 |---|---|---|
-| [0 · Baseline](#p0) | Trust a count, a comparison and a picture | Current natural world and fauna |
-| [1 · Habits](#p1) | A better way spreads, then becomes a bad idea | 0 and the roadmap’s F1–F4 animal prerequisites for F5 |
-| [2 · People and places](#p2) | Someone carries a bundle, leaves it and remembers it | 1, completed God mode and animal stages F1–F5, then the owner design round below |
-| [3 · The flooded bank](#p3) | A player changes who can return | 2 |
-| [4 · Lasting work](#p4) | A clearing, a warm shelter and a ruin | 3 |
-| [5 · Living lineages](#p5) | A practice changes later generations | 2–4 |
-| [6 · Shared life](#p6) | A signal, a convention, a dispute and a refuge | 1–3. Can proceed independently of 5 |
-| [7 · Settlements and networks](#p7) | Repeated activity reshapes the map | 4 and 6. Animal traction requires its own evidence from 5 |
-| [8 · Materials and power](#p8) | A useful conversion of material or energy | 4 and 7. Each capability has a separate decision |
-| [9 · Long histories](#p9) | A playable world across centuries | 3, 4, 6, 7 and the capabilities actually accepted from 5 and 8 |
+| [0 · Counts we can trust](#p0) | Every number of animals on a screen is right | nothing |
+| [1 · Habits](#p1) | A better way spreads between animals, then turns bad | 0 and F1 to F4 |
+| [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | 1, section 2, the owner's yes |
+| [3 · The flooded bank](#p3) | The player changes who can come back. **First to play** | 2 |
+| [4 · Work that lasts](#p4) | A clearing, a warm shelter, a ruin | 3 |
+| [5 · Plants and animals change](#p5) | What people do changes later generations | 4 |
+| [6 · Living together](#p6) | A signal, a custom, a fight, a safe place | 3 (does not need 4 or 5) |
+| [7 · Settlements and paths](#p7) | What people do again and again reshapes the map | 4 and 6; 5 for pulling animals |
+| [8 · Materials and power](#p8) | People get something useful from heat, a stream or the wind | 7 |
+| [9 · Long histories](#p9) | A world one can play over centuries | 7, and what was accepted of 5 and 8 |
 
-[Lead instructions](#lead) · [Architecture](#architecture) · [Test protocol](#protocol) · [Review and release](#review) · [Report templates](#reports)
+The phases are an order of work for us. The world knows no phase. One phase at a time, except 6, which may run beside 4
+or 5. If one question stays open, go on with the work that does not need its answer.
 
-**Before human implementation.** Respect the owner’s sequence in `docs/handover.md` §4 and `review/roadmap.md` §§1, 3 and 5. Phase 0 measures the existing world. Phase 1 contributes to F5 using the animal field. Neither completes the other animal stages or God mode by implication. The lead checks the current roadmap and any explicit owner changes to scope before scheduling the work.
+**Plan far phases lightly.** Phases 0 to 3 are planned closely here. Phases 4 to 9 say what must be true, not every
+detail. Before each phase the lead reads the code as it is then and mends that phase's section. What the last phase
+taught us comes first.
 
-These phases order engineering work. The world reads no phase number. Run performance and recovery checks from phase 0 onward. If one research question remains open, continue independent work and withhold only the claims and dependencies that need it.
+<a id="rules"></a>
 
-<a id="lead"></a>
+## 4. Rules for every phase
 
-## 1. Lead agent operating instructions
+`CLAUDE.md` holds the full rules. These are the ones this work is most likely to break.
 
-**You are the main agent. Own the design, sequence, integration, independent review and communication.** For every phase, establish its plan and architecture yourself before delegating code. Use a series of **Terra agents at High reasoning effort** for implementation. The selected model is `gpt-6.1-terra`, effort `high`. Use that setting for repairs and independent test work too. Verify the available model name at dispatch. If the requested model is unavailable, report the specific limitation, keep doing independent lead work and get direction before switching model families.
+1. **Five laws only**: Flow, Change, Bond, Copy, Choose (`docs/handover.md` 6). A sixth needs all of handover 14.2.
+2. **No goal in the code.** No "go home", "build a town", "trade" or "hate". No reward for a thing we hope to see. The
+   test: if you can list every use of a rule in advance, do not write it.
+3. **Every ability costs something**: food, time, weight or risk.
+4. **Nobody knows what they did not see or hear.** No code gives a person a list of all places or all people.
+5. **Everything has one home.** Each kilogram is in one place: the ground, a body, a pile, a thing. A memory or a claim
+   points at it and never holds it.
+6. **A person is one whole person.** Never make one from half a member. Never copy one.
+7. **The view changes nothing.** Camera, zoom, gear and names on the page never change what happens. Only a stroke of the
+   player does, and it is recorded.
+8. **The same seed gives the same world**, with any number of threads. Draws come from `core/src/rng.rs` with a new
+   `Purpose` or `Stream`, added at the end. Never renumber the old ones.
+9. **No Earth words in `core/` and `worldgen/`** (`cli/tests/word_ban.rs`): no "home", "tool", "trade", "house", "fire",
+   "wood", "food", "water", "boat", "culture". Use neutral words: situated, holding, load, joint, passage.
+10. **No new tuned numbers** (handover 14.3). Each new number has a row in `docs/numbers.md` and is physical or anchored,
+    or it replaces a tuned one.
+11. **No study files on main.** Probes, runs and their pictures stay on branches.
 
-### The loop for every phase
+<a id="design"></a>
 
-1. **Read and inspect.** Read `AGENTS.md`, `CLAUDE.md`, `docs/handover.md`, `review/roadmap.md`, `docs/workflow.md` and affected laws, numbers, tape and costs. Check the actual branch, upstream, working changes and last decision. Preserve unrelated work. Verify which dependencies are real. The owner's Terra instruction governs model selection for this work. Keep the other repository rules.
-2. **Design in public.** Send the owner the short phase brief in §16. Draw the data path. Name the state owner, units, schedule, touched files, interfaces, what will be removed, cost risk, experiment, failure signal and first thing to watch. Distinguish the owner's choices from your assumptions. Resolve changes to agreed principles with the owner. Proceed on routine engineering choices.
-3. **Freeze the trial before code.** Measure the baseline. Set the population, workloads, seeds, controls, observation window, minimum meaningful effect, precision, tolerances, device targets and resource limits. Keep confirmation worlds unseen. Write the test oracle independently of the implementation.
-4. **Dispatch in waves.** One Terra builds the smallest coherent mechanism. A second may build independent fixtures, an analysis reader or a visual consumer against an agreed contract. After integration, dispatch the next Terra on the integrated revision. At most two coding agents at once across the project. Never send two writers to the same files or ask a helper to delegate.
-5. **Integrate a vertical slice.** Require a native observation, a save/load case, the live or tape representation where applicable, a visible example and an intentional failure case. Put expensive studies on a work branch. Keep the normal suite short. If a law or interface changes, update its documentation and tests in the same change.
-6. **Review critically.** Read the diff and the law commit message. Trace one quantity and one decision through the whole change. Reproduce the strongest claim yourself, rerun at least one adverse case and examine the pictures. Challenge the mechanism, missing evidence, performance and player experience. Ignore harmless stylistic preferences. Return one prioritised list of substantive problems to Terra.
-7. **Decide and communicate.** Send the phase report, recommended decision, unresolved uncertainty and next move. Do not award a pass to a missing test. Continue eligible phases within the requested scope. A phase completion is separate from permission to publish.
+## 5. The design
 
-### How to dispatch
-
-When the agent tool supports these fields, use the following shape. A fresh context is needed to set an explicit model and effort. Supply the actual self-contained work order in `message`.
-
-```json
-{
-  "task_name": "p02_transfer",
-  "fork_turns": "none",
-  "model": "gpt-6.1-terra",
-  "reasoning_effort": "high",
-  "message": "<filled work order from section 16>"
-}
-```
-
-- Give each Terra a separate Git worktree and branch. If isolation is not automatic, create it explicitly and provide the absolute path. Check the helper's starting SHA equals the agreed integrated base. A worktree created from upstream needs the work branch integrated first. A fresh conversation alone does not isolate files.
-- Name one writer for shared interfaces, generated layouts and snapshot version changes. Have other agents consume the frozen interface. Serialize work on the same schema, branch, output directory or renderer port. Keep expensive timings free of competing builds.
-- Helpers commit signed, focused changes locally, never push or open PRs. They return commit IDs, tests, results, picture paths, costs and risks. The lead owns integration, authorised branch publication and release under `docs/workflow.md` §§5–8. Keep unmerged work safe. Do not delete an unreviewed worktree.
-- A failed helper returns its diff, command and smallest reproduction. Inspect before retrying. Give a repair agent the failure and invariant. A second patch hiding the same design fault calls for a replacement design and an explicit deletion list.
-- Use plain English. Give a kickoff, the first visible result, any finding that changes scope, and a decision at each phase end. During active work give short updates roughly once a minute where there is news. Show a comparison or diagram when it clarifies more than a paragraph. Explain waiting or uncertainty without streaming build logs.
-
-<a id="architecture"></a>
-
-## 2. Architecture that every phase extends
+### 5.1 How it runs
 
 ```mermaid
 flowchart TD
-  G[God tools] --> E[Boundary edit and settle]
-  E --> W[One saved physical world]
-  W --> S[Local observation and memory]
-  S --> C[Continue or choose paid work]
-  C --> R[Resolve competing requests at source]
-  R --> A[Apply transfers and exposure once]
-  A --> W
-  E --> O[Committed physical observations]
-  A --> O
-  O --> T[Tape and evidence summaries]
-  O --> V[View rows and changed regions]
-  T --> M[Pattern reader and recognition library]
-  V --> P[Map and inspector]
-  M --> P
+  P[Player's stroke] -->|between two months| W[The one saved world]
+  W --> S[Each person sees what is near]
+  S --> C[Picks what to do this month]
+  C --> A[Asks for food, matter, a way]
+  A --> R[Each cell shares what it has]
+  R --> B[Books it, once]
+  B --> W
+  B --> O[Facts: who, what, where, when]
+  O --> T[Tape] --> N[Names and stories]
+  O --> V[View] --> M[Map and cards]
+  N --> M
 ```
 
-The five laws are **Flow** for transport and exchange, **Change** for reactions and transformations, **Bond** for physical joins and failure, **Copy** for reproduction and imitation, and **Choose** for local paid decisions. The world has one graph, one history and one scheduler. Readers never write back. The player can make an explicit physical edit. No reward, rule, founder schedule or random seed may encode a desired institution, invention or event.
+The arrows to the map go one way. Nothing on the page writes into the world, but the player's stroke.
 
-### Saved state and write ownership
+### 5.2 People are single, the rest stays a field
 
-| Record | Saved fields and units | Owner and invariant |
+Plants and animals are counts in slots. **People are single, from the first day.** Each person is one record with an id.
+
+Why: there are few of them. Small bands that hunt and gather live at about 0.01 to 1 person a km² (Binford 2001, from
+memory: check it). A world of size 32 is at most about 4,000 km², so a few hundred people, perhaps a few thousand. A
+count of 0.3 people in a cell means nothing. This also means phase 2 needs no code to split a crowd into persons and join
+it again.
+
+- When farming makes too many people to run one by one, people who are truly alike may be counted together. That is a
+  design of its own, in phase 7, and only if the cost says so.
+- A single animal leaves its slot when it must be known as itself (a tame one, phase 5). The rules for the exact split
+  and join are in roadmap 6.
+
+### 5.3 What a person record holds
+
+| Part | Fields | Rule |
 |---|---|---|
-| Existing slot | Members by stage, body amounts in mol, heat in J, genes, learned variation where needed | Life cell task. Retains undifferentiated members and all residual stock. |
-| Situated member or cohort | Stable ID, origin, exact count, stage, physical amounts, heat, position, commitments and local memory | One current cell. A body split from a slot leaves that slot before it can act. A specific person requires one real whole member. |
-| Held material | ID, holder or ground anchor, sparse substances in mol, heat in J, viability and source where needed | One physical node. Claims, observations and ownership beliefs contain references only. |
-| Activity | Actor, participants, local target, path progress in m, remaining work in J, elapsed time in s, next due time and validity conditions | Actor owns intent. Source holds material until the actual transfer. Unfinished work survives save and injury. |
-| Place and parts | Square plus local metres, affected area or span, materials, supports, conductance, permeability, loads and damage | One anchor owns the component. Every touched square indexes it. Geometry may span many cells without copying stock. |
-| Learned state | Cue, observed result, expectation, confidence, time, witness or source, bounded directed ties | Learner owns its imperfect knowledge. Copying can transmit error. Nobody receives a global list of places or allies. |
-| Observation | Unique sequence, simulation time, participating IDs, footprint, actual changes, cause and related observation IDs | Produced after settlement. Tape and view read it. A counter or older caption cannot influence a law. |
+| Who | id, parent's id, birth month | ids are given in an order fixed by the data and never used twice |
+| Body | the same parts as an animal's: matter and fuel in mol, heat in J, genes, wear | the animals' body laws run on it, unchanged |
+| Place | cell, and the sample in the cell (`inside::at`) | in one cell at a time |
+| Load | links to holdings carried | weight makes walking cost more |
+| Work under way | what, where, metres done, joules left | saved, so it goes on next month |
+| Memory of places | up to a small fixed number: place, what was there, when, how sure, seen or heard | can be wrong or old |
+| Memory of acts | short chains of acts and what came of them | copied with mistakes |
+| Ties (phase 6) | up to a small fixed number: who, what to expect of them | one-sided; can be wrong |
 
-**Scale by differences that matter.** Store common routines as field rates. Separate members for different places, loads, exposures, obligations, lineages or learned behaviours that change decisions. Merge only compatible records. Sum conserved quantities and use appropriate weighted means. Keep distinct strategies distinct. Compare this approximation against an always-individual small-world reference. Looking at or pinning a person cannot cause a split. Be honest in the inspector about representative residents.
+A **holding** is matter that is not ground, plant or body: a bundle, a pile, a cut stem. It has an id, its substances in
+mol, its heat in J, and one holder: a person or a place on the ground.
 
-**Space.** The map uses roughly 2 km squares and 125 or 250 m ground samples. Adaptive cells can be cut. A cell index, biological slot or sprite rank is an unsafe persistent ID. Use stable IDs with generation protection, carrying integer words across Wasm. On a recut rebind point owners, clip area shares by overlap, rebuild spatial indices, invalidate affected journeys and preserve histories. Reconcile height work. Derive all coordinates through existing map conversions.
+### 5.4 The month and the walk
 
-**Time.** Keep the monthly schedule and existing shorter physical steps. Read immutable local observations before cell tasks. Continue valid routines, wake on meaningful changes and generate bounded proposals. Integrate shared demands into the existing intake calculation after cover growth. Resolve, book, handle harm and deliver through ordered phases. Preserve current flame, seed and animal delivery semantics unless a measured failure warrants an explicit redesign. Learn only from committed outcomes. Time spent travelling competes with work, sensing and rest. Sleeping skips deliberation. Physiology, exposure and upkeep continue.
+The most important point to get right, because three clocks meet here.
 
-**Contention.** A request binds source, destination, actor, quantity, required work and eligibility. Sort by phase, source, target and stable ID. Combine competing claims including ordinary animals. Limit each source's outgoing stock once. Use proportional satisfaction for equivalent divisible claims and a keyed draw for indivisible ties. For multiple inputs reserve a feasible common fraction and release the remainder. Revalidate at commit. No negative stock, duplicate use of a reservation, free failed attempt or unowned material in transit. Other tasks deliver through outboxes. No wall-clock deadline or thread arrival order changes the result.
+- **The world** steps one month at a time (`core/src/schedule.rs`).
+- **A walk** takes minutes or hours. Many walks fit into one month.
+- **The page** plays bodies on its own real clock, at true walking speed. At real time one month lasts 20 s
+  (`web/src/gear-law.ts`). A walk of 1 km takes about 13 minutes. So a month ends long before the walk one watches.
 
-**Stable work across saves.** Use contiguous ranges by cell for hot data. Keep rare memories and ties in sparse side arrays. Allocate IDs in the ordered commit, never from task completion order. Extend `clock/sleep.rs` with an index of due sparse records when measured scans justify it. Save due times and active task progress. Invalidated travel, heat, missed intake, injury or an arriving signal can wake a learner earlier. Rebuild derived indices after load. A wake index must produce the same decisions as checking every record.
+The rules:
 
-**Observation and rendering.** Publish world ID, grid and relief versions, revision interval, touched squares, changed records, deleted IDs and deduplicated event totals. Send island summaries plus detail for the requested window. A stale reply is discarded. A gap asks for a current window and reconciled totals. A coalesced frame cannot erase a death. Cache steady surfaces in existing ground plates, use line and sign layers for networks, and `LiveSource` with existing keys and rows for moving or changing bodies. Keep one visible owner during transitions. Use `Between` for world state and the scene clock for effects. Render summaries in fast gear. Exact hits and deliveries use committed physical anchors.
+1. **The world decides the month as a whole.** A person has so many working hours a day (`busy`). The month's plan is a
+   short list of trips: from where, to where, doing what, how many times. Each trip costs time and energy. The month's
+   result is booked once.
+2. **A trip that does not fit goes on next month.** Its metres are saved.
+3. **One function says where a person is at a moment of its plan**: **+** `place_at(plan, moment)` in Rust. The page plays
+   the same trips as straight legs with times, as it does for animals (`MotionKey` in `web/src/walk/walk-types.ts`).
+4. **A stroke carries its moment.** When the player hits the map, the page sends the moment of its clock. The core uses
+   `place_at` with that moment to know who stands there. So what the player sees is what is hit. The moment is recorded
+   with the stroke, so the run can be repeated.
+5. **The page never adds facts.** It may show one trip of the ten made this month. The card then says so: "one of 10 trips
+   this month". If the shown trip ends later than the world's month, the world's facts stay true and the walk on the
+   screen just finishes.
+6. **In the fast gear** single bodies fade out and the moves show as thin lines with small icons, as for animals.
 
-**Recognition.** Record repeated physical facts, then match evidence of form, use and continuity separately. Classifications are same, similar (≈), analogy or unknown. Give unfamiliar patterns local names and show why a comparison is uncertain. Retain the old meaning of past captions. No geography-to-culture lookup, automatic technology upgrade or universal faction colour. An optional language model can describe validated observations outside the step. Deterministic captions must work without it.
+Before phase 2 is built, the lead shows the owner how this feels with one mock walker. If a real walk is too slow to
+watch, choose short walks for the scene (200 to 400 m, 3 to 5 minutes) or let the player jump to the next moment of
+interest. **Never make bodies run faster than they can.** That fault was the reason for the rules in roadmap 5.9.
 
-### File map and integration boundaries
+### 5.5 The month of people, step by step
 
-The following is a proposed allocation of work. Prefer widening a matching module over adding a parallel path. Keep Earth terms out of filenames, identifiers, comments and strings under `core/` and `worldgen/`.
+People come after the plants' month, side by side with the animals' take, because they eat from the same cells.
 
-| Responsibility | Existing seams | Add only when needed |
-|---|---|---|
-| Schedule, sensing and decisions | `core/src/{schedule.rs,job.rs,rng.rs,clock/sleep.rs,life/mod.rs,life/chunk.rs,fauna/sense.rs,fauna/hop.rs}` | **+** `core/src/choose/{mod,observe,value,sequence,contact}.rs` |
-| Membership, stock and transfers | `core/src/{life/books.rs,life/saved.rs,contract/,store/,fauna/month.rs,fauna/deliver.rs,check.rs,flow/stack.rs,flow/potential.rs}` | **+** `core/src/life/{situated,holding}.rs`, `core/src/contract/requests.rs` |
-| Spatial work and failure | `core/src/{inside/,recell/,cover/patches.rs,edit/,flame/,flow/runoff/,change/}` | **+** `core/src/inside/footprint.rs`, `core/src/bond/{mod,load,heat,joint}.rs`, `core/src/space/passage.rs` |
-| Founding and test fixtures | `worldgen/src/{life/,schedule.rs,testkit/}`, `core/tests/{fauna/,threads.rs,follow_edits.rs}` | **+** `worldgen/src/testkit/crossing.rs`, `core/tests/{choose,situated,bond}/main.rs` |
-| Observation and persistence | `core/src/event.rs`, `tape/src/{snapshot.rs,rec/mod.rs,rec/tally.rs,rec/ewf.rs}`, `tape/tests/` | **+** `tape/src/rec/observations.rs`, `tape/tests/observations.rs` |
-| Recognition and display | `library/chem0.toml`, `view/src/{things.rs,ways.rs,layout.rs}` | **+** `library/patterns/` for data, `view/src/{facts,match_patterns,activity}.rs` for shared readers and rows |
-| Live bridge | `wasm/src/{world.rs,frames.rs,work/jobs.rs,edit/stroke.rs,edit/settling.rs}`, `web/src/{worker-frame,worker-types,worker,live,between}.ts` | **+** `web/src/activity-frames.ts` |
-| Map, tools and inspector | `web/src/{live-source,sprite-layer,sprite-keys,ground-catchup,lines,signs,events,event-result,panels}.ts`, `web/shaders/` | **+** `web/src/{source-people,source-parts,place-inspector}.ts` and focused `web/test/*.test.mjs` |
-| Experiments and pictures | `cli/examples/{landscape/,parity.rs}`, `web/look/{scenes.json,look.mjs,fidelity.mjs}` | **+** proposed research runner in §3, real-world picture scenarios and comparison readers |
+1. **Look.** Read the world as it stood at the month's start. Only what is near, or remembered.
+2. **Wake or sleep.** If nothing changed for a person, it keeps last month's plan. It still eats, tires and ages. What
+   wakes it: hunger, cold, a wound, a way that is shut, a lost load, news.
+3. **Plan.** List a few possible trips. Give each a worth from genes, memory and cost. Pick by a keyed draw with these
+   weights, as `core/src/fauna/hop.rs` does. All weights at zero means each possible trip has the same chance.
+4. **Ask.** Each trip becomes asks to cells: who, what, how much. Asks to another cell go through the outbox.
+5. **Share.** Each cell answers its asks in an order fixed by the data. If there is too little, each gets a part by its
+   rate, animals too. If a thing cannot be shared, a keyed draw decides. Nobody gets more than is there.
+6. **Book.** Move the matter with its heat, once, on both sides.
+7. **Live.** Run the body's month: eat, burn, grow, bear, wear, die.
+8. **Land.** Arrivals, births and deaths, in the order of the data. What the dead held lies on the ground.
+9. **Learn.** Compare what came with what was expected, and change the memory. Learn only from what truly happened.
 
+### 5.6 Acts
 
-<a id="protocol"></a>
+An act is a small thing a body can do. Long plans are chains of acts that a person found or copied. **Never add an act
+named after a result we hope for** (store, return, trade, build a house).
 
-## 3. A test protocol the next agent can automate
-
-### Three different questions
-
-| Question | Test | Permitted conclusion |
-|---|---|---|
-| Can the physics do it? | Assemble a minimal fixture or force a sequence in test code. Compare with independent arithmetic, a smaller step or a known limit. | Feasible under these conditions. |
-| Did anyone discover it? | Remove the solution, labels, scripted actions and rewards. Run blinded paired worlds with and without the proposed cause. Verify the action trace. | Emerged under tested conditions if the evidence rule below passes. |
-| Can a player recognise it? | Feed held-out positive, ambiguous and negative cases to the reader. Show unlabelled pictures to people. | The caption or visual reading is supported at the tested scale. |
-
-A capability can pass the first and fail the second. A recogniser can fail even when the first two pass. Report each separately. Never count a prebuilt fixture, mock sprite source, forced behaviour, scripted disaster or an agent's interpretation of a screenshot as discovery.
-
-### Automation contract for phase 0
-
-Build a research runner on the work branch using **+** `cli/examples/people_trials/{main,scenario,record}.rs` and a small offline analysis script. Use existing `worldgen::testkit`, the real schedule, CLI recording and shared view readers. Keep experiments, reports and captures outside main. Promote only reusable tests and necessary readers to product code. The interface below is proposed and does not yet exist.
-
-```sh
-cargo run --profile fast -p cli --example people_trials -- \
-  --plan "$PLAN" --out "$OUT"
-```
-
-- **Input.** Require immutable trial ID, phase, claim IDs, source SHA, build, environment, seed list and split, founding conditions, admissible opportunities, variants, stream keys, scheduled interventions, duration, checkpoints, primary metric with units and direction, minimum useful effect, equivalence margins, confidence rule, costs and evidence paths. Reject invalid or overlapping splits before starting.
-- **Output.** Write a machine-readable manifest, one result per world and variant, sparse event traces, time series and hashes for scheduled checkpoints, cost samples and links to snapshots, pictures and failure reproductions. Write atomically. Never silently replace a completed run. A resumed trial must match its manifest. Missing or duplicated pairs, invalid units or non-finite required results fail validation.
-- **Independence.** Recompute the metric from the raw trace in a separate reader. For example, a delivered load needs a debit, a path completed and an equal credit after losses. A UI flag named “delivered” supplies no evidence. Test the reader with synthetic true, false, missing, duplicate and out-of-order records before using it.
-- **Failure semantics.** Exit nonzero for broken harnesses, assertions, missing data or failed required gates. Emit a distinct machine-readable reason for inconclusive research. Preserve negative results, including extinction. Stop a run on a physical invariant failure and retain the earliest reproducible state. Restore the exact saved state for replay where supported.
-- **Cheap first.** Tiny deterministic laws run as ordinary Rust or Node tests. Long worlds and costly reference comparisons run in the research harness or ignored tests, separate from the quick suite. Establish one common output schema and add columns only with a consumer.
-
-### Evidence rule E for an emergence claim
-
-1. Pilot on development seeds. Compare coast, dry basin, floodplain and upland, plus at least one environment with no useful opportunity. Define eligibility from initial or externally scheduled conditions. Do not pick worlds after seeing success.
-2. Before confirmation, specify an outcome per independent world, treatment minus control with the useful direction positive, and a smallest meaningful difference **δ** in real units. Derive δ from an independent physical or gameplay consequence. Fix sample size from pilot variability and precision, observation dates, primary comparison and stopping rule. Record them in the trial plan. An unset δ means exploratory only.
-3. Pair by seed, founders, environment and edit schedule. Use keyed randomness for unrelated events. Include zero choice weights with the same feasible actions, senses and physiological costs, plus a selective removal of the mechanism being tested. Compare fixed inherited weights where relevant. A non-behavioural physical test needs a physical control. Permute identifiers and mirror the map to expose ordering or orientation shortcuts.
-4. For continuous outcomes use a paired, stratified bootstrap over **worlds**, preserving the planned environment mix. Proposed default is 10,000 resamples with a recorded analysis seed and a two-sided 95% interval. For rare binary events use a paired proportion interval appropriate to the discordant counts. A cell, individual or monthly observation is never a new independent world. Correct for multiple required comparisons with simultaneous intervals, for example Bonferroni. Use more independent worlds if precision is inadequate under a new frozen plan.
-5. **Support** requires the lower bound above δ against the null and the relevant removal control, correct temporal order, an independently checked causal trace, replication across independent held-out worlds and no breached guardrail. For equivalence, require the whole interval within the declared margin. Report occurrence rates and variation by habitat. A pattern need not occur everywhere.
-6. **Reject the claim** if the upper bound is below the useful threshold, evidence is fabricated by an outcome rule, or the direction contradicts the proposed mechanism. **Inconclusive** covers intervals crossing the threshold, rare opportunities, inadequate duration or missing evidence. If an opportunity never occurs, test physical feasibility separately. Do not change the threshold after seeing results. Retire exposed confirmation seeds when redesigning.
-7. Keep tool interventions as the only difference when testing their effects. Compare with no edit and an equally large distant or irrelevant edit. No alternative timelines in the player experience. A later association without a trace is reported as an association.
-
-### Common gates for all phases
-
-| Gate | Executable check and pass condition |
+| Phase | Acts |
 |---|---|
-| G1 · Books | Per transfer, reconcile source, destination, work, remains, latent heat, potential and boundary terms. Test local residuals against a documented floating-point bound at the transferred scale. Global element and energy drift must meet `check::DRIFT` (1e−9). Fail overdraw, NaN, duplicate ownership, undocumented count changes or compensating errors. |
-| G2 · Repeatability | Follow `core/tests/threads.rs`. Compare canonical saved states under 1 and 4 threads, several chunk cuts, interrupted jobs and save/resume on the same machine and build. Hashes, non-timing series and ordered physical facts agree. Test a recut and Undo where supported. No cross-platform bit-equality requirement. |
-| G3 · Independence | Run identical recorded physical inputs with camera near, far and elsewhere, normal and fast gear, renderer detached, captions changed, and skipped frames. At the same settled boundaries the new laws give the same state and totals. Exclude deliberate input differences. |
-| G4 · Evidence and view | Cross-check raw totals, tape, inspector and rendered samples. Test data loss, duplicate frames, ID reuse, world replacement and stale windows. Exact physical losses reconcile. Every strong label has evidence. Ambiguous cases fall back. Inspect actual pictures. |
-| G5 · Cost | Compare against the pinned baseline on the same machine. Measure simulation, recording, transfer, drawing, peak memory with Undo and saving, and input response separately. Freeze a limit per workload. Failure to measure is unverified. See §14. |
-| G6 · Scope | Read the causal code and fixtures. Run word, number, schema and relevant behavioural tests. Reject scripted outcomes, reward shaping, camera-dependent state, duplicate laws, timers masking faults, stale generated layouts and unapproved new tuned constants. |
+| 2 | go, take, put down, eat, rest, watch |
+| 4 | strike, cut, bring together, take apart |
+| 6 | make a sign, give, push, let pass |
 
-Every phase below inherits G1–G6 where applicable. Mark an inapplicable gate with the reason. Required gates cannot be waived by a visually convincing demonstration. A named test below is an intended assertion or scenario, not a claim that the test already exists.
+### 5.7 What the page draws
+
+- People, loads and things are new sources of the live layer (`LiveSource` in `web/src/live-source.ts`). No new clock, no
+  new canvas, no new drawing pass (`CLAUDE.md` 0.5).
+- Things that stay (stumps, floors, worn ways) are drawn into the ground plates.
+- Each thing is drawn in one place at a time: in the plates or in the live layer, never both.
+- `web/look/bench/people.ts` draws made-up people. It tests the drawing only. It proves nothing about the world.
+- **The look, in the owner's rules**: true size, never on a grid, nothing pops in, trees hide what is behind them, one look
+  at every zoom. Pictures of people use the same angle and baking as the trees and animals, from sources free to use
+  (CC0).
+- **How people look comes from their numbers**: size, age, load, coat. Colours of cloth or skin are free detail. They
+  never stand for a biome, a group or a rank.
+
+### 5.8 Names
+
+First record what happened. Then, outside the world, find what looks like something we know (handover 9). There are four
+levels: **same**, **similar** (≈), **analogy**, **none**. "None" is always allowed. An old name in the history is never
+rewritten. War, hunger and illness are shown quietly: no score, no praise, and a setting hides hard details.
+
+### 5.9 The page of decisions for the owner
+
+Before phase 2 the lead shows this page to the owner, with a short reason and a picture where it helps. No people code
+before the owner's yes. The middle column is what we propose.
+
+| Question | Proposal | Why |
+|---|---|---|
+| Where do people come from? | They are placed once, as the animals are. Printed with the run as a start condition | Their body did not evolve here, and we say so |
+| How many, and when? | 4 bands of 25, some years after the hunters | About the size of real bands (Birdsell 1968, from memory); too few die out by bad luck |
+| Where? | On the land that feeds them best, near open water; found by the same numbers the laws use | Not by hand, not by a beautiful view |
+| What body? | One kind: about 60 kg, warm, the animals' genes and laws | No second set of body laws |
+| What extra abilities? | Hands, a better memory, learning, copying. Each costs energy | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
+| Field or single? | Single from day one (5.2) | Few of them, and simpler |
+| How does a walk fit in a month? | 5.4 | What one sees is what is hit |
+| What if all die? | The world goes on without them. The page says it | One timeline; no rescue in secret |
+| What is the first scene? | One person, one bundle, one crossing | Small and clear |
+| How much time may people cost? | Measure first; see [Cost](#cost) | There is no speed target now (handover 12.6) |
+
+<a id="code"></a>
+
+## 6. Where the code goes
+
+Paths without **+** exist, or an earlier phase made them. Check them again when a phase starts. Make a new file only
+when something uses it. Prefer widening a file that fits over a new one beside it.
+
+| Job | Code to build on | New files |
+|---|---|---|
+| Order of the month, draws | `core/src/{schedule,job,rng}.rs`, `core/src/life/{mod,chunk}.rs` | |
+| Seeing and choosing | `core/src/fauna/{sense,hop,way}.rs` | **+** `core/src/choose/{mod,see,value,acts}.rs` (2), `contact.rs` (6) |
+| Persons and things | `core/src/life/{mod,saved,books}.rs`, `core/src/fauna/{month,gut,grow,harm}.rs` | **+** `core/src/life/{situated,holding}.rs` |
+| Taking from the land | `core/src/contract/`, `core/src/store/` | **+** `core/src/contract/asks.rs` |
+| Places in a cell | `core/src/inside/`, `core/src/recell/`, `core/src/cover/patches.rs` | **+** `core/src/inside/footprint.rs` (4) |
+| Joined things | `core/src/change/`, `core/src/flame/` | **+** `core/src/bond/{mod,load,heat}.rs` (4), `joint.rs` (8) |
+| Worn ways | `core/src/space/`, `view/src/ways.rs` | **+** `core/src/space/passage.rs` (7) |
+| Strokes | `core/src/edit/{caught,impact,settle,slay}.rs`, `core/src/edit/course/`, `wasm/src/edit/{stroke,settling}.rs` | |
+| Placing the first people | `worldgen/src/life/takers.rs`, `worldgen/src/schedule.rs` | **+** `worldgen/src/life/founders.rs` |
+| The tape | `core/src/event.rs`, `tape/src/{snapshot.rs,rec/}` | **+** `tape/src/rec/observations.rs` |
+| Names | `library/chem0.toml` | **+** `library/patterns/`, **+** `view/src/{facts,match_patterns}.rs` (6) |
+| World to page | `view/src/{layout,herds,ways,things}.rs`, `wasm/src/frames.rs`, `web/src/{worker,worker-frame,worker-types}.ts` | **+** `view/src/people.rs` |
+| Drawing | `web/src/{live-source,sprite-layer,sprite-keys,lines,signs,inspect,event-result}.ts` | **+** `web/src/source-people.ts` (2), `source-parts.ts` (4) |
+
+### 6.1 Use these, do not write them again
+
+| You need to | Use |
+|---|---|
+| take members out of a slot with their exact matter and heat | `Fauna::remove` (`core/src/fauna/mod.rs`) |
+| clear a slot with no members | `Fauna::tidy` (same file) |
+| make a small count whole, keeping the mean | `whole` (`core/src/fauna/grow.rs`) |
+| send bodies to another cell | `Lot`, `Outbox`, `deliver` (`core/src/fauna/deliver.rs`) |
+| find room in a cell for a kind | `seat`, `room` (`core/src/fauna/lodge.rs`) |
+| book a body's month | `life::Books`, `life::book` (`core/src/life/books.rs`) |
+| move matter between a body and the land | `contract::{give, take, press, placed, died_at, travelled, fetched, to_liquid}` |
+| kill members by an edit | `fauna::slay` (`core/src/fauna/harm.rs`), the only way |
+| know who gets away from a flood | `core/src/edit/caught.rs`: it finds the last moment to leave each sample |
+| know how fast a body flees or swims | `gallop`, `kept_work`, `swim`, `flight` in `core/src/fauna/` |
+| know the ground at a place inside a cell | `inside::at`, `World::cell_under` |
+| place bodies from outside, with books | `fauna::introduce` (`core/src/fauna/introduce.rs`) |
+| set up a test world | `worldgen::testkit`: `one_rise`, `mild_land`, `takers`, `takers_month`, `books::{now, drift, assert_kept}` |
+
+### 6.2 A new saved record: the full list
+
+A person or a holding is new state. If you forget one of these places, the books drift or a save loses people. Tick
+all of them in the same change.
+
+- [ ] `core/src/life/mod.rs`: the field, `Clone for Life`, and the sums (`Cell::amounts`, `Cell::takers_kg`)
+- [ ] `core/src/life/saved.rs`: what is written and read
+- [ ] `core/src/check.rs`: `totals` (matter and heat) and `broken` (no NaN, nothing below zero)
+- [ ] `core/src/recell/life.rs`: what happens when a cell is cut in parts
+- [ ] `core/src/contract/`: what stands on a cell, if it covers ground
+- [ ] `core/src/life/chunk.rs`: its share in the load of a chunk
+- [ ] `core/src/edit/`: what each stroke does to it
+- [ ] `cli/examples/parity.rs` and the fingerprint of the tape: it counts in the hash
+- [ ] `tape/src/snapshot.rs`: `SNAPSHOT_VERSION` one higher; no reader for old files
+- [ ] `docs/laws.md`, `docs/tape.md`, `docs/numbers.md`
+
+Undo needs nothing extra. The page keeps a copy of the whole `World` before a stroke. State outside `World` is **not**
+undone, so keep all state inside.
+
+### 6.3 Walls in the code that tests guard
+
+- `cli/tests/sides.rs`: the land (`flow`, `change`, `cover`, `space`, `store`, `contract` and more) may not name `body`,
+  `choose`, `copy`, `bond` or `fauna`. Bodies may not name `flow`, `cover`, `ground`, `store` or `clock`. They meet only in
+  the contract. Add the new folders to this test when you make them.
+- `core/src/clock/sleep.rs` holds alarms for the nodes of the store. It does not fit persons, and bodies may not name it.
+  Keep the wake month in the person's record. Build an index only when a measure shows the loop over sleepers is slow.
+- `core/tests/numbers.rs`: each field of `Physics` and `Config` needs its row in `docs/numbers.md`.
+- `view/src/layout.rs` writes `web/src/layout.ts` and `web/shaders/lib/layout.wgsl`. Never copy a place or a number by hand.
+- An id that JavaScript reads must be a whole number it can hold exactly (under 2^53).
+- Never keep a cell's number, a slot's number or a sprite's number as an id. Cells are cut; slots are used again.
+
+<a id="work"></a>
+
+## 7. How to work
+
+### 7.1 The lead
+
+The lead owns the design, the order, the checks, the merges and the talk with the owner. For each phase:
+
+1. **Read** the code of this phase as it is now, and the papers named at the top.
+2. **Mend this plan** where the code or the last phase shows it is wrong.
+3. **Send the owner a short plan** ([form A](#forms)): what one will see, what could go wrong, what you need from them.
+4. **Measure first**: the numbers before the change.
+5. **Hand out the packages** ([form B](#forms)), at most two code helpers at once.
+6. **Check each result yourself.** Read the code. Run one test that should pass and one case that should fail. Look at
+   the pictures at full size. Follow one kilogram and one choice from start to end.
+7. **Merge**, run the checks again on the merged code, and tell the owner ([form C](#forms)).
+
+### 7.2 Which helper
+
+| You run in | Use for code |
+|---|---|
+| Codex | `gpt-6.1-terra`, effort high |
+| Claude Code | what `docs/workflow.md` 1 and 8 say |
+
+If the model is not there, say so and ask the owner. Do not change to another family of models on your own.
+
+### 7.3 Rules for helpers
+
+- One helper, one worktree, one branch. Start from the commit the lead names, and check it with `git rev-parse HEAD`.
+- Change only the files you were given. Two helpers never change the same file.
+- One helper at a time may change `SNAPSHOT_VERSION`, `view/src/layout.rs` or `core/src/schedule.rs`.
+- Commit small, signed steps. Do not push, open a pull request or start other helpers.
+- No other builds while you measure time.
+- **Stop and tell the lead** when: the books drift, a test fails and you do not know why, a fix needs a special case, the
+  brief does not fit the code, or you need a file that is not yours. Send the command, the output, and the file and line.
+- Never: loosen a test, skip a test, set a number so that a run looks good, or say that something passed when you did not
+  run it.
+
+### 7.4 A good package
+
+A package is small enough for one helper to finish and the lead to read in one go. It has: one goal, the files, the
+helpers to use again (6.1), one test that fails before and passes after, and what to show. If a package needs more than
+about 400 changed lines of `core`, split it.
+
+<a id="test"></a>
+
+## 8. How to test
+
+### 8.1 Three questions, always kept apart
+
+| Question | How | What you may say |
+|---|---|---|
+| **Can it happen?** | Set it up by hand in a small test world. Compare with a sum you did on paper | "The laws allow it" |
+| **Did they find it?** | Take away the set-up. Run pairs of worlds (8.3) | "It came by itself, in these worlds" |
+| **Can one see it?** | Show the picture without words. Ask what happened | "The page shows it" |
+
+A thing can pass the first and fail the second. Say which one passed. A set-up scene, a mock or a forced act never counts
+as "they found it".
+
+### 8.2 Checks for every package
+
+| | Check | How |
+|---|---|---|
+| G1 | The books close | `testkit::books::assert_kept` in the test; drift under `check::DRIFT` (1e-9) in a run |
+| G2 | The same seed gives the same world | the way of `core/tests/threads.rs`: 1 and 4 threads, other chunks, save and go on |
+| G3 | The view changes nothing | near, far, fast, no page: the same world, but for recorded strokes |
+| G4 | The page tells the truth | the counts on the card, the tape and the map agree |
+| G5 | The cost is known | time, memory and bytes before and after ([Cost](#cost)) |
+| G6 | The rules hold | `cli/tests/{word_ban,sides}.rs`, `core/tests/numbers.rs`, clippy; the lead reads for scripted results |
+
+If a check does not fit a package, say why in one line. A check that was not run is "not run", never "passed".
+
+Tests stay few and fast (handover 12.3). A test in the repository states a law and takes seconds. Slow ones are
+`#[ignore]`. Trials with many worlds are not tests: they run on a branch.
+
+### 8.3 The pair rule: how to know that something came by itself
+
+Worlds with animals swing a lot. A tiny change can move a count three times up or down. So **one pair of runs proves
+nothing about life.** Use this rule:
+
+1. **Write it down before you run**: the question, one main number with its unit, how long the runs are, and the smallest
+   difference that matters to a player or a body (for example "5 % more people alive").
+2. **Try things out on seeds 1 to 5.** Change the code as you like.
+3. **Judge on seeds 11 to 20**, once. Each seed is one pair: the same world **with** the cause and **without** it.
+4. **"Without" means two runs**: the null run (all choice weights zero, the same costs), and the world with just the one
+   part taken out (no copying, no memory).
+5. **It passes** when, against each of the two, at least 9 of the 10 pairs go the right way, and the middle difference is larger than the one you
+   wrote down. By pure luck 9 of 10 happens about once in 100 times.
+6. **It fails** when 5 or fewer go the right way. Between them the answer is **"not known yet"**. Then plan a new trial
+   with more seeds that nobody has looked at. Do not move the line after you saw the result.
+7. **Show all ten pairs**, also the bad ones. A world where people died out counts. A run that crashed is run again, and you
+   say so.
+8. **Then follow one case by hand** in the tape, from the cause to the effect. No trace, no claim.
+9. Change the code after judging: use new seeds (21 to 30).
+
+A quick look can use fewer pairs. Then the word is "it looks like", not "it is".
+
+For the effect of a stroke the pair is the same world with the stroke, with no stroke, and with an equal stroke far away.
+`--split` is the small harmless control for `--clear` (`cli/src/args.rs`).
+
+### 8.4 The runner
+
+One small program runs the pairs, so that nobody does it by hand: **+** `cli/examples/people_trials.rs` on the work
+branch, using the testkit and the real month. It reads a list (trial, seeds, variants, years), runs each world, and writes
+one table: `trial, seed, variant, year, number, unit, hash`. A second small script reads the table and prints the ten
+pairs, the count of right ways and the middle difference. It must complain about a missing or a double row. That is all.
+No other proof machinery (handover 12.5 and 14.5).
+
+---
+
+# The phases
+
+Each phase has the same parts: the idea, the packages, the trials, when it is done, what to show. In the tables of trials,
+**P2.3** means phase 2, trial 3. A trial marked **pairs** uses the pair rule (8.3).
 
 <a id="p0"></a>
 
-## 4. Phase 0 · Make the evidence trustworthy
+## Phase 0 · Counts we can trust
 
-**Lead design.** Establish a reproducible fauna baseline, including the low-count problem. Held slots can report positive body mass with no adults or young. Trace the first divergence through `fauna/{grow,deliver,lodge,month,recell}.rs` and `cli/src/render.rs`. Separate a retained residual, a display error and an actual accounting fault. Never create a person or discard matter to make a table look right.
+**The idea.** Before we add persons, a count of animals must mean what it says.
 
-**Terra sequence**
+**The known fault.** Some slots hold matter but have no members, neither adults nor young. The way it happens
+(`core/src/fauna/deliver.rs`): young that leave travel in lots, and a lot can hold less than one whole member. When it
+lands in an empty slot, `arrive` makes the count whole by a draw. The draw can give 0. The matter then lies in a slot
+with no members until the next month, when `Fauna::tidy` gives it to the ground. The books stay right; the row is wrong
+for a month.
 
-1. **0A** owns the count audit and adversarial cases in `core/tests/fauna/`, `follow_edits.rs` and the shared test kit. Return the causal line and smallest example before altering a law.
-2. **0B** builds the §3 runner and independent reader. Collect a no-change baseline and validate the reader against deliberately corrupt data. 0A and 0B can work in parallel with distinct file ownership.
-3. **0C** adds only the missing measurements to existing CLI, worker and `web/look/` tools. If a law is at fault, assign the correction separately, then regenerate the baseline.
+| Package | Do | Files | Done when |
+|---|---|---|---|
+| 0A | Write the test that shows the fault: land lots of less than one member in empty slots, over many draws. Then mend the cause: a slot that ends the landing with no members is emptied there with `Fauna::tidy`, and its matter and heat go to the ground as the evicted's do (`Event::Buried`) | `core/src/fauna/deliver.rs`, `core/tests/fauna/leaving.rs` | The test failed before and passes now; books close; the mean count over many draws has not moved |
+| 0B | The runner (8.4) | **+** `cli/examples/people_trials.rs` | It repeats a run to the same hash and complains about a missing row |
+| 0C | The table of costs before people | `docs/costs.md` only if a number moved | A table for size 32 and 64 |
 
-| Automated trial | Assertion |
-|---|---|
-| P0.1 · Membership | Exercise empty, single, fractional large-group transitions around `N_WHOLE`, arrival, last death, eviction and cell cut. Reconcile members, body, stores and heat before and after each. No zero-count stock can grant a living action. |
-| P0.2 · Control | Run twin unchanged worlds, compare threads, chunks and resumed snapshots. Repeat the known half-cell clearing in §14 against no edit. Detect the edit and follow cover and fauna for four years without hard-coding a final biomass. |
-| P0.3 · Harness | Inject a duplicated arrival, swapped units, absent control, stale frame and missing output in reader tests. Each fails for the intended reason. Baseline timings include representative active, empty and crowded cells. |
+0A changes a law, so it is a commit of its own with its reason, and it needs the slow tests once. 0A and 0B can run side
+by side.
 
-**Accept** when counts have an explicit disposition, every test failure is reproducible, controls agree and the lead can regenerate a complete comparison from the manifest. **Reject** unexplained material available for promotion, an unstable baseline, untraceable exclusions or a report that hides missing runs.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P0.1 · Members | Empty slot, one member, a count that crosses 64 (`N_WHOLE`), a landing, the last death, a full cell, a cut cell | After the month no slot has matter and no members; members, matter and heat add up |
+| P0.2 · Noise | The same world on seeds 1 to 5: nothing, `--split`, `--clear` | We know how much a harmless change moves plants and each kind of animal. This is the noise later trials must beat |
+| P0.3 · Runner | Take out a row, double a row, mix up units | The reader refuses each |
 
-**Show** a before/after clearing at the same camera, a count-to-mass reconciliation, and stacked monthly costs by size. Include an entry checklist for God mode and F1–F5. For each, cite the accepted scope, its evidence, outstanding work and the earliest dependent phase. Reuse valid sign-offs. An existing module or a good screenshot alone does not close a stage.
+**Commands.** Use a new folder for each run. The page brings animals at year 10; these runs bring them at year 4 to save
+time. Do not mix the two in one table.
+
+```sh
+cargo build --locked --profile fast -p cli
+mkdir -p out && OUT="$(mktemp -d "$PWD/out/trial.XXXXXX")"
+RUN="target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 4 --years 12 --threads 4 --adaptive --coarse-ground"
+$RUN --out "$OUT/base"
+$RUN --split 8:21.5,20.5:0.5 --out "$OUT/split"
+$RUN --clear 8:21.5,20.5:0.5 --out "$OUT/clear"
+target/fast/ew cells --from "$OUT/clear/snap_00012.bin.gz" --out "$OUT/cells.csv" --takers "$OUT/takers.csv"
+```
+
+Read the log: it says which cell was cleared. If the world changed and the place is now sea, pick another place for all
+runs. In `series.csv` skip the row of year 0: its times are empty.
+
+**Show.** The table of slots before and after, the noise table, the cost table.
 
 <a id="p1"></a>
 
-## 5. Phase 1 · Habits and imitation
+## Phase 1 · Habits of animals
 
-**Lead design.** Extend inherited movement weights in `fauna/sense.rs` and `hop.rs`. First isolate an unbiased zero-weight control. Then add a small learned cue-to-result estimate through **+** `choose/observe.rs` and `value.rs`. Learn from changes in physical viability after time and effort. Keep a short decaying trace for delayed outcomes. Copy only witnessed associations with error and observation cost. Keep genes separate. Avoid a calendar cue, a global resource map and rewards for moving or copying.
+**The idea.** This is F5 of the roadmap. Animals already pick where to walk by weights in their genes (`FORAGE`, `CROWD`,
+`WARM`, `FAITH`, `FEAR` in `core/src/fauna/hop.rs`). Now a slot also **learns** a small change to these weights, and
+others can copy it. People will later use the same learning.
 
-**First learner to test.** For each feasible local move, combine inherited weights with a linear estimate over observed cues. Update the estimate from the realised change in reserves, injury and thermal stress valued through the existing physiology. A candidate temporal-difference error is `realised change + discount(elapsed time) × estimated future value − previous estimate`. Apply the error to the recent choices in proportion to their decaying traces. Never charge an effort twice. Use physically meaningful time horizons, justify learning parameters and keep zero weights truly zero in the null. Bound candidate generation by real perception and attention. Introduce sequence recall only after this simple case passes.
+**How it works.**
+- A slot has no single animals with a memory. So the habit belongs to the slot: a few numbers added to the weights of its
+  genes. Weight used = gene + habit.
+- **Learn.** After the month, compare how those who went did with what was expected from that kind of place (their balance:
+  `Fauna::net`). Better than expected: move the habit a little that way. Worse: move it back.
+- **Copy.** Slots of the same kind in one cell can see each other. A slot moves its habit part of the way to one that does
+  better, with a small mistake. How strongly it copies is a gene, and it has a price.
+- **Pass on.** Young get part of the parents' habit. The share is a gene (Boyd and Richerson 1985). A lot that moves takes
+  its habit with it. When slots join, the habit is the mean by members.
+- Old habits fade.
 
-**Terra sequence**
+**Watch out.** Animals already see the food of a cell. Learning that is no use. Test with something they cannot see when
+they choose. The way to open water is such a thing: thirst is real, but `worth` in `hop.rs` does not know it.
 
-1. **1A** separates the inherited calculation from the local observation vector, preserves existing movement costs and implements keyed null choices on the trial branch. Test the old policy before introducing learning.
-2. **1B** implements learning, inheritance boundaries, witness eligibility, memory transfer across movement and saving. **1C** independently supplies trials and a cue/choice/result plot through existing tape columns or the research reader.
-3. **1D** integrates a lightweight inspector trace and a real movement scene. Compare the integrated revision with fixed weights, learning alone and copying enabled.
+| Package | Do | Files | Done when |
+|---|---|---|---|
+| 1A | The null run: all five weights at zero, the same costs. On the branch only | `core/src/fauna/hop.rs`, runner | Null and normal worlds run on seeds 1 to 5 |
+| 1B | The habit and learning alone | `core/src/fauna/`, 6.2 for the saved state | A small world where a habit turns the right way, then back |
+| 1C | Copying and passing on | same | P1.2 |
+| 1D | The habit in the tape and in the card of an animal | `tape/`, `view/src/herds.rs`, `web/src/inspect.ts` | One can see on the map where a habit lives |
 
-| Automated trial | Assertion |
-|---|---|
-| P1.1 · Reversal | Two equally reachable sites alternate which pays through a physical edit. Measure post-reversal viable member-days per founder and delay to switch. Apply E to viability. Before observation the learner cannot anticipate the reversal. |
-| P1.2 · Transmission | Allow only some members to observe a successful trip. Compare later uptake among exposed and separated learners, shuffled contacts and no copying. Measure transmission time against the genetic-only run with comparable starting ability. Include non-adopters at the observation horizon. |
-| P1.3 · False benefit | Equal sites, mirrored locations and swapped IDs. With no useful cue, differences stay inside the predeclared equivalence margin. Repeated observation cannot generate energy or self-reward. Add the same check for taking and replacing a load in phase 2. |
+| Trial | Compare | Passes when |
+|---|---|---|
+| P1.1 · Turn (pairs) | Two places as easy to reach. One pays. Then a stroke makes the other one pay. With learning, without | More animal-months lived with learning. Nobody turns before the change |
+| P1.2 · Spread (pairs) | Copying; learning alone; genes alone; contacts mixed up at random | The habit spreads faster than a gene can, and only where slots met |
+| P1.3 · No use | Two places that are really the same; the map turned around | No lasting habit. A copy gives no energy |
 
-**Accept** when learning and socially transmitted improvement each meet E, the habit can reverse, and spread through observation measurably precedes inherited change in the trial. **Reject** hidden target knowledge, copying all neighbours indiscriminately, slot replacement mistaken for learning or a success lost when site indices change.
+**Done when** P1.1 and P1.2 pass and a bad habit can also spread. **Send back** when a slot knows a thing it could not
+see, or when a new slot in an old place is counted as learning.
 
-**Show** two maps before and after reversal, a graph of uptake by variant and a timeline from witness to first independent use. Include a case where imitation preserves the wrong habit.
+**Show.** The map of the habit before and after the turn. One case where copying kept a bad habit.
 
 <a id="p2"></a>
 
-## 6. Phase 2 · A person, a bundle and a remembered place
+## Phase 2 · A person, a bundle and a place remembered
 
-**Entry check before dispatching 2A.** The lead verifies completion of God mode and the agreed animal gates for population viability (F1), movement (F2), the food web (F3), live animals on the map (F4) and inherited and learned habits (F5). Link each result in the kickoff. Check F5 against the zero-weight control and the genetic-only comparison. If evidence is missing, finish or verify that prerequisite before starting any people code. Respect later explicit owner decisions about deferred items.
+**Start only** when section 2 is true and the owner has said yes to the page of decisions (5.9).
 
-**Owner design round.** Once those gates are met, show the owner one page of decisions covering founding abilities, costs, initial distribution, individual identity, the field-to-member boundary and the first playable demonstration. Record the agreed choices in the phase brief and update the specification for any changed decision. Dispatch implementation only after this round.
+**The idea.** One real person takes more than they can eat, puts some down, and comes back for it. Nobody told them to. The
+code knows go, take, put down, eat, rest, watch. It does not know "store".
 
-**Lead design.** Use `worldgen/src/life/` and the existing schedule for declared founders. Insert situated records into Life. Keep one holder per amount. A cohort can split into a distinct travelling member and a remainder. A successful sequence may be recalled, interrupted or recombined. Start with move, take, put, wait and watch. No action named after the expected return trip.
+| Package | Do | Files | Done when |
+|---|---|---|---|
+| 2A | Make the animals' body month work on "a body", not on "a slot". Animals change by nothing | `core/src/fauna/{month,gut,grow,harm}.rs` | A pure clean-up: same hash and same `series.csv` (but the `ms_*` columns) before and after |
+| 2B | The person record and the holding, with the list of 6.2. Persons live, age and die, but do not choose yet | **+** `core/src/life/{situated,holding}.rs` | P2.2 and P2.5 |
+| 2C | The first people of a world, printed in the log | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5 |
+| 2D | Asks: take a named matter, put it down, carry it to another cell | **+** `core/src/contract/asks.rs` | P2.1 |
+| 2E | Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/choose/{mod,acts}.rs` | Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
+| 2F | Memory of places, the choice, learning, copying by watching. The learning rule of phase 1, moved to a shared place | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
+| 2G | People on the page: rows, sprites, load, pile, the card of a person | **+** `view/src/people.rs`, **+** `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-**A full life after leaving a slot.** Assign **2A** the shared monthly body calculation in `core/src/fauna/{month,gut,grow,harm}.rs` and its integration with `life/mod.rs`. Factor out the existing intake, digestion, thermal balance, growth, reproduction, maturation, wear, repair and death calculations so field and situated bodies use the same laws. Run each member’s share exactly once, including while asleep, in transit or changing representation. The current owner debits upkeep and growth. Only paid surplus in mature bodies can produce young. Birth is never a chosen action. Maintain ancestry, stage, wear and genetic information through movement and rejoining. A new member receives a fresh identity when individually represented. Learned content requires actual transmission. On death cancel the action and release belongings and remains separately.
+Order: 2A, 2B, then 2C and 2D side by side, 2E, 2F. 2G can start on made-up rows once 2B has fixed the record.
 
-**Terra sequence**
+**Details that are easy to get wrong**
+- A person's month runs exactly once, also while asleep, walking or crossing to another cell.
+- Birth is never a choice. It comes from the body's surplus, as for animals. The mother pays.
+- A child knows nothing until it sees or is shown something.
+- When a person dies, the plan ends, the load falls to the ground at their place, the body becomes remains.
+- A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
+- Carrying uphill costs more. Use the animals' cost of walking with the load added to the mass.
 
-1. **2A** owns **+** `life/{situated,holding}.rs`, identity, split/rejoin, `life/saved.rs`, recuts, totals and potential. **2B** supplies an independent ledger fixture and a tiny explicit-body comparison. Integrate the state before adding transfers.
-2. **2C** owns **+** `contract/requests.rs`, extends the intake table and existing bookings, and resolves contested local and next-cell demands in stable order. Add progress, fatigue, expiry of reservations and interrupted travel.
-3. **2D** owns sequence recall and the smallest delayed-return experiment. **2E** consumes frozen result records through tape, view, Wasm, **+** `activity-frames.ts`, `source-people.ts` and the inspector. Give helpers separate interface ownership. Draw a real loaded walker and a persistent pile.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P2.1 · Sharing | 6 kg on the ground. Two people ask for 4 kg and 8 kg at the same time, same effort | They get 2 kg and 4 kg with its heat. The other order of ids gives the same. With an animal eating too, the sum is still 6 kg |
+| P2.2 · One place | A person crosses a cell's edge, is saved in the middle, the cell is cut, the person dies | Always one record, one place, one load; nothing lost, nothing double |
+| P2.3 · Coming back (pairs) | No store and no orders at the start. Memory on; memory off; null run | More kg eaten later per person, after effort and loss, with memory. A pile emptied out of sight: the person still comes, finds nothing, and changes its mind |
+| P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the `place_at` of the core |
+| P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 
-| Automated trial | Assertion |
-|---|---|
-| P2.1 · Contention | A 6 kg divisible source receives simultaneous eligible requests of 4 and 8 kg. Under equal exposure and proportional satisfaction, allocations are 2 and 4 kg with matching heat. Add an ordinary animal, reverse IDs and simulate an indivisible tie. No double bite or ID advantage. |
-| P2.2 · Identity | Split one member, cross a cell, save mid-trip, cut terrain, rejoin or die. Verify unique membership, physical location, released contents, memory continuity and cost of lifting. Reject an attempt to split a fraction into a whole person. |
-| P2.3 · Remembering | Start without a store or instructed route. Measure net usable material recovered later per founder after effort and loss. Apply E against zero weights and disabled place memory. Empty a remembered pile out of sight. The former visitor can be wrong and update after seeing it. |
-| P2.4 · Aggregation | Compare tiny explicit and aggregated populations on access, survival and minority practice retention. Require predeclared equivalence. Pan, follow and skip frames without changing resolution in the core. |
-| P2.5 · Turnover | Follow a separated mature cohort through a paid birth, growth, adulthood, rejoining and mortality. Check exact stock, heat, growth work, ages or physiological stages, unique IDs and released goods each month. Save during growth. Compare no surplus, no transmission and uninterrupted field controls. Require zero free births, zero inherited place memories without contact and no skipped or duplicate upkeep. Use a tiny boundary fixture for the quick test and a full lifecycle run for confirmation. |
+**Done when** all pass and one can follow one load from the ground to the mouth. If P2.3 does not pass, people may still go
+on to phase 3 with what they do find, and the lead says so plainly. **Send back** for: matter in two places, a load that
+arrives before the walk is done, an order to return hidden in the code, a person who knows what they did not see.
 
-**Accept** when P2.5 establishes turnover without phase 5, independent learners make a useful delayed return under E, one load can be followed end to end, and the owner can distinguish a real member from a representative crowd. **Reject** cloning, free carrying, deposits credited before arrival, automatic return orders, impossible foresight or merging away consequential memory.
-
-**Show** a four-frame take–carry–leave–return sequence, source-to-holder mass diagram, a failed retrieval and the same place at three zooms. Report cost per awake decision and committed transfer.
+**Show.** Four pictures: take, carry, leave, come back. One failed return. The same place at three zooms. The cost of one
+person and one month.
 
 <a id="p3"></a>
 
-## 7. Phase 3 · The flooded bank
+## Phase 3 · The flooded bank
 
-**Lead design.** Extend `edit/{caught,impact,settle,slay}.rs`, `edit/course/`, `flame/` and the existing harm path to report local exposure and interruption. Use depth, arrival, speed, heat, pressure, body condition and reachable refuge. For persistent people resolve the committed anchor and path in Rust. Existing animal taps can supply page-selected counts. Never generalise that shortcut to persistent residents. Handle a stroke at the existing job boundary and preserve the one-event Undo window.
+**The idea.** The player's strokes reach people as they reach animals, and people change their ways after it. This is the
+first thing to play.
 
-**Terra sequence**
+**What is there already.** `core/src/edit/caught.rs` works out who gets away from a flood: who sees the water, runs, swims
+or drowns. Flames have a flight too. Use them. Do not write a second one. Animals under a boot or a finger are picked by
+the page and sent to the core. **People are not**: the core finds them with `place_at` and the moment of the stroke (5.4).
 
-1. **3A** adds square intersection, exposure and travel interruption to the core, including stock dropped, carried away or destroyed by real reactions. **3B** builds a small escape reference and overlapping-hazard tests against the agreed exposure fields.
-2. **3C** extends `wasm/src/edit/{stroke,settling}.rs`, the saved shell state, touched regions and event IDs. Restore the entire affected history and pending cues on Undo.
-3. **3D** integrates `events.ts`, `event-result.ts`, existing clocks and real-world `web/look/` scenes. Preview immediately, mark unsettled outcomes pending and reconcile the final tally.
+| Package | Do | Files | Done when |
+|---|---|---|---|
+| 3A | Each stroke reaches persons at their own place, and their loads and piles | `core/src/edit/`, `core/src/flame/`, `core/src/life/situated.rs` | P3.1 and P3.2 in small worlds |
+| 3B | The moment of the stroke goes from the page to the core and into the record | `web/src/stroke.ts`, `wasm/src/edit/` | The person under the finger is the one that is hit |
+| 3C | A way that is shut wakes people; they look for another | `core/src/choose/` | P3.3 on seeds 1 to 5 |
+| 3D | The scene: people run, fall, wait, come back; the result card | `web/src/{source-people,events,event-result}.ts` | P3.4; pictures |
 
-| Automated trial | Assertion |
-|---|---|
-| P3.1 · Arrival | Flood before departure, mid-crossing and after arrival. Compare open refuge with a blocked exit and a dry control. Check arrival order against a finer step. Save a surviving carrier's load or recover its material from where it ended. |
-| P3.2 · Repeated shocks | Apply a fire, meteor, flood and direct strike separately, then two overlapping strikes in one event. Each member dies at most once. Injury, lost contents and primary cause reconcile across the map, tape and result. Test Undo before the next month and refusal after it. |
-| P3.3 · Lasting choice | Use an alternate crossing, an unaffected control and a distant edit. Measure successful deliveries via the alternative after the shock. Apply E to adaptation using the edit effect minus the corresponding control effect. A forced displacement alone establishes exposure only. |
-| P3.4 · Viewer | Same input under multiple zooms, partial window, skipped frames and both gears. Compare IDs and totals, pending save, stale cue suppression and event-to-screen latency. |
+A person who carries a load runs slower. If running with it would kill them, they may drop it. That is a choice with a
+cost, not a rule.
 
-**Accept** when the physical response agrees with the reference and the viewer can follow the consequences through recovery. Require E before claiming learned rerouting. **Reject** sprite-derived deaths, ghost cargo, duplicate injury, effects surviving Undo or a cosmetic change with no physical record.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P3.1 · When | Flood before they leave, while they cross, after they arrive. Free ground near; no way out; no flood | Who is saved is what the water's times and the running speed say. The load is with the person, on the ground or in the water: never gone |
+| P3.2 · Twice | Fire, meteor, flood, stomp and flick, each alone, then two on the same place | Each person dies once, with one cause. Undo before the next month brings all back; after it Undo is refused |
+| P3.3 · Another way (pairs) | A second crossing exists. With the flood; no flood; an equal flood far away | More loads arrive by the second crossing after the flood, beyond the change seen in the other two |
+| P3.4 · The card | The same stroke at three zooms and in both gears | The same dead, the same losses, the same names |
 
-**Show** the first playable demonstration. Give the owner the valley before the stroke, the escape in motion, an aftermath overlay and the same location a year later. Label direct damage separately from subsequent decisions. Ask what the owner thinks caused the detour before revealing the inspector.
+**Done when** P3.1, P3.2 and P3.4 pass and the owner can follow the scene. Say "they learned another way" only if P3.3
+passes; if not, say "they were pushed away". **Send back** for: a death worked out from a sprite, a load that vanishes,
+something that stays after Undo.
+
+**Show.** The valley before; the flood with people running; the bank after; the same place a year later. Ask the owner why
+they think people take the other way, before opening the card.
 
 <a id="p4"></a>
 
-## 8. Phase 4 · Lasting work, heat and shelter
+## Phase 4 · Work that lasts
 
-**Lead design.** Solve the scale mismatch first. A hectare occupies only 0.25% of a full 2 km square. The cover system has three ecological patches per cell. Use **+** `inside/footprint.rs` to partition local availability within a stand. The cell total stays authoritative. A cut removes matter once, leaves a spatial deficit and allocates the remainder without creating new plants. Only maintain local state while it changes future answers. For joined matter, use a support graph at rest. Recompute changed components under load. Simulate rapid motion only during failure.
+**The idea.** People cut, join and heat things. What they make stands, warms, breaks and leaves a ruin.
 
-**Terra sequence**
+**Solve this first: size.** A cleared place of 1 hectare is 0.25 % of a square of 2 km. The plants of a cell know at most 3
+patches (`PATCHES`). So a small cut has no place in the cell today. **+** `inside/footprint.rs` keeps a short list of small
+areas where the stand differs, by place and size. The cell's sum stays the truth. A small area is kept only while it still
+differs. Do not make a fine grid of the whole map. Do not use up one patch for each stump.
 
-1. **4A** extends `inside/`, `cover/{patches,clear}.rs`, `contract/forage.rs` and recuts for overlap, removal and recovery. **4B** builds independent overlap, reference-resolution and conservation fixtures.
-2. **4C** extends **+** `bond/{mod,load,heat}.rs`, `change/` and `flame/` for real parts, support, containment, heat loss, fuel, emissions and breakage. Begin with collecting existing heat. Require an accounted source for any later ignition.
-3. **4D** extends previously learned actions to use force, join or separate locally available matter. **4E** integrates ground dirty boxes, **+** `source-parts.ts`, real stand selection, stumps, loads, hearths and debris through existing plate and sprite paths.
+**Joined things** (`bond`): parts, what holds what, how much load each join takes. Look at it only when something changes.
+If a part has nothing under it, it falls, once, and can be used again. There is no "house" and no "warm" flag. A closed
+space is warmer because its walls let less heat out.
 
-| Automated trial | Assertion |
-|---|---|
-| P4.1 · Overlap | Cut a known footprint twice without regrowth, then partly overlap and recut the cell. Independent intersection areas bound uptake. Cut stock equals held pieces, waste, remaining stump and transformed products. Compare later regrowth with untouched ground. |
-| P4.2 · Energy | Compare dry and wet fuel, open and enclosed volumes, exhausted reactants and no source of heat. Check energy balance, cold extinction and spread to exposed neighbours. A cell mean cannot heat a small enclosure for free. |
-| P4.3 · Failure | Apply increasing known loads, remove one support, erode a foundation and burn a connection. Compare with a hand-calculated stable and unstable assembly. Unsupported material falls once, stays salvageable and cannot remain habitable by flag. |
-| P4.4 · Discovery | Remove the fixture. Compare a season of costly local manipulation with no sequence recall and no opportunity for thermal gain. Apply E to exposure-related viable member-days net of work. Inspect whether a structure or repeated hearth use explains the gain. |
+| Package | Do | Files | Done when |
+|---|---|---|---|
+| 4A | Small areas: cut, overlap, regrow, cut of the cell | **+** `core/src/inside/footprint.rs`, `core/src/cover/{patches,clear}.rs`, `core/src/contract/` | P4.1 |
+| 4B | Parts and joins at rest; what falls | **+** `core/src/bond/{mod,load}.rs` | P4.3 |
+| 4C | Heat of a small closed space; a small flame with its own fuel | **+** `core/src/bond/heat.rs`, `core/src/flame/` | P4.2 |
+| 4D | Acts: strike, cut, bring together, take apart; learned as in phase 2 | `core/src/choose/acts.rs` | P4.4 on seeds 1 to 5 |
+| 4E | Stumps, piles, frames, walls and ruins on the page | **+** `web/src/source-parts.ts`, the plates | Pictures |
 
-**Accept** spatial accounting, thermal behaviour and failure individually. Require independent discovery and E for each claimed learned practice. **Reject** a new global fine grid, one patch per stump, an always-burning visual, free shelter bonuses, invisible inventory or a whole structure vanishing on first damage.
+`flow`, `change` and `cover` may not name `bond` (6.3). Bond asks them through the contract.
 
-Run phase 3 again with inhabited structures. A flooded enclosure, a support struck by a meteor and an occupied roof catching fire must reconcile occupants, released goods, salvage, blocked paths and undoable changes. Repeat this regression for gates, bridges, moving vehicles and powered components as each appears.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P4.1 · Cut twice | Cut one area, cut half of it again before it grows back | The second cut gives only what still stands. Cut = carried + left + stump |
+| P4.2 · Warm | Dry and wet fuel; open and closed; no fuel left | Heat in = heat out + heat kept. A flame with no fuel dies. A small flame never warms a whole cell |
+| P4.3 · Falls | Add load; take a support; wash out the ground; burn a join | It breaks where the sum on paper says. Parts stay as matter |
+| P4.4 · Found (pairs) | No shelter at the start. With learning; without; with a mild climate where warmth is no use | More people live through the cold months. Look by hand whether a wall or a flame is the reason |
 
-**Show** a close cut–carry–burn sequence, a season of clearing and regrowth, and the same structure intact, overloaded, ruined and reused. Include a material balance and a heat-loss plot. Do not depict smoke injury until gas exposure is modelled.
+Then run phase 3 again with people inside shelters: flood, meteor, fire. Do this again each time a new kind of thing
+(gate, bridge, cart) appears.
+
+**Done when** P4.1 to P4.3 pass. "They found shelter" needs P4.4. **Send back** for: a bonus for being "inside", a flame
+that burns nothing, a thing that vanishes when it breaks.
+
+**Show.** Cut, carry, burn, close by. A clearing over a year. The same shelter whole, broken, and used again.
 
 <a id="p5"></a>
 
-## 9. Phase 5 · Cultivation, herding and inherited change
+## Phase 5 · Plants and animals change
 
-**Lead design.** Keep viable reproductive material distinct from consumed matter. Let handling change who survives, reproduces and encounters mates. Keep exposure, learned tolerance, transmitted habit and genotype separately measurable. Preserve distinct reproductive pools while contact differs, even inside a cell with few fauna slots. Reuse the existing seed and young production costs. No timer, species designation or guaranteed trait direction.
+**The idea.** People pick some seeds and not others, and keep some animals near. So those that live and breed are not the
+same as before. After many generations their genes differ. Nothing says "now it is a crop".
 
-**Terra sequence**
+Keep these four apart. Each needs its own proof:
 
-1. **5A** works on `cover/`, `contract/forage.rs` and `life/kin.rs` for viable lots, release, selective retention and recruitment. **5B** owns `fauna/{grow,lodge,deliver,sense}.rs` for approach, avoidance, survival, breeding access, escape and mixing. Assign shared lineage interfaces first.
-2. **5C** implements matched upbringing, cross-fostering where supported and no-selection controls in testkit and the research runner. Trace variation within related lines. Check that slot pressure cannot manufacture divergence.
-3. **5D** adds paid dependent feeding, transferable surplus or removable insulation only after the corresponding physical budget works. **5E** implements recognition and real visuals for recruits, spatial plots, gates and following groups. Render collection only after an actual transfer.
+1. **used to people**: one animal, in its own life
+2. **a habit**: passed on by copying
+3. **kept**: people decide who breeds
+4. **changed**: the genes differ, also when the young grow up without people
 
-| Automated trial | Assertion |
-|---|---|
-| P5.1 · Viability | Pick a viable lot, split it, consume part, move it and release the rest. No germination from consumed material. Check progeny against source and independent growth limits. Compare disturbed plots with untouched neighbours. |
-| P5.2 · Management | Compare a shared resource with repeated contact, a barrier with an open gate, and a no-provisioning variant. Measure repeated directed association, differential survival and breeding access after matching resource availability. A herd following the same spring is a negative case. |
-| P5.3 · Inheritance | Track generation number and reproductive contribution. Raise descendants in matched conditions with copied habits removed. Compare the change in an inherited trait against a related untreated population, no differential retention and shuffled ancestry. Apply E separately to plant and animal lines. Include escape and interbreeding. |
-| P5.4 · Products | With surplus removal, reconcile resource intake, offspring growth, insulation loss and adult condition. Compare identical unharvested cohorts. No extraction beyond physically available output. |
-| P5.5 · Reader | Test a tame adult, temporary co-location, managed wild stock and inherited divergence with blinded traces. The recogniser must abstain from strong labels on the first three. |
+| Package | Do | Files |
+|---|---|---|
+| 5A | Seeds as a holding: some eaten, some kept, some put in the ground | `core/src/cover/`, `core/src/life/kin.rs` |
+| 5B | One animal can leave its slot, live beside people, and go back with the exact split and join (roadmap 6) | `core/src/fauna/{lodge,deliver,sense}.rs` |
+| 5C | Groups that do not meet do not mix their genes, even inside one cell | `core/src/fauna/`, `core/src/life/kin.rs` |
+| 5D | Milk, wool and the like, only if the animal's body pays for it | `core/src/fauna/{grow,month}.rs` |
+| 5E | Fields, fences, following animals on the page | `web/src/source-parts.ts` |
 
-**Accept** cultivation, learned tolerance, management, useful products and inherited domestication as separate claims. Inherited domestication needs management-dependent reproductive differences and persistent heritable change in matched upbringing over multiple generations. **Reject** proximity as evidence of heredity, pooled lineages losing their variation, reproduction without cost or selective survival caused only by eviction. Insufficient generations leave inheritance open.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P5.1 · Seeds | Take a lot; eat part; plant the rest | Eaten seeds do not grow. New plants come only from planted ones |
+| P5.2 · Kept or just near? | Animals at the same water as people; animals behind a fence; the same with a gap in the fence | Only true keeping changes who breeds |
+| P5.3 · Changed (pairs) | A kept line and a free line, both raised the same way with no people | The gene differs after many generations; not when people take at random. Do plants and animals apart |
+| P5.4 · What it gives | Take the surplus, or leave it | The young grow slower or the adult gets thinner by just that much |
+| P5.5 · The right name (needs 6C) | One tame animal; animals near by chance; a kept wild herd; a changed line | Only the last one is called "changed" on the page |
 
-**Show** a generational family of trait distributions, wild and managed comparison sites, visible gates and departures, and a plot through recruitment, use and abandonment. Use familiar animal art only to the confidence justified by the measured traits.
+**Watch out.** A cell has 8 slots for animals (`FS`). A kind pushed out because slots are full can look like "chosen by
+people". Check this first.
+
+**Done when** each of the four claims you make has its own proof. Too few generations: say "not known yet".
+
+**Show.** The spread of one gene over generations, kept and free. A field through the year, then left alone.
 
 <a id="p6"></a>
 
-## 10. Phase 6 · Signals, beliefs, cooperation and conflict
+## Phase 6 · Living together
 
-**Lead design.** In **+** `choose/contact.rs`, bind costly signals to listeners in range. They start without semantics. Store directed expectations about others and places, including source and uncertainty. A witness can be mistaken. Select recent relevant contacts through the spatial index. No population-wide relationship matrix. Joint work requires simultaneous actual effort. Blocking, pushing, taking, giving, waiting and leaving use the same work and harm contracts. Let groups be inferred from durable interaction, with uncertain edges, splits and mergers.
+**The idea.** People make signs, watch, give, push and leave. A sign means nothing at first. Trust, groups, customs and
+fights may come from that, or not.
 
-**Terra sequence**
+**How it works.** A sign costs effort and reaches only those near. Each person keeps a short list of others and what to
+expect of them, and can be wrong. Two people lift together only when both are there and both pay. A push uses the same
+wounds as any other harm. There is no group in the code. A group is what a reader sees in who meets whom.
 
-1. **6A** implements contact, attention, learning from testimony and memory loss. **6B** develops a blinded reader for contact networks and independent convention tests without access to hidden state.
-2. **6C** implements contributed effort, failed coordination, contest, release, retreat and injury through `contract/requests.rs` and the shared physical exposure path. Verify that withdrawal can avert harm.
-3. **6D** integrates **+** `view/src/{facts,match_patterns}.rs` and `library/patterns/` as needed. Extend signs, inspector, history and neutral overlays. Keep presentation choices and distress settings out of simulation.
+| Package | Do | Files |
+|---|---|---|
+| 6A | Signs, listening, what I expect of you, forgetting | **+** `core/src/choose/contact.rs` |
+| 6B | Work together, give, push, get hurt, run away | `core/src/contract/asks.rs`, `core/src/choose/acts.rs` |
+| 6C | First names: facts, groups, customs, fights; the four levels (5.8) | **+** `view/src/{facts,match_patterns}.rs`, **+** `library/patterns/` |
+| 6D | On the map: signs, who knows whom, a quiet view of harm | `web/src/{signs,lines,inspect}.ts` |
 
-| Automated trial | Assertion |
-|---|---|
-| P6.1 · Signal | Permute signal symbols, isolate listeners and shuffle sender–receiver pairings. Measure predictive value and later viable member-days versus silent and shuffled controls. Apply E. Check information cannot travel faster than its carrier. |
-| P6.2 · Tradition | Use the lifecycle verified in P2.5. Hold terrain and initial abilities constant. Vary contact history, move learners between sites and replace the original generation. Compare persistence and adoption against no copying and isolated controls. Apply E to excess transmission after turnover. |
-| P6.3 · Belief | Introduce conflicting observations and a previously reliable source that becomes wrong. Trace an expectation through testimony, failed prediction and correction. No instant remote correction. Distinguish observed belief from truth in the inspector. |
-| P6.4 · Coordination | Make an indivisible task physically require combined effort. Test one contributor arriving late, leaving or being injured. Compare completion and costs with independent action. A successful forced fixture proves feasibility. Remove instructions and apply E for spontaneous cooperation. |
-| P6.5 · Conflict | Compare competing and independent access, credible withdrawal and opportunities for exchange. Classify isolated injury, one-sided harm, repeated coordinated clashes and flood losses separately. Verify unique deaths and supply impacts. No required quota of violence. |
+| Trial | Set up | Passes when |
+|---|---|---|
+| P6.1 · A sign (pairs) | Signs on; no signs; signs mixed up at random | People do better with true signs only. News never moves faster than who carries it |
+| P6.2 · A custom (pairs) | The same land, two histories. All first people have died | The custom is still there with copying, not without |
+| P6.3 · Wrong | One friend who was right is now wrong | The belief changes only after seeing it or hearing it |
+| P6.4 · Together | A stone too heavy for one | One alone cannot; two can; if one leaves, it drops. "By themselves" needs pairs |
+| P6.5 · A fight | One food place; two; a way to leave | We can tell apart: one blow, a robbery, many planned blows, a flood. No number of fights is asked for |
 
-**Accept** each witnessed mechanism with its own evidence. A cultural claim needs social persistence beyond shared conditions. Conflict needs recorded participation and harm. Sustained organised hostility needs repeated coordinated incidents. **Reject** predefined factions, guaranteed enmity, omniscient trust, a universal signal dictionary or a belief label inferred solely from gatherings. A congregation or repeated symbol alone cannot establish a religion.
+**Do not tie a way of life to a land.** No rule says people like the shore or hate the desert. If they stay by the sea,
+test why: food, shade, easy walking, or habit.
 
-**Avoid assigning a lifestyle to a biome.** Compare a dry crossing with and without reliable drinking places, and a shore with and without shade, easy travel or food. Move groups but retain their memories. Remove copied preferences in the matched control. Test whether dwell time follows observed comfort, familiarity and opportunity. Claim a preference only after accounting for survival needs. No shore attraction constant or desert exclusion flag.
+**Done when** each thing you name has its proof. A crowd is not a religion. A blow is not a war. **Send back** for: groups
+set in the code, people who hate by rule, a list of what signs mean.
 
-**Show** a contact graph through a split, a map of a convention crossing a pass, a mistaken prediction and its correction, and the same dispute with and without a peaceful exit. Show actual displacement and deaths neutrally. No ranking or celebration of violence.
+**Show.** A group that splits. A custom that crosses a pass. A person who is wrong and learns. The same quarrel with and
+without a way to leave.
 
 <a id="p7"></a>
 
-## 11. Phase 7 · Settlements, exchange and transport
+## Phase 7 · Settlements and paths
 
-**Lead design.** Put persistent wear in **+** `core/src/space/passage.rs` when it affects travel. The current `web/src/walk/` trails are visual. Keep one physical cost field shared by movement and its rendering. Update effort from grade, moisture, load, compaction, damage, crossings and material laid. Reuse local paths only while their inputs stay valid. A known waypoint graph can bound planning, with fine routing at obstructions. Batch compatible shipments with real cargo, capacity, location and arrival time. Separate occupied space, condition, maintenance and memory.
+**The idea.** Where many walk, the ground wears and walking gets easier. Where things stand and people stay, a place
+grows. Nothing in the code is a "town".
 
-**Terra sequence**
+**What is there already.** The trails on the page are only drawn; they change no law. When wear changes the cost of a walk,
+it must move into the core as **one** number for each place that both the walk and the drawing read. Then delete the page's
+own copy.
 
-1. **7A** implements terrain costs, traffic, erosion and repairs, component occupancy and access. **7B** builds tiny exhaustive path and explicit shipment references, including a blocked crossing.
-2. **7C** adds repeated flows, exchanges, short-range coordination of assembly and optional load coupling to a trained animal. A rider needs balance, tolerance and fatigue. A pulled cart also needs verified rotating contact from phase 8. Defer that claim until available.
-3. **7D** implements recognition for use, density, vacant structures, two-way transfers, maintenance and assembly clusters. **7E** delivers roofs, footprints, clear passages, fences, mixed materials, visible traffic, arrows and occupancy overlays. Benchmark stable geometry baked into plates against instanced parts. Use one representation per scale.
+| Package | Do | Files |
+|---|---|---|
+| 7A | Wear, mud, stones laid; the cost of a walk reads it; it grows back | **+** `core/src/space/passage.rs` |
+| 7B | Longer ways: known points, then the fine way; a way that is shut on the road | `core/src/choose/`, `core/src/fauna/way.rs` |
+| 7C | Goods that go both ways: a real load, a walker, a date of arrival | `core/src/life/holding.rs`, `core/src/contract/asks.rs` |
+| 7D | An animal that carries or pulls (needs 5) | `core/src/life/situated.rs` |
+| 7E | Reading: dense, empty, two-way, repaired | `view/src/{facts,match_patterns}.rs` |
+| 7F | Roofs, ways, fences and traffic at three zooms | `web/src/{source-parts,lines}.ts`, plates |
+| 7G | Only if the cost says so: people who are truly alike are counted together | design first; owner's yes |
 
-| Automated trial | Assertion |
-|---|---|
-| P7.1 · Path | Competing wet and dry crossings, new obstruction mid-journey, terrain recut, then neglect. Compare feasible cost and arrival against a small exhaustive reference. A blocked shipment stays on its last reachable side. |
-| P7.2 · Surface | Remove traffic and vary moisture. Measure cost, wear and recovery. A deposit spends actual aggregate or binder. Apply E to repeated voluntary improvement and savings net of upkeep. No automatic paving by trip count. |
-| P7.3 · Exchange | Complementary versus identical endowments, closed pass, no partner memory and no copied wayfinding. Reconcile two-way delivered amounts, losses, delays and destination shortages. Test migration and one-way extraction as negative cases. Apply E to sustained reciprocal delivery. |
-| P7.4 · Urban form | Rich wild resources with no cultivation, mobile groups, recurring seasonal gatherings, dense ongoing use and deserted buildings. Detect sustained concentration, interdependence, distinct centres, open gathering space, blocked doors and decline. Apply E to persistent occupied concentration over matched geography, separately from any architectural name. |
-| P7.5 · Cost and view | Sweep a busy square with animals, pedestrians, loads, changing roofs and a simultaneous fire. Inspect street, valley and island. Verify signs and sampled walkers resolve to the same populations, no clipping through active barriers and exact occupancy after destruction. |
+| Trial | Set up | Passes when |
+|---|---|---|
+| P7.1 · The way | A wet and a dry crossing; one gets shut during the walk | As good as trying all ways in a tiny world. The load stays on the side it reached |
+| P7.2 · Wear | Take the walkers away; add rain | The way fades. Laid stones came from somewhere |
+| P7.3 · Both ways (pairs) | Two valleys, each short of what the other has; both the same; the pass shut | Goods go both ways again and again only in the first. A move of house or a robbery is not trade |
+| P7.4 · Staying (pairs) | Rich and poor land; people who move; a place left empty | We can tell a lasting place from a yearly meeting and from empty walls |
+| P7.5 · Busy | Many people, animals and loads, and a fire | The same people at street, valley and island zoom. Nobody walks through a wall |
+| P7.6 · Counted together (only with 7G) | The same small world, single and counted | The same deaths, the same reach, and rare skills are not lost |
 
-**Accept** when repeated activity, material investment and occupancy explain the measured changes and the map shows them coherently. **Reject** a settlement ID changing behaviour, development levels, trade inferred from traffic alone, distant instant dispatch, unlimited carrying, or a road disappearing when the camera leaves.
+**Done when** what people do explains the shape of the place. **Send back** for: a town number that changes how people
+act, levels of a town, goods that jump, a way that is gone when the camera leaves.
 
-**Show** a settlement plan through growth and vacancy, traffic thickness before and after a broken crossing and a transfer balance. Compare architecture in two environments and two cultural histories within one environment. Show a hut, fired-block street, fortified enclosure, avenue or gathering hall only when form, material and use support that reading. Retain uncertainty about purpose.
+**Show.** One place growing and emptying. Traffic before and after a broken crossing. The same land with two histories.
 
 <a id="p8"></a>
 
-## 12. Phase 8 · Material processing, power and machinery
+## Phase 8 · Materials and power
 
-**Lead design.** Treat this as a portfolio of feasibility decisions. Use existing `worldgen/src/chem0.toml`, `change/`, `flow/{runoff,air}/`, `flow/potential.rs`, terrain relief and Bond. A reaction table alone cannot sustain a process. Give a small heated mass its own accounted energy, surroundings, reactants, losses and products. Extend physical capabilities one at a time. Keep machine names in the interpretation library.
+**The idea.** Heat and force change matter. If people find a useful chain of acts, they can use it. Take one ability at a
+time. Each is a yes or no of its own.
 
-**Terra sequence**
+First look at what is there: `worldgen/src/chem0.toml` holds the ores and the reactions; `core/src/change/` runs them;
+`core/src/flow/` moves liquid and air. What is missing is a small hot place with its own books, and a join that turns.
 
-1. **8A** implements costed probing, extraction, spoil and local concentration. **8B** develops independent material, temperature and useful-work bounds. Validate the simplest process first.
-2. **8C** implements the smallest missing connection in **+** `bond/joint.rs`, including friction, contact, load and failure. Run fixture trials for a rolling load, towing and buoyancy before adding complex motion.
-3. **8D** tests a permeable obstruction, overtopping, backwater and work extraction in the existing flow solver. A separate wave investigates moving air and shared flux. Never give two writers concurrent control of the same energy calculation.
-4. **8E** tests unscripted sequence recombination with all assemblies removed. **8F** adds only justified pictures and labels for working, stalled, damaged and derelict equipment.
+| Package | Do | Files |
+|---|---|---|
+| 8A | Dig: a finite bed, waste, a hole that stays | `core/src/contract/`; for how ground is dug and booked, `core/src/edit/{shape,earth}.rs` |
+| 8B | A small hot place: what goes in, what comes out, what is lost | `core/src/bond/heat.rs`, `core/src/change/` |
+| 8C | A join that turns, slides or floats, with friction | **+** `core/src/bond/joint.rs` |
+| 8D | Work from a stream; a wall across it; the water behind it | `core/src/flow/` |
+| 8E | Work from the wind | `core/src/flow/air/` |
+| 8F | Names and pictures for what works, stands still or is broken | `library/patterns/`, `web/src/source-parts.ts` |
 
-| Automated trial | Assertion |
-|---|---|
-| P8.1 · Dig and heat | Remove a measured mixture from a finite deposit. Terrain volume, overburden, useful output, tailings, reactants, gas, heat and subsequent erosion balance. No input, insufficient heat and high losses are negative cases. Compare with the existing reaction enthalpies. |
-| P8.2 · Motion | Compare unloaded and loaded pull, sliding and rolling, grade, mud, jammed joint and loss of animal feed. Verify work against friction and lift, actual carried mass and stopping distance. Test displaced volume, load and capsize separately. |
-| P8.3 · Flow | Compare upstream level, mass balance, discharge, scour and inundation with a full solve. Mechanical output cannot exceed the time integral of ρgQΔh through the device. Test zero head, leakage, neighbours, overtopping and downstream breach. |
-| P8.4 · Wind | Bound input by the integral of ½ρAv³ over actual incident air and time. Resolve speed variability and overlapping swept areas. Calm, reversed wind and disconnected loads cannot produce free useful work. Charge drag and losses to the world. |
-| P8.5 · Discovery | Remove the constructed device. Vary geometry and substitute materials. Compare independent successful sequences against no recombination and no copying. Apply E to useful work or useful product per input after construction and maintenance. Report independent origins, copied uses and worlds with none. |
+8D and 8E both take energy from Flow. One helper at a time.
 
-**Accept** physical capabilities before discovery claims. Keep static fixtures confined to tests. A powered shaft does not prove electric generation. Electricity requires conversion, transmission, storage where present, load, losses and a closed energy balance. **Reject** free energy, a local solve that misses distant backwater, ore generated by excavation, recipes unlocked by date or visual parts without physical work. If the five laws cannot supply a mechanism, follow handover §14.2 before adding a sixth.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P8.1 · Dig and heat | A known bed; too little heat; no fuel | Bed = good part + waste. Heat matches the reaction's heat. Too cold gives nothing |
+| P8.2 · Roll, pull, float | With and without load; uphill; mud; too much load | Work = friction + lift. It sinks when it weighs more than the water it pushes away |
+| P8.3 · Stream | Head, no head, a leak, a break | Never more work than ρ g Q Δh over the time. The water behind the wall rises |
+| P8.4 · Wind | Calm; two sails behind each other | Never more than ½ ρ A v³ over the time. The second gets less |
+| P8.5 · Found (pairs) | Take every made thing away. With copying; without | More useful work or matter for the same effort, after the cost of making it. Say in how many worlds it never came |
 
-**Show** a material-flow diagram from pit to product, a temperature trace, an upstream/downstream map, and input, useful output and losses on the same scale. Include a failed invention. Identify exactly which advanced capabilities remain unsupported.
+**Done when** each ability you accept has its own sums right. A turning shaft is not electric power. **Send back** for:
+free energy, a recipe that opens at a date, a machine that is only a picture.
+
+**Show.** From the pit to the piece. Energy in, used, lost, on one scale. One invention that failed.
 
 <a id="p9"></a>
 
-## 13. Phase 9 · Long histories and large connected worlds
+## Phase 9 · Long histories
 
-**Lead design.** Qualify the mechanisms that exist, including mobile or low-density worlds. Use `tape/src/rec/`, live save payloads, the existing work queue, `web/src/{worker-frame,between,frame-budget}.ts`, `web/look/` and the phase 0 harness. Keep a bounded recent detail window, durable causal milestones, per-place aggregates and versioned names. Never compact physical state needed for a future decision. A short tape replay may sample representatives but must identify gaps honestly.
+**The idea.** The world runs for centuries, stays right, stays quick enough, and one can look back.
 
-**Terra sequence**
-
-1. **9A** measures cost at several scales, finds the busiest tasks and accelerates repeated work only after reference comparisons. **9B** implements bounded recording, forward seek, scrubbing and original-name retention. Test on the same saved checkpoints.
-2. **9C** qualifies each transport capability independently. Guided coupled loads, powered independent movement, floating cargo and controlled flight need different evidence. Schedule fixture, disruption and discovery trials for each feasible mode.
-3. **9D** runs long matched worlds, captures a repeatable tour, profiles on available devices and exercises simultaneous shocks. The lead reviews original evidence, a random withheld world and the worst supported-device case.
-
-| Automated trial | Assertion |
-|---|---|
-| P9.1 · Time | Checkpoint at 1, 10, 100 and 1,000 simulated years. On a tractable world compare uninterrupted and resumed states, including a save across a century boundary. Verify conservation, ID uniqueness, probability bounds, age, index growth and no clock overflow. A thousand-year claim requires a completed thousand-year run. |
-| P9.2 · Path dependence | Pair ridge or channel edits with no edit and distant controls. Track runoff, crossing availability, journeys, settlement, cultural transfer and vacancy at each horizon. Compare with ordinary divergence. Apply E at the claimed horizon. A consequence can disappear. |
-| P9.3 · Scale | Compare explicit and batched transport, small and large steps, detailed and compact tapes. Measure minority retention, mortality, delivery delays, rare discoveries, cost slopes and error. Recheck collapsed bridges, empty fuel, salvage and simultaneously interrupted shipments. |
-| P9.4 · Advanced motion | For a train-like interpretation require coupled guided motion and actual delivered load. For a car-like one require powered steering and stopping. For flight require sustained lift, drag, thrust, control, takeoff and landing with useful payload. Ballistic debris is a negative control. Reuse the three proof levels independently. |
-| P9.5 · Player history | Seek before and after a collapse, compare live and tape totals, switch gears, change world, restore graphics resources and reopen a save. Names, losses and historical place links remain valid. Test neutral summaries with distress detail off. |
-
-**Accept** each scale, time horizon and mode only to the measured limit. The lead names the supported matrix explicitly. **Reject** a sped-up history with different laws, average performance hiding a blocked gesture, missing casualties after compaction, later captions rewriting the past or claiming that a short extrapolation proves a thousand years.
-
-**Show** a four-date atlas of one valley, an intervention-to-outcome timeline, a recovery scene, a cost-versus-density plot and a table of proven, uncertain and absent capabilities. Include at least one history that defies the expected progression.
-
-<a id="review"></a>
-
-## 14. Cost, visual checks and release
-
-### Compare like with like
-
-Start from the exact integrated base. Run the candidate and base alternately on the same idle machine with the same build profile. Record the toolchain, threads, chunks, input hash, counts, actual land and occupied cells, renderer and device. Preserve all timings. Include the repository's lowest-of-three measure, median, range and tail latencies. A noisy result near a budget boundary needs more paired runs.
-
-The following are existing commands from the repository root. Use a new empty destination for each run. The early fauna schedule gives comparable CLI baselines. Also exercise the actual page schedule, which introduces animals in year 10. Do not mix the timings.
-
-```sh
-set -eu
-cargo build --locked --profile fast -p cli
-cargo test --profile fast -p pcore --test threads
-cargo test --profile fast -p pcore --test numbers
-cargo test --profile fast -p cli --test word_ban
-
-mkdir -p "$PWD/out"
-OUT="$(mktemp -d "$PWD/out/trial.XXXXXX")"
-for SIZE in 32 64
-do
-  target/fast/ew run --seed 1 --size "$SIZE" --band 20,65 --roster \
-    --fauna-year 4 --years 12 --threads 4 --adaptive --coarse-ground \
-    --out "$OUT/base-$SIZE"
-done
-target/fast/ew run --seed 1 --size 32 --band 20,65 --roster \
-  --fauna-year 4 --years 12 --threads 4 --adaptive --coarse-ground \
-  --clear 8:21.5,20.5:0.5 --out "$OUT/cleared"
-for CASE in base-32 cleared
-do
-  target/fast/ew cells --from "$OUT/$CASE/snap_00012.bin.gz" \
-    --out "$OUT/$CASE-cells.csv" --takers "$OUT/$CASE-members.csv"
-done
-```
-
-Use the CLI logs to confirm the intended site was actually hit. A changed generator can invalidate a location. Treat that as a fixture issue, document any replacement and rebaseline both arms. For years 6–12 sum `ms_flow + ms_change + ms_cover + ms_tape` per year. Do not add nested timing columns again. Record startup, final writing and whole-process peak memory separately.
-
-### Proposed operating targets
-
-These are starting criteria for engineering review. Freeze the actual limits in the phase brief before measurement. They are not law constants, owner-approved frame guarantees or evidence that any target has been met.
-
-| Workload | Measure and decision |
-|---|---|
-| Empty feature | Paired unchanged seeds. Expect identical physical behaviour before activating new capabilities. Investigate measurable cost beyond run-to-run noise. Compare decoded physical state when snapshot layouts differ. |
-| Early occupied 32 | Start with 10% added monthly wall time over the matched environment for the entire first playable slice, cumulative across phases 1–3. Split the envelope between decisions and everything else. Freeze a separate budget before adding dense late-stage workloads. |
-| Dense square and network | Sweep equal populations dispersed and concentrated, then double contacts, links and changed records separately. Record work per active cohort, candidates evaluated, largest task, queue delay and path expansions. Investigate unbounded all-pairs work, repeated global solves and full-map transfer for a local change. |
-| Interaction | Report input to preview, preview to settled answer, and answer to visible reconciliation separately. Trial p95 preview under 100 ms on target hardware. Compare p95 frame times to 16.7 ms at 60 Hz or 33.3 ms at 30 Hz. Investigate repeatable startup or p95 regressions over 5% under the existing landscape procedure. |
-| Memory and history | Measure normal, pre-stroke clone, compound disaster, save and graphics restoration peaks. Include Wasm, helper stacks, other workers, JS and GPU. Record bytes per century and per active record. A memory reservation is not available headroom. |
-| Device matrix | Run 32 and 64 native, 32 live Wasm with and without helpers, a real touch device up to supported 48, and desktop stress up to 128 where supported. Use smaller cases for regression checks. Mark every untested combination. Software rendering cannot certify device frame rate. |
-
-**Budget arithmetic.** Serial evaluations per month ≈ baseline ms × 1,000 × extra fraction × decision share ÷ measured µs per evaluation. Measure the evaluation cost including candidate generation. Parallel speedup depends on contention. For a target of 1,000 years in five minutes the entire monthly allowance would be 25 ms. If the baseline alone exceeds it, report the gap. Never delete a law or change the world's choices with the gear to make a timing pass.
-
-**Respond to overruns in order.** Find the expensive stage. Skip idle decisions, share identical queries, index nearby contacts, batch compatible transfers, update affected components and validate incremental work against a full reference. Divide long jobs at safe boundaries. The worker's tick can overrun by one stage and an edit still awaits a complete job. A quick preview must never fabricate a settled answer. Degrade decorative motion and detail under the existing rendering budget. If the last valid design still misses the target, report the measured supported scale and the next bottleneck.
-
-### Pictures, playtests and release
-
-Use `web/look/` and CLI-generated snapshots for actual page pictures. Compare the same seed, simulation time, camera, gear, zoom, build mode and renderer. For a change to a law use each build's own compatible saved world. For an unchanged renderer reference use the exact same snapshot bytes. Keep fixtures clearly labelled. The mock people bench validates drawing mechanics only.
-
-```sh
-# Run from the repository root with OUT and SNAP set to absolute paths.
-(
-  cd web
-  npm run build
-  npm run wasm
-  npm run look -- ground "$OUT/card" --scenes card_ground --phone yes --px 160
-  npm run look -- shot "$OUT/bank.png" --world "$SNAP" --at 21.5,20.5 --mpp 1
-  npm run look -- gesture "$OUT/gesture" --phone yes
-)
-```
-
-Replace the camera with a recorded anchor for the phase scene. Use `look god`, `flood`, `hits`, `between`, `cost`, `diff` and `sheet` as appropriate. Set the physical timing and camera in the manifest. Capture a negative case. A synthetic overlay or proposed mockup must be identified as such. Never present illustrative art as a simulated outcome.
-
-For visible changes show an unlabelled scene first. Have observers identify what moved, what was lost and what they expect next. Reveal the inspector and ask what changed their answer. Record mistaken interpretations. Before evaluation set a comprehension threshold and participant count appropriate to the claim. If no participants are available, report a lead inspection only. Verify small-screen legibility, motion reduction where supported, non-colour cues and the distress setting.
-
-**Before an authorised main push**, apply the full current `docs/workflow.md` §5 gate on the exact integrated head. Run only focused checks during development. Run ignored tests once before the final push when a law changed. Do not obscure failing exit codes with a summary pipeline.
-
-```sh
-set -eu
-cargo fmt --all --check
-cargo build --release --workspace --all-targets
-cargo test --release --workspace --no-fail-fast
-cargo clippy --release --workspace --all-targets
-cargo build -p pcore --target wasm32-unknown-unknown
-(
-  cd web
-  npm run build
-  npm run wasm
-  npx tsc -p .
-  node --test test/*.mjs
-)
-# Only for a changed law, once before the last push
-# cargo test --profile fast --workspace --no-fail-fast -- --ignored
-```
-
-- Require clean clippy output. Generate shared layouts from `view/src/layout.rs` and `web/shade/src/layout.rs`. Commit both generated files when changed. Regenerate before running the final gate. Check the final tree for unintended changes.
-- Changes to saved layout or reconstructed terrain require a higher `SNAPSHOT_VERSION` in `tape/src/snapshot.rs`. No compatibility readers. Update clone, save, restore, pending operations, recut, event reader and the Wasm shell together. On a version conflict choose a version above both. Preserve old revision information with research artifacts.
-- For map renderer changes, run the separate-build five-view `web/look/fidelity.mjs` comparison in workflow §6. Inspect all five views. If snapshot formats diverge, stage the format change separately and cut a compatible approved reference for the rendering comparison. Never pass a self-comparison or loosen tolerances. Test intended new content separately from unchanged ground.
-- One law per focused change, with physical reason and measured effects. Update `docs/laws.md`, `numbers.md`, `tape.md` and `costs.md` as applicable. Keep reports and run history outside the repository. Verify signatures and merge with `--no-ff` under workflow §8. Re-run affected gates after integration. Before a main push check the next page version and tell the owner as required. If upstream has moved, integrate and gate the new head. No helper publishes.
-
-## 15. Decision, rejection and recovery
-
-| Decision | Required evidence | What the lead does |
+| Package | Do | Files |
 |---|---|---|
-| **Accept** | All required gates green, the targeted behaviour supported at the stated level, credible visuals and measured costs | Name the accepted scope and allow dependent work. Record remaining limits. |
-| **Accept mechanism only** | Feasibility and engineering gates pass. Discovery or recognition is unproven | Keep an independently useful capability only if justified by a current consumer. Keep unsupported names and pictures out. Continue independent work. |
-| **Inconclusive** | Noise, insufficient exposure, conflicting controls or unavailable device evidence | Identify the missing observation. Freeze a new experiment if needed. Do not reuse exposed confirmation seeds as blind tests. |
-| **Reject** | Violated physics, scripted result, failed primary test, misleading display, breach of agreed budget or unsupported causal claim | Reproduce the smallest failing example, identify the responsible design and return it to Terra. Keep the last passing integrated revision available. |
-| **Escalate a decision** | A change in the owner's principles, supported limits or an additional law is genuinely required | Explain the evidence, alternatives and recommendation. Continue independent work. |
+| 9A | Find the slowest stages and make them do less. Check against the slow way | what the measure shows |
+| 9B | The tape for long runs: details of late, big events for ever, sums for each place | `tape/src/rec/` |
+| 9C | Go to a date; the names of that time; the story of a place | `web/src/`, `view/src/facts.rs` |
+| 9D | Long runs on several seeds; a tour of pictures | `web/look/` |
 
-**Be critical without nitpicking.** Block any defect that changes the history, hides a cost, misleads the player, violates an agreed constraint or makes a scientific claim unfalsifiable. For each blocker give the reproduction, observed result, expected invariant and smallest scope that needs redesign. Treat a preference about naming or style as non-blocking unless it violates a project rule or conceals a real misunderstanding.
+| Trial | Set up | Passes when |
+|---|---|---|
+| P9.1 · Time | 1, 10, 100, 1,000 years; save and go on | The same world as without the save; books close; ids never repeat. Say "1,000 years" only after a run of 1,000 years |
+| P9.2 · What a stroke did (pairs) | A ridge; no ridge; a ridge far away | We can say what the stroke changed at each date. The change may fade |
+| P9.3 · Size | Size 32 and 64; short and full tape | The same story; the cost grows about with the people, not faster |
+| P9.4 · Machines that move | Only if phase 8 gave the parts | A cart steers and stops with a load. Flight needs lift, control, a start and a landing. A thrown stone does not fly |
+| P9.5 · Looking back | Before and after a ruin; another gear; an old save | Names, losses and places stay the same |
 
-**Diagnose stalled emergence in order.** Can a forced physical fixture work? Can an actor sense the difference? Can it afford the attempt and survive the delay? Does the learning signal reach the earlier action? Can another body actually witness and copy it? Does aggregation erase the variation? Does the reader miss the behaviour? Change one cause, delete the superseded path and rerun the adverse case. Never pay a reward for the desired outcome. A proposed sixth law must meet all of handover §14.2, including owner agreement.
+**Done when** the lead can say exactly: these sizes, these years, these abilities. **Send back** for: other laws in the
+fast gear, a good mean that hides a frozen page, lost dead in the tape, new names in old times.
 
-**Recovery.** Keep the smallest failing seed, action sequence, state immediately before failure, logs and reference images. Revert or isolate only the failed change on the integration branch. Preserve the owner's edits and unrelated work. Corrupt or incompatible saves are not repaired by silently discarding stock. Repeat the blocked gate and its downstream comparisons on the corrected head. An overturned claim stays withdrawn until new evidence supports it.
+**Show.** One valley at four dates. One stroke and what came of it. One world that went another way than we thought.
 
-<a id="reports"></a>
+---
 
-## 16. Reusable work orders and output report
+<a id="cost"></a>
 
-Use these forms inline. Keep phase results in the owner's updates and work outputs. The plan remains a single reusable document. Avoid separate process documents per phase.
+## 9. Cost
 
-### Lead kickoff
+There is no speed target now (handover 12.6). So a slow part is not a failure. An **unknown** cost is.
+
+- `docs/costs.md` says how to measure each number. Follow it. Measure old and new by turns on the same quiet machine, three
+  times each, and take the lowest.
+- The time of a year is `ms_flow + ms_change + ms_cover + ms_tape`. The other `ms_*` columns are parts of these: do not add
+  them again.
+- When a merge moves a number of `docs/costs.md`, change its row in the same commit.
+
+**A first guide, to talk about with the owner.** Up to phase 3, people add at most about a tenth to the time of a month at
+size 32. It is a wish, not a gate.
+
+**What a person may cost.** People that may be awake each month = (month's time in ms × 1,000 × 0.1) ÷ (time of one
+person's month in µs). Example: a month of 45 ms and a person of 20 µs give 225. This is why most people must keep last
+month's plan and sleep (5.5).
+
+**Long runs.** 1,000 years in five minutes would need 25 ms a month. The land alone costs more than that today
+(`docs/costs.md`). So long histories run in the CLI first. Say this openly.
+
+When it is too slow, in this order: find the slow stage; let more people sleep; answer the same question once for all who
+ask it; look only at what is near; work only where something changed. Never drop a law. Never let the gear or the camera
+change what people do.
+
+On a phone, what counts most is how large a drawing program is. So people are more rows in the program that draws bodies,
+not a new branch in it.
+
+<a id="pictures"></a>
+
+## 10. Pictures
+
+The owner judges by pictures. Every change one can see comes with **before | after**: same seed, date, place and zoom.
+
+- They come from `web/look/` (`web/look/README.md` lists the commands), never from a world played by hand.
+- Use the owner's world: seed 1, size 32, band 20 to 65, about year 20, or the year the scene needs.
+- Look from the whole island down to 0.02 m a pixel, in the angled view, at a phone's size too.
+- The lead looks at each picture at full size before the owner sees it. A bad picture goes back, also when all tests pass.
+- Always add one picture where it did **not** work.
+- Say what is real and what is a mock. Never show a mock as a result.
+- For work on the ground's drawing, run the comparison of `docs/workflow.md` 6. For speed on a phone, `docs/workflow.md` 10.
+
+```sh
+# once in a new worktree: cd web && npm install
+cd web && npm run build && npm run wasm
+npm run look -- ground "$OUT/card" --scenes card_ground --phone yes --px 160
+npm run look -- shot "$OUT/bank.png" --world "$OUT/base/snap_00012.bin.gz" --at 21.5,20.5 --mpp 1
+npm run look -- gesture "$OUT/gesture" --phone yes
+```
+
+<a id="decide"></a>
+
+## 11. Accept, or stop
+
+| Result | When | Then |
+|---|---|---|
+| **Accepted** | All its checks and trials passed; the owner has seen it | Go on |
+| **The laws allow it, nobody found it** | "Can it happen" passed, the pairs did not | Keep it only if something uses it now. Do not name it on the page |
+| **Not known yet** | Between pass and fail, or something was not measured | Say what is missing. Go on with what does not need it |
+| **Sent back** | A rule of section 4 is broken, or the books drift | Find the cause in the design. Mend the design. Delete the old part |
+| **Owner decides** | A principle, the order of work, a sixth law, a public release | Give the facts, the choices and your advice |
+
+**When nothing emerges**, ask in this order and change one thing at a time:
+
+1. Can it happen at all, set up by hand?
+2. Can a person see the difference?
+3. Can they pay for the first try and live through the wait?
+4. Does the good result reach the memory of the act that caused it?
+5. Can someone else really see it and copy it?
+6. Is it there, but our reader or the picture misses it?
+
+Never answer with a reward for the thing we want.
+
+**Before a push to main**, run the gate of `docs/workflow.md` 5 on the merged code, and tell the owner the version number
+(`CLAUDE.md` 6.5). Helpers never publish.
+
+<a id="forms"></a>
+
+## 12. Forms
+
+Fill them in chat or in the brief. Do not add report files to the repository.
+
+**A. The lead's plan to the owner** (half a page, simple English)
 
 ```text
-Phase / base SHA / dependencies actually satisfied
-The player should be able to see …
-We believe … because …
-The smallest observation that would prove us wrong is …
-Architecture sketch · inputs → owner → transfer → evidence → picture
-State, units, phase order, shared contract and old path removed
-Terra waves · helper, exact worktree, owned files, integration order
-Trials · control, removal, opportunity, metric, δ, horizon and stopping rule
-Budgets · device, time, memory, transfer and acceptable uncertainty
-First picture and next update
-Owner decision, only if needed
+Phase, and what you will see at the end
+Why it should work, and what could prove us wrong
+What we will build, and what old code goes away
+What it may cost
+What I need from you (or: nothing)
 ```
 
-### Full Terra work order
+**B. The brief for a helper** (copy, then fill every line; an empty line means the brief is not ready)
 
 ```text
-Implement phase <N>, package <ID> as a Terra agent at High effort.
-Work only in <absolute worktree> on <branch> from <exact SHA>.
-Read AGENTS.md, CLAUDE.md, the relevant laws and this phase plan.
-Owner's goal in their words · <quote>
-The lead's architecture and reason · <specific design and deletion list>
-Own <paths>. Do not edit <shared paths owned by others>.
-Consume <input, units, ownership>. Produce <output and failure behaviour>.
-Measure <baseline>. Implement the smallest complete change and <test IDs>.
-Show <same-seed picture or graph and a negative case>. Use web/look for page images.
-Do not add outcomes, tuning, a second loop or an experimental switch on main.
-Stop the affected package on a broken invariant, contract conflict or required special case.
-Return the causal file and line, evidence and a replacement proposal.
-Commit signed focused changes locally. Never push, open a PR or delegate.
-Report bad news first, then SHA, changed files, commands, measured deltas,
-failure reproductions, evidence paths, integration needs and unanswered questions.
+You do package <2D> of docs/human-layer-plan.md. Write no other package.
+Folder: <path>   Branch: <name>   Start commit: <sha> (check it)
+Read first: CLAUDE.md; docs/human-layer-plan.md sections 4 and 6 and phase <2>; <2 or 3 code files>
+Goal, in the owner's words: <quote>
+Goal, in one sentence: <...>
+How it must work: <5 to 10 short lines: data in, data out, units, who writes it>
+Files you may change: <list>          Files you may not change: <list>
+Use these, do not write them again: <from 6.1>
+Old code to delete: <list, or none>
+First write this test, and see it fail: <name, set-up, expected number>
+Then make it pass. Then run: <commands>
+Measure before and after: <numbers>
+Show: <picture or table>, and one case that fails as it should
+Stop and tell me if: the books drift, a fix needs a special case, the brief does not fit the code
+Commit small signed steps. Do not push. Do not start other helpers.
+Report: bad news first; commit ids; files; commands with their real output; numbers before and after;
+what you did not do or did not run
 ```
 
-### Lead phase report to the owner
+Quick commands for a helper:
 
-Lead with the answer and the clearest picture. Keep the first screen readable. Put reproducibility details below it.
-
-| Section | Fill in for every phase |
-|---|---|
-| Decision | Phase, integrated revision, accepted scope, rejected or uncertain claim and consequence for the next phase |
-| What you can see | Matched before, after and later views or a short clip, annotated after the plain view. Add a failed or surprising case. |
-| What actually happened | A short chain from physical input through choice and transfer to measured consequence. Separate direct causal facts, inferred patterns and illustrative animation. |
-| Evidence | For every primary claim give test ID, treatment, control, eligible and completed worlds, observed effect, interval, δ, horizon, adverse case and verdict. Show distributions with labelled axes and units. |
-| Engineering | G1–G6 and release-gate status, worst drift and local residual, save/Undo/repeatability, p50/p95 costs, peak memory, payload, coverage by device and untested limits |
-| Review | Terra packages and SHAs, what the lead reran, rejected alternatives, fixes required, remaining risks and why the recommendation follows |
-| Reproduce | Input manifest, exact commands, build, seeds, scenario schedule, checkpoint, camera, failure case and durable evidence locations |
-| Next | One recommended next action, dependencies unlocked, deferred work and any actual owner decision |
-
-### Machine-readable result contract
-
-The following is an empty example for the phase 0 validator. Null means unmeasured. A passing record must fill all required fields, carry real evidence and use a recognised decision. A phase report aggregates these records and includes failures.
-
-```json
-{
-  "phase": 2,
-  "trial": "P2.3",
-  "claim": "delayed retrieval",
-  "base_sha": null,
-  "candidate_sha": null,
-  "manifest": null,
-  "variant": "place memory",
-  "control": "no place memory",
-  "metric": "net usable material recovered per founder",
-  "unit": "kg",
-  "horizon_months": null,
-  "pairs_planned": null,
-  "pairs_complete": null,
-  "effect": null,
-  "interval": [null, null],
-  "minimum_useful_effect": null,
-  "proof": {"feasible": null, "discovered": null, "recognised": null},
-  "gates": {"G1": null, "G2": null, "G3": null, "G4": null, "G5": null, "G6": null},
-  "costs": null,
-  "artifacts": [],
-  "failure_reproduction": null,
-  "lead_verified": false,
-  "decision": "inconclusive"
-}
+```sh
+cargo test --profile fast -p pcore --test fauna        # one test file; add a name to run one test
+cargo test --profile fast -p pcore --test threads      # same world with any threads (slow: about a minute)
+cargo test --profile fast -p pcore --test numbers      # a row for each number
+cargo test --profile fast -p cli --test word_ban --test sides
+cargo clippy --profile fast --workspace --all-targets
+cargo fmt --all
 ```
 
-### Validate the report before sending it
+**C. The report of a phase to the owner**
 
-The research runner checks unique keys by revision, phase, trial, seed, variant and checkpoint. For each required comparison it joins exactly one treatment and control per planned pair. It verifies denominators, units, finite effects, ordered interval bounds and accessible evidence. A failure remains in the denominator under the declared rule. Missing technical runs remain missing. For a discovery verdict it requires the full set of null and removal comparisons, trace links and a passed feasibility gate. For recognition it requires the blinded negative cases. For any accepted scope it requires lead verification and all applicable gates passed. Reject an empty “pass” even when every available test is green.
+```text
+1. Bad news, or "none"
+2. What you can see now: pictures before | after, and one that failed
+3. What really happened, in 3 to 5 lines: from the cause to the effect
+4. What came by itself, what did not, what we do not know
+5. The numbers: trials (all ten pairs), cost before and after
+6. What was not tested
+7. What comes next, and what you must decide
+```
 
-The lead then opens the evidence. Choose one successful and one adverse run from the manifest, recompute their balances, inspect the matching images and follow each headline claim back to a measurement. If the plot contradicts the summary, correct the summary or the reader before sending it.
+<a id="later"></a>
 
-### First instruction to the implementing lead
+## 13. Not in this plan
 
-Start at phase 0. Read the present code and decisions, identify the count and performance baselines, send the owner the phase brief, then dispatch 0A and 0B in isolated worktrees. Bring back a reproducible comparison before introducing a new kind of body. Keep the flooded bank as the first playable goal.
+These are goals of `docs/handover.md` 1 that no phase here gives. Each needs its own design and the owner's yes.
+
+- **Boats and far lands.** Phase 8 tests what floats. Going to sea needs life by the sea, wind on the water, and a second
+  land to find.
+- **Illness and medicine.** The roadmap puts sickness after people. There is no life inside bodies yet.
+- **Kingdoms and dynasties.** Phase 6 gives ties and fights. Power that passes from parent to child is a pattern to look
+  for in phase 9, never a rule.
+- **Stories told by a language model** (handover 9.5). The names of phase 6 must work without it.
+- **Day and night, and the weather of single days.** The month is the step.
