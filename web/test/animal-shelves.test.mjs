@@ -91,3 +91,34 @@ test('the smallest size of every baked kind fits the phone array, in any order t
     for (const [, i] of order) assert.ok(book.add(files[i], files[i], cells[i], 1, () => false), `${files[i]} in round ${round}`);
   }
 });
+// Test actual cell boxes, including the clear texels the phone leaves around each cell.
+function smallCells(entry) {
+  const dir = new URL('../textures/animals/', import.meta.url);
+  const d = readFileSync(new URL(`${entry.name}-base-48.png`, dir));
+  for (let i = 8; i < d.length; i += 12 + d.readUInt32BE(i)) {
+    if (d.toString('latin1', i + 4, i + 8) !== 'anBx') continue;
+    const c = d.subarray(i + 8), n = c.readUInt16LE(2);
+    return Array.from({ length: n }, (_, j) => [c.readUInt16LE(8 + 12 * j) + 4, c.readUInt16LE(10 + 12 * j) + 4]);
+  }
+  throw new Error(`${entry.name}: no table`);
+}
+
+function fitsPhone(entries) {
+  const book = new Book(19, 512);
+  for (const entry of entries) {
+    const result = book.add(entry.name, entry.name, smallCells(entry), 1, () => true);
+    assert.ok(result.places, `${entry.name} has room`);
+    assert.deepEqual(result.evicted, []);
+  }
+}
+
+test('the animals at the smallest size fit the phone in baked order', () => {
+  fitsPhone(ANIMALS.entries.slice(0, ANIMALS.animal_count).filter(e => e.cells));
+});
+
+test('the people bench and deer fit the phone in shuffled orders', () => {
+  const names = ['human-woman', 'human-child', 'human-man-strike', 'human-woman-talk', 'human-man-talk', 'human-woman-carry', 'human-man-ride', 'human-wall', 'human-roof', 'human-pile', 'human-path', 'roe_deer'];
+  const entries = ANIMALS.entries.filter(e => names.includes(e.name)), next = rng(5);
+  assert.equal(entries.length, names.length);
+  for (let round = 0; round < 50; round++) fitsPhone(entries.map(e => [next(), e]).sort((a, b) => a[0] - b[0]).map(([, e]) => e));
+});
