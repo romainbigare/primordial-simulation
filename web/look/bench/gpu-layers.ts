@@ -103,6 +103,7 @@ async function checkFences(gpu: HeldGpu, explicit: boolean): Promise<string> {
 
 /** The layer that runs the checks once, when its scene is drawn first, and tells what they found. */
 class GpuLayersCheck implements BenchLive {
+  readonly name = 'interactions' as const;
   private result: Promise<void> | null = null;
   private failure: Error | null = null;
   private finished = false;

@@ -40,6 +40,7 @@ function countBytes(gpu: Gpu): { take(): number; stop(): void } {
 }
 
 class BenchTreks implements BenchLive {
+  readonly name = 'lines' as const;
   private treks: Treks;
   private cells: TakerCell[];
   /** Where each herd of the scene stands: its cell and its slot there. */
@@ -83,7 +84,7 @@ class BenchTreks implements BenchLive {
     const a = this.lines.frame(f), b = this.signs.frame(f);
     return { moves: a.moves || b.moves, nextMs: Math.min(a.nextMs, b.nextMs) };
   }
-  draw(p: Pass): void { this.lines.draw(p); this.signs.draw(p); }
+  above(p: Pass): void { this.lines.above(p); this.signs.above(p); }
   ready(): boolean { return this.signs.laid(); }
   drop(): void { this.lines.drop(this.ctx.gpu); this.bytes.stop(); }
   async notes(): Promise<string | null> { return `rows sent: ${this.bytes.take()} bytes`; }

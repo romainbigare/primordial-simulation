@@ -99,6 +99,7 @@ export class BenchHost implements SpriteHost {
 
 /** A sprite layer over flat ground that draws `sources`; the camera follows `follow` where the scene asks. */
 export class Members implements BenchLive {
+  readonly name = 'animals' as const;
   private readonly layer: SpriteLayer;
   constructor(ctx: BenchCtx, sources: LiveSource[], private follow: ((t: number) => [number, number]) | null) {
     this.layer = new SpriteLayer(sources, false, new BenchHost(ctx), ctx.animals);

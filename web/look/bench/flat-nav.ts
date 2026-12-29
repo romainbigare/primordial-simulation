@@ -16,6 +16,7 @@ const DEFAULT_DEPTH_M = 1.5;
 export class FlatNav implements Nav {
   readonly version = 0;
   readonly changes = 0;
+  readonly texelM = LOOK_EVERY_M;
   readonly squares: [number, number] = [1, 1];
   /** `origin`: the scene's origin on the map, m; `water`: the strip of liquid of the scene (none: dry). */
   constructor(private origin: V2, private water: WaterScene | undefined) {}
@@ -30,15 +31,19 @@ export class FlatNav implements Nav {
     return Math.min(Math.max(along / BANK_M, 0), 1) * (w.depth ?? DEFAULT_DEPTH_M);
   }
 
+  texelDepth(x: number, y: number): number { return this.depthAt(x, y); }
+  pointDepth(x: number, y: number): number { return this.depthAt(x, y); }
   canopyAt(): number { return 0; }
   shot(): null { return null; }
   wall(b: Body, x: number, y: number): boolean { return this.depthAt(x, y) > WALL_SHARE * b.standM; }
   speedShare(): number { return 1; }
 
-  path(b: Body, from: V2, to: V2): V2[] | null {
+  path(b: Body, from: V2, to: V2): V2[] | null { return this.clear(b, from, to) ? [from, to] : null; }
+
+  clear(b: Body, from: V2, to: V2): boolean {
     const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / LOOK_EVERY_M));
-    for (let i = 0; i <= n; i++) if (this.wall(b, from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n)) return null;
-    return [from, to];
+    for (let i = 0; i <= n; i++) if (this.wall(b, from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n)) return false;
+    return true;
   }
 
   spread(_b: Body, _goal: V2, _box: GroundBox, _wear: Wear | null, _mass: (x: number, y: number) => number): Spread | null { return null; }

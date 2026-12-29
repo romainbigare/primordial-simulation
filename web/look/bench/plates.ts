@@ -32,6 +32,7 @@ export function cameras(scene: Scene): CameraOfPlates[] {
 interface Totals { cameras: number; magenta: number; colour: number; border: number; trees: number }
 
 class BenchPlates implements BenchLive {
+  readonly name = 'animals' as const;
   private compose = new PlateCompose(PLACING);
   /** The season, never turned: the made-up plates are composed as drawn. */
   private season = new Season();
@@ -52,7 +53,7 @@ class BenchPlates implements BenchLive {
     const index = Math.max(0, Math.min(this.script.length - 1, Math.round(between.now().ms / 1000 - this.ctx.clockS)));
     const sc = this.screenOf(index, f.w, f.d);
     this.shown = { sc, camera: this.script[index], index };
-    this.compose.screen(f.gpu, this.plates.colour, this.plates.colour, this.plates.snow, this.plates.canopy, cellsFor(sc, this.plates.slots), sc, 1, null, this.season.binds(f.gpu, null, 0, false));
+    this.compose.screen(f.gpu, this.plates.colour, null, this.plates.snow, this.plates.canopy, cellsFor(sc, this.plates.slots), sc, 1, null, this.season.binds(f.gpu, null, 0, false));
     return STILL;
   }
   draw(_p: Pass): void {}

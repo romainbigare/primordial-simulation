@@ -17,6 +17,7 @@ const HERD_LENGTH_M = 0.001;
 
 /** The signs layer: the page's `Signs`, given the scene's herds once. */
 class BenchSigns implements BenchLive {
+  readonly name = 'signs' as const;
   private month = -1;
   constructor(private signs: Signs, private plan?: { people: PeopleScene['people']; herd: Herd; all: Herd[]; ctx: BenchCtx }) {}
   frame(f: LiveFrame): LiveNeed {
@@ -31,7 +32,7 @@ class BenchSigns implements BenchLive {
     }
     return this.signs.frame(f);
   }
-  draw(p: Pass): void { this.signs.draw(p); }
+  above(p: Pass): void { this.signs.above(p); }
   ready(): boolean { return this.signs.laid(); }
 }
 

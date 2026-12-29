@@ -27,9 +27,10 @@ function linesOf(scene: Scene, ctx: BenchCtx): Line[] {
 }
 
 class BenchLines implements BenchLive {
+  readonly name = 'lines' as const;
   constructor(private lines: Lines, private ctx: BenchCtx) {}
   frame(f: LiveFrame): LiveNeed { return this.lines.frame(f); }
-  draw(p: Pass): void { this.lines.draw(p); }
+  above(p: Pass): void { this.lines.above(p); }
   drop(): void { this.lines.drop(this.ctx.gpu); }
 }
 
