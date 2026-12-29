@@ -11,7 +11,7 @@ import { Backdrop, Ground } from './backdrop';
 import { costOf } from './cost';
 import { drawLabels } from './labels';
 import { BenchCtx, BenchLive, LAYERS } from './layers';
-import { CLOCK_S } from './herds';
+import { animalIndex, CLOCK_S } from './herds';
 import { DEFAULT_PX, Scene } from './scene';
 
 /** The metres a square of the bench's map takes: the scene's origin is the middle of its one square. */
@@ -97,6 +97,11 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
 /** Draw the loaded scene at real time `t` s from its start. */
 function paint(t: number): void {
   const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
+  // Ask for every planned look, including parts that appear later in the film.
+  if (scene.people) {
+    for (const person of scene.people.people) for (const act of person.acts) b.ctx.animals.seen(animalIndex(act.animal), person.lengthM, false, mpp);
+    for (const part of scene.people.parts) b.ctx.animals.seen(animalIndex(part.animal), part.lengthM, false, mpp);
+  }
   between.hold(1, (b.ctx.clockS + t) * 1000);
   if (detailWaiting()) detailUpload(Infinity);
   b.gpu.begin();
