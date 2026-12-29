@@ -2,10 +2,10 @@
   "name": "people-phone",
   "camera": {
     "center": [
-      0,
+      2.75,
       0
     ],
-    "mpp": 0.3,
+    "mpp": 0.115,
     "px": 390,
     "scale": 2
   },

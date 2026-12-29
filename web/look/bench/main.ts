@@ -2,6 +2,7 @@
 // (detail.ts) with no world and no wasm. `window.bench` loads a scene (`load`) and draws it at a real time (`frame`): a still background,
 // then the layers of the live layer (layers.ts) by the page's own `LivePass`, then the labels. A frame is drawn and read in one task, as the
 // canvas keeps nothing between tasks.
+import { compareCrowds } from './crowd';
 import dayScene from './people.json';
 import { peopleOf } from './people';
 import { between } from '../../src/between';
@@ -95,13 +96,15 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   const programs = ['plate_copy', ...made.flatMap(p => p[0].programs)];
   programs.forEach(name => b.gpu.warm(name, true));
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
+  // Make the empty lookup first. A sprite layer without it cannot list its animals to request their packs.
+  if (b.layers.some(l => l.name === 'animals')) b.ctx.animals.upload(b.gpu, Infinity);
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
   // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
-  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return (!terrain || detailReady()) && !b.ctx.animals.coming(); }, SPRITES_MOST_MS);
+  await until('the animals\' sprites', () => { paint(0, true); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return (!terrain || detailReady()) && !b.ctx.animals.coming(); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) {
     await until('the layers laid out', () => {
-      paint(-LAID_BEFORE_S);
+      paint(scene.realtime ? 0 : -LAID_BEFORE_S);
       return b.layers.every(l => l.ready?.() ?? true);
     }, PROGRAM_MOST_MS);
   }
@@ -109,10 +112,10 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
 }
 
 /** Draw the loaded scene at real time `t` s from its start. */
-function paint(t: number): void {
+function paint(t: number, loading = false): void {
   const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
   // Ask for every planned look, including parts that appear later in the film.
-  if (scene.people) {
+  if (loading && scene.people) {
     for (const person of scene.people.people) for (const act of person.acts) b.ctx.animals.seen(animalIndex(act.animal), person.lengthM, false, mpp / b.scale);
     for (const part of scene.people.parts) b.ctx.animals.seen(animalIndex(part.animal), part.lengthM, false, mpp / b.scale);
   }
@@ -145,4 +148,6 @@ function cost(t: number) {
   return costOf(b.gpu, () => paint(t), () => { g.drawImage(b.canvas, 0, 0); return g.getImageData(0, 0, w, h).data; });
 }
 
-(window as unknown as { bench: unknown }).bench = { load, frame, cost, notes: async () => (await Promise.all(bench!.layers.map(l => l.notes?.()))).filter(n => n), memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };
+(window as unknown as { bench: unknown }).bench = {
+  crowds: () => compareCrowds(load, paint, frame), load, frame, cost,
+  notes: async () => (await Promise.all(bench!.layers.map(l => l.notes?.()))).filter(n => n), memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };

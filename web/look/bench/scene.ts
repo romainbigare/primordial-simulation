@@ -107,6 +107,8 @@ export interface FireScene {
 export interface MapScene { w: number; h: number; cellM: number }
 
 export interface Scene {
+  /** Play in real time with the map's frame budget, instead of waiting for every key for a still. */
+  realtime?: boolean;
   name: string;
   map?: MapScene;
   shower?: ShowerScene;

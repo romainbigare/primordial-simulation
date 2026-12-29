@@ -3,7 +3,7 @@
 // source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
 // by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `seen`).
 import { groundDetail } from '../../src/detail';
-import type { Pass, Texture } from '../../src/gpu';
+import { TOUCH_SCREEN, type Pass, type Texture } from '../../src/gpu';
 import { herdView } from '../../src/herd-view';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { LiveBox, LiveItem, LiveSource, addItem } from '../../src/live-source';
@@ -102,11 +102,14 @@ export class BenchHost implements SpriteHost {
 export class Members implements BenchLive {
   readonly name = 'animals' as const;
   private readonly layer: SpriteLayer;
-  constructor(ctx: BenchCtx, sources: LiveSource[], private follow: ((t: number) => [number, number]) | null) {
+  constructor(ctx: BenchCtx, sources: LiveSource[], private follow: ((t: number) => [number, number]) | null, realtime = false) {
     // A still can jump many seconds. Finish the keys due at that time before reading it back.
-    this.layer = new SpriteLayer(sources, false, new BenchHost(ctx), ctx.animals, Infinity);
+    this.layer = new SpriteLayer(sources, TOUCH_SCREEN, new BenchHost(ctx), ctx.animals, realtime ? undefined : Infinity);
+    // A live frame can have time to make only part of the initial list.
+    if (realtime) this.ready = () => this.layer.told === 0;
   }
 
+  readonly ready?: () => boolean;
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
   drop(): void { /* the layer's table goes with the page */ }
   frame(f: LiveFrame): LiveNeed { return this.layer.frame(f); }
@@ -123,6 +126,6 @@ export const members: BenchLayer = {
     const sources: LiveSource[] = [];
     if (given.length || refs.length) sources.push(new SceneSource(ctx, given, refs));
     if (scene.people) sources.push(peopleSource(scene.people, ctx, scene.squares ?? 4));
-    return new Members(ctx, sources, follow);
+    return new Members(ctx, sources, follow, scene.realtime);
   },
 };

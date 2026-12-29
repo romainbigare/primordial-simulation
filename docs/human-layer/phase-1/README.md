@@ -20,6 +20,29 @@ The phone scene checks the layout with 200 bodies. For each picture the bench fi
 due at that instant. The live map spreads that work across frames. Only the device test on a real iPhone
 can settle frame rate.
 
+## Compare 200 walkers on a phone
+
+From `web/`, check the pictures and the frame recorder locally first.
+
+```sh
+node look/device.mjs --bench crowd --local yes --out ../out/crowd-local
+```
+
+The real-device run uses paid LambdaTest minutes. With access and permission, run it on one phone.
+
+```sh
+node look/device.mjs --bench crowd --device "iPhone 16" --minutes 5 --out ../out/crowd-phone
+```
+
+Both runs use the same bench page, two sprite packs and the icon sheet. They need no saved world.
+The camera and walking speed stay fixed. The page shows deer, people, people and deer in that order.
+It waits for the initial motion keys, reads a picture and lets each scene run for a second.
+It then records five seconds of frame gaps with the live map's time limit for making keys.
+
+Inspect `deer-phone.png` and `people-phone.png` for ten rows of twenty walkers each.
+In `crowd.json`, compare the frame rate and the 95th percentile gap in milliseconds in both pairs.
+The local run can catch a missing picture. Judge smoothness on the phone.
+
 ## What to check
 
 At 20 seconds, follow the carrier past the new wall. At 40 seconds, follow the child past the roof.

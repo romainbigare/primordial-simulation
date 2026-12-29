@@ -10,6 +10,7 @@
 //        [--local yes [--owner yes]]
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
+//   node web/look/device.mjs --bench crowd [--local yes | --device "iPhone 16"] --out DIR
 //   node web/look/device.mjs --analyse DIR [--top Y]
 //   node web/look/device.mjs --bench yes|parts --page DIR/index.html --world SNAPSHOT.bin.gz [--minutes M] [--bench-opts '{"n":16,"repeats":5}'] [--out DIR]
 //        (the ground-cost bench: the page of `ground-cost/dist.mjs`; it prints the table and writes bench.json)
@@ -145,17 +146,19 @@ async function hubBackend(devices, platformVersion, pinned) {
 /** The headless browser of this machine (page.mjs `launch`), on a phone-sized screen, served the built page's folder. */
 async function localBackend(distDir) {
   const { launch, serve, site } = await import('./page.mjs');
-  process.env.LOOK_DIST = distDir;
-  const { copyFileSync } = await import('node:fs');
-  copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
-  const { server, url } = await serve(), browser = await launch();
+  if (distDir) {
+    process.env.LOOK_DIST = distDir;
+    const { copyFileSync } = await import('node:fs');
+    copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
+  }
+  const { server, url } = distDir ? await serve() : {}, browser = await launch();
   const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
-    device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
+    device: { deviceName: 'local headless browser', platformVersion: '' }, site: url && `${url}/device/`,
     navigate: u => page.goto(u, { timeout: 300e3 }),
     exec: (script, a = []) => page.evaluate(([s, x]) => new Function(s).apply(null, x), [script, a]),
     shot: () => page.screenshot(),
-    close: async () => { await browser.close(); server.close(); },
+    close: async () => { await browser.close(); server?.close(); },
   };
 }
 
@@ -512,6 +515,23 @@ const pngSize = b => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
 
 // ---------------------------------------------------------------- the run
 
+// Read or make the world before the paid clock starts. The standalone sprite bench needs none of it.
+function worldInputs(o, out, pageFile) {
+  let snap = o.world && resolve(o.world);
+  if (!snap) {
+    const dir = join(out, 'world'), ew = process.env.EW ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'fast/ew');
+    if (!existsSync(dir) || !readdirSync(dir).some(f => /^snap_.*\.bin\.gz$/.test(f))) {
+      mkdirSync(dir, { recursive: true });
+      log(`making the world with ${ew}`);
+      execFileSync(ew, ['run', '--seed', '1', ...(o.local === 'yes' && o.owner !== 'yes' ? SMALL_WORLD : OWNER_WORLD), '--out', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
+    }
+    snap = join(dir, readdirSync(dir).filter(f => /^snap_.*\.bin\.gz$/.test(f)).sort().pop());
+  }
+  const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile), wasmBytes = pageFile && readFileSync(join(dirname(pageFile), 'ew.wasm'));
+  log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
+  return { snap, worldBytes, pageBytes, wasmBytes };
+}
+
 async function main() {
   const o = args(), out = resolve(o.out ?? o.analyse ?? join(process.cwd(), 'device-out'));
   if (o.analyse) { // the sea shares, the sheet and the report again from a run's files (`--top Y`: where the viewport begins in the screenshots, px, if the run had no calibration)
@@ -525,27 +545,25 @@ async function main() {
   if (which.some(k => k.split(':')[0] === 'o') && !(replay && o.world)) throw new Error('script o needs --replay LOG.jsonl and --world its world (the log\'s worlds/start.bin.gz)');
   const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
 
-  // the owner's world
-  let snap = o.world && resolve(o.world);
-  if (!snap) {
-    const dir = join(out, 'world'), ew = process.env.EW ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'fast/ew');
-    if (!existsSync(dir) || !readdirSync(dir).some(f => /^snap_.*\.bin\.gz$/.test(f))) {
-      mkdirSync(dir, { recursive: true });
-      log(`making the world with ${ew}`);
-      execFileSync(ew, ['run', '--seed', '1', ...(o.local === 'yes' && o.owner !== 'yes' ? SMALL_WORLD : OWNER_WORLD), '--out', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
-    }
-    snap = join(dir, readdirSync(dir).filter(f => /^snap_.*\.bin\.gz$/.test(f)).sort().pop());
-  }
-  const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile), wasmBytes = pageFile && readFileSync(join(dirname(pageFile), 'ew.wasm'));
-  log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
-
-  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
+  const crowd = o.bench === 'crowd' ? await import('./device-crowd.mjs') : null;
+  const crowdPage = crowd && await crowd.bundle();
+  const { snap, worldBytes, pageBytes, wasmBytes } = crowd ? {} : worldInputs(o, out, pageFile);
+  const be = o.local === 'yes' ? await localBackend(crowd ? null : distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
   const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, o.minutes ? +o.minutes * 60e3 : RUN_MOST_MS);
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
   const summary = { when: new Date().toISOString(), mode: pageFile ? `page ${pageFile}` : 'live page, as deployed', device: be.device, snapshot: snap, scripts: {} };
   let failure = null;
   try {
+    if (crowd) {
+      await be.navigate('about:blank');
+      await push(be, 'crowd', crowdPage);
+      await be.exec(`${BYTES} new Blob(bytes('crowd')).text().then(html => {
+        document.open(); document.write(html); document.close();
+      }); return 1;`);
+      await crowd.measure(be, out, waitFor);
+      return;
+    }
     // 1. the live page with no world to make (it would grow one of its own on the phone), to replace by the page to run
     await be.navigate(`${base}index.html?f=none`);
     // (On its first load it loads itself once more, to be isolated: web/src/isolated.ts. It says it has no world once it stays.)
