@@ -1,0 +1,24 @@
+{
+  "name": "people-phone",
+  "camera": {
+    "center": [
+      0,
+      0
+    ],
+    "mpp": 0.3,
+    "px": 390,
+    "scale": 2
+  },
+  "background": {
+    "color": "#7d8f55"
+  },
+  "people": {
+    "people": [],
+    "parts": [],
+    "crowd": 200
+  },
+  "bodies": [],
+  "times": [
+    1
+  ]
+}

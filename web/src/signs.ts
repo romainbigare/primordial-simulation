@@ -10,7 +10,7 @@
 // missing while the ground loads. The kind chosen in the Animals panel takes its colour and pulses, the others fade (signs.wgsl). A tap on a
 // sign picks its herd (`under`).
 import { between } from './between';
-import { baked } from './animal-form';
+import { iconCount } from './animal-form';
 import { Draw, HeldGpu, Pass, notMade } from './gpu';
 import { Herd, sameHerds } from './herd-places';
 import { Box, COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, Want, apartFor, laidFor } from './herd-layout';
@@ -218,7 +218,7 @@ export class Signs implements LiveLayer {
   private prepare(f: LiveFrame): void {
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
-    this.art.prepare(gpu, f.d, baked());
+    this.art.prepare(gpu, f.d, iconCount());
     if (!this.store) { this.store = rowStore(gpu, SIGN_TEXELS, SIGNS_MOST, 'sign rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
     if (this.list.due) this.list.sync(this.sync!);
     spend('sign bytes', this.store.flush(gpu, ROW_BYTES_MOST));
@@ -250,7 +250,7 @@ export class Signs implements LiveLayer {
   /** The uniforms (signs.wgsl `Signs`), written in place: the animal chosen, the animals in the sheet, the glyphs' advances and cell, the colours. */
   private uniformsFor(): void {
     const u = this.uniforms;
-    u[0] = this.kind; u[1] = baked();
+    u[0] = this.kind; u[1] = iconCount();
     u.set(this.art.advance, ADVANCES_AT);
     u[CELL_AT] = this.art.cell[0]; u[CELL_AT + 1] = this.art.cell[1]; u[CELL_AT + 2] = GLYPH_PAD_PX;
     u.set(COLOUR_FLOATS, CELL_AT + 4);

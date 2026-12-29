@@ -30,3 +30,9 @@ test('successive acts meet at the same place', () => {
   source.keyOf(1, 30, row); assert.equal(row[2], 130); assert.equal(row[4], 0);
   assert.throws(() => make([{ ...person, acts: [person.acts[0], { ...next, at: [31, 0] }] }]), /discontinuous/);
 });
+test('fast view fades people but keeps parts', () => {
+  const view = { at: t => ({ bodies: Math.max(0, 1 - t) }), moving: t => t < 1 };
+  const s = new PeopleSource({ people: [person], parts: [part] }, [100, 100], 1000, 0, view), row = new Float32Array(20);
+  s.keyOf(1, 2, row); assert.equal(row[12], 0);
+  s.keyOf(2, 21, row); assert.equal(row[12], 1);
+});

@@ -37,6 +37,9 @@ export interface SignScene { animal: string; members: number; at: [number, numbe
 
 /** A made-up month plan in metres from the scene origin. */
 export interface PeopleScene {
+  fast?: boolean;
+  example?: 'day';
+  crowd?: number;
   people: { id: number; lengthM: number; startMonth?: number; endMonth?: number; acts: { name: import('../../src/source-people').PersonActName; animal: string; startS: number; at: [number, number]; velocity: [number, number]; heading: number; stride: number; phase: number }[] }[];
   parts: { id: number; animal: string; lengthM: number; at: [number, number]; heading: number; month: number; endMonth?: number }[];
 }

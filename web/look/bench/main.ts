@@ -2,6 +2,7 @@
 // (detail.ts) with no world and no wasm. `window.bench` loads a scene (`load`) and draws it at a real time (`frame`): a still background,
 // then the layers of the live layer (layers.ts) by the page's own `LivePass`, then the labels. A frame is drawn and read in one task, as the
 // canvas keeps nothing between tasks.
+import dayScene from './people.json';
 import { between } from '../../src/between';
 import { AnimalStore } from '../../src/animal-store';
 import { detailFailure, detailReady, detailUpload, detailWaiting, sendDetail } from '../../src/detail';
@@ -72,6 +73,11 @@ function centreAt(b: Bench, t: number): [number, number] {
 
 /** Load `scene` (its ground picture `png`, if it has one, as bytes): make its layers, its programs and its animals' sprites. */
 async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }> {
+  if (scene.people?.example === 'day') {
+    const day = dayScene as unknown as Scene;
+    scene.people = { ...day.people!, fast: scene.people.fast };
+    scene.bodies = day.bodies;
+  }
   const t0 = performance.now(), b = open(scene.camera.px ?? DEFAULT_PX, scene.camera.scale ?? 1);
   b.layers.forEach(l => l.drop?.());
   b.scene = scene;
@@ -87,8 +93,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
   // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
-  const bodies = (scene.bodies?.length ?? 0) + (scene.herds?.length ?? 0) + (scene.people ? 1 : 0) > 0;
-  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return detailReady() && !b.ctx.animals.coming() && (!bodies || (b.ctx.animals.texture(b.gpu)?.w ?? 0) > 1); }, SPRITES_MOST_MS);
+  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return detailReady() && !b.ctx.animals.coming(); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };
@@ -100,6 +105,7 @@ function paint(t: number): void {
   // Ask for every planned look, including parts that appear later in the film.
   if (scene.people) {
     for (const person of scene.people.people) for (const act of person.acts) b.ctx.animals.seen(animalIndex(act.animal), person.lengthM, false, mpp);
+    if (scene.people.crowd) b.ctx.animals.seen(animalIndex('human-woman'), 1.62, false, mpp);
     for (const part of scene.people.parts) b.ctx.animals.seen(animalIndex(part.animal), part.lengthM, false, mpp);
   }
   between.hold(1, (b.ctx.clockS + t) * 1000);

@@ -1,4 +1,5 @@
 // Month plans use ordinary live sprite rows, anchored to uninterrupted real time.
+import type { AnimalView } from './animal-view';
 import { CHANGE_HZ, addItem } from './live-source';
 import type { LiveBox, LiveItem, LiveSource } from './live-source';
 import type { Lod } from './live-lod';
@@ -22,7 +23,7 @@ export interface PeoplePlan { people: PersonPlan[]; parts: PartPlan[] }
 export class PeopleSource implements LiveSource {
   readonly version = 1;
   private readonly byId = new Map<number, PersonPlan | PartPlan>();
-  constructor(plan: PeoplePlan, private readonly origin: Point, private readonly cellM: number, private readonly clockS: number) {
+  constructor(plan: PeoplePlan, private readonly origin: Point, private readonly cellM: number, private readonly clockS: number, private readonly view?: AnimalView) {
     for (const item of [...plan.people, ...plan.parts]) {
       if (!Number.isSafeInteger(item.id) || this.byId.has(item.id)) throw new Error('invalid or duplicate people id');
       if ('acts' in item) {
@@ -43,8 +44,8 @@ export class PeopleSource implements LiveSource {
     if (!item) throw new Error('unknown people id');
     const person = 'acts' in item, start = this.clockS + (person ? item.startMonth ?? 0 : item.month) * PEOPLE_MONTH_S;
     const end = item.endMonth === undefined ? Infinity : this.clockS + item.endMonth * PEOPLE_MONTH_S;
-    const alpha = Math.min(1, Math.max(0, (nowS - start) / FADE_S), Math.max(0, (end - nowS) / FADE_S));
-    const changing = (nowS >= start && nowS < start + FADE_S) || (nowS >= end - FADE_S && nowS < end);
+    const alpha = Math.min(1, Math.max(0, (nowS - start) / FADE_S), Math.max(0, (end + FADE_S - nowS) / FADE_S)) * (person ? this.view?.at(nowS).bodies ?? 1 : 1);
+    const changing = (nowS >= start && nowS < start + FADE_S) || (nowS >= end && nowS < end + FADE_S);
     let act: PersonAct | null = null, nextAct = Infinity;
     if (person) {
       let i = 0;
@@ -53,12 +54,12 @@ export class PeopleSource implements LiveSource {
     }
     const gesture = act && ['talk', 'lift', 'strike'].includes(act.name);
     const t0 = gesture ? nowS : this.clockS + (act?.startS ?? 0);
-    const due = nowS < start ? start : nowS < end - FADE_S ? end - FADE_S : Infinity;
+    const due = nowS < start ? start : nowS < end ? end : Infinity;
     const at = act?.at ?? (item as PartPlan).at;
     const next = packMotion(out, { p0: [this.origin[0] + at[0], this.origin[1] + at[1]], v: act?.velocity ?? [0, 0], t0, t1: Math.min(nowS + HOLD_S, due, nextAct),
       heading: act?.heading ?? (item as PartPlan).heading, pose: act && ['walk', 'carry', 'talk', 'lift', 'strike'].includes(act.name) ? Pose.Walk : Pose.Stand,
       phase0: (act?.phase ?? 0) + (gesture ? (nowS - this.clockS) * GESTURE_HZ : 0), stride: act?.stride ?? 1,
       animal: act?.animal ?? (item as PartPlan).animal, lengthM: item.lengthM, alpha }, this.cellM, nowS);
-    return changing || gesture ? Math.min(next, nowS + 1 / CHANGE_HZ) : next;
+    return changing || gesture || (person && this.view?.moving(nowS)) ? Math.min(next, nowS + 1 / CHANGE_HZ) : next;
   }
 }
