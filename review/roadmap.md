@@ -56,6 +56,8 @@ These stand until the owner says otherwise. Their own words are in quotes; the o
 - People may start before god mode and the animal layer are finished: "let's finish only what is essential for humans.
   Additional god tools aren't essential." The list of what is essential, and of what nobody waits for, is in
   `docs/human-layer-plan.md` 2. What is not on it stays open here and holds nothing back.
+- People on the page live a calm day at true speed. What they build changes by itself when the month ends
+  (`docs/human-layer-plan.md`, phase 1).
 
 **The order of work**, in the owner's words: (1) the variety of habitat; (2) the sorted start, for plants and then
 animals, so life fits that variety from the start; (3) the animals' numbers, run again after those. After the variety

@@ -58,7 +58,7 @@ The owner's words: "Let's finish only what is essential for humans. Additional g
 - [ ] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
       animals came.
 - [ ] **We can run and judge pairs of worlds** (0B), and we know the noise and the cost (0C).
-- [ ] **The owner picked how people are shown** (phase 1), and said yes to the page of decisions (5.9).
+- [ ] **The owner said yes to the page of decisions** (5.9).
 
 **Not needed before people.** They stay open in the roadmap, and nobody waits for them:
 
@@ -84,7 +84,7 @@ Phases 0 and 1 may start now, side by side. Phase 2 needs every box above.
 | Phase | What one can see at the end | Needs |
 |---|---|---|
 | [0 · Ready for people](#p0) | Counts are right, and the land can feed a person | nothing |
-| [1 · People on the screen](#p1) | Made-up people walk, talk, ride and build, in the way the owner picked | nothing |
+| [1 · People on the screen](#p1) | Made-up people live a calm day at true speed: they walk, talk, ride and build | nothing |
 | [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | section 2 |
 | [3 · The flooded bank](#p3) | The player changes who can come back. **First to play** | 2 |
 | [4 · Work that lasts](#p4) | A clearing, a warm shelter, a ruin | 3 |
@@ -206,8 +206,8 @@ The rules:
    this month". If the shown trip ends later than the world's month, the world's facts stay true and the walk on the
    screen just finishes.
 6. **In the fast gear** single bodies fade out and the moves show as thin lines with small icons, as for animals.
-
-7. **How people look while the months run on** is phase 1. The five ways to do it are there.
+7. **Close by, one sees a calm day.** People do the acts of their month at true speed. What they made changes by itself when
+   the month ends. How this looks is built in phase 1.
 
 **Never make bodies run faster than they can.** That fault was the reason for the rules in roadmap 5.9.
 
@@ -276,7 +276,7 @@ before the owner's yes. The middle column is what we propose.
 | What extra abilities? | Hands, a better memory, learning, copying. Each costs energy | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
 | Field or single? | Single from day one (5.2) | Few of them, and simpler |
 | How does a walk fit in a month? | 5.4 | What one sees is what is hit |
-| How do people look while the months run? | One of the five ways of phase 1 | The owner picks from moving drafts |
+| How do people look while the months run? | A calm day at true speed; what they made changes at the month's end (phase 1) | **Chosen by the owner** from moving drafts |
 | What if all die? | The world goes on without them. The page says it | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | How much time may people cost? | Measure first; see [Cost](#cost) | There is no speed target now (handover 12.6) |
@@ -522,51 +522,46 @@ runs. In `series.csv` skip the row of year 0: its times are empty.
 ## Phase 1 · People on the screen
 
 **The idea.** At real time a month lasts 20 s. In these 20 s a person on the screen walks 25 m, but the world's person did
-a month of work. How can one zoom into a settlement and still see people walk, ride, talk and build, and believe it? The
-owner picks one way, from moving drafts. Then we build it once, with made-up people, before there are real ones.
+a month of work. So the page shows two things, each at its own pace. The people live **a calm day** at true speed. What
+they made changes **by itself, once a month**. This is the owner's choice. We build it with made-up people, before there
+are real ones.
 
-| Way | At the close view | Good | Bad |
-|---|---|---|---|
-| **A · A calm day** | People live one normal day at true speed. Houses grow by themselves | Calm; this is how animals work now | People and change do not fit: a wall grows with nobody near |
-| **B · Hands make the change** (our advice) | As A, but each change of the month waits for a hand: the wall part appears when a builder there puts it up | Work and result fit together; true speed; one can see what the month did | Needs a list of the month's changes and people sent to them |
-| **C · Time slows when close** | The world's month stretches as one zooms in, from 20 s to some minutes | Walks end; building looks right | History nearly stops while one looks; a third speed, against the rule of two |
-| **D · Time-lapse film** | People jump from pose to pose, as in a film of a building site | Shows the true rush of time | Restless; bodies are faster than real ones; one cannot follow anyone |
-| **E · Follow one person** | Tap a person: their month as 5 or 6 short scenes at true speed, with soft cuts | The best story | Shows one person only; the place around needs A or B |
+**How it works.**
+1. **The body.** Each person on the screen does acts that are in their own month: walk a trip, carry a load they really
+   have, build, sit, talk to someone they know, ride. The page takes them from the month's plan (5.4), as it takes the
+   animals' trips (`MotionKey`).
+2. **The pace.** Always true speed. The end of a month does not stop, cut or hurry an act. A walk just goes on.
+3. **The things.** Houses, piles and paths show the state of the world at the month's end. A new part comes in softly, in
+   about a second. The parts that were there do not fade. The page never shows a half-true state in between.
+4. **The two do not wait for each other.** A builder hammers at a wall because building is in their month. The new part of
+   the wall comes with the month, not with the hammer. There is no list of facts to act out, and nobody is sent to a place
+   to explain a change.
+5. **Where.** Someone who builds stands at the thing they build, on its free side. Someone who talks stands by the other
+   one, and both turn to each other. So people and change are at least in the same place.
+6. **Come and go.** People are born, die, arrive and leave with the month. The page shows this as it does for animals.
+7. **The fast gear.** Bodies fade out. One sees the place grow, the paths and small signs, as for animals.
 
-**Advice: B for everyone, and later E for the one you tap.** E uses the same scenes as B, so it is one system. The kills of
-the animals already work this way: the world says "a kill", the page plays the scene (`web/src/walk/walk-chases.ts`).
-
-**How B works.**
-1. The world's month gives a list of facts one can see: part 7 of a wall is up, 40 kg left a pile, two people traded, one
-   was born.
-2. The page spreads them over the 20 s of the month. Each fact goes to a body that is there and is free, close to the
-   place.
-3. The body does the matching act at true speed. When the hand ends its move, the change shows.
-4. More facts than hands: the rest show softly, together, at the month's end. No hand near: the same. The page never shows a
-   change later than the end of the next month, and never makes up a fact.
-5. People with no fact do small things of an ordinary day that their numbers allow: sit, talk to someone they know, carry
-   a load they really have.
-6. In the fast gear bodies fade out. One sees the place grow, the paths and small signs, as for animals.
-
-This keeps 5.4 whole. The world knows the truth at once; the page only waits some seconds to show it.
+**What we accept.** Close by, a wall can grow while no hand touches it. That is the price of a calm picture. Do not hide it
+with a special case: no body that runs to the wall, no slower time, no extra clock.
 
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 1A | Pictures of people: stand, walk, carry, sit, talk with hands, lift, strike, ride, lie. Women, men and children. Baked as the animals are, from free sources (CC0) | `web/textures/bake/`, `web/src/animal-packs.ts` | They look real beside the deer at 0.05 and 0.02 m a pixel |
-| 1B | The way the owner picked, on a made-up month: a list of facts, bodies, one house going up, one pile, one path | `web/look/bench/people.ts`, **+** `web/src/source-people.ts` | P1.1 to P1.3 |
+| 1B | The calm day, on made-up months: bodies with their acts, one house going up month by month, one pile, one path, one rider | `web/look/bench/people.ts`, **+** `web/src/source-people.ts` | P1.1 to P1.4 |
 | 1C | Far away and in the fast gear: signs, lines, the place as a whole | `web/src/{signs,lines}.ts` | The place reads at 0.05, 0.3, 2 and 20 m a pixel, with no pop between them |
 
-1A is look work. 1B is one system for all later acts: a new act is a new pose and a new kind of fact, never new code beside
-it.
+1A is look work. 1B is one system for all later acts: a new act is a new pose and a new row in the month's plan, never new
+code beside it.
 
 | Trial | Set up | Passes when |
 |---|---|---|
-| P1.1 · Seen | Show 60 s to the owner with no words | They can say what was built, who traded, who left |
-| P1.2 · True | A made-up month with a known list | At the end of the month the page shows just that list: nothing more, nothing less |
+| P1.1 · Seen | Show 60 s to the owner with no words | They can say who builds, who talks, who carries what, and that the house grew |
+| P1.2 · True | Three made-up months with known plans and known things | After each month the things on the page are just those of the world. Nobody does an act that is not in their month |
+| P1.4 · Calm | Watch one body over the change of the month, many times | It does not jump, stop, turn or change its speed. The old parts of the house do not flicker |
 | P1.3 · Phone | 200 bodies in view on a real iPhone (`web/look/device.mjs`) | Frames as smooth as with 200 animals; pictures looked at, not only the numbers |
 
 **Done when** the owner says yes to the moving pictures. **Send back** for: gliding feet, bodies that pop in, people
-walking through walls or trees, a change with nobody near while a free hand was there.
+walking through walls or trees, a builder far from what they build, a jolt when the month changes.
 
 **Show.** The same 40 s at three zooms, next to a real deer.
 
