@@ -9,8 +9,8 @@ ask the owner.
 
 [Goal](#goal) · [Before you start](#entry) · [Phases](#phases) · [Rules](#rules) · [Design](#design) ·
 [Where the code goes](#code) · [How to work](#work) · [How to test](#test) · Phase [0](#p0) [1](#p1) [2](#p2) [3](#p3)
-[4](#p4) [5](#p5) [6](#p6) [7](#p7) [8](#p8) [9](#p9) · [Cost](#cost) · [Pictures](#pictures) ·
-[Accept or stop](#decide) · [Forms](#forms) · [Not in this plan](#later)
+[4](#p4) [5](#p5) [6](#p6) [7](#p7) [8](#p8) [9](#p9) [10](#p10) [11](#p11) [12](#p12) · [Cost](#cost) ·
+[Pictures](#pictures) · [Accept or stop](#decide) · [Forms](#forms) · [Not in this plan](#later)
 
 <a id="goal"></a>
 
@@ -49,27 +49,33 @@ See what became of the person and the bundle. Everything after that must be as c
 
 ## 2. Before you start
 
-The owner's words: "The small game (god mode) comes before people. People come after the animal layer is done; no work
-on them before."
+The owner's words: "Let's finish only what is essential for humans. Additional god tools aren't essential."
 
-| Work | May start when |
+**Essential.** People need these:
+
+- [ ] **The counts are right** (0A).
+- [ ] **The land can feed a body like a person** (0D). This is the largest risk of the whole plan.
+- [ ] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
+      animals came.
+- [ ] **We can run and judge pairs of worlds** (0B), and we know the noise and the cost (0C).
+- [ ] **The owner picked how people are shown** (phase 1), and said yes to the page of decisions (5.9).
+
+**Not needed before people.** They stay open in the roadmap, and nobody waits for them:
+
+| What | Why people can start without it |
 |---|---|
-| Phase 0 (measure, mend a count) | now: it is about animals, not people |
-| Phase 1 (habits of animals: the roadmap's F5) | F1 to F4 are done |
-| Phase 2 and later (people) | all boxes below are true, and the owner has said yes to the page of decisions (5.9) |
+| God tools to come: mountains, rivers, smooth land, volcano, drought, heatwave, glacial times, storm, animals by hand | Raise, lower, lake, plants, fire, flood, tsunami, meteors, stomp and flick are enough to test people |
+| A save before each action; "then and now" | Undo is there |
+| The look of the land; the sorted start; more shapes of land | People can live on the land as it is |
+| The open points of the air and the plants | They change how much food there is. 0D says if it is enough |
+| The full gate of F1 (roadmap 5.4) | Only "prey that lasts" matters here |
+| F2: how adults meet; kinds sorted by place | The walk is built, and that is what people need |
+| F3: hunters that last; eaters of the dead; groups | People hunt for themselves |
+| F4: a last yes to the look of the animals | They are drawn well enough to go on |
+| F5: habits of animals | People get their own learning in phase 2. The animals' is 5F |
+| An edit that settles only its box; open phone faults | Slow in large worlds, but it does not stop work at size 32 |
 
-Look up the state of each box in the roadmap. Do not trust a list copied from somewhere else. A file that exists is not
-proof. A nice picture is not proof.
-
-- [ ] **God mode is finished** (roadmap 3, item 1): every "soon" tool in `web/src/god-tools.ts` works or was dropped by
-      the owner; there is a save before each action, and "then and now".
-- [ ] **F1, the animals live**: the gate of roadmap 5.4 is a slow test, and it passes.
-- [ ] **F2, the animals move**: kinds sort by place; there is a law for how adults meet.
-- [ ] **F3, the food web**: hunters and prey both last.
-- [ ] **F4, animals on the page**: the owner has said yes to how they look.
-- [ ] **F5, habits**: phase 1 of this plan.
-
-If a box is not true, finish that work first, or ask the owner to change the order.
+Phases 0 and 1 may start now, side by side. Phase 2 needs every box above.
 
 <a id="phases"></a>
 
@@ -77,21 +83,25 @@ If a box is not true, finish that work first, or ask the owner to change the ord
 
 | Phase | What one can see at the end | Needs |
 |---|---|---|
-| [0 · Counts we can trust](#p0) | Every number of animals on a screen is right | nothing |
-| [1 · Habits](#p1) | A better way spreads between animals, then turns bad | 0 and F1 to F4 |
-| [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | 1, section 2, the owner's yes |
+| [0 · Ready for people](#p0) | Counts are right, and the land can feed a person | nothing |
+| [1 · People on the screen](#p1) | Made-up people walk, talk, ride and build, in the way the owner picked | nothing |
+| [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | section 2 |
 | [3 · The flooded bank](#p3) | The player changes who can come back. **First to play** | 2 |
 | [4 · Work that lasts](#p4) | A clearing, a warm shelter, a ruin | 3 |
 | [5 · Plants and animals change](#p5) | What people do changes later generations | 4 |
 | [6 · Living together](#p6) | A signal, a custom, a fight, a safe place | 3 (does not need 4 or 5) |
-| [7 · Settlements and paths](#p7) | What people do again and again reshapes the map | 4 and 6; 5 for pulling animals |
-| [8 · Materials and power](#p8) | People get something useful from heat, a stream or the wind | 7 |
-| [9 · Long histories](#p9) | A world one can play over centuries | 7, and what was accepted of 5 and 8 |
+| [7 · Settlements, paths and trade](#p7) | Paths, a market place, a good that everyone takes | 4 and 6; 5 for pulling animals |
+| [8 · Boats and far lands](#p8) | Someone crosses the water and finds a new land | 4 and 7 |
+| [9 · Illness and cures](#p9) | An illness goes through a valley; a plant helps | 6; better after 7 |
+| [10 · Chiefs and kingdoms](#p10) | Many places give to one; it passes to a child; it falls | 6 and 7; better after 5 |
+| [11 · Materials and machines](#p11) | People get something useful from heat, a stream or the wind | 7 |
+| [12 · Long histories](#p12) | A world one can play over centuries, with its stories | 7, and what was accepted of 5 and 8 to 11 |
 
-The phases are an order of work for us. The world knows no phase. One phase at a time, except 6, which may run beside 4
-or 5. If one question stays open, go on with the work that does not need its answer.
+The phases are an order of work for us. The world knows no phase. Phases 0 and 1 run side by side. 6 may run beside 4 or
+5. After 7, the phases 8, 9, 10 and 11 do not need each other: take them in the order the owner likes. If one question
+stays open, go on with the work that does not need its answer.
 
-**Plan far phases lightly.** Phases 0 to 3 are planned closely here. Phases 4 to 9 say what must be true, not every
+**Plan far phases lightly.** Phases 0 to 4 are planned closely here. Phases 5 to 12 say what must be true, not every
 detail. Before each phase the lead reads the code as it is then and mends that phase's section. What the last phase
 taught us comes first.
 
@@ -102,7 +112,7 @@ taught us comes first.
 `CLAUDE.md` holds the full rules. These are the ones this work is most likely to break.
 
 1. **Five laws only**: Flow, Change, Bond, Copy, Choose (`docs/handover.md` 6). A sixth needs all of handover 14.2.
-2. **No goal in the code.** No "go home", "build a town", "trade" or "hate". No reward for a thing we hope to see. The
+2. **No goal in the code.** No "go home", "build a town", "trade", "rule" or "hate". No reward for a thing we hope to see. The
    test: if you can list every use of a rule in advance, do not write it.
 3. **Every ability costs something**: food, time, weight or risk.
 4. **Nobody knows what they did not see or hear.** No code gives a person a list of all places or all people.
@@ -197,9 +207,9 @@ The rules:
    screen just finishes.
 6. **In the fast gear** single bodies fade out and the moves show as thin lines with small icons, as for animals.
 
-Before phase 2 is built, the lead shows the owner how this feels with one mock walker. If a real walk is too slow to
-watch, choose short walks for the scene (200 to 400 m, 3 to 5 minutes) or let the player jump to the next moment of
-interest. **Never make bodies run faster than they can.** That fault was the reason for the rules in roadmap 5.9.
+7. **How people look while the months run on** is phase 1. The five ways to do it are there.
+
+**Never make bodies run faster than they can.** That fault was the reason for the rules in roadmap 5.9.
 
 ### 5.5 The month of people, step by step
 
@@ -216,7 +226,10 @@ People come after the plants' month, side by side with the animals' take, becaus
 6. **Book.** Move the matter with its heat, once, on both sides.
 7. **Live.** Run the body's month: eat, burn, grow, bear, wear, die.
 8. **Land.** Arrivals, births and deaths, in the order of the data. What the dead held lies on the ground.
-9. **Learn.** Compare what came with what was expected, and change the memory. Learn only from what truly happened.
+9. **Learn.** Compare what came with what was expected. Better: this place or act is worth a little more next time.
+   Worse: a little less. Old memories fade. Learn only from what truly happened.
+10. **Copy.** Who sees another do well may take over the act or the place, with a small mistake. Watching costs time.
+    Copying strongly is a gene, and it has a price (Boyd and Richerson 1985).
 
 ### 5.6 Acts
 
@@ -227,7 +240,8 @@ named after a result we hope for** (store, return, trade, build a house).
 |---|---|
 | 2 | go, take, put down, eat, rest, watch |
 | 4 | strike, cut, bring together, take apart |
-| 6 | make a sign, give, push, let pass |
+| 6 | make a sign, leave a mark on a thing, give, push, let pass |
+| 8 | push off, paddle, set a cloth to the wind |
 
 ### 5.7 What the page draws
 
@@ -256,12 +270,13 @@ before the owner's yes. The middle column is what we propose.
 | Question | Proposal | Why |
 |---|---|---|
 | Where do people come from? | They are placed once, as the animals are. Printed with the run as a start condition | Their body did not evolve here, and we say so |
-| How many, and when? | 4 bands of 25, some years after the hunters | About the size of real bands (Birdsell 1968, from memory); too few die out by bad luck |
+| How many, and when? | 4 bands of 25, some years after the animals | About the size of real bands (Birdsell 1968, from memory); too few die out by bad luck |
 | Where? | On the land that feeds them best, near open water; found by the same numbers the laws use | Not by hand, not by a beautiful view |
 | What body? | One kind: about 60 kg, warm, the animals' genes and laws | No second set of body laws |
 | What extra abilities? | Hands, a better memory, learning, copying. Each costs energy | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
 | Field or single? | Single from day one (5.2) | Few of them, and simpler |
 | How does a walk fit in a month? | 5.4 | What one sees is what is hit |
+| How do people look while the months run? | One of the five ways of phase 1 | The owner picks from moving drafts |
 | What if all die? | The world goes on without them. The page says it | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | How much time may people cost? | Measure first; see [Cost](#cost) | There is no speed target now (handover 12.6) |
@@ -280,14 +295,15 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 | Persons and things | `core/src/life/{mod,saved,books}.rs`, `core/src/fauna/{month,gut,grow,harm}.rs` | **+** `core/src/life/{situated,holding}.rs` |
 | Taking from the land | `core/src/contract/`, `core/src/store/` | **+** `core/src/contract/asks.rs` |
 | Places in a cell | `core/src/inside/`, `core/src/recell/`, `core/src/cover/patches.rs` | **+** `core/src/inside/footprint.rs` (4) |
-| Joined things | `core/src/change/`, `core/src/flame/` | **+** `core/src/bond/{mod,load,heat}.rs` (4), `joint.rs` (8) |
+| Joined things | `core/src/change/`, `core/src/flame/` | **+** `core/src/bond/{mod,load,heat}.rs` (4), `float.rs` (8), `joint.rs` (11) |
+| Small life inside bodies | `core/src/fauna/`, `core/src/chem/` (`Reaction::inhibited`) | **+** `core/src/life/lodger.rs` (9) |
 | Worn ways | `core/src/space/`, `view/src/ways.rs` | **+** `core/src/space/passage.rs` (7) |
 | Strokes | `core/src/edit/{caught,impact,settle,slay}.rs`, `core/src/edit/course/`, `wasm/src/edit/{stroke,settling}.rs` | |
 | Placing the first people | `worldgen/src/life/takers.rs`, `worldgen/src/schedule.rs` | **+** `worldgen/src/life/founders.rs` |
 | The tape | `core/src/event.rs`, `tape/src/{snapshot.rs,rec/}` | **+** `tape/src/rec/observations.rs` |
 | Names | `library/chem0.toml` | **+** `library/patterns/`, **+** `view/src/{facts,match_patterns}.rs` (6) |
-| World to page | `view/src/{layout,herds,ways,things}.rs`, `wasm/src/frames.rs`, `web/src/{worker,worker-frame,worker-types}.ts` | **+** `view/src/people.rs` |
-| Drawing | `web/src/{live-source,sprite-layer,sprite-keys,lines,signs,inspect,event-result}.ts` | **+** `web/src/source-people.ts` (2), `source-parts.ts` (4) |
+| World to page | `view/src/{layout,herds,ways,things}.rs`, `wasm/src/frames.rs`, `web/src/{worker,worker-frame,worker-types}.ts` | **+** `view/src/people.rs` (2) |
+| Drawing | `web/src/{live-source,sprite-layer,sprite-keys,lines,signs,inspect,event-result}.ts` | **+** `web/src/source-people.ts` (1), `source-parts.ts` (4) |
 
 ### 6.1 Use these, do not write them again
 
@@ -455,9 +471,9 @@ Each phase has the same parts: the idea, the packages, the trials, when it is do
 
 <a id="p0"></a>
 
-## Phase 0 · Counts we can trust
+## Phase 0 · Ready for people
 
-**The idea.** Before we add persons, a count of animals must mean what it says.
+**The idea.** Before we add persons, a count of animals must mean what it says, and the land must be able to feed a person.
 
 **The known fault.** Some slots hold matter but have no members, neither adults nor young. The way it happens
 (`core/src/fauna/deliver.rs`): young that leave travel in lots, and a lot can hold less than one whole member. When it
@@ -470,15 +486,18 @@ for a month.
 | 0A | Write the test that shows the fault: land lots of less than one member in empty slots, over many draws. Then mend the cause: a slot that ends the landing with no members is emptied there with `Fauna::tidy`, and its matter and heat go to the ground as the evicted's do (`Event::Buried`) | `core/src/fauna/deliver.rs`, `core/tests/fauna/leaving.rs` | The test failed before and passes now; books close; the mean count over many draws has not moved |
 | 0B | The runner (8.4) | **+** `cli/examples/people_trials.rs` | It repeats a run to the same hash and complains about a missing row |
 | 0C | The table of costs before people | `docs/costs.md` only if a number moved | A table for size 32 and 64 |
+| 0D | **Can the land feed a body like a person?** On a branch, put a 60 kg body that eats plants and meat in place of the large hunter (`TAKER_KINDS`), with a gut that is poor at plant walls (a first try: genes `ENZYME` −8, `REACH` 0, `STRENGTH` 1). No new law | `worldgen/src/life/takers.rs` on the branch only | P0.4: a plain yes or no, with what they eat and what kills them |
 
 0A changes a law, so it is a commit of its own with its reason, and it needs the slow tests once. 0A and 0B can run side
-by side.
+by side. Do 0D early: a no changes the plan. Then look for the cause first (too little food they can digest, no way to
+store it, too few of them), before any people code.
 
 | Trial | Set up | Passes when |
 |---|---|---|
 | P0.1 · Members | Empty slot, one member, a count that crosses 64 (`N_WHOLE`), a landing, the last death, a full cell, a cut cell | After the month no slot has matter and no members; members, matter and heat add up |
 | P0.2 · Noise | The same world on seeds 1 to 5: nothing, `--split`, `--clear` | We know how much a harmless change moves plants and each kind of animal. This is the noise later trials must beat |
 | P0.3 · Runner | Take out a row, double a row, mix up units | The reader refuses each |
+| P0.4 · Food for people | The body of 0D on seeds 1 to 5, 100 years after it is placed | It lives in at least 4 of 5, and grows from few. Prey over 3 kg still lives too |
 
 **Commands.** Use a new folder for each run. The page brings animals at year 10; these runs bring them at year 4 to save
 time. Do not mix the two in one table.
@@ -500,43 +519,56 @@ runs. In `series.csv` skip the row of year 0: its times are empty.
 
 <a id="p1"></a>
 
-## Phase 1 · Habits of animals
+## Phase 1 · People on the screen
 
-**The idea.** This is F5 of the roadmap. Animals already pick where to walk by weights in their genes (`FORAGE`, `CROWD`,
-`WARM`, `FAITH`, `FEAR` in `core/src/fauna/hop.rs`). Now a slot also **learns** a small change to these weights, and
-others can copy it. People will later use the same learning.
+**The idea.** At real time a month lasts 20 s. In these 20 s a person on the screen walks 25 m, but the world's person did
+a month of work. How can one zoom into a settlement and still see people walk, ride, talk and build, and believe it? The
+owner picks one way, from moving drafts. Then we build it once, with made-up people, before there are real ones.
 
-**How it works.**
-- A slot has no single animals with a memory. So the habit belongs to the slot: a few numbers added to the weights of its
-  genes. Weight used = gene + habit.
-- **Learn.** After the month, compare how those who went did with what was expected from that kind of place (their balance:
-  `Fauna::net`). Better than expected: move the habit a little that way. Worse: move it back.
-- **Copy.** Slots of the same kind in one cell can see each other. A slot moves its habit part of the way to one that does
-  better, with a small mistake. How strongly it copies is a gene, and it has a price.
-- **Pass on.** Young get part of the parents' habit. The share is a gene (Boyd and Richerson 1985). A lot that moves takes
-  its habit with it. When slots join, the habit is the mean by members.
-- Old habits fade.
+| Way | At the close view | Good | Bad |
+|---|---|---|---|
+| **A · A calm day** | People live one normal day at true speed. Houses grow by themselves | Calm; this is how animals work now | People and change do not fit: a wall grows with nobody near |
+| **B · Hands make the change** (our advice) | As A, but each change of the month waits for a hand: the wall part appears when a builder there puts it up | Work and result fit together; true speed; one can see what the month did | Needs a list of the month's changes and people sent to them |
+| **C · Time slows when close** | The world's month stretches as one zooms in, from 20 s to some minutes | Walks end; building looks right | History nearly stops while one looks; a third speed, against the rule of two |
+| **D · Time-lapse film** | People jump from pose to pose, as in a film of a building site | Shows the true rush of time | Restless; bodies are faster than real ones; one cannot follow anyone |
+| **E · Follow one person** | Tap a person: their month as 5 or 6 short scenes at true speed, with soft cuts | The best story | Shows one person only; the place around needs A or B |
 
-**Watch out.** Animals already see the food of a cell. Learning that is no use. Test with something they cannot see when
-they choose. The way to open water is such a thing: thirst is real, but `worth` in `hop.rs` does not know it.
+**Advice: B for everyone, and later E for the one you tap.** E uses the same scenes as B, so it is one system. The kills of
+the animals already work this way: the world says "a kill", the page plays the scene (`web/src/walk/walk-chases.ts`).
+
+**How B works.**
+1. The world's month gives a list of facts one can see: part 7 of a wall is up, 40 kg left a pile, two people traded, one
+   was born.
+2. The page spreads them over the 20 s of the month. Each fact goes to a body that is there and is free, close to the
+   place.
+3. The body does the matching act at true speed. When the hand ends its move, the change shows.
+4. More facts than hands: the rest show softly, together, at the month's end. No hand near: the same. The page never shows a
+   change later than the end of the next month, and never makes up a fact.
+5. People with no fact do small things of an ordinary day that their numbers allow: sit, talk to someone they know, carry
+   a load they really have.
+6. In the fast gear bodies fade out. One sees the place grow, the paths and small signs, as for animals.
+
+This keeps 5.4 whole. The world knows the truth at once; the page only waits some seconds to show it.
 
 | Package | Do | Files | Done when |
 |---|---|---|---|
-| 1A | The null run: all five weights at zero, the same costs. On the branch only | `core/src/fauna/hop.rs`, runner | Null and normal worlds run on seeds 1 to 5 |
-| 1B | The habit and learning alone | `core/src/fauna/`, 6.2 for the saved state | A small world where a habit turns the right way, then back |
-| 1C | Copying and passing on | same | P1.2 |
-| 1D | The habit in the tape and in the card of an animal | `tape/`, `view/src/herds.rs`, `web/src/inspect.ts` | One can see on the map where a habit lives |
+| 1A | Pictures of people: stand, walk, carry, sit, talk with hands, lift, strike, ride, lie. Women, men and children. Baked as the animals are, from free sources (CC0) | `web/textures/bake/`, `web/src/animal-packs.ts` | They look real beside the deer at 0.05 and 0.02 m a pixel |
+| 1B | The way the owner picked, on a made-up month: a list of facts, bodies, one house going up, one pile, one path | `web/look/bench/people.ts`, **+** `web/src/source-people.ts` | P1.1 to P1.3 |
+| 1C | Far away and in the fast gear: signs, lines, the place as a whole | `web/src/{signs,lines}.ts` | The place reads at 0.05, 0.3, 2 and 20 m a pixel, with no pop between them |
 
-| Trial | Compare | Passes when |
+1A is look work. 1B is one system for all later acts: a new act is a new pose and a new kind of fact, never new code beside
+it.
+
+| Trial | Set up | Passes when |
 |---|---|---|
-| P1.1 · Turn (pairs) | Two places as easy to reach. One pays. Then a stroke makes the other one pay. With learning, without | More animal-months lived with learning. Nobody turns before the change |
-| P1.2 · Spread (pairs) | Copying; learning alone; genes alone; contacts mixed up at random | The habit spreads faster than a gene can, and only where slots met |
-| P1.3 · No use | Two places that are really the same; the map turned around | No lasting habit. A copy gives no energy |
+| P1.1 · Seen | Show 60 s to the owner with no words | They can say what was built, who traded, who left |
+| P1.2 · True | A made-up month with a known list | At the end of the month the page shows just that list: nothing more, nothing less |
+| P1.3 · Phone | 200 bodies in view on a real iPhone (`web/look/device.mjs`) | Frames as smooth as with 200 animals; pictures looked at, not only the numbers |
 
-**Done when** P1.1 and P1.2 pass and a bad habit can also spread. **Send back** when a slot knows a thing it could not
-see, or when a new slot in an old place is counted as learning.
+**Done when** the owner says yes to the moving pictures. **Send back** for: gliding feet, bodies that pop in, people
+walking through walls or trees, a change with nobody near while a free hand was there.
 
-**Show.** The map of the habit before and after the turn. One case where copying kept a bad habit.
+**Show.** The same 40 s at three zooms, next to a real deer.
 
 <a id="p2"></a>
 
@@ -554,10 +586,10 @@ code knows go, take, put down, eat, rest, watch. It does not know "store".
 | 2C | The first people of a world, printed in the log | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5 |
 | 2D | Asks: take a named matter, put it down, carry it to another cell | **+** `core/src/contract/asks.rs` | P2.1 |
 | 2E | Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/choose/{mod,acts}.rs` | Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
-| 2F | Memory of places, the choice, learning, copying by watching. The learning rule of phase 1, moved to a shared place | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
-| 2G | People on the page: rows, sprites, load, pile, the card of a person | **+** `view/src/people.rs`, **+** `web/src/source-people.ts` | P2.4, and pictures the lead would show |
+| 2F | Memory of places, the choice, learning, copying by watching (5.5, steps 9 and 10) | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
+| 2G | The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-Order: 2A, 2B, then 2C and 2D side by side, 2E, 2F. 2G can start on made-up rows once 2B has fixed the record.
+Order: 2A, 2B, then 2C and 2D side by side, 2E, 2F. 2G can start once 2B has fixed the record.
 
 **Details that are easy to get wrong**
 - A person's month runs exactly once, also while asleep, walking or crossing to another cell.
@@ -678,6 +710,7 @@ Keep these four apart. Each needs its own proof:
 | 5C | Groups that do not meet do not mix their genes, even inside one cell | `core/src/fauna/`, `core/src/life/kin.rs` |
 | 5D | Milk, wool and the like, only if the animal's body pays for it | `core/src/fauna/{grow,month}.rs` |
 | 5E | Fields, fences, following animals on the page | `web/src/source-parts.ts` |
+| 5F | Habits of animals (F5 of the roadmap): each slot adds a small learned change to the weights of its genes (`FORAGE`, `CROWD`, `WARM`, `FAITH`, `FEAR` in `core/src/fauna/hop.rs`), learns from its balance (`Fauna::net`), copies better slots of its kind, and gives part of it to its young. Only then can a kind get used to people, or learn to fear them | `core/src/fauna/`, 6.2 for the saved state |
 
 | Trial | Set up | Passes when |
 |---|---|---|
@@ -685,7 +718,8 @@ Keep these four apart. Each needs its own proof:
 | P5.2 · Kept or just near? | Animals at the same water as people; animals behind a fence; the same with a gap in the fence | Only true keeping changes who breeds |
 | P5.3 · Changed (pairs) | A kept line and a free line, both raised the same way with no people | The gene differs after many generations; not when people take at random. Do plants and animals apart |
 | P5.4 · What it gives | Take the surplus, or leave it | The young grow slower or the adult gets thinner by just that much |
-| P5.5 · The right name (needs 6C) | One tame animal; animals near by chance; a kept wild herd; a changed line | Only the last one is called "changed" on the page |
+| P5.5 · A habit spreads (pairs) | Copying; learning alone; genes alone | It spreads faster than a gene can, turns back when it stops paying, and only where slots met |
+| P5.6 · The right name (needs 6C) | One tame animal; animals near by chance; a kept wild herd; a changed line | Only the last one is called "changed" on the page |
 
 **Watch out.** A cell has 8 slots for animals (`FS`). A kind pushed out because slots are full can look like "chosen by
 people". Check this first.
@@ -710,6 +744,7 @@ wounds as any other harm. There is no group in the code. A group is what a reade
 | 6A | Signs, listening, what I expect of you, forgetting | **+** `core/src/choose/contact.rs` |
 | 6B | Work together, give, push, get hurt, run away | `core/src/contract/asks.rs`, `core/src/choose/acts.rs` |
 | 6C | First names: facts, groups, customs, fights; the four levels (5.8) | **+** `view/src/{facts,match_patterns}.rs`, **+** `library/patterns/` |
+| 6E | Marks that stay: cut into or put on a thing. Others can see them later and learn what they go with. A mark can carry news to someone who never met its maker | `core/src/choose/contact.rs`, `core/src/life/holding.rs` |
 | 6D | On the map: signs, who knows whom, a quiet view of harm | `web/src/{signs,lines,inspect}.ts` |
 
 | Trial | Set up | Passes when |
@@ -717,6 +752,7 @@ wounds as any other harm. There is no group in the code. A group is what a reade
 | P6.1 · A sign (pairs) | Signs on; no signs; signs mixed up at random | People do better with true signs only. News never moves faster than who carries it |
 | P6.2 · A custom (pairs) | The same land, two histories. All first people have died | The custom is still there with copying, not without |
 | P6.3 · Wrong | One friend who was right is now wrong | The belief changes only after seeing it or hearing it |
+| P6.6 · Marks (pairs) | Marks on; marks wiped at night; marks mixed up | Those who see true marks do better, also when the maker is gone |
 | P6.4 · Together | A stone too heavy for one | One alone cannot; two can; if one leaves, it drops. "By themselves" needs pairs |
 | P6.5 · A fight | One food place; two; a way to leave | We can tell apart: one blow, a robbery, many planned blows, a flood. No number of fights is asked for |
 
@@ -731,10 +767,22 @@ without a way to leave.
 
 <a id="p7"></a>
 
-## Phase 7 · Settlements and paths
+## Phase 7 · Settlements, paths and trade
 
 **The idea.** Where many walk, the ground wears and walking gets easier. Where things stand and people stay, a place
-grows. Nothing in the code is a "town".
+grows. Where two places each have what the other lacks, goods may go both ways. Nothing in the code is a "town", a
+"market" or "money".
+
+**Trade, step by step.** Each step can come from the acts of phase 6 (give, wait, leave) and memory. No step is written.
+1. I give, and I expect something back from you, because you gave before.
+2. I carry goods to people far away because it paid last time.
+3. Many come to the same place at the same time, because the others do. That is a market.
+4. I take a good I do not need, because others will take it from me. A good that lasts, is light and is hard to find does
+   this best. When most people take it, a reader may call it money (≈).
+5. Some live only from carrying. A chain of them reaches places none of them saw both ends of.
+
+**A big shared house.** People who meet often at one place may build a large thing there together. A reader may say "meeting
+hall", or "temple" (≈) only when beliefs of phase 6 go with what people do there.
 
 **What is there already.** The trails on the page are only drawn; they change no law. When wear changes the cost of a walk,
 it must move into the core as **one** number for each place that both the walk and the drawing read. Then delete the page's
@@ -744,7 +792,8 @@ own copy.
 |---|---|---|
 | 7A | Wear, mud, stones laid; the cost of a walk reads it; it grows back | **+** `core/src/space/passage.rs` |
 | 7B | Longer ways: known points, then the fine way; a way that is shut on the road | `core/src/choose/`, `core/src/fauna/way.rs` |
-| 7C | Goods that go both ways: a real load, a walker, a date of arrival | `core/src/life/holding.rs`, `core/src/contract/asks.rs` |
+| 7C | Goods that go both ways: a real load, a walker, a date of arrival; what I expect back, and when | `core/src/life/holding.rs`, `core/src/contract/asks.rs`, `core/src/choose/contact.rs` |
+| 7H | Markets, goods taken to be passed on, people who live from carrying: a reader, and what the card says | `view/src/{facts,match_patterns}.rs` |
 | 7D | An animal that carries or pulls (needs 5) | `core/src/life/situated.rs` |
 | 7E | Reading: dense, empty, two-way, repaired | `view/src/{facts,match_patterns}.rs` |
 | 7F | Roofs, ways, fences and traffic at three zooms | `web/src/{source-parts,lines}.ts`, plates |
@@ -755,6 +804,8 @@ own copy.
 | P7.1 · The way | A wet and a dry crossing; one gets shut during the walk | As good as trying all ways in a tiny world. The load stays on the side it reached |
 | P7.2 · Wear | Take the walkers away; add rain | The way fades. Laid stones came from somewhere |
 | P7.3 · Both ways (pairs) | Two valleys, each short of what the other has; both the same; the pass shut | Goods go both ways again and again only in the first. A move of house or a robbery is not trade |
+| P7.7 · Passed on (pairs) | One good lasts and is light; one rots; both are useful to few | The lasting one is taken more often by people who then give it away. Say in how many worlds |
+| P7.8 · Meeting place (pairs) | People can remember when others come; they cannot | More trades for each day walked. A crowd at a spring is not a market |
 | P7.4 · Staying (pairs) | Rich and poor land; people who move; a place left empty | We can tell a lasting place from a yearly meeting and from empty walls |
 | P7.5 · Busy | Many people, animals and loads, and a fire | The same people at street, valley and island zoom. Nobody walks through a wall |
 | P7.6 · Counted together (only with 7G) | The same small world, single and counted | The same deaths, the same reach, and rare skills are not lost |
@@ -762,11 +813,134 @@ own copy.
 **Done when** what people do explains the shape of the place. **Send back** for: a town number that changes how people
 act, levels of a town, goods that jump, a way that is gone when the camera leaves.
 
-**Show.** One place growing and emptying. Traffic before and after a broken crossing. The same land with two histories.
+**Show.** One place growing and emptying. One good followed through five hands. Traffic before and after a broken crossing. The same land with two histories.
 
 <a id="p8"></a>
 
-## Phase 8 · Materials and power
+## Phase 8 · Boats and far lands
+
+**The idea.** Something that floats can carry people and goods. The first ones cross a river, then follow the shore, then
+perhaps cross open water and find a land nobody knew. Nothing in the code says "go and explore".
+
+**How it works.** A floating thing is joined parts (phase 4) with one more rule: it sinks until it pushes away its own
+weight of water. A body pushes it with a paddle, or a cloth catches the wind. The world already has the wind and the
+waves' water, month by month. Drag in water is known (roadmap 6). A far land is not in anyone's memory until someone sees
+it: from the sea, or from a high place on a clear line of sight. Most who go out come back, or die.
+
+| Package | Do | Files |
+|---|---|---|
+| 8A | Floating: weight, load, side, when it takes in water and when it turns over | **+** `core/src/bond/float.rs` |
+| 8B | A way over water: rivers, lakes, the shore, the open sea; the cost of paddling; the push of wind and stream | `core/src/choose/acts.rs`, `core/src/contract/` |
+| 8C | Seeing far, being lost, telling others about a land | `core/src/choose/see.rs` |
+| 8D | Loads by water: what is lost when it sinks, what drifts ashore | `core/src/life/holding.rs` |
+| 8E | A world with more than one land for this phase (`--shape drawn`); people start on one of them | `worldgen/src/life/founders.rs` |
+| 8F | Rafts, boats, landing places and sails on the page; lines of the ways over water | `web/src/{source-parts,lines}.ts` |
+
+The sea's floor and the depth are in the world already. Swimming is too (`swim` in `core/src/fauna/`).
+
+| Trial | Set up | Passes when |
+|---|---|---|
+| P8.1 · Floats | A log, a bundle of logs, a hollow one; more and more load | It sinks to the depth the sum on paper gives. Too much load: it goes under, and the load is in the water |
+| P8.2 · Over the water | Calm, wind with you, wind against you, a strong stream | Work = drag × way. Nobody gets forward for free |
+| P8.3 · Cheaper by water (pairs) | Goods between two places with a lake between; with and without floating things | More goods arrive for the same effort. The way over water comes back again and again |
+| P8.4 · A new land (pairs) | Two lands. Seen from the shore; too far to see | People land and stay in some worlds. In the far case it is rare, and we can show who told whom |
+
+**Done when** P8.1 and P8.2 pass; "they sail" needs P8.3; "they found a land" needs P8.4. **Send back** for: a boat that
+needs no work, a land everyone knows at once, people set down on the other side.
+
+**Show.** The first crossing. A landing place that grew. One boat that did not come back.
+
+<a id="p9"></a>
+
+## Phase 9 · Illness and cures
+
+**The idea.** Very small life can live inside a body. It eats there, grows, and goes on to the next body. Some bodies win.
+Some plants help. People may learn which.
+
+**How it works.** This is the law Copy, with a body as the place to live in. No sixth law.
+- A **lodger** is a kind of small life, held as an amount in a body, not as single things. It lives for days, so its month
+  is worked out by rates, not step by step.
+- It takes fuel from the body, makes heat (fever) and harms it. How fast it grows, how it leaves and how much it harms are its
+  genes. They change a little when it is passed on. Harming fast and passing on well pull against each other.
+- It passes by touch, by dirty water, by what is eaten, or by animals. Each way is a thing that really happened: who met
+  whom, who drank below whom.
+- A body fights back. That costs fuel. It remembers a lodger it has beaten, for some years. A child does not have its
+  parents' memory.
+- **A cure is matter.** A substance slows the lodger's growth, by the law that slows every reaction
+  (`Reaction::inhibited`). Plants already make two bitter substances against eaters (`docs/laws.md`). Too much of them harms
+  the person too. Later a mould or a soil life could make one: the way of penicillin.
+- Nobody knows the cause. People can only learn "after I ate this, I felt better", and be wrong.
+
+| Package | Do | Files |
+|---|---|---|
+| 9A | The lodger in one body: grow, harm, fight, remember | **+** `core/src/life/lodger.rs`, `core/src/fauna/harm.rs` |
+| 9B | The ways from body to body: touch, water, food, animals | `core/src/choose/contact.rs`, `core/src/contract/` |
+| 9C | Bitter plants slow it; the dose; eating them is an act like any other | `core/src/chem/`, `core/src/choose/` |
+| 9D | Care: giving food and water to one who cannot walk; keeping away from the ill | uses the acts of phase 6 |
+| 9E | On the page: who is ill, seen from how they move; the way it spread as a layer; graves. Quiet, with the setting that hides hard details | `web/src/{source-people,inspect,lines}.ts` |
+
+Animals can have lodgers too. Living close to kept animals (phase 5) is then a risk, with no rule for it.
+
+| Trial | Set up | Passes when |
+|---|---|---|
+| P9.1 · One wave | A closed group that mixes evenly, nobody has met it | The share that falls ill is what the known sum gives (Kermack and McKendrick 1927) |
+| P9.2 · Remembered | The same illness comes back after 1 year and after 30 | Few fall ill the first time, more the second: the new children |
+| P9.3 · Space | A dense place, bands that seldom meet, a shut pass | It lasts in the dense place, dies out in the small bands, and stops at the pass |
+| P9.4 · A cure (pairs) | The helping plant grows; it does not; it does, but nobody copies | More of the ill live. The custom spreads by copying. In some worlds a useless plant is eaten too: show it |
+| P9.5 · Books | Follow one body through it | The fuel the lodger burns comes from that body |
+
+**Done when** P9.1 to P9.3 and P9.5 pass. "They found a medicine" needs P9.4. **Send back** for: an illness that starts at a
+date, a health number, a plant marked "cure" in the code, a player's score for the dead.
+
+**Show.** The way of one illness over the map. A family that cares for one of its own. The same world with the pass shut.
+
+<a id="p10"></a>
+
+## Phase 10 · Chiefs and kingdoms
+
+**The idea.** Sometimes many people give part of what they make to a few, and do what these say. It can grow over many
+places, pass to a child, be taken by force, and fall. We write none of these. We only make sure each step can happen.
+
+**What must be there first**, each from an earlier phase: food that can be stored, and so taken or guarded (2, 5); land
+that is hard to leave (4, 5, 7); harm and the fear of it (6); a sign that asks for an act (6); marks that count (6E).
+
+**How it can come about.**
+- A person does what another asks when they expect more good or less harm from it than from saying no. This is the same
+  choice as any other. There is no "obey".
+- A person can **pass on** an ask: "bring it, or he will come". So one can reach people one never met. Each step costs
+  time, can be false, and can break.
+- Those who get food without making it can guard, build and fight. So a gift can bring in more gifts, up to a limit: the
+  way back and forth is long, and helpers eat.
+- A child stays near the store, the helpers and the names of its parent. So it often starts with them. Others may not
+  accept it.
+- Leaving is always possible, and has a cost. Where good land is small and closed in, few leave (Carneiro 1970).
+
+| Package | Do | Files |
+|---|---|---|
+| 10A | An ask passed on by a third person; what one expects when one says no | `core/src/choose/contact.rs` |
+| 10B | Guarding: standing by a store or a pass, and what it costs | `core/src/choose/acts.rs`, `core/src/contract/asks.rs` |
+| 10C | Going together to take or defend; who stops first; who takes part | same |
+| 10D | What a child has when a parent dies: things near it, ties, names known. No law of heirs | `core/src/life/situated.rs` |
+| 10E | Reading: flows that go one way, how many steps they have, who holds them, how long, how they end | `view/src/{facts,match_patterns}.rs` |
+| 10F | On the map: soft areas drawn from who gives to whom (never a hard border line), the big house, guards, the time line of a ruling family | `web/src/{lines,signs,inspect}.ts` |
+
+| Trial | Set up | Passes when |
+|---|---|---|
+| P10.1 · One way (pairs) | Food that can be stored; food that rots at once; free land all around | One-way giving lasts for years mostly in the first. We can follow the food |
+| P10.2 · Steps (pairs) | Asks can be passed on; they cannot | Without it, no one gets gifts from people they never met |
+| P10.3 · To the child | The holder dies; with a child near; with none | We can see how often it passes on. No rule makes it so: we only count |
+| P10.4 · The fall | A bad year, a flood on the store, the helpers leave | It breaks by steps one can see. People and places live on |
+| P10.5 · Names | A rich trader, a feared robber, a place with much trade, a true rule over others | Only the last gets the word kingdom (≈), with the reason on its card |
+
+**Done when** each thing we name has its proof. A world with no kingdom is a good world. **Send back** for: a "king" in the
+code, borders that change how people act, loyalty by birth, wars at set times, any ranking of peoples.
+
+**Show.** Gifts flowing to one place over 100 years. A ruling family on a time line with its end. The same land in a world
+where nobody ruled.
+
+<a id="p11"></a>
+
+## Phase 11 · Materials and machines
 
 **The idea.** Heat and force change matter. If people find a useful chain of acts, they can use it. Take one ability at a
 time. Each is a yes or no of its own.
@@ -776,48 +950,50 @@ First look at what is there: `worldgen/src/chem0.toml` holds the ores and the re
 
 | Package | Do | Files |
 |---|---|---|
-| 8A | Dig: a finite bed, waste, a hole that stays | `core/src/contract/`; for how ground is dug and booked, `core/src/edit/{shape,earth}.rs` |
-| 8B | A small hot place: what goes in, what comes out, what is lost | `core/src/bond/heat.rs`, `core/src/change/` |
-| 8C | A join that turns, slides or floats, with friction | **+** `core/src/bond/joint.rs` |
-| 8D | Work from a stream; a wall across it; the water behind it | `core/src/flow/` |
-| 8E | Work from the wind | `core/src/flow/air/` |
-| 8F | Names and pictures for what works, stands still or is broken | `library/patterns/`, `web/src/source-parts.ts` |
+| 11A | Dig: a finite bed, waste, a hole that stays | `core/src/contract/`; for how ground is dug and booked, `core/src/edit/{shape,earth}.rs` |
+| 11B | A small hot place: what goes in, what comes out, what is lost | `core/src/bond/heat.rs`, `core/src/change/` |
+| 11C | A join that turns or slides, with friction | **+** `core/src/bond/joint.rs` |
+| 11D | Work from a stream; a wall across it; the water behind it | `core/src/flow/` |
+| 11E | Work from the wind | `core/src/flow/air/` |
+| 11F | Names and pictures for what works, stands still or is broken | `library/patterns/`, `web/src/source-parts.ts` |
 
-8D and 8E both take energy from Flow. One helper at a time.
+11D and 11E both take energy from Flow. One helper at a time.
 
 | Trial | Set up | Passes when |
 |---|---|---|
-| P8.1 · Dig and heat | A known bed; too little heat; no fuel | Bed = good part + waste. Heat matches the reaction's heat. Too cold gives nothing |
-| P8.2 · Roll, pull, float | With and without load; uphill; mud; too much load | Work = friction + lift. It sinks when it weighs more than the water it pushes away |
-| P8.3 · Stream | Head, no head, a leak, a break | Never more work than ρ g Q Δh over the time. The water behind the wall rises |
-| P8.4 · Wind | Calm; two sails behind each other | Never more than ½ ρ A v³ over the time. The second gets less |
-| P8.5 · Found (pairs) | Take every made thing away. With copying; without | More useful work or matter for the same effort, after the cost of making it. Say in how many worlds it never came |
+| P11.1 · Dig and heat | A known bed; too little heat; no fuel | Bed = good part + waste. Heat matches the reaction's heat. Too cold gives nothing |
+| P11.2 · Roll and pull | With and without load; uphill; mud; too much load | Work = friction + lift |
+| P11.3 · Stream | Head, no head, a leak, a break | Never more work than ρ g Q Δh over the time. The water behind the wall rises |
+| P11.4 · Wind | Calm; two sails behind each other | Never more than ½ ρ A v³ over the time. The second gets less |
+| P11.5 · Found (pairs) | Take every made thing away. With copying; without | More useful work or matter for the same effort, after the cost of making it. Say in how many worlds it never came |
 
 **Done when** each ability you accept has its own sums right. A turning shaft is not electric power. **Send back** for:
 free energy, a recipe that opens at a date, a machine that is only a picture.
 
 **Show.** From the pit to the piece. Energy in, used, lost, on one scale. One invention that failed.
 
-<a id="p9"></a>
+<a id="p12"></a>
 
-## Phase 9 · Long histories
+## Phase 12 · Long histories
 
 **The idea.** The world runs for centuries, stays right, stays quick enough, and one can look back.
 
 | Package | Do | Files |
 |---|---|---|
-| 9A | Find the slowest stages and make them do less. Check against the slow way | what the measure shows |
-| 9B | The tape for long runs: details of late, big events for ever, sums for each place | `tape/src/rec/` |
-| 9C | Go to a date; the names of that time; the story of a place | `web/src/`, `view/src/facts.rs` |
-| 9D | Long runs on several seeds; a tour of pictures | `web/look/` |
+| 12A | Find the slowest stages and make them do less. Check against the slow way | what the measure shows |
+| 12B | The tape for long runs: details of late, big events for ever, sums for each place | `tape/src/rec/` |
+| 12C | Go to a date; the names of that time; the story of a place | `web/src/`, `view/src/facts.rs` |
+| 12D | Long runs on several seeds; a tour of pictures | `web/look/` |
+| 12E | Stories in words: what happened here, what came of your stroke. First by plain code from the facts. Then, if the owner wants, a small language model that gets only fact cards, never the world, and whose text is kept (handover 9.5) | `view/src/facts.rs`, `web/src/` |
 
 | Trial | Set up | Passes when |
 |---|---|---|
-| P9.1 · Time | 1, 10, 100, 1,000 years; save and go on | The same world as without the save; books close; ids never repeat. Say "1,000 years" only after a run of 1,000 years |
-| P9.2 · What a stroke did (pairs) | A ridge; no ridge; a ridge far away | We can say what the stroke changed at each date. The change may fade |
-| P9.3 · Size | Size 32 and 64; short and full tape | The same story; the cost grows about with the people, not faster |
-| P9.4 · Machines that move | Only if phase 8 gave the parts | A cart steers and stops with a load. Flight needs lift, control, a start and a landing. A thrown stone does not fly |
-| P9.5 · Looking back | Before and after a ruin; another gear; an old save | Names, losses and places stay the same |
+| P12.1 · Time | 1, 10, 100, 1,000 years; save and go on | The same world as without the save; books close; ids never repeat. Say "1,000 years" only after a run of 1,000 years |
+| P12.2 · What a stroke did (pairs) | A ridge; no ridge; a ridge far away | We can say what the stroke changed at each date. The change may fade |
+| P12.3 · Size | Size 32 and 64; short and full tape | The same story; the cost grows about with the people, not faster |
+| P12.4 · Machines that move | Only if phase 11 gave the parts: carts, ships with an engine, things that fly | A cart steers and stops with a load. Flight needs lift, control, a start and a landing. A thrown stone does not fly |
+| P12.6 · Stories | Give it facts with a gap; facts of two worlds | Each sentence points at a fact. It never fills the gap. With no model the page still tells the story |
+| P12.5 · Looking back | Before and after a ruin; another gear; an old save | Names, losses and places stay the same |
 
 **Done when** the lead can say exactly: these sizes, these years, these abilities. **Send back** for: other laws in the
 fast gear, a good mean that hides a frozen page, lost dead in the tape, new names in old times.
@@ -968,12 +1144,8 @@ cargo fmt --all
 
 ## 13. Not in this plan
 
-These are goals of `docs/handover.md` 1 that no phase here gives. Each needs its own design and the owner's yes.
-
-- **Boats and far lands.** Phase 8 tests what floats. Going to sea needs life by the sea, wind on the water, and a second
-  land to find.
-- **Illness and medicine.** The roadmap puts sickness after people. There is no life inside bodies yet.
-- **Kingdoms and dynasties.** Phase 6 gives ties and fights. Power that passes from parent to child is a pattern to look
-  for in phase 9, never a rule.
-- **Stories told by a language model** (handover 9.5). The names of phase 6 must work without it.
-- **Day and night, and the weather of single days.** The month is the step.
+- **Day and night in the laws.** The step is the month. The page may show a day; no law reads it.
+- **Life in the water** (fish). The roadmap keeps it for later. Phase 8 works without it, but with fish a shore would
+  feed people, and more of them would go to sea. When it is built, people take fish by the asks of 2D: no new law.
+- **The rest of the animals' stages, the god tools and the look of the land.** They stay open in the roadmap and hold
+  nothing back (section 2).
