@@ -63,7 +63,10 @@ def render(kind, act, phase, heading, side, frame, foot, stationary=False):
             P=lambda x,y,z:(x*s,y*s,z*s)
             E((0,0,.78),(.31,.68,.27),(119,89,64)); E((0,.68,1.25),(.16,.22,.18),(119,89,64))
             L((0,.43,.91),(0,.64,1.22),.16,.12,(119,89,64))
+            E((0,.86,1.17),(.13,.16,.10),(80,60,45))
             for q in (-1,1):
+                E((q*.12,.78,1.30),(.024,.024,.023),(32,27,22))
+                L((q*.08,.61,1.34),(q*.10,.58,1.52),.046,.014,(76,56,42))
                 for y in (-.43,.43):
                     L((q*.22,y,.67),(q*.22,y,.10),.07,.045,(94,72,54)); E((q*.22,y,.07),(.06,.09,.04),(56,47,37))
             L((0,-.65,.92),(0,-.93,.60),.07,.035,(64,48,39))
@@ -80,7 +83,10 @@ def render(kind, act, phase, heading, side, frame, foot, stationary=False):
             E((0,0,pelvis+.27),(.22,.13,.31),cloth)
             for q in (-1,1):
                 if seated:
-                    knee=(q*.13,.26,.46); ankle=(q*.13,.28,.08)
+                    if act=='ride':
+                        knee=(q*.32,.20,.30); ankle=(q*.34,.10,-.07)
+                    else:
+                        knee=(q*.13,.26,.46); ankle=(q*.13,.28,.08)
                 else:
                     step=(phase+(0 if q==1 else .5))%1
                     travel=(.27-.54*step/.6) if step<.6 else (-.27+.54*(step-.6)/.4)
@@ -102,14 +108,30 @@ def render(kind, act, phase, heading, side, frame, foot, stationary=False):
                 else: elbow=(q*.24,-q*stride*.09,pelvis+.25); hand=(q*.24,-q*stride*.18,pelvis+.07)
                 L(shoulder,elbow,.07,.053,cloth);L(elbow,hand,.05,.035,skin)
             if act=='carry': E((0,.35,pelvis+.40),(.19,.14,.16),(144,115,75))
-            if act=='strike': L((.16,.25,pelvis+.48+.18*math.sin(tau)),(.16,.27,pelvis+.78+.18*math.sin(tau)),.025,.025,(104,76,49))
+            if act=='strike':
+                swing=.75-.88*math.sin(tau)
+                hand=(.16,.25,pelvis+.48+.18*math.sin(tau))
+                head=(.16,.25+.29*math.sin(swing),hand[2]+.29*math.cos(swing))
+                L(hand,head,.024,.022,(105,74,43))
+                E(head,(.055,.083,.055),(66,60,51))
     elif kind=='human-wall':
         box(-1.5,-.09,0,1.5,.09,1.55,(133,102,72))
         for x in (-1.4,-.7,0,.7,1.4):box(x-.035,-.12,0,x+.035,.12,1.55,(84,65,46))
         for z in (.35,.75,1.15):box(-1.5,-.12,z,1.5,.12,z+.035,(97,72,49))
     elif kind=='human-roof':
-        poly([(-1.65,-1.0,1.5),(1.65,-1.0,1.5),(1.65,0,2.3),(-1.65,0,2.3)],(130,105,68));poly([(-1.65,0,2.3),(1.65,0,2.3),(1.65,1,1.5),(-1.65,1,1.5)],(104,82,55))
-        for x in [i*.16-1.6 for i in range(21)]:limb((x,-1,1.51),(x,0,2.31),.012,.012,(151,123,78))
+        # Thatched slopes. Each course laps over the one below it.
+        for direction in (-1,1):
+            for row in range(5):
+                y0=row*.21; y1=y0+.23
+                z0=2.3-.8*y0; z1=2.3-.8*y1
+                for i in range(28):
+                    x=i*.12-1.68
+                    tone=((i*37+row*17)%19)-row*4
+                    color=(171+tone,130+tone,72+tone)
+                    poly([(x,y0*direction,z0),(x+.125,y0*direction,z0),
+                          (x+.125,y1*direction,z1),(x,y1*direction,z1)],color)
+                limb((-1.68,y1*direction,z1),(1.68,y1*direction,z1),.014,.014,(106,78,46))
+        limb((-1.69,0,2.31),(1.69,0,2.31),.048,.048,(106,77,48))
     elif kind=='human-pile':
         for i in range(5):
             x=(i%3-1)*.19;y=(i//3)*.18-.1;ellipsoid((x,y,.15+i*.025),(.18,.15,.14),(135+i*4,108+i*3,73+i*2))
