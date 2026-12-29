@@ -32,7 +32,7 @@ From the repository root, use a fresh output folder for each comparison.
 ```sh
 mkdir -p out
 trial=$(mktemp -d out/people.XXXXXX)
-cargo run --locked --profile fast -p cli --example people_trials -- P0.2 1,2,3,4,5 12 base,split,clear 21.5,20.5 > "$trial/worlds.csv"
+cargo run --locked --profile fast -p cli --example people_trials -- P0.2 1,2,3,4,5 12 base,split,clear 20.5,21.5 > "$trial/worlds.csv"
 python3 cli/examples/people_trials_read.py "$trial/worlds.csv" 12 1,2,3,4,5 7
 python3 cli/examples/people_trials_read.py --self-test
 ```
