@@ -33,3 +33,14 @@ rest advances through the same frames on the live clock.
 
 The scene author gives each act a clear path and a place to stand. The bench does not solve routes or teach
 anyone to build. Those questions belong to the simulation.
+
+## Drawing cost
+
+The shared row holds five texels of four 32-bit numbers, or 80 bytes per key. The day scene at the closest
+zoom has six people, seven parts and one deer. The 14 keys take 1,120 bytes. The phone scene has 200 people,
+or 16,000 bytes of keys. These numbers cover the keys alone. Only changed rows need to go to the GPU.
+
+The living bodies share one draw. The generated fragment programs contain about 31,200 characters for
+living bodies and 57,100 for bodies that lie dead. The 84 people and building packs take about 3.7 MB
+on disk. The live page asks for packs by need. The bench asks ahead for every look in the scene so a new
+wall can appear on time.
