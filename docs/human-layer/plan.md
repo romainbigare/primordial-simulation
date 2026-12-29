@@ -303,7 +303,7 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 | The tape | `core/src/event.rs`, `tape/src/{snapshot.rs,rec/}` | **+** `tape/src/rec/observations.rs` |
 | Names | `library/chem0.toml` | **+** `library/patterns/`, **+** `view/src/{facts,match_patterns}.rs` (6) |
 | World to page | `view/src/{layout,herds,ways,things}.rs`, `wasm/src/frames.rs`, `web/src/{worker,worker-frame,worker-types}.ts` | **+** `view/src/people.rs` (2) |
-| Drawing | `web/src/{live-source,sprite-layer,sprite-keys,lines,signs,inspect,event-result}.ts` | **+** `web/src/source-people.ts` (1), `source-parts.ts` (4) |
+| Drawing | `web/src/{live-source,sprite-layer,sprite-keys,lines,signs,inspect,event-result}.ts` | `web/src/source-people.ts` (1), `source-parts.ts` (4) |
 
 ### 6.1 Use these, do not write them again
 
@@ -456,7 +456,7 @@ For the effect of a stroke the pair is the same world with the stroke, with no s
 
 ### 8.4 The runner
 
-One small program runs the pairs, so that nobody does it by hand: **+** `cli/examples/people_trials.rs` on the work
+One small program runs the pairs, so that nobody does it by hand: `cli/examples/people_trials.rs` on the work
 branch, using the testkit and the real month. It reads a list (trial, seeds, variants, years), runs each world, and writes
 one table: `trial, seed, variant, year, number, unit, hash`. A second small script reads the table and prints the ten
 pairs, the count of right ways and the middle difference. It must complain about a missing or a double row. That is all.
@@ -475,16 +475,14 @@ Each phase has the same parts: the idea, the packages, the trials, when it is do
 
 **The idea.** Before we add persons, a count of animals must mean what it says, and the land must be able to feed a person.
 
-**The known fault.** Some slots hold matter but have no members, neither adults nor young. The way it happens
-(`core/src/fauna/deliver.rs`): young that leave travel in lots, and a lot can hold less than one whole member. When it
-lands in an empty slot, `arrive` makes the count whole by a draw. The draw can give 0. The matter then lies in a slot
-with no members until the next month, when `Fauna::tidy` gives it to the ground. The books stay right; the row is wrong
-for a month.
+**The landing rule.** A lot of young can hold less than one member. At the destination, `arrive` makes the count
+whole by a draw. If the slot has neither adults nor young after that draw, its matter and heat go to the ground
+there and then. See [the count and food trials](phase-0/README.md).
 
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 0A | Write the test that shows the fault: land lots of less than one member in empty slots, over many draws. Then mend the cause: a slot that ends the landing with no members is emptied there with `Fauna::tidy`, and its matter and heat go to the ground as the evicted's do (`Event::Buried`) | `core/src/fauna/deliver.rs`, `core/tests/fauna/leaving.rs` | The test failed before and passes now; books close; the mean count over many draws has not moved |
-| 0B | The runner (8.4) | **+** `cli/examples/people_trials.rs` | It repeats a run to the same hash and complains about a missing row |
+| 0B | The runner (8.4) | `cli/examples/people_trials.rs` | It repeats a run to the same hash and complains about a missing row |
 | 0C | The table of costs before people | `docs/costs.md` only if a number moved | A table for size 32 and 64 |
 | 0D | **Can the land feed a body like a person?** On a branch, put a 60 kg body that eats plants and meat in place of the large hunter (`TAKER_KINDS`), with a gut that is poor at plant walls (a first try: genes `ENZYME` −8, `REACH` 0, `STRENGTH` 1). No new law | `worldgen/src/life/takers.rs` on the branch only | P0.4: a plain yes or no, with what they eat and what kills them |
 
@@ -507,8 +505,8 @@ cargo build --locked --profile fast -p cli
 mkdir -p out && OUT="$(mktemp -d "$PWD/out/trial.XXXXXX")"
 RUN="target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 4 --years 12 --threads 4 --adaptive --coarse-ground"
 $RUN --out "$OUT/base"
-$RUN --split 8:21.5,20.5:0.5 --out "$OUT/split"
-$RUN --clear 8:21.5,20.5:0.5 --out "$OUT/clear"
+$RUN --split 8:20.5,21.5:0.5 --out "$OUT/split"
+$RUN --clear 8:20.5,21.5:0.5 --out "$OUT/clear"
 target/fast/ew cells --from "$OUT/clear/snap_00012.bin.gz" --out "$OUT/cells.csv" --takers "$OUT/takers.csv"
 ```
 
@@ -525,6 +523,8 @@ runs. In `series.csv` skip the row of year 0: its times are empty.
 a month of work. So the page shows two things, each at its own pace. The people live **a calm day** at true speed. What
 they made changes **by itself, once a month**. This is the owner's choice. We build it with made-up people, before there
 are real ones.
+
+See [the scene and how to watch it](phase-1/README.md).
 
 **How it works.**
 1. **The body.** Each person on the screen does acts that are in their own month: walk a trip, carry a load they really
@@ -547,7 +547,7 @@ with a special case: no body that runs to the wall, no slower time, no extra clo
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 1A | Pictures of people: stand, walk, carry, sit, talk with hands, lift, strike, ride, lie. Women, men and children. Baked as the animals are, from free sources (CC0) | `web/textures/bake/`, `web/src/animal-packs.ts` | They look real beside the deer at 0.05 and 0.02 m a pixel |
-| 1B | The calm day, on made-up months: bodies with their acts, one house going up month by month, one pile, one path, one rider | `web/look/bench/people.ts`, **+** `web/src/source-people.ts` | P1.1 to P1.4 |
+| 1B | The calm day, on made-up months: bodies with their acts, one house going up month by month, one pile, one path, one rider | `web/look/bench/people.ts`, `web/src/source-people.ts` | P1.1 to P1.4 |
 | 1C | Far away and in the fast gear: signs, lines, the place as a whole | `web/src/{signs,lines}.ts` | The place reads at 0.05, 0.3, 2 and 20 m a pixel, with no pop between them |
 
 1A is look work. 1B is one system for all later acts: a new act is a new pose and a new row in the month's plan, never new

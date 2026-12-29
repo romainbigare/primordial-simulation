@@ -2004,7 +2004,7 @@ its own mass):
 - **Lots leave** (`deliver::disperse`, `deliver::send`, `fauna::deliver`): a lot is members of one group of one slot going to a
   cell, with their amounts and heat. Young that leave home go as above, walkers by the movement above. Lots for another
   cell wait in the outbox and land after
-  every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by a keyed draw, young as young
+  every chunk, cell by cell, by the slot rule (a slot in deficit they take dies), whole by [a keyed draw](human-layer/phase-0/README.md#counting-a-landing), young as young
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
