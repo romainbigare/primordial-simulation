@@ -11,7 +11,7 @@ function storeOf() {
   const fetch = file => { fetched.push(file); return new Promise(() => {}); };
   const { AnimalStore } = new Function('ANIMALS', 'TOUCH_SCREEN', 'ANIMAL_LOOKUP_ACROSS', 'performance', 'fetch', `${['animal-plan', 'animal-shelves', 'animal-lookup', 'animal-packs', 'animal-store', 'trace'].map(plain).join('\n')}\nreturn { AnimalStore };`)(ANIMALS, true, 64, performance, fetch);
   const store = new AnimalStore(() => {});
-  store.world(ANIMALS.entries.map((_, i) => i));
+  store.world(ANIMALS.entries.slice(0, ANIMALS.animal_count).map((_, i) => i));
   /** One frame of the live layer, then the job of the card as the map runs it: all that waits is sent. */
   const frame = (sees = false) => {
     if (sees) store.seen(0, 1, false, 0.05);

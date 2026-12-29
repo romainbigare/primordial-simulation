@@ -29,7 +29,7 @@ test('every animal stands and lies dead, its poses follow one another cell by ce
     });
     // (An animal with no sprites, an icon alone, has no pose.)
     assert.equal(e.poses.stand.frames, e.cells ? 1 : 0, `${e.name} stands`);
-    assert.equal(e.poses.dead.frames, e.cells ? 1 : 0, `${e.name} lies dead`);
+    if (k < ANIMALS.animal_count) assert.equal(e.poses.dead.frames, e.cells ? 1 : 0, `${e.name} lies dead`);
   });
 });
 
@@ -43,5 +43,5 @@ test('a pose with a cycle has at least four frames, a grazing round three; a pos
 
 test('the animals are in one order: the cells of animals.json, the tables and the bake list', () => {
   const list = JSON.parse(read('../textures/bake/animals.json')).entries.map(e => e.name);
-  assert.deepEqual(ANIMALS.entries.map(e => e.name), list);
+  assert.deepEqual(ANIMALS.entries.slice(0, ANIMALS.animal_count).map(e => e.name), list);
 });

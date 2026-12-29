@@ -13,7 +13,7 @@
 import { BIND, CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import type { AnimalStore } from './animal-store';
-import { baked, headDownFrames } from './animal-form';
+import { spriteCount, headDownFrames } from './animal-form';
 import { HerdBlock, HerdMap, HerdView, herdDraw } from './herd-view';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 import { Lod, lodOf } from './live-lod';
@@ -251,7 +251,7 @@ export class SpriteLayer implements LiveLayer {
   /** What the bodies shown are doing: the animals in view for the sprites' store, the speeds and lengths what it needs is judged by. */
   private scan(view: SpriteView, lod: Lod): void {
     const rows = this.rows!, now = liveS(view.nowS * 1000), look = this.look, metres = lod.mpp, nowS = view.nowS;
-    if (this.seenLength.length < baked()) { this.seenLength = new Float32Array(baked()); this.seenRun = new Uint8Array(baked()); }
+    if (this.seenLength.length < spriteCount()) { this.seenLength = new Float32Array(spriteCount()); this.seenRun = new Uint8Array(spriteCount()); }
     this.seenLength.fill(0); this.seenRun.fill(0);
     this.fastestMs = this.steppingM = this.swayMs = this.swayingM = this.grazingM = 0;
     this.nextGraze = Infinity;

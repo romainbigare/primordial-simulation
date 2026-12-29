@@ -73,62 +73,7 @@ function serve() {
 const POSES = ['stand', 'head_down', 'walk', 'run', 'lie', 'dead'];
 const PACKS = { base: ['stand', 'head_down', 'walk', 'lie', 'dead'], run: ['run'] };
 // The poses and the lookups of the sprites' cells, as the shaders read them (`pose_cell`, `cell_box`).
-const POSE_CELL = `
-// The poses an animal is drawn in (web/src/walk/walk-types.ts \`Pose\`), the order of its cells.
-const POSE_STAND = 0; const POSE_HEAD_DOWN = 1; const POSE_WALK = 2; const POSE_RUN = 3; const POSE_LIE = 4; const POSE_DEAD = 5; const POSES_N = ${POSES.length};
-
-// A sprite cell of an animal and whether it is mirrored: the sprites hold the headings from the north through the east to the south,
-// the others are those turned the other way about.
-struct Cell { k: i32, mirror: bool }
-
-// The frames animal \`ent\` has of pose \`pose\` (\`POSE_*\`): none where its model has no such pose.
-fn pose_frames(ent: i32, pose: i32) -> i32 { return ANIMAL_POSE_FRAMES_TABLE[ent * POSES_N + pose]; }
-
-// The first of the frames of pose \`pose\` of animal \`ent\`, counted in poses (a pose's frame has \`ANIMAL_HEADINGS\` cells).
-fn pose_first(ent: i32, pose: i32) -> i32 { return ANIMAL_POSE_FIRST_TABLE[ent * POSES_N + pose]; }
-
-// The pose animal \`ent\` is drawn in for \`pose\`: the pose, or where its model has none or its pack is not loaded (the run's, until a chase begins), the nearest it has (a run as its walk, any other as standing).
-fn pose_drawn(ent: i32, pose: i32) -> i32 {
-  var p = pose;
-  if (p == POSE_RUN && (pose_frames(ent, p) == 0 || !cell_loaded(ent, pose_first(ent, p) * ANIMAL_HEADINGS))) { p = POSE_WALK; }
-  return select(p, POSE_STAND, pose_frames(ent, p) == 0);
-}
-
-// The one lookup of the animals' sprites: the cell of animal \`ent\` in pose \`pose\` (\`POSE_*\`), at frame \`frame\` of the pose's cycle,
-// heading along \`h\` (east, south).
-fn pose_cell(ent: i32, pose: i32, frame: i32, h: vec2f) -> Cell {
-  let p = pose_drawn(ent, pose);
-  let at = pose_first(ent, p) + frame % max(pose_frames(ent, p), 1);
-  var s = i32(round(atan2(h.x, -h.y) * f32(HEADINGS) / WANDER_TAU));
-  if (s < 0) { s += HEADINGS; }
-  let mirror = s > HEADINGS / 2;
-  return Cell(at * ANIMAL_HEADINGS + select(s, HEADINGS - s, mirror), mirror);
-}
-
-// Where cell \`k\` of animal \`ent\` is kept now (web/src/animal-store.ts writes the lookup \`animal_lookup\`, two texels a cell): its box in the animal's frame (\`frame\`
-// texels a side at the size loaded, which \`animal_side\` m cover), \`lo\` its corner and \`size\` its size, texels; in the array of the sprites, its layer and its corner there, texels.
-// A cell whose pack is not loaded has no frame (0).
-struct CellBox { lo: vec2f, size: vec2f, at: vec2f, layer: i32, frame: f32 }
-fn cell_box(ent: i32, k: i32) -> CellBox {
-  let n = 2 * (animal_cell_first(ent) + k);
-  let a = textureLoad(animal_lookup, vec2i(n % ANIMAL_LOOKUP_ACROSS, n / ANIMAL_LOOKUP_ACROSS), 0);
-  let b = textureLoad(animal_lookup, vec2i((n + 1) % ANIMAL_LOOKUP_ACROSS, (n + 1) / ANIMAL_LOOKUP_ACROSS), 0);
-  return CellBox(b.xy, b.zw, a.yz, i32(a.x), a.w);
-}
-
-// Whether cell \`k\` of animal \`ent\` is in the array.
-fn cell_loaded(ent: i32, k: i32) -> bool { return cell_box(ent, k).frame > 0.0; }
-
-// The first cell of animal \`ent\`'s pose \`pose\`, and how high the animal is in cell \`k\`: its own height standing, its thickness lying dead, its
-// height lying at rest (the shadow's).
-fn animal_cell_high(ent: i32, k: i32) -> f32 {
-  let dead = k >= pose_first(ent, POSE_DEAD) * ANIMAL_HEADINGS;
-  let lie = pose_frames(ent, POSE_LIE) > 0 && k >= pose_first(ent, POSE_LIE) * ANIMAL_HEADINGS && !dead;
-  return select(select(animal_high(ent), animal_lie_high(ent), lie), animal_dead_high(ent), dead);
-}
-`;
-// A table as one array of the program's and its reader.
-const wgslTable = (name, type, values) => `const ${name.toUpperCase()}_TABLE: array<${type}, ${values.length}> = array<${type}, ${values.length}>(${values.join(', ')});\nfn ${name}(e: i32) -> ${type} { return ${name.toUpperCase()}_TABLE[e]; }\n`;
+const { generate: spriteTables } = require('./animal-tables.cjs');
 
 // The cells of each pose of an animal in order: [first, frames] of each pose of `POSES`, from the poses it has (`sets`).
 const posesOf = sets => sets.map((x, k) => ({ first: sets.slice(0, k).reduce((n, c) => n + c.length, 0), frames: x.length }));
@@ -247,29 +192,7 @@ function writePacks(a, made, poses, folder) {
   delete named.animals;
   fs.writeFileSync(path.join(OUT, 'strips.json'), JSON.stringify(named, null, 1) + '\n');
   const cellsN = summaries.reduce((n, s) => n + s.cells, 0), firsts = summaries.map((s, i) => summaries.slice(0, i).reduce((n, o) => n + o.cells, 0));
-  fs.writeFileSync(path.join(OUT, 'animals.json'), JSON.stringify({ entries: summaries.map((s, i) => ({ name: s.name, length_m: s.length_m, graze: s.graze, first: firsts[i], cells: s.cells, sizes: s.sizes, poses: s.poses, packs: s.packs, cost: s.cost, muzzle: s.muzzle, muzzleUp: s.muzzleUp, flank: s.flank, lift: s.lift })) }) + '\n');
-  const f = (v, d) => v.toFixed(d);
-  const poseTable = (name, key) => `const ${name.toUpperCase()}_TABLE: array<i32, ${summaries.length * POSES.length}> = array<i32, ${summaries.length * POSES.length}>(${summaries.flatMap(s => POSES.map(n => s.poses[n][key])).join(', ')});\n`;
-  fs.writeFileSync(path.join(OUT, 'animals.wgsl'), [
-    '// The animals\' sprites\' table, written by web/textures/bake/animals.cjs from animals.json (web/textures/SOURCES.md):',
-    `// ${summaries.length} animals, ${cellsN} cells; an animal's cells by pose (${POSES.join(', ')}), a pose's frames one after another,`,
-    `// each frame's ${HEADINGS.length} headings (north, north-east, east, south-east, south) in turn. Where each cell is kept is in the lookup \`animal_lookup\` (\`cell_box\`).`,
-    `const ANIMALS_N = ${summaries.length}; const ANIMAL_HEADINGS = ${HEADINGS.length};`,
-    '// The animals\' sprites\' cells now (web/src/animal-store.ts): two texels a cell, `ANIMAL_LOOKUP_ACROSS` to a row, the first its layer, its corner in the layer and the frame\'s side, the second its box.',
-    '@group(0) @binding(41) var animal_lookup: texture_2d<f32>;',
-    '// Each animal\'s first cell.',
-    wgslTable('animal_cell_first', 'i32', firsts),
-    '// For each animal and each pose (`POSE_*`, `POSES_N` a row), the first frame of the pose (counted in poses) and the frames it has (none: no such pose).',
-    poseTable('animal_pose_first', 'first') + poseTable('animal_pose_frames', 'frames'),
-    '// Each animal\'s length, m (nose to rump, standing), the side of its frame where it is that long, m, the height of its foot in the frame (0 its top,',
-    '// 1 its bottom) and its own height, m.',
-    wgslTable('animal_len', 'f32', summaries.map(s => f(s.length_m, 3))),
-    wgslTable('animal_side', 'f32', summaries.map(s => f(s.side_m, 4))),
-    wgslTable('animal_foot', 'f32', summaries.map(s => f(s.foot, 4))),
-    wgslTable('animal_high', 'f32', summaries.map(s => f(s.high, 3))),
-    '// Each animal\'s height lying at rest, and its thickness lying dead (its height with its back to one side), m.',
-    wgslTable('animal_lie_high', 'f32', summaries.map(s => f(s.lie, 3))),
-    wgslTable('animal_dead_high', 'f32', summaries.map(s => f(s.dead, 3))),
-  ].join('\n') + '\n' + POSE_CELL);
+  fs.writeFileSync(path.join(OUT, 'animals.json'), JSON.stringify({ animal_count: summaries.length, icon_count: summaries.length, entries: summaries.map((s, i) => ({ name: s.name, length_m: s.length_m, graze: s.graze, first: firsts[i], cells: s.cells, sizes: s.sizes, poses: s.poses, packs: s.packs, cost: s.cost, side_m: s.side_m, foot: s.foot, high: s.high, lie: s.lie, dead: s.dead, muzzle: s.muzzle, muzzleUp: s.muzzleUp, flank: s.flank, lift: s.lift })) }) + '\n');
+  fs.writeFileSync(path.join(OUT, 'animals.wgsl'), spriteTables(summaries.map((s, i) => ({ ...s, first: firsts[i] }))));
   console.log(summaries.length, 'animals,', cellsN, 'cells');
 })();

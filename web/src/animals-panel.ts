@@ -7,7 +7,7 @@
 // are kept in the browser between visits.
 import { World } from './data';
 import { TakerCell, pickOfSlot } from './herds';
-import { drawnKind } from './animal-form';
+import { iconCount, drawnKind } from './animal-form';
 import { Herd } from './herd-places';
 import type { HerdSet } from './herd-set';
 import { HERD_LENGTHS_SHOWN, TakeMe, type LookAt } from './take-me';
@@ -127,7 +127,7 @@ export class AnimalsPanel {
 
   /** The card of kind `k`. */
   private card(k: Kind): string {
-    const colour = colourOf(k.animal), on = this.marks.chosen === k.animal, n = ANIMALS.entries.length;
+    const colour = colourOf(k.animal), on = this.marks.chosen === k.animal, n = iconCount();
     const icon = `background-image:url(animal-icons.png);background-size:${n * CARD_ICON_PX}px ${CARD_ICON_PX}px;background-position:${-k.animal * CARD_ICON_PX}px 0`;
     return `<div class="akind${on ? ' on' : ''}" style="--kc:${colour}"><div class="top"><span class="aicon" style="${icon}"></span>${this.line(k.animal, colour)}</div>`
       + `<b>${this.nameOf(k.animal)}</b><small>${shortCount(k.members)} · about ${massWords(k.kg)}</small>`
