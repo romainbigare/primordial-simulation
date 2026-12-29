@@ -4,7 +4,6 @@
 import type { Herd } from '../../src/herd-places';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { Pass } from '../../src/gpu';
-import { SINGLE_FROM_PX } from '../../src/live-lod';
 import { PEOPLE_MONTH_S } from '../../src/source-people';
 import { Signs } from '../../src/signs';
 import type { WalkGroup } from '../../src/walk/walk-group';
@@ -46,18 +45,24 @@ export const signs: BenchLayer = {
   name: 'signs',
   programs: ['signs'],
   fill(scene, ctx) {
-    const pxPerM = (scene.camera.scale ?? 1) / scene.camera.mpp;
     const people = scene.people?.people;
-    const showPlace = people?.length && (scene.people?.fast || people.every(p => p.lengthM * pxPerM < SINGLE_FROM_PX));
-    if (!scene.signs?.length && !showPlace) return null;
+    if (!scene.signs?.length && !people?.length) return null;
     const layer = new Signs(() => {}, () => STEP_MS), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
-    if (showPlace) places.push({ s: { animal: 'human-woman', members: people.length, at: [0, 0] }, at: ctx.origin, radius: 0 });
+    if (people?.length) places.push({ s: { animal: 'human-woman', members: people.length, at: [0, 0] }, at: ctx.origin, radius: 0 });
     const herds: Herd[] = places.map(({ s, at, radius }, cell) => ({
       cell, sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
       group: s.style === 'ring' ? ({} as WalkGroup) : null,
     }));
     layer.chosen = scene.chosen ? animalIndex(scene.chosen) : -1;
-    if (showPlace) return new BenchSigns(layer, { people, herd: herds.pop()!, all: herds, ctx });
+    if (people?.length) {
+      const herd = herds.pop()!;
+      // Let the regular zoom layout fade the badge over the bodies. Fast gear keeps the badge.
+      if (!scene.people?.fast) {
+        herd.group = {} as WalkGroup;
+        herd.length = Math.max(...people.map(p => p.lengthM));
+      }
+      return new BenchSigns(layer, { people, herd, all: herds, ctx });
+    }
     layer.setHerds(herds, cellM, d => d.home);
     return new BenchSigns(layer);
   },

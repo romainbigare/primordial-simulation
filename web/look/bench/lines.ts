@@ -26,10 +26,20 @@ function linesOf(scene: Scene, ctx: BenchCtx): Line[] {
   }));
 }
 
+interface Path { line: Line; month: number; endMonth?: number }
+
 class BenchLines implements BenchLive {
   readonly name = 'lines' as const;
-  constructor(private lines: Lines, private ctx: BenchCtx) {}
-  frame(f: LiveFrame): LiveNeed { return this.lines.frame(f); }
+  private month = -1;
+  constructor(private lines: Lines, private ctx: BenchCtx, private paths: Path[]) {}
+  frame(f: LiveFrame): LiveNeed {
+    const month = Math.max(0, Math.floor((f.moment.ms / 1000 - this.ctx.clockS) / PEOPLE_MONTH_S));
+    if (this.paths.length && month !== this.month) {
+      this.month = month;
+      this.lines.put('people', this.paths.filter(p => p.month <= month && month < (p.endMonth ?? Infinity)).map(p => p.line));
+    }
+    return this.lines.frame(f);
+  }
   above(p: Pass): void { this.lines.above(p); }
   drop(): void { this.lines.drop(this.ctx.gpu); }
 }
@@ -38,15 +48,22 @@ export const lines: BenchLayer = {
   name: 'lines',
   programs: ['lines'],
   fill(scene, ctx) {
-    const paths = (scene.people?.parts ?? []).filter(p => p.animal === 'human-path').map(p => ({
-      key: `people-${p.id}`, points: [[ctx.origin[0] + p.at[0] - p.lengthM / 2, ctx.origin[1] + p.at[1]], [ctx.origin[0] + p.at[0] + p.lengthM / 2, ctx.origin[1] + p.at[1]]] as [number, number][],
-      seed: 0, startS: liveS((ctx.clockS + p.month * PEOPLE_MONTH_S) * 1000), used: 1, kind: LINE_PATH,
-    }));
-    if (!scene.lines?.length && (!scene.people?.fast || !paths.length)) return null;
-    const look = new AnimalView(), set = [...linesOf(scene, ctx), ...(scene.people?.fast ? paths : [])];
+    const paths: Path[] = [];
+    if (scene.people?.fast) for (const p of scene.people.parts) {
+      if (p.animal !== 'human-path') continue;
+      // A path tile runs across its local facing.
+      const points = [-0.5, 0.5].map(k => [
+        ctx.origin[0] + p.at[0] + k * p.lengthM * Math.sin(p.heading),
+        ctx.origin[1] + p.at[1] - k * p.lengthM * Math.cos(p.heading),
+      ] as [number, number]);
+      const line = { key: `people-${p.id}`, points, seed: 0, startS: liveS((ctx.clockS + p.month * PEOPLE_MONTH_S) * 1000), used: 1, kind: LINE_PATH };
+      paths.push({ line, month: p.month, endMonth: p.endMonth });
+    }
+    if (!scene.lines?.length && !paths.length) return null;
+    const look = new AnimalView();
     look.watch(true, scene.squares ?? (scene.people?.fast || scene.lines?.[0].kind === 'path' ? PATHS_SQUARES : TREKS_SQUARES), scene.people?.fast ? ctx.clockS : ctx.clockS - LONG_AGO_S);
     const layer = new Lines(look, () => {});
-    layer.put('bench', set);
-    return new BenchLines(layer, ctx);
+    layer.put('bench', linesOf(scene, ctx));
+    return new BenchLines(layer, ctx, paths);
   },
 };
