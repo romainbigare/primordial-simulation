@@ -276,7 +276,7 @@ before the owner's yes. The middle column is what we propose.
 | What extra abilities? | Hands, a better memory, learning, copying. Each costs energy | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
 | Field or single? | Single from day one (5.2) | Few of them, and simpler |
 | How does a walk fit in a month? | 5.4 | What one sees is what is hit |
-| How do people look while the months run? | A calm day at true speed; what they made changes at the month's end (phase 1) | **Chosen by the owner** from moving drafts |
+| How do people look while the months run? | A calm day at true speed; what they made changes at the month's end (phase 1) | **Approved by the owner** in the [one-minute scene](phase-1/README.md) |
 | What if all die? | The world goes on without them. The page says it | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | How much time may people cost? | Measure first; see [Cost](#cost) | There is no speed target now (handover 12.6) |
@@ -558,7 +558,7 @@ code beside it.
 | P1.1 · Seen | Show 60 s to the owner with no words | They can say who builds, who talks, who carries what, and that the house grew |
 | P1.2 · True | Three made-up months with known plans and known things | After each month the things on the page are just those of the world. Nobody does an act that is not in their month |
 | P1.4 · Calm | Watch one body over the change of the month, many times | It does not jump, stop, turn or change its speed. The old parts of the house do not flicker |
-| P1.3 · Phone | 200 bodies in view on a real iPhone (`web/look/device.mjs`) | Frames as smooth as with 200 animals; pictures looked at, not only the numbers |
+| P1.3 · Phone | 200 walkers in a phone-sized local browser ([instructions](phase-1/README.md#compare-200-walkers-locally)) | Compare smoothness with 200 deer and check both pictures. The target is equal smoothness. This test cannot establish iPhone performance |
 
 **Done when** the owner says yes to the moving pictures. **Send back** for: gliding feet, bodies that pop in, people
 walking through walls or trees, a builder far from what they build, a jolt when the month changes.

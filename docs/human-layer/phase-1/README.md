@@ -17,31 +17,24 @@ npm run look -- bench look/bench/people-phone.json ../out/phone --phone yes --co
 For a film, put a copy of the day scene in the output folder. Replace `times` with
 `"film": {"seconds": 60, "fps": 12}`. Use a single value for `camera.mpp` to film one zoom.
 The phone scene checks the layout with 200 bodies. For each picture the bench finishes the motion keys
-due at that instant. The live map spreads that work across frames. Only the device test on a real iPhone
-can settle frame rate.
+due at that instant. The live map spreads that work across frames.
 
-## Compare 200 walkers on a phone
+## Compare 200 walkers locally
 
-From `web/`, check the pictures and the frame recorder locally first.
+Run the comparison from `web/` in a phone-sized browser. Use local tests only for this review.
 
 ```sh
 node look/device.mjs --bench crowd --local yes --out ../out/crowd-local
 ```
 
-The real-device run uses paid LambdaTest minutes. With access and permission, run it on one phone.
-
-```sh
-node look/device.mjs --bench crowd --device "iPhone 16" --minutes 5 --out ../out/crowd-phone
-```
-
-Both runs use the same bench page, two sprite packs and the icon sheet. They need no saved world.
+The bench uses two sprite packs and the icon sheet. It needs no saved world.
 The camera and walking speed stay fixed. The page shows deer, people, people and deer in that order.
 It waits for the initial motion keys, reads a picture and lets each scene run for a second.
 It then records five seconds of frame gaps with the live map's time limit for making keys.
 
 Inspect `deer-phone.png` and `people-phone.png` for ten rows of twenty walkers each.
 In `crowd.json`, compare the frame rate and the 95th percentile gap in milliseconds in both pairs.
-The local run can catch a missing picture. Judge smoothness on the phone.
+These timings describe the local renderer. They cannot establish frame rate on an iPhone.
 
 ## What to check
 
