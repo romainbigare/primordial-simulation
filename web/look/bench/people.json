@@ -1,7 +1,207 @@
 {
   "name": "people",
-  "camera": { "center": [0, 0], "mpp": [0.2, 0.05], "px": 640 },
-  "background": { "color": "#7d8f55", "grid": 5 },
-  "people": { "walkers": 200, "huts": 30, "walker": "goat", "walkerM": 1.7, "hut": "bison", "hutM": 4, "spreadM": 60 },
-  "times": [0, 45]
+  "camera": {
+    "center": [
+      0,
+      0
+    ],
+    "mpp": [
+      0.02,
+      0.05,
+      0.3,
+      2,
+      20
+    ],
+    "px": 640
+  },
+  "background": {
+    "color": "#7d8f55"
+  },
+  "people": {
+    "people": [
+      {
+        "id": 1,
+        "lengthM": 1.75,
+        "acts": [
+          {
+            "name": "strike",
+            "animal": "human-man-strike",
+            "startS": 0,
+            "at": [
+              -1.9,
+              -1.4
+            ],
+            "velocity": [
+              0,
+              0
+            ],
+            "heading": 0,
+            "stride": 1,
+            "phase": 0
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "lengthM": 1.62,
+        "acts": [
+          {
+            "name": "talk",
+            "animal": "human-woman-talk",
+            "startS": 0,
+            "at": [
+              1.5,
+              2
+            ],
+            "velocity": [
+              0,
+              0
+            ],
+            "heading": 0,
+            "stride": 1,
+            "phase": 0
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "lengthM": 1.75,
+        "acts": [
+          {
+            "name": "talk",
+            "animal": "human-man-talk",
+            "startS": 0,
+            "at": [
+              2.5,
+              2
+            ],
+            "velocity": [
+              0,
+              0
+            ],
+            "heading": 3.14159,
+            "stride": 1,
+            "phase": 0.4
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "lengthM": 1.62,
+        "acts": [
+          {
+            "name": "carry",
+            "animal": "human-woman-carry",
+            "startS": 0,
+            "at": [
+              -25,
+              4
+            ],
+            "velocity": [
+              1.2,
+              0
+            ],
+            "heading": 0,
+            "stride": 0.54,
+            "phase": 0
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "lengthM": 1.75,
+        "acts": [
+          {
+            "name": "ride",
+            "animal": "human-man-ride",
+            "startS": 0,
+            "at": [
+              -5,
+              5.5
+            ],
+            "velocity": [
+              0,
+              0
+            ],
+            "heading": 0,
+            "stride": 1,
+            "phase": 0
+          }
+        ]
+      }
+    ],
+    "parts": [
+      {
+        "id": 100,
+        "animal": "human-wall",
+        "lengthM": 3,
+        "at": [
+          0,
+          -1.4
+        ],
+        "heading": 0,
+        "month": 0
+      },
+      {
+        "id": 101,
+        "animal": "human-wall",
+        "lengthM": 3,
+        "at": [
+          0,
+          -4.4
+        ],
+        "heading": 0,
+        "month": 1
+      },
+      {
+        "id": 102,
+        "animal": "human-roof",
+        "lengthM": 3,
+        "at": [
+          0,
+          -2.9
+        ],
+        "heading": 0,
+        "month": 2
+      },
+      {
+        "id": 103,
+        "animal": "human-pile",
+        "lengthM": 0.8,
+        "at": [
+          4,
+          3
+        ],
+        "heading": 0,
+        "month": 0
+      },
+      {
+        "id": 104,
+        "animal": "human-path",
+        "lengthM": 3,
+        "at": [
+          -3,
+          5
+        ],
+        "heading": 0,
+        "month": 0
+      }
+    ]
+  },
+  "bodies": [
+    {
+      "animal": "roe_deer",
+      "at": [
+        4,
+        -3
+      ],
+      "length": 1.5
+    }
+  ],
+  "times": [
+    1,
+    20.5,
+    40.5,
+    60
+  ]
 }

@@ -7,6 +7,7 @@ import type { Line } from '../../src/lines';
 import { Lines } from '../../src/lines';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { Pass } from '../../src/gpu';
+import { PEOPLE_MONTH_S } from '../../src/source-people';
 import { liveS } from '../../src/live-time';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
 import type { Scene } from './scene';
@@ -36,9 +37,13 @@ export const lines: BenchLayer = {
   name: 'lines',
   programs: ['lines'],
   fill(scene, ctx) {
-    if (!scene.lines?.length) return null;
-    const look = new AnimalView(), set = linesOf(scene, ctx);
-    look.watch(true, scene.squares ?? (scene.lines[0].kind === 'path' ? PATHS_SQUARES : TREKS_SQUARES), ctx.clockS - LONG_AGO_S);
+    const paths = (scene.people?.parts ?? []).filter(p => p.animal === 'human-path').map(p => ({
+      key: `people-${p.id}`, points: [[ctx.origin[0] + p.at[0] - p.lengthM / 2, ctx.origin[1] + p.at[1]], [ctx.origin[0] + p.at[0] + p.lengthM / 2, ctx.origin[1] + p.at[1]]] as [number, number][],
+      seed: 0, startS: liveS((ctx.clockS + p.month * PEOPLE_MONTH_S) * 1000), used: 1, kind: LINE_PATH,
+    }));
+    if (!scene.lines?.length && (!scene.people?.fast || !paths.length)) return null;
+    const look = new AnimalView(), set = [...linesOf(scene, ctx), ...(scene.people?.fast ? paths : [])];
+    look.watch(true, scene.squares ?? (scene.people?.fast || scene.lines?.[0].kind === 'path' ? PATHS_SQUARES : TREKS_SQUARES), scene.people?.fast ? ctx.clockS : ctx.clockS - LONG_AGO_S);
     const layer = new Lines(look, () => {});
     layer.put('bench', set);
     return new BenchLines(layer, ctx);
