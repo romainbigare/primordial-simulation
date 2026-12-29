@@ -28,8 +28,8 @@
             "animal": "human-man-strike",
             "startS": 0,
             "at": [
-              -1.9,
-              -1.4
+              -1.86,
+              -2.2
             ],
             "velocity": [
               0,
@@ -102,7 +102,7 @@
               0
             ],
             "heading": 0,
-            "stride": 0.54,
+            "stride": 0.8331428571428574,
             "phase": 0
           }
         ]
@@ -128,6 +128,28 @@
             "phase": 0
           }
         ]
+      },
+      {
+        "id": 6,
+        "lengthM": 1.12,
+        "acts": [
+          {
+            "name": "walk",
+            "animal": "human-child",
+            "startS": 0,
+            "at": [
+              -32,
+              0
+            ],
+            "velocity": [
+              0.8,
+              0
+            ],
+            "heading": 0,
+            "stride": 0.5760000000000002,
+            "phase": 0.2
+          }
+        ]
       }
     ],
     "parts": [
@@ -137,9 +159,9 @@
         "lengthM": 3,
         "at": [
           0,
-          -1.4
+          -2.2
         ],
-        "heading": 0,
+        "heading": 1.5707963267948966,
         "month": 0
       },
       {
@@ -148,9 +170,9 @@
         "lengthM": 3,
         "at": [
           0,
-          -4.4
+          -4
         ],
-        "heading": 0,
+        "heading": 1.5707963267948966,
         "month": 1
       },
       {
@@ -159,9 +181,9 @@
         "lengthM": 3,
         "at": [
           0,
-          -2.9
+          -3.1
         ],
-        "heading": 0,
+        "heading": 1.5707963267948966,
         "month": 2
       },
       {
@@ -181,9 +203,31 @@
         "lengthM": 3,
         "at": [
           -3,
-          5
+          4
         ],
-        "heading": 0,
+        "heading": 1.5707963267948966,
+        "month": 0
+      },
+      {
+        "id": 105,
+        "animal": "human-path",
+        "lengthM": 3,
+        "at": [
+          0,
+          4
+        ],
+        "heading": 1.5707963267948966,
+        "month": 0
+      },
+      {
+        "id": 106,
+        "animal": "human-path",
+        "lengthM": 3,
+        "at": [
+          3,
+          4
+        ],
+        "heading": 1.5707963267948966,
         "month": 0
       }
     ]
@@ -199,8 +243,10 @@
     }
   ],
   "times": [
-    1,
+    0,
+    19.95,
     20.5,
+    39.95,
     40.5,
     60
   ]

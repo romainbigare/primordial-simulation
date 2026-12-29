@@ -36,3 +36,13 @@ test('fast view fades people but keeps parts', () => {
   s.keyOf(1, 2, row); assert.equal(row[12], 0);
   s.keyOf(2, 21, row); assert.equal(row[12], 1);
 });
+
+test('an arrival starts its own walk at its first month and leaves at its last', () => {
+  const s = make([{ ...person, startMonth: 1, endMonth: 2 }]);
+  const row = new Float32Array(20);
+  for (const [t, alpha] of [[19.99, 0], [20, 0], [20.5, 0.5], [21, 1], [40, 1], [40.5, 0.5], [41, 0]]) {
+    s.keyOf(1, t, row);
+    assert.equal(row[6], 20);
+    assert.equal(row[12], alpha);
+  }
+});

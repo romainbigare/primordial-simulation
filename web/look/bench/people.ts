@@ -21,7 +21,7 @@ export const people: BenchLayer = {
     const plan = scene.people, view = new AnimalView();
     view.watch(plan.fast ?? false, scene.squares ?? 4, ctx.clockS);
     return new Members(ctx, [new PeopleSource({
-      people: peopleOf(plan).map(p => ({ ...p, acts: p.acts.map(a => ({ ...a, animal: animalIndex(a.animal) })) })),
+      people: plan.people.map(p => ({ ...p, acts: p.acts.map(a => ({ ...a, animal: animalIndex(a.animal) })) })),
       parts: plan.parts.map(p => ({ ...p, animal: animalIndex(p.animal) })),
     }, ctx.origin, ctx.map.cell_m, ctx.clockS, view)], null);
   },

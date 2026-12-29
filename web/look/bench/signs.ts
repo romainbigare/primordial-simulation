@@ -4,27 +4,35 @@
 import type { Herd } from '../../src/herd-places';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { Pass } from '../../src/gpu';
+import { SINGLE_FROM_PX } from '../../src/live-lod';
+import { PEOPLE_MONTH_S } from '../../src/source-people';
 import { Signs } from '../../src/signs';
 import type { WalkGroup } from '../../src/walk/walk-group';
 import { animalIndex } from './herds';
 import { BenchCtx, BenchLayer, BenchLive, STEP_MS } from './layers';
-import type { Scene, SignScene } from './scene';
+import type { PeopleScene, Scene, SignScene } from './scene';
 
 /** A badge's herd is a body this long, m (shorter than a pixel at every view the bench shows), and a ring's herd has a group (a stub: the layout only asks whether there is one). */
 const HERD_LENGTH_M = 0.001;
 
 /** The signs layer: the page's `Signs`, given the scene's herds once. */
 class BenchSigns implements BenchLive {
-  constructor(private signs: Signs, private start?: { time: number; herds: Herd[]; cellM: number }) {}
+  private month = -1;
+  constructor(private signs: Signs, private plan?: { people: PeopleScene['people']; herd: Herd; all: Herd[]; ctx: BenchCtx }) {}
   frame(f: LiveFrame): LiveNeed {
-    if (this.start && f.moment.ms / 1000 >= this.start.time) {
-      this.signs.setHerds(this.start.herds, this.start.cellM, d => d.home);
-      this.start = undefined;
+    if (this.plan) {
+      const { people, herd, all, ctx } = this.plan;
+      const month = Math.max(0, Math.floor((f.moment.ms / 1000 - ctx.clockS) / PEOPLE_MONTH_S));
+      if (month !== this.month) {
+        this.month = month;
+        const members = people.filter(p => (p.startMonth ?? 0) <= month && month < (p.endMonth ?? Infinity)).length;
+        this.signs.setHerds(members ? [...all, { ...herd, members }] : all, ctx.map.cell_m, d => d.home);
+      }
     }
     return this.signs.frame(f);
   }
   draw(p: Pass): void { this.signs.draw(p); }
-  ready(): boolean { return !!this.start || this.signs.laid(); }
+  ready(): boolean { return this.signs.laid(); }
 }
 
 /** The signs of `scene`, in metres from the map's corner: `signsUnit` px puts them where the camera's middle and `mpp` say. */
@@ -37,15 +45,18 @@ export const signs: BenchLayer = {
   name: 'signs',
   programs: ['signs'],
   fill(scene, ctx) {
-    if (!scene.signs?.length && !scene.people?.fast) return null;
+    const pxPerM = (scene.camera.scale ?? 1) / scene.camera.mpp;
+    const people = scene.people?.people;
+    const showPlace = people?.length && (scene.people?.fast || people.every(p => p.lengthM * pxPerM < SINGLE_FROM_PX));
+    if (!scene.signs?.length && !showPlace) return null;
     const layer = new Signs(() => {}, () => STEP_MS), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
-    if (scene.people?.fast) places.push({ s: { animal: 'human-woman', members: scene.people.people.length + (scene.people.crowd ?? 0), at: [0, 0] }, at: ctx.origin, radius: 0 });
+    if (showPlace) places.push({ s: { animal: 'human-woman', members: people.length, at: [0, 0] }, at: ctx.origin, radius: 0 });
     const herds: Herd[] = places.map(({ s, at, radius }, cell) => ({
       cell, sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
       group: s.style === 'ring' ? ({} as WalkGroup) : null,
     }));
     layer.chosen = scene.chosen ? animalIndex(scene.chosen) : -1;
-    if (scene.people?.fast) return new BenchSigns(layer, { time: ctx.clockS, herds, cellM });
+    if (showPlace) return new BenchSigns(layer, { people, herd: herds.pop()!, all: herds, ctx });
     layer.setHerds(herds, cellM, d => d.home);
     return new BenchSigns(layer);
   },
