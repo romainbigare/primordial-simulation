@@ -157,7 +157,7 @@ struct Fill { lo: vec2f, hi: vec2f }
 
 // The box animal `ent`'s cell `k` (mirrored where `mirror`), drawn `len` m long, fills (herd_marks.wgsl `animal_seen`): its sprite's own box (`cell_box`: the
 // texels its cover fills, not its whole frame), standing on its foot, and the shadow it casts along the sun (cast.wgsl `cast_uv`: from its foot to the cast's
-// end south, as far east, and half the cast's width across the light each way; and `SHADOW_NEAR` of its length back along the light from the foot).
+// end south, as far east, and `SHADOW_NEAR` of its length back along the light from the foot).
 fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
@@ -167,7 +167,8 @@ fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
   let sprite_x = select(across, -across.yx, mirror);
   let sprite_y = (vec2f(box.lo.y, box.lo.y + box.size.y) / box.frame - foot) * side;
   let c = cast_of(ANIMAL_STAND * animal_cell_high(ent, k) * scale, side, 0.0, SHADOW_REACH * len);
-  let half = 0.5 * c.w / ACROSS_LIGHT;
+  // Invert cast_uv across the light. Only the packed columns can cast a shadow. The centre line has x = y.
+  let shadow_x = sprite_x * (c.w / (side * ACROSS_LIGHT));
   let back = SHADOW_NEAR * c.long;
-  return Fill(min(vec2f(sprite_x.x, sprite_y.x), vec2f(-half - back, -back)), max(vec2f(sprite_x.y, sprite_y.y), vec2f(c.long + half, c.long)));
+  return Fill(min(vec2f(sprite_x.x, sprite_y.x), vec2f(shadow_x.x - back, -back)), max(vec2f(sprite_x.y, sprite_y.y), vec2f(c.long + shadow_x.y, c.long)));
 }

@@ -56,7 +56,11 @@ The shared row holds five texels of four 32-bit numbers, or 80 bytes per key. Th
 zoom has six people, seven parts and one deer. The 14 keys take 1,120 bytes. The phone scene has 200 people,
 or 16,000 bytes of keys. These numbers cover the keys alone. Only changed rows need to go to the GPU.
 
-The living bodies share one draw. The generated fragment programs contain about 31,200 characters for
+Living bodies share one draw. The renderer uses the packed edges of each pose to bound both the body
+and its shadow. It mirrors the edges with the pose and projects them along the light. The clear margins
+of a narrow figure therefore add no width to its shadow.
+
+The generated fragment programs contain about 31,200 characters for
 living bodies and 57,100 for bodies that lie dead. The 84 people and building packs take about 3.7 MB
 on disk. The live page asks for packs by need. The bench asks ahead for every look in the scene so a new
 wall can appear on time.
