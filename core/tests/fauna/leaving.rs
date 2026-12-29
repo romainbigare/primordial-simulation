@@ -70,3 +70,37 @@ fn leaving_keeps_the_books() {
     assert!(left > 0.0, "no member left the cell");
     books.assert_kept(&w, 1e-9);
 }
+
+/// Fractional departures leave no matter in a slot without members.
+#[test]
+fn fractional_landings_leave_no_empty_matter() {
+    let mut base = testkit::living(8, 12);
+    let i = testkit::mild_land(&base);
+    testkit::cover(&mut base, i, FED_KG);
+    (base.life.env[i][1], base.life.env[i][3]) = (1.0, 0.0);
+    let row = 1;
+    let ph = base.cfg.phys;
+    testkit::takers(&mut base, i, row, (N_WHOLE, 2.0 * ph.store_most * fauna::adult(&TAKER_KINDS[row].genes)));
+    let f = &mut base.life.cells[i].fauna;
+    let x = f.held().next().unwrap();
+    f.n[fauna::FS + x] = f.n[x];
+    f.mol[fauna::FS + x] = f.mol[x];
+    f.n[x] = 0.0;
+    f.mol[x] = [0.0; fauna::NF];
+    base.cfg.phys.leave_share = 0.05;
+    let mut arrivals = 0;
+    for seed in 1..201 {
+        let mut w = testkit::copy(&base);
+        w.seed = seed;
+        testkit::takers_month(&mut w, i);
+        fauna::deliver(&mut w);
+        arrivals += w.counts.taker_flows.len();
+        for cell in &w.life.cells {
+            let f = &cell.fauna;
+            for x in 0..fauna::FS {
+                assert!(f.members(x) > 0.0 || (f.mol[x] == [0.0; fauna::NF] && f.mol[fauna::FS + x] == [0.0; fauna::NF] && f.e[x] == 0.0), "seed {seed}, slot {x}: {:?} {:?}", f.n, f.mol);
+            }
+        }
+    }
+    assert!(arrivals > 0, "no arrivals");
+}
