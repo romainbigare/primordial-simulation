@@ -15,6 +15,7 @@ import { SpriteHost, SpriteLayer, SpriteView } from '../../src/sprite-layer';
 import { DeadKey, packMotion } from '../../src/sprite-keys';
 import { strideM } from '../../src/walk/walk-gait';
 import { BodyRef, MotionKey, Pose } from '../../src/walk/walk-types';
+import { peopleSource } from './people';
 import { flatLand } from './flat-land';
 import { FlatNav } from './flat-nav';
 import { animalIndex, groupOf } from './herds';
@@ -116,8 +117,11 @@ export const members: BenchLayer = {
   name: 'members',
   programs: ['members', 'lying', 'thrown', 'tree_leaves'],
   fill(scene, ctx) {
-    if (!scene.bodies?.length && !scene.herds?.length) return null;
+    if (!scene.bodies?.length && !scene.herds?.length && !scene.people) return null;
     const { given, refs, follow } = bodiesOf(scene, ctx);
-    return new Members(ctx, [new SceneSource(ctx, given, refs)], follow);
+    const sources: LiveSource[] = [];
+    if (given.length || refs.length) sources.push(new SceneSource(ctx, given, refs));
+    if (scene.people) sources.push(peopleSource(scene.people, ctx, scene.squares ?? 4));
+    return new Members(ctx, sources, follow);
   },
 };

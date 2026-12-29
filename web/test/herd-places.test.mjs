@@ -44,11 +44,11 @@ test('the marks of a square seen in part hold its members: the groups that exist
 
 // The signs cut animal k's icon from the sheet at k times its side (shaders/signs.wgsl `icon_alpha`): the sheet holds one icon for each
 // animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
-test('the icons sheet holds one icon for each animal baked', () => {
-  const baked = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).animal_count;
+test('the icon sheet holds one square per declared icon', () => {
+  const icons = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).icon_count;
   const sheet = readFileSync(new URL('../textures/animal-icons.png', import.meta.url));
   const [width, height] = [sheet.readUInt32BE(16), sheet.readUInt32BE(20)];
-  assert.equal(width, baked * height);
+  assert.equal(width, icons * height);
 });
 
 // A herd is one animal: each is drawn as one of its slot's two, and the herds of a slot hold the first in about the share the pick gives.

@@ -2,8 +2,7 @@
 import { AnimalView } from '../../src/animal-view';
 import { PeopleSource } from '../../src/source-people';
 import { animalIndex } from './herds';
-import { BenchLayer } from './layers';
-import { Members } from './members';
+import type { BenchCtx } from './layers';
 import type { PeopleScene } from './scene';
 
 /** The phone scene's regularly spaced crowd and the people explicitly in its plan. */
@@ -14,15 +13,12 @@ export function peopleOf(plan: PeopleScene): PeopleScene['people'] {
   return [...plan.people, ...crowd];
 }
 
-export const people: BenchLayer = {
-  name: 'people', programs: ['members'],
-  fill(scene, ctx) {
-    if (!scene.people) return null;
-    const plan = scene.people, view = new AnimalView();
-    view.watch(plan.fast ?? false, scene.squares ?? 4, ctx.clockS);
-    return new Members(ctx, [new PeopleSource({
-      people: plan.people.map(p => ({ ...p, acts: p.acts.map(a => ({ ...a, animal: animalIndex(a.animal) })) })),
-      parts: plan.parts.map(p => ({ ...p, animal: animalIndex(p.animal) })),
-    }, ctx.origin, ctx.map.cell_m, ctx.clockS, view)], null);
-  },
-};
+/** The day and the animals share one sprite store, row table and pass. */
+export function peopleSource(plan: PeopleScene, ctx: BenchCtx, squares: number): PeopleSource {
+  const view = new AnimalView();
+  view.watch(plan.fast ?? false, squares, ctx.clockS);
+  return new PeopleSource({
+    people: plan.people.map(p => ({ ...p, acts: p.acts.map(a => ({ ...a, animal: animalIndex(a.animal) })) })),
+    parts: plan.parts.map(p => ({ ...p, animal: animalIndex(p.animal) })),
+  }, ctx.origin, ctx.map.cell_m, ctx.clockS, view);
+}
