@@ -103,7 +103,8 @@ export class Members implements BenchLive {
   readonly name = 'animals' as const;
   private readonly layer: SpriteLayer;
   constructor(ctx: BenchCtx, sources: LiveSource[], private follow: ((t: number) => [number, number]) | null) {
-    this.layer = new SpriteLayer(sources, false, new BenchHost(ctx), ctx.animals);
+    // A still can jump many seconds. Finish the keys due at that time before reading it back.
+    this.layer = new SpriteLayer(sources, false, new BenchHost(ctx), ctx.animals, Infinity);
   }
 
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }

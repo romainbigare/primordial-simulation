@@ -20,7 +20,8 @@ export class PeopleSource implements LiveSource {
   readonly version = 1;
   private readonly byId = new Map<number, PersonPlan | PartPlan>();
   constructor(plan: PeoplePlan, private readonly origin: Point, private readonly cellM: number, private readonly clockS: number, private readonly view?: AnimalView) {
-    for (const item of [...plan.people, ...plan.parts]) {
+    // Draw the ground and parts before the people standing on or beside them.
+    for (const item of [...plan.parts, ...plan.people]) {
       if (item.id < 0 || !Number.isSafeInteger(item.id) || this.byId.has(item.id)) throw new Error('invalid or duplicate people id');
       if ('acts' in item) {
         if (!item.acts.length || item.acts[0].startS !== 0) throw new Error('invalid first act');
@@ -51,7 +52,8 @@ export class PeopleSource implements LiveSource {
     } else look = item;
     const act = 'name' in look ? look : null;
     const gesture = act && ['talk', 'lift', 'strike'].includes(act.name);
-    const cycle = gesture || act?.name === 'walk' || act?.name === 'carry';
+    // A part has just one frame. Hold it at zero speed without a standing animal’s sway.
+    const cycle = !person || gesture || act?.name === 'walk' || act?.name === 'carry';
     const began = start + (act?.startS ?? 0);
     const due = nowS < start ? start : nowS < end ? end : Infinity;
     const next = packMotion(out, {

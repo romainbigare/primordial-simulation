@@ -103,7 +103,7 @@ export class SpriteLayer implements LiveLayer {
   sent = 0;
 
   /** The layer over `sources`, drawn with the sprites of `animals`, a table of as many bodies as the zoom table allows (live-lod.ts `bodiesMost`); it takes the card from the first frame it draws. */
-  constructor(private readonly sources: LiveSource[], phone: boolean, private readonly host: SpriteHost, private readonly animals: AnimalStore) {
+  constructor(private readonly sources: LiveSource[], phone: boolean, private readonly host: SpriteHost, private readonly animals: AnimalStore, private readonly tellMs = TELL_MS) {
     const rowsMost = this.rowsMost = lodOf(1, phone).bodiesMost;
     this.due = new DueQueue(rowsMost);
     this.idOf = new Float64Array(rowsMost);
@@ -228,13 +228,13 @@ export class SpriteLayer implements LiveLayer {
     }
   }
 
-  /** Make the keys due at `nowS`, for no more than `TELL_MS`. */
+  /** Make the keys due at `nowS`, within the frame budget. Offline frames can wait for all keys. */
   private tell(nowS: number): void {
     const began = performance.now();
     while (this.due.soonest <= nowS) {
       this.make(this.due.first, nowS);
       this.told++;
-      if (performance.now() - began > TELL_MS) break;
+      if (performance.now() - began > this.tellMs) break;
     }
   }
 

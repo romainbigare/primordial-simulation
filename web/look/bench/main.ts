@@ -50,7 +50,6 @@ function open(px: number, scale: number): Bench {
   document.body.appendChild(canvas);
   const gpu = openGpu(canvas, () => {});
   if (!gpu) throw new Error('no WebGL2');
-  sendDetail(gpu, () => {}, () => {});
   const ctx: BenchCtx = { gpu, map: { w: 1, h: 1, cell_m: CELL_M }, origin: [CELL_M / 2, CELL_M / 2], clockS: CLOCK_S, animals: new AnimalStore(() => {}) };
   return (bench = { canvas, gpu, live: new LivePass(), backdrop: new Backdrop(gpu), scene: null, ground: null, ctx, layers: [], px, scale });
 }
@@ -83,6 +82,9 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   const t0 = performance.now(), b = open(scene.camera.px ?? DEFAULT_PX, scene.camera.scale ?? 1);
   b.layers.forEach(l => l.drop?.());
   b.scene = scene;
+  // On a flat background live bodies and signs use no terrain strips.
+  const terrain = scene.plates || scene.shower || scene.fire || scene.blow || scene.bodies?.some(b => b.dead);
+  if (terrain) sendDetail(b.gpu, () => {}, () => {});
   const map = scene.map ?? { w: 1, h: 1, cellM: CELL_M };
   b.ctx.map = { w: map.w, h: map.h, cell_m: map.cellM };
   b.ctx.origin = [(map.w * map.cellM) / 2, (map.h * map.cellM) / 2];
@@ -95,7 +97,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
   // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
-  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return detailReady() && !b.ctx.animals.coming(); }, SPRITES_MOST_MS);
+  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return (!terrain || detailReady()) && !b.ctx.animals.coming(); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) {
     await until('the layers laid out', () => {
