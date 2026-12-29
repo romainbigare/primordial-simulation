@@ -69,7 +69,8 @@ def icon(path, cell):
 
 
 def main(folder):
-    entries = json.load(open(os.path.join(folder, 'animals.json')))['entries']
+    data = json.load(open(os.path.join(folder, 'animals.json')))
+    entries = data['entries'][:data['icon_count']]
     sheet = Image.new('RGBA', (ICON * len(entries), ICON))
     for e, entry in enumerate(entries):
         size = max(z for z in entry['sizes'] if z <= ICON_FROM)

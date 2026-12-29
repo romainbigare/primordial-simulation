@@ -72,11 +72,15 @@ export const LIBRARY: Anchor[] = [
 /** The animals the page holds (web/textures/animals.json, in the order of their cells, the shader's `animal_*`): the
  * library's name, the real length of the sprite's long axis, m, the cells of its sprites (0: an icon only), and, for each pose (`Pose` of walk-types.ts, by its name), the
  * first frame of it and the frames it has (none: the model has no such pose, and the page draws the nearest it has). */
-declare const ANIMALS: { entries: { name: string; length_m: number; cells: number; poses: Record<string, { first: number; frames: number }> }[] };
+declare const ANIMALS: { animal_count: number; icon_count: number; entries: { name: string; length_m: number; cells: number; poses: Record<string, { first: number; frames: number }> }[] };
 /** The head-down frames of animal `animal` (an index of the baked animals): a grazer's round plays them (members.wgsl); with one or none it sways instead. */
 export const headDownFrames = (animal: number) => ANIMALS.entries[animal].poses.head_down.frames;
 /** How many animals the page holds (none: no single animal is drawn). */
-export const baked = () => ANIMALS.entries.length;
+export const baked = () => ANIMALS.animal_count;
+/** How many icons the signs and cards share. */
+export const iconCount = () => ANIMALS.icon_count;
+/** How many sprite entries the shared body renderer can draw. */
+export const spriteCount = () => ANIMALS.entries.length;
 
 /** The body length of an animal of 1 kg, m: a body's length is this times its mass in kg to the power 1/3 (an animal
  * of 70 kg is 1.6 m, of 4 kg 0.6 m, as the animals the numbers of the core's takers are fitted to). */
@@ -141,7 +145,7 @@ function shapeOf(k: number): number {
  * among those that hunt, any other among those that do not. Where no baked animal is of the kind's whole sort, the sort loses its
  * hunting first, then its warmth (no cold animal baked), so a kind is drawn as some animal. */
 export function pickOf(g: Genes, herd: number): Pick | null {
-  const baked = ANIMALS.entries.map(e => LIBRARY.find(l => l.name === e.name)!);
+  const baked = ANIMALS.entries.slice(0, ANIMALS.animal_count).map(e => LIBRARY.find(l => l.name === e.name)!);
   if (!baked.length) return null;
   const cold = coldBodied(g.keep), hunts = g.strength > 0, seen = drawnKind(g.kg);
   const side = baked.map(a => drawnKind(a.kg) === seen);

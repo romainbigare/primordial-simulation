@@ -60,7 +60,7 @@ test('a kind passes from one animal to the next animal by animal, never by a jum
 });
 
 test('nothing baked, nothing drawn; the shapes come from the animal, the size from the mass', () => {
-  const none = new Function('ANIMALS', `${code}\nreturn pickOf;`)({ entries: [] });
+  const none = new Function('ANIMALS', `${code}\nreturn pickOf;`)({ animal_count: 0, entries: [] });
   assert.equal(none(kind(60, 0, 311, 0.4, -7), 1), null);
   const p = pick(kind(24, -0.2, 311, 0.5, -7.0));
   assert.ok(p.shapes.every(s => s > 0.5 && s < 2.5), `shapes ${p.shapes}`);
@@ -93,7 +93,8 @@ test('the picks of the starting plant-eaters are the animals of their masses', (
 });
 
 test('where no hunter is baked, a hunter is drawn as the plain pick', () => {
-  const nothing = new Function('ANIMALS', `${code}\nreturn pickOf;`)({ entries: ANIMALS.entries.filter(e => !HUNTERS.includes(e.name)) });
+  const entries = ANIMALS.entries.slice(0, ANIMALS.animal_count).filter(e => !HUNTERS.includes(e.name));
+  const nothing = new Function('ANIMALS', `${code}\nreturn pickOf;`)({ animal_count: entries.length, entries });
   assert.ok(nothing(SMALL_HUNTER, 1).first >= 0);
 });
 
@@ -119,5 +120,5 @@ test('a kind is shown on the map from the size the eye sees at the closest zoom,
 });
 
 test('the animals that have sprites are those of a size that is shown, the others have an icon alone', () => {
-  for (const e of ANIMALS.entries) assert.equal(e.cells > 0, drawnKind(LIBRARY.find(a => a.name === e.name).kg), e.name);
+  for (const e of ANIMALS.entries.slice(0, ANIMALS.animal_count)) assert.equal(e.cells > 0, drawnKind(LIBRARY.find(a => a.name === e.name).kg), e.name);
 });
