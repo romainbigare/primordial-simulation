@@ -68,11 +68,25 @@ def icon(path, cell):
     return out
 
 
+def people_icon(folder):
+    """Two heads and shoulders, wide enough to read on a small badge."""
+    out = Image.new('RGBA', (ICON, ICON))
+    for kind, x, y in [('man', 0, 6), ('woman', 41, 15)]:
+        # The last heading faces the camera.
+        front = icon(os.path.join(folder, 'animals', f'human-{kind}-base-96.png'), 4)
+        bust = front.crop((32, 5, 64, 48)).resize((55, 74), Image.LANCZOS)
+        out.alpha_composite(bust, (x, y))
+    return out
+
+
 def main(folder):
     data = json.load(open(os.path.join(folder, 'animals.json')))
     entries = data['entries'][:data['icon_count']]
     sheet = Image.new('RGBA', (ICON * len(entries), ICON))
     for e, entry in enumerate(entries):
+        if e == data['animal_count']:
+            sheet.paste(people_icon(folder), (e * ICON, 0))
+            continue
         size = max(z for z in entry['sizes'] if z <= ICON_FROM)
         sheet.paste(icon(os.path.join(folder, 'animals' if entry['cells'] else 'icons', f"{entry['name']}-base-{size}.png"), EAST), (e * ICON, 0))
     sheet.save(os.path.join(folder, 'animal-icons.png'), optimize=True)

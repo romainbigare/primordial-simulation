@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from people_shapes import render
-from icons import icon, ICON, EAST
+from icons import people_icon, ICON
 
 ROOT = Path(__file__).resolve().parents[2]
 TEXTURES = ROOT / 'textures'
@@ -108,7 +108,7 @@ def append_icon(boundary):
     if original.width < boundary*ICON or original.height != ICON: raise ValueError('animal icon sheet does not match animal count')
     sheet=Image.new('RGBA',((boundary+1)*ICON,ICON))
     sheet.paste(original.crop((0,0,boundary*ICON,ICON)),(0,0))
-    sheet.paste(icon(TEXTURES/'animals/human-woman-base-96.png',EAST),(boundary*ICON,0))
+    sheet.paste(people_icon(TEXTURES),(boundary*ICON,0))
     sheet.save(path,optimize=True)
 
 
