@@ -92,13 +92,20 @@ fn fractional_landings_leave_no_empty_matter() {
     for seed in 1..201 {
         let mut w = testkit::copy(&base);
         w.seed = seed;
+        let books = Books::now(&w);
         testkit::takers_month(&mut w, i);
         fauna::deliver(&mut w);
+        books.assert_kept(&w, 1e-9);
         arrivals += w.counts.taker_flows.len();
         for cell in &w.life.cells {
             let f = &cell.fauna;
             for x in 0..fauna::FS {
-                assert!(f.members(x) > 0.0 || (f.mol[x] == [0.0; fauna::NF] && f.mol[fauna::FS + x] == [0.0; fauna::NF] && f.e[x] == 0.0), "seed {seed}, slot {x}: {:?} {:?}", f.n, f.mol);
+                assert!(
+                    f.members(x) > 0.0 || (f.mol[x] == [0.0; fauna::NF] && f.mol[fauna::FS + x] == [0.0; fauna::NF] && f.e[x] == 0.0),
+                    "seed {seed}, slot {x}: {:?} {:?}",
+                    f.n,
+                    f.mol
+                );
             }
         }
     }

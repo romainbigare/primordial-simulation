@@ -280,18 +280,19 @@ fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<E
                 let mut r = Rng::taker(world.seed, world.month(), Stream::Landing, (a.from as u64) << SENT_BITS | a.k as u64);
                 let mut events = Vec::new();
                 let landed = if contract::land(world, to) > 0.0 {
-                    arrive(world, mm, &mut cells[to - *first].fauna, (to, &a.lot), &mut r, &mut events)
+                    arrive(world.cfg.phys.alike, mm, &mut cells[to - *first].fauna, (to, &a.lot), &mut r, &mut events)
                 } else {
                     Err(a.lot.n)
                 };
                 match landed {
-                    Ok(slot) => events.push(Event::Landed(TakerFlow {
+                    Ok(Some(slot)) => events.push(Event::Landed(TakerFlow {
                         from: a.from,
                         from_slot: a.lot.slot,
                         to: a.lot.to,
                         to_slot: slot as u32,
                         members: a.lot.n,
                     })),
+                    Ok(None) => {}
                     Err(dead) => events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)]),
                 }
                 done.push((a.seq, events));
@@ -306,9 +307,15 @@ fn land_by_chunk(w: &mut World, mm: &[f64; NF], arrivals: Vec<Arrival>) -> Vec<E
 
 /// Lot `b` arrives in cell `to` (its takers `f`): it joins its group of the slot `room` gives, a slot in deficit it
 /// takes dying as remains (`Event::Buried`, its heat with it). Returns the slot it joined, or the members that die for
-/// want of room.
-fn arrive(w: &World, mm: &[f64; NF], f: &mut Fauna, (to, b): (usize, &Lot), r: &mut Rng, events: &mut Vec<Event>) -> Result<usize, f64> {
-    let alike = w.cfg.phys.alike;
+/// want of room. A draw that leaves the slot empty buries its matter and heat and returns no landing.
+fn arrive(
+    alike: f32,
+    mm: &[f64; NF],
+    f: &mut Fauna,
+    (to, b): (usize, &Lot),
+    r: &mut Rng,
+    events: &mut Vec<Event>,
+) -> Result<Option<usize>, f64> {
     let (Some((y, founds)), evicted) = room(alike, f, (&b.genes, b.root), &[]) else { return Err(b.n) };
     let lost = if evicted.n > 0.0 || evicted.mol != [0.0; NF] { std::mem::take(&mut f.e[y]) } else { 0.0 };
     let g = if b.young { FS + y } else { y };
@@ -323,5 +330,59 @@ fn arrive(w: &World, mm: &[f64; NF], f: &mut Fauna, (to, b): (usize, &Lot), r: &
     if evicted.mol != [0.0; NF] {
         events.push(Event::Buried(to, evicted.mol, lost));
     }
-    Ok(y)
+    if f.members(y) <= 0.0 {
+        let mut remains = [0.0; NF];
+        f.tidy(y, |q, mol| remains[q] += mol);
+        let heat = std::mem::take(&mut f.e[y]);
+        events.push(Event::Buried(to, remains, heat));
+        Ok(None)
+    } else {
+        Ok(Some(y))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fractional_arrivals_keep_their_mean_and_books() {
+        const DRAWS: u64 = 40_000;
+        let mut members = 0.0;
+        let mut empty = 0;
+        for seed in 0..DRAWS {
+            let mut f = Fauna::default();
+            let lot = Lot { to: 0, slot: 0, root: 0, genes: [0.0; NG], young: false, n: 0.25, mol: [2.0, 3.0], heat: 7.0 };
+            let mut rng = Rng::taker(seed, 1, Stream::Landing, 0);
+            let mut events = Vec::new();
+            let landed = arrive(1.0, &[1.0; NF], &mut f, (0, &lot), &mut rng, &mut events).unwrap();
+            members += f.n[0];
+            let (mut buried, mut heat) = ([0.0; NF], 0.0);
+            for event in events {
+                match event {
+                    Event::Buried(_, mol, e) => {
+                        for q in 0..NF {
+                            buried[q] += mol[q];
+                        }
+                        heat += e;
+                    }
+                    _ => panic!("unexpected event"),
+                }
+            }
+            for q in 0..NF {
+                assert_eq!(f.mol[0][q] + buried[q], lot.mol[q]);
+            }
+            assert_eq!(f.e[0] + heat, lot.heat);
+            if landed.is_none() {
+                empty += 1;
+                assert_eq!(f.members(0), 0.0);
+                assert_eq!(f.mol[0], [0.0; NF]);
+                assert_eq!(f.e[0], 0.0);
+            } else {
+                assert_eq!(f.members(0), 1.0);
+            }
+        }
+        assert!(empty > 0 && empty < DRAWS);
+        assert!((members / DRAWS as f64 - 0.25).abs() < 0.01);
+    }
 }
