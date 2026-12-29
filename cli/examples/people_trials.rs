@@ -3,8 +3,16 @@ use pcore::edit::{Act, Edit};
 use pcore::job::Job;
 use pcore::space::cells::Rule;
 use pcore::space::terrain::Shape;
+use pcore::{check, World};
+use std::collections::HashSet;
 use worldgen::life::{Seeding, ROSTER, TAKER_KINDS};
 use worldgen::schedule::{Due, Schedule};
+
+/// The three worlds share everything up to this year.
+const EDIT_YEAR: u64 = 8;
+
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -18,62 +26,67 @@ fn main() {
         trials == ["P0.2"]
             && !seeds.is_empty()
             && !years.is_empty()
-            && years.iter().all(|&y| y >= 9)
+            && years.iter().all(|&y| y > EDIT_YEAR)
             && variants.iter().all(|v| ["base", "split", "clear"].contains(v))
             && place.len() == 2
             && place.iter().all(|&x| (0.0..32.0).contains(&x))
     );
     assert!(
-        seeds.iter().collect::<std::collections::HashSet<_>>().len() == seeds.len()
-            && years.iter().collect::<std::collections::HashSet<_>>().len() == years.len()
-            && variants.iter().collect::<std::collections::HashSet<_>>().len() == variants.len()
+        seeds.iter().collect::<HashSet<_>>().len() == seeds.len()
+            && years.iter().collect::<HashSet<_>>().len() == years.len()
+            && variants.iter().collect::<HashSet<_>>().len() == variants.len()
     );
     println!("trial,seed,variant,year,number,unit,hash");
     for seed in seeds {
-        for variant in &variants {
-            run(seed, &years, variant, [place[0], place[1]]);
-        }
+        run(seed, &years, &variants, [place[0], place[1]]);
     }
 }
 
-fn run(seed: u64, years: &[u64], variant: &str, place: [f64; 2]) {
+fn run(seed: u64, years: &[u64], variants: &[&str], place: [f64; 2]) {
     let squares = worldgen::terrain::island_squares(32, 32, true);
     let cfg = worldgen::terrain::banded((20.0, 65.0));
     let mut job = worldgen::island::NewIsland::new(seed, squares, Shape::Highlands, cfg, true, Rule::Alike);
     job.run(&mut ());
     let mut w = job.world();
-    let mut plan = Schedule { takers: Some(4), ..Schedule::new(Some(2), &ROSTER, Seeding::default()) };
-    let act = match variant {
-        "base" => None,
-        "split" => Some(Act::Split(0.5)),
-        "clear" => Some(Act::Clear { share: 0.5, about: place }),
-        _ => unreachable!(),
-    };
-    if let Some(act) = act {
-        plan.edits.push(Due { year: 8, edit: Edit { place, act } });
-    }
+    let plan = Schedule { takers: Some(4), ..Schedule::new(Some(2), &ROSTER, Seeding::default()) };
     pcore::flow::state(&mut w, true);
-    let start = pcore::check::totals(&w);
-    for year in 1..=*years.iter().max().unwrap() {
-        for _ in 0..w.cfg.months_per_year {
-            if w.year() == 8.0 && w.month() % w.cfg.months_per_year as u64 == 0 {
-                let cell = w.cell_under(place);
-                assert!(
-                    pcore::contract::land(&w, cell) > 0.0,
-                    "seed {seed}: {place:?} is sea at year 8; choose another place for all runs"
-                );
+    let start = check::totals(&w);
+    for _ in 0..EDIT_YEAR {
+        advance(&mut w, &plan, &start, "shared");
+    }
+    let cell = w.cell_under(place);
+    assert!(pcore::contract::land(&w, cell) > 0.0, "seed {seed}: {place:?} is sea at year {EDIT_YEAR}; choose another place for all runs");
+    eprintln!("seed {seed}: cell {cell} at {place:?}");
+    for &variant in variants {
+        let mut branch = worldgen::testkit::copy(&w);
+        let mut schedule = plan.clone();
+        let act = match variant {
+            "base" => None,
+            "split" => Some(Act::Split(0.5)),
+            "clear" => Some(Act::Clear { share: 0.5, about: place }),
+            _ => unreachable!(),
+        };
+        if let Some(act) = act {
+            schedule.edits.push(Due { year: EDIT_YEAR, edit: Edit { place, act } });
+        }
+        for year in EDIT_YEAR + 1..=*years.iter().max().unwrap() {
+            advance(&mut branch, &schedule, &start, variant);
+            if years.contains(&year) {
+                record(&branch, seed, variant, year);
             }
-            for line in plan.place(&mut w) {
-                eprintln!("{seed} {variant}: {line}");
-            }
-            pcore::step(&mut w);
         }
-        if let Some(error) = pcore::check::broken(&w).or_else(|| pcore::check::drifted(&w, &start)) {
-            panic!("seed {seed}, {variant}, year {year}: {error}");
+    }
+}
+
+fn advance(w: &mut World, plan: &Schedule, start: &check::Totals, variant: &str) {
+    for _ in 0..w.cfg.months_per_year {
+        for line in plan.place(w) {
+            eprintln!("{} {variant}: {line}", w.seed);
         }
-        if years.contains(&year) {
-            record(&w, seed, variant, year);
-        }
+        pcore::step(w);
+    }
+    if let Some(error) = check::broken(w).or_else(|| check::drifted(w, start)) {
+        panic!("seed {}, {variant}, year {}: {error}", w.seed, w.year());
     }
 }
 
