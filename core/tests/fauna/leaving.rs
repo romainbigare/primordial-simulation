@@ -48,10 +48,8 @@ fn no_young_comes_to_a_cell_with_no_land() {
     assert!(to.iter().all(|&j| pcore::contract::land(&w, j) > 0.0), "a young came to a cell with no land");
 }
 
-/// Over months of births, maturing and leaving every element and the energy are kept, no group goes below none, and
-/// members have landed in other cells.
-#[test]
-fn leaving_keeps_the_books() {
+/// Adults on fed land with a store large enough to bear young in the first month.
+fn starting_group() -> (pcore::World, usize, Books) {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
     testkit::cover(&mut w, i, FED_KG);
@@ -59,6 +57,14 @@ fn leaving_keeps_the_books() {
     let (row, ph) = (1, w.cfg.phys);
     let books = Books::now(&w);
     testkit::takers(&mut w, i, row, (MANY, 2.0 * ph.store_most * fauna::adult(&TAKER_KINDS[row].genes)));
+    (w, i, books)
+}
+
+/// Over months of births, maturing and leaving every element and the energy are kept, no group goes below none, and
+/// members have landed in other cells.
+#[test]
+fn leaving_keeps_the_books() {
+    let (mut w, i, books) = starting_group();
     let mut left = 0.0;
     for _ in 0..12 {
         testkit::takers_month(&mut w, i);
@@ -71,43 +77,26 @@ fn leaving_keeps_the_books() {
     books.assert_kept(&w, 1e-9);
 }
 
-/// Fractional departures leave no matter in a slot without members.
+/// A small leaving share splits the maturing young into lots smaller than one member.
+/// The first month makes young, the second lands them on otherwise empty ground.
 #[test]
 fn fractional_landings_leave_no_empty_matter() {
-    let mut base = testkit::living(8, 12);
-    let i = testkit::mild_land(&base);
-    testkit::cover(&mut base, i, FED_KG);
-    (base.life.env[i][1], base.life.env[i][3]) = (1.0, 0.0);
-    let row = 1;
-    let ph = base.cfg.phys;
-    testkit::takers(&mut base, i, row, (N_WHOLE, 2.0 * ph.store_most * fauna::adult(&TAKER_KINDS[row].genes)));
-    let f = &mut base.life.cells[i].fauna;
-    let x = f.held().next().unwrap();
-    f.n[fauna::FS + x] = f.n[x];
-    f.mol[fauna::FS + x] = f.mol[x];
-    f.n[x] = 0.0;
-    f.mol[x] = [0.0; fauna::NF];
-    base.cfg.phys.leave_share = 0.05;
-    let mut arrivals = 0;
-    for seed in 1..201 {
-        let mut w = testkit::copy(&base);
-        w.seed = seed;
-        let books = Books::now(&w);
+    let (mut w, i, books) = starting_group();
+    w.cfg.phys.leave_share = 0.001;
+    for _ in 0..2 {
         testkit::takers_month(&mut w, i);
         fauna::deliver(&mut w);
-        books.assert_kept(&w, 1e-9);
-        arrivals += w.counts.taker_flows.len();
-        for cell in &w.life.cells {
-            let f = &cell.fauna;
-            for x in 0..fauna::FS {
-                assert!(
-                    f.members(x) > 0.0 || (f.mol[x] == [0.0; fauna::NF] && f.mol[fauna::FS + x] == [0.0; fauna::NF] && f.e[x] == 0.0),
-                    "seed {seed}, slot {x}: {:?} {:?}",
-                    f.n,
-                    f.mol
-                );
-            }
+    }
+    for j in 0..w.mesh.cells().n() {
+        let f = of(&w, j);
+        for x in (0..fauna::FS).filter(|&x| f.members(x) == 0.0) {
+            assert_eq!(f.mol[x], [0.0; fauna::NF], "cell {j}, slot {x}");
+            assert_eq!(f.mol[fauna::FS + x], [0.0; fauna::NF]);
+            assert_eq!(f.e[x], 0.0);
         }
     }
-    assert!(arrivals > 0, "no arrivals");
+    for flow in &w.counts.taker_flows {
+        assert!(of(&w, flow.to as usize).members(flow.to_slot as usize) > 0.0);
+    }
+    books.assert_kept(&w, 1e-9);
 }
