@@ -55,9 +55,9 @@ These stand until the owner says otherwise. Their own words are in quotes; the o
 - "What the land offers" goes beside the first grazers, the pieces they read first.
 - People may start before god mode and the animal layer are finished: "let's finish only what is essential for humans.
   Additional god tools aren't essential." The list of what is essential, and of what nobody waits for, is in
-  `docs/human-layer-plan.md` 2. What is not on it stays open here and holds nothing back.
+  `docs/human-layer/plan.md` 2. What is not on it stays open here and holds nothing back.
 - People on the page live a calm day at true speed. What they build changes by itself when the month ends
-  (`docs/human-layer-plan.md`, phase 1).
+  (`docs/human-layer/plan.md`, phase 1).
 
 **The order of work**, in the owner's words: (1) the variety of habitat; (2) the sorted start, for plants and then
 animals, so life fits that variety from the start; (3) the animals' numbers, run again after those. After the variety
@@ -224,7 +224,7 @@ what it replaces in the same merge. Items 1 and 2 are in work side by side, by t
    grows, seeds made, fresh liquid, the soil's minerals, the make of bed that crops out; on the page, maps with familiar
    names ("food for grazers, kg per km² and year", "fresh water", "building stone", "good soil"). It says how many
    grazers a valley can feed before any is placed: a check of F1, and later of how many people a land holds.
-9. **The stages after F1**: F2, F3, F4, F5 (5.6). People do not wait for them (`docs/human-layer-plan.md` 2).
+9. **The stages after F1**: F2, F3, F4, F5 (5.6). People do not wait for them (`docs/human-layer/plan.md` 2).
 10. **Later, each with the stage that needs it**: life in the water (a floating cover, then takers in liquid cells);
     fresh against salt (a term in drinking and roots; a truly salty sea changes the climate's laws); day and night,
     and the spread of temperature inside a month (frost uses a tuned `frost_k`); a plants-only run of 3,000 years to

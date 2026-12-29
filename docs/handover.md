@@ -102,7 +102,7 @@ The decisions on size, visuals, god mode, translation, repeatability and speed a
 | Topic | Decision |
 |---|---|
 | Institutions | Coordination, trade, property and institutions are **not** primitives. They must emerge from the five laws |
-| Life as fields | Plants are a field per cell (the cover); animals are a field per cell (the takers). No life is a list of single bodies. People will need a thin layer of single agents on top of the field (`docs/human-layer-plan.md`) |
+| Life as fields | Plants are a field per cell (the cover); animals are a field per cell (the takers). No life is a list of single bodies. People will need a thin layer of single agents on top of the field (`docs/human-layer/plan.md`) |
 | Real sizes | Living things are real-sized: a member weighs what a real one weighs, set by its genes. The cover holds real mass per m². **No limit on how much a cell holds**: density is an outcome of light, crowding and food |
 | Every trait has a cost | Leaves, stems, roots, frost hardiness, enzymes, coat, repair: each has a price, or nothing sorts |
 | Children | By physics only: a mature slot puts a share of what it builds into seeds or young, never by a choice |

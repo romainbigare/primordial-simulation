@@ -1093,9 +1093,9 @@ What I need from you (or: nothing)
 **B. The brief for a helper** (copy, then fill every line; an empty line means the brief is not ready)
 
 ```text
-You do package <2D> of docs/human-layer-plan.md. Write no other package.
+You do package <2D> of docs/human-layer/plan.md. Write no other package.
 Folder: <path>   Branch: <name>   Start commit: <sha> (check it)
-Read first: CLAUDE.md; docs/human-layer-plan.md sections 4 and 6 and phase <2>; <2 or 3 code files>
+Read first: CLAUDE.md; docs/human-layer/plan.md sections 4 and 6 and phase <2>; <2 or 3 code files>
 Goal, in the owner's words: <quote>
 Goal, in one sentence: <...>
 How it must work: <5 to 10 short lines: data in, data out, units, who writes it>
