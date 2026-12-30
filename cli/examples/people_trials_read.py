@@ -13,6 +13,8 @@ from io import StringIO
 
 FIELDS = ['trial', 'seed', 'variant', 'year', 'number', 'unit', 'hash']
 VARIANTS = ('base', 'split', 'clear')
+# The most an energy may round below zero, J.
+ROUNDING_J = 1.0
 
 
 def table(streams, units, variants, years, seeds):
@@ -33,7 +35,9 @@ def table(streams, units, variants, years, seeds):
                 digest = int(row['hash'])
             except ValueError as exc:
                 raise ValueError('invalid number or hash') from exc
-            if key not in expected or row['unit'] != units.get(key[0]) or not math.isfinite(value) or value < 0 or digest < 0:
+            # An energy that is a difference of two sums can stand a rounding below zero.
+            least = -ROUNDING_J if row['unit'] == 'J' else 0
+            if key not in expected or row['unit'] != units.get(key[0]) or not math.isfinite(value) or value < least or digest < 0:
                 raise ValueError(f'unexpected row or unit: {row}')
             if key in rows:
                 raise ValueError(f'duplicate row: {key}')
@@ -195,6 +199,13 @@ class ReaderTests(unittest.TestCase):
                     [one, two.replace(',kg,', ',J,', 1)], [one, other_hash]):
             with self.assertRaises(ValueError):
                 self.check(*bad)
+
+    def test_rounding_below_zero(self):
+        one, two = self.food_table(1), self.food_table(2)
+        self.check(one, two.replace(',1,J,', ',-1e-7,J,', 1))
+        for bad in (two.replace(',1,J,', ',-2,J,', 1), two.replace(',1,members,', ',-1e-7,members,', 1)):
+            with self.assertRaises(ValueError):
+                self.check(one, bad)
 
     def test_verdict(self):
         steady = {y: 100 for y in range(101)}
