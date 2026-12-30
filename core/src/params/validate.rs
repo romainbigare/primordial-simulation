@@ -87,8 +87,6 @@ impl Config {
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         let [start, full] = p.maturity;
         require(start > 0.0 && start < full && full < 1.0, || format!("maturity {:?} must rise strictly between 0 and 1", p.maturity))?;
-        require((0.0..=1.0).contains(&p.cargo_most), || format!("cargo_most ({}) must be in [0, 1]", p.cargo_most))?;
-        require(p.cargo_life.is_finite() && p.cargo_life > 0.0, || format!("cargo_life ({}) must be positive and finite", p.cargo_life))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || {

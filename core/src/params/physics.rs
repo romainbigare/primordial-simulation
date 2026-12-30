@@ -171,12 +171,8 @@ pub struct Physics {
     pub reach_len: f64,
     /// Most fuel a taker stores, kg per kg of its living mass
     pub store_most: f64,
-    /// Most processed fuel a fully cooperating taker carries outside its body, kg per kg living.
-    pub cargo_most: f64,
     /// Fractions of nominal adult mass where maturation starts and completes.
     pub maturity: [f64; 2],
-    /// Time for exposed provisions to fall to 1/e of their initial amount at the reference temperature, s.
-    pub cargo_life: f64,
     /// Key liquid a taker can lose before it dies, kg per kg of its living mass: what it carries between drinks
     pub dry_most: f64,
     /// Bulk density of the remains lying on the ground, kg/m³, and their heat conductivity, W/(m K)

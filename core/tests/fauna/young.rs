@@ -1,4 +1,4 @@
-//! Newborns and the store they carry.
+//! Newborns, the prenatal matter they are built of, the store they carry, and maturing.
 
 use crate::support::{of, FED_KG, MANY};
 use pcore::fauna::{self, FS, KEEP, N_WHOLE, PRENATAL, STORE};
@@ -173,4 +173,52 @@ fn digesting_heats_the_body() {
         .collect();
     println!("what they keep a kg a month: {} with no digesting heat, {} with it", nets[0], nets[1]);
     assert!(nets[1] < nets[0], "digesting heated the body, yet it kept {} against {}", nets[1], nets[0]);
+}
+
+/// A mother holds the matter of a young she has not finished (laws.md 3b): a lone adult's first month builds less than a
+/// newborn, none is born and her own mass stays; a world saved then and read back goes on as the one that was not; the
+/// books are kept in both.
+#[test]
+fn a_fraction_of_a_birth_stays_with_the_adult() {
+    let mut w = testkit::living(8, 12);
+    let i = testkit::mild_land(&w);
+    testkit::cover(&mut w, i, FED_KG);
+    (w.life.env[i][1], w.life.env[i][3]) = (1.0, 0.0);
+    let books = Books::now(&w);
+    let genes = TAKER_KINDS[1].genes;
+    let mass = fauna::adult(&genes);
+    let child = mass * 10f64.powf(genes[fauna::CHILD] as f64);
+    let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
+    testkit::takers(&mut w, i, 1, (1.0, mass));
+    testkit::takers_month(&mut w, i);
+    let f = of(&w, i);
+    let developing = pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]);
+    assert!(developing > 0.0 && developing < child);
+    assert_eq!(f.n[FS], 0.0);
+    assert!((f.member_mass(&mm, 0) - mass).abs() < 1e-12);
+    books.assert_kept(&w, 1e-9);
+    let mut restored: World = bincode::deserialize(&bincode::serialize(&w).expect("save")).expect("read back");
+    restored.mesh = std::sync::Arc::new(World::mesh_of(&restored.map, &restored.cfg));
+    pcore::contract::stands(&mut restored);
+    pcore::flow::ensure(&mut restored);
+    let pond = w.life.env[i];
+    for run in [&mut w, &mut restored] {
+        pcore::month_start(run);
+        run.life.env[i] = pond;
+        testkit::takers_month(run, i);
+        books.assert_kept(run, 1e-9);
+    }
+    assert_eq!(of(&w, i).mol, of(&restored, i).mol);
+}
+
+/// The band of maturing masses (`Physics::maturity`) must rise strictly between nothing and an adult's mass.
+#[test]
+fn maturity_limits_are_checked() {
+    let mut cfg = pcore::Config::default();
+    for limits in [[0.0, 0.95], [0.8, 0.8], [0.9, 0.8], [0.8, 1.0], [f64::NAN, 0.9]] {
+        cfg.phys.maturity = limits;
+        assert!(cfg.validate().is_err(), "{limits:?}");
+    }
+    cfg.phys.maturity = [0.75, 0.95];
+    assert!(cfg.validate().is_ok());
 }

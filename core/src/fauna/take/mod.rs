@@ -98,7 +98,7 @@ impl Fodder {
     /// own starting kind, else none.
     pub(super) fn reached(&self, w: &World, b: &Body) -> f64 {
         if let Some(p) = self.prey {
-            return (b.n > 0.0 && p.kin != b.kin && b.party(p.mass) <= b.n.floor().max(1.0)) as u8 as f64;
+            return (b.n > 0.0 && p.kin != b.kin && p.mass <= b.grip) as u8 as f64;
         }
         let reach = if b.n <= 0.0 || self.over <= 0.0 {
             0.0
@@ -117,8 +117,7 @@ impl Fodder {
     /// layer for, as the diet reads it (`scheme`).
     pub(super) fn digests(&self, ph: &crate::Physics, b: &Body, per_wall: f64) -> f64 {
         let d = split_share(b.gut, b.rest + b.field, (self.energy, self.walls), per_wall);
-        let chewed = 1.0 - (1.0 - ph.chewed) / (1.0 + b.cooperation);
-        digested_per_kg((self.energy, self.walls), per_wall, (chewed, ph.split_open), d)
+        digested_per_kg((self.energy, self.walls), per_wall, (ph.chewed, ph.split_open), d)
     }
     /// The share of what a member `b` reaches of the layer that it sees, through the cover that hides it (`visible`): all of
     /// a layer of the cover.
@@ -184,7 +183,6 @@ pub(super) struct Reach {
     pub(super) opened: f64,
     pub(super) share: Vec<Vec<f64>>,
     pub(super) kill: Vec<Vec<f64>>,
-    pub(super) party: Vec<Vec<f64>>,
 }
 
 impl Reach {
@@ -219,59 +217,34 @@ pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     let prey = layers.iter().map(|f| if let Source::Prey(p) = f.source { Some(p.group) } else { None }).collect();
     let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
-    let party: Vec<Vec<f64>> = bodies
-        .iter()
-        .map(|b| {
-            if b.busy <= 0.0 {
-                return Vec::new();
-            }
-            layers
-                .iter()
-                .map(|f| match f.source {
-                    Source::Prey(p) => b.party(p.mass),
-                    Source::Cover(_) => 1.0,
-                })
-                .collect()
-        })
-        .collect();
-    let kill = bodies
-        .iter()
-        .enumerate()
-        .map(|(g, b)| {
-            if b.busy <= 0.0 {
-                return Vec::new();
-            }
-            layers
-                .iter()
-                .enumerate()
-                .map(|(l, f)| {
-                    if let (Source::Prey(p), true) = (f.source, b.m > 0.0) {
-                        kill_time(&w.cfg.phys, b.m, p.mass) / p.mass * party[g][l].min(b.n.max(1.0))
-                    } else {
-                        0.0
-                    }
-                })
-                .collect()
-        })
-        .collect();
-    Reach {
-        stock,
-        breaking,
-        energy,
-        walls,
-        prey,
-        screen,
-        per_wall: gut.per_wall(),
-        chewed: gut.chewed,
-        opened: gut.opened,
-        share,
-        kill,
-        party,
-    }
+    let kill =
+        bodies
+            .iter()
+            .map(|b| {
+                if b.busy <= 0.0 {
+                    return Vec::new();
+                }
+                layers
+                    .iter()
+                    .map(|f| {
+                        if let (Source::Prey(p), true) = (f.source, b.m > 0.0) {
+                            kill_time(&w.cfg.phys, b.m, p.mass) / p.mass
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
 }
 
 /// The slots of `bodies` as eaters of the scheme, digesting at most `most` J a day.
-pub(super) fn eaters<'a>(bodies: &[Body; GROUPS], reach: &'a Reach, most: &[f64; GROUPS]) -> Vec<EaterRef<'a>> {
+pub(super) fn eaters<'a>(
+    bodies: &[Body; GROUPS],
+    (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]),
+    most: &[f64; GROUPS],
+) -> Vec<EaterRef<'a>> {
     (0..GROUPS)
         .map(|x| EaterRef {
             n: bodies[x].n,
@@ -281,11 +254,9 @@ pub(super) fn eaters<'a>(bodies: &[Body; GROUPS], reach: &'a Reach, most: &[f64;
             busy: bodies[x].busy,
             chew: bodies[x].chew,
             gut: bodies[x].gut,
-            processing: bodies[x].cooperation,
             most: most[x],
-            reach: &reach.share[x],
-            kill: &reach.kill[x],
-            party: &reach.party[x],
+            reach: &share[x],
+            kill: &kill[x],
         })
         .collect()
 }
@@ -300,7 +271,6 @@ pub(super) fn bite(
     (i, p): (usize, &Parts),
     layers: &[Found],
     taken: &[Vec<f64>],
-    bodies: &[Body; GROUPS],
 ) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
     let (mut mol, mut walled, mut heat) = (std::array::from_fn(|_| Mols::zero(w.chem.ns())), [[0.0; NP]; GROUPS], [0.0; GROUPS]);
     let wants: Vec<_> = layers
@@ -319,7 +289,7 @@ pub(super) fn bite(
             let share = taken[x][l] / want;
             mol[x].iter_mut().zip(&got.mol).for_each(|(a, b)| *a += b * share);
             if behind_walls {
-                [FUEL, MATTER].iter().for_each(|&q| walled[x][q] += got.mol[p.sub[q]] * share / (1.0 + bodies[x].cooperation));
+                [FUEL, MATTER].iter().for_each(|&q| walled[x][q] += got.mol[p.sub[q]] * share);
             }
             heat[x] += got.heat * share;
         }

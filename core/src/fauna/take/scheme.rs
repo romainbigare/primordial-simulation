@@ -20,13 +20,9 @@ pub struct Eater<R = Vec<f64>> {
     pub busy: f64,
     pub chew: f64,
     pub gut: f64,
-    /// Extra effort spent opening walled tissue.
-    pub processing: f64,
     pub most: f64,
     pub reach: R,
     pub kill: R,
-    /// Participants needed for each prey.
-    pub party: R,
 }
 
 /// A borrowed view of an eater, retaining its original group index.
@@ -42,11 +38,9 @@ impl Eater {
             busy: self.busy,
             chew: self.chew,
             gut: self.gut,
-            processing: self.processing,
             most: self.most,
             reach: &self.reach,
             kill: &self.kill,
-            party: &self.party,
         }
     }
 }
@@ -213,11 +207,9 @@ mod tests {
                 busy: 20.0,
                 chew: 2.0,
                 gut: 0.1,
-                processing: 0.0,
                 most: 1e6,
                 reach: vec![1.0, 0.0],
                 kill: vec![0.0, 0.0],
-                party: vec![1.0, 1.0],
             },
             Eater {
                 n: 2.0,
@@ -227,11 +219,9 @@ mod tests {
                 busy: 20.0,
                 chew: 2.0,
                 gut: 0.1,
-                processing: 0.0,
                 most: 1e6,
                 reach: vec![0.0, 1.0],
                 kill: vec![0.0, 1.0],
-                party: vec![1.0, 1.0],
             },
         ];
         let forage = Forage {

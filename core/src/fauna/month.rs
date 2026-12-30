@@ -17,7 +17,7 @@ use super::range::held_by;
 use super::satiety;
 use super::show;
 use super::thirst::{self, Thirst};
-use super::{mm, sub, take, way, Fauna, FS, GROUPS, KEEP, NF, N_WHOLE, REPAIR};
+use super::{mm, sub, take, way, Fauna, FS, GROUPS, KEEP, NF, N_WHOLE, REPAIR, STORE};
 use crate::contract::{self, Moves};
 use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
 use crate::math::one_minus_exp;
@@ -58,7 +58,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let reach = take::reachable(w, i, gut, &layers, &bodies);
     let most = satiety::most(w, (p, gut), &d.at(i).fauna, &bodies);
     let found = contract::liquid(w, d, i);
-    let eaters = take::eaters(&bodies, &reach, &most);
+    let eaters = take::eaters(&bodies, (&reach.share, &reach.kill), &most);
     let forage = reach.forage();
     let mut table = take::Table::new(eaters, &forage, area);
     let at_full = table.solve(days, &[1.0; GROUPS]);
@@ -71,7 +71,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let (taken, searching, eating) = if plan.work == [1.0; GROUPS] { at_full } else { table.solve(days, &plan.work) };
     let afoot: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
     show::days(w, p, d, i, &bodies, (&plan.work, &plan.drink, &plan.drunk), &eating);
-    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken, &bodies);
+    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
     let mut meals = super::meal::options(w, i, &bodies, &reach, &taken, &took);
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
     let alive = {
@@ -102,35 +102,34 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let mut liquid = ground - drunk;
     let (filled, year): (Vec<usize>, f32) = (f.held().collect(), w.cfg.months_per_year as f32);
     let mut packets = Vec::new();
-    let loss = super::provision::spoilage(w, p, t);
     for x in filled {
         meals[x].root = f.root[x];
+        // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
+        // maturing, its young that leave, its births, the cells its members walk to, the mutation of its newborns.
         let mut r = Rng::taker(w.seed, w.month(), Stream::Month, (i * FS + x) as u64);
         let mut surplus = Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] };
         let mut kept = [None, None];
-        let mut due = [0.0; 2];
         for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
             let body = &bodies[g];
             let row = &mut meals[g];
             row.members = body.n;
             row.work = plan.work[g];
             row.feeding = if body.busy > 0.0 { eating[g] / body.busy } else { 0.0 };
-            super::provision::unpack(f, g, loss, (p, gut), &mut b, row);
-            due[c] = body.heat(afoot[g], plan.work[g]) * body.n * dt + plan.way[g];
+            row.reserve = f.mol[g][STORE] * gut.fuel();
+            row.due = body.heat(afoot[g], plan.work[g]) * body.n * dt + plan.way[g];
             let part = std::array::from_fn(|q| took[g][p.sub[q]]);
-            let result = digest(chem, (p, gut), (f, g), (part, &walled[g], body.gut * body.n * dt, &mut liquid), due[c], &mut b);
-            row.due = due[c];
-            row.digested = result.balance + due[c];
+            let result = digest(chem, (p, gut), (f, g), (part, &walled[g], body.gut * body.n * dt, &mut liquid), row.due, &mut b);
+            row.digested = result.balance + row.due;
             row.shut = result.shut;
             kept[c] = Some(result);
         }
-        super::provision::share(w, (p, gut), (f, x, &mm), &mut kept, due, &mut b, &mut meals);
+        // Both groups digest before either loses members.
         let mut balance = 0.0;
         for (c, result) in kept.into_iter().enumerate() {
             let Some(result) = result else { continue };
             let g = x + c * FS;
             let died = settle(w, p, (f, g, &bodies[g]), (result.unpaid, plan.lack[g]), (&mut r, &mut b));
-            meals[g].unpaid = result.unpaid * due[c];
+            meals[g].unpaid = result.unpaid * meals[g].due;
             meals[g].deaths.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             (surplus.gained[c], surplus.matter, balance) = (result.gained, surplus.matter + result.matter, balance + result.balance);
@@ -280,7 +279,7 @@ fn liquids(
     Liquids { work, lack, way: work_of_way, drink, drunk }
 }
 
-/// The members lost to unpaid upkeep, wear, frost and thirst after provision from the other age group.
+/// The members lost to unpaid upkeep, wear, frost and thirst of group `g` of `f`, its members `b`, drawn from `r`.
 fn settle(
     w: &World,
     p: &Parts,

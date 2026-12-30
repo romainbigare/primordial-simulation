@@ -127,8 +127,6 @@ pub(crate) fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize
         sight: 0.0,
         busy,
         chew,
-        party: vec![1.0; layers],
-        processing: 0.0,
         gut: 0.0,
         most: f64::INFINITY,
         reach: vec![1.0; layers],

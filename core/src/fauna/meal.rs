@@ -23,16 +23,12 @@ pub struct Meal {
     pub plants: f64,
     /// Energy trapped inside unopened cells.
     pub shut: f64,
-    /// Upkeep, energy from this month's take, and upkeep still unpaid after assistance.
+    /// Upkeep, energy from this month's take, and upkeep still unpaid.
     pub due: f64,
     pub digested: f64,
     pub unpaid: f64,
-    /// Internal and carried reserves before spoilage and upkeep.
+    /// The store before upkeep.
     pub reserve: f64,
-    pub carried: f64,
-    pub spoiled: f64,
-    pub given: f64,
-    pub received: f64,
     /// Births and promotions in the slot, recorded only on the adult row.
     pub births: f64,
     pub matured: f64,

@@ -80,7 +80,7 @@ pub(super) fn grow(
     let (sub, mm, g) = (sub(p), super::mm(chem, p), f.genes[x]);
     let (old, young) = (x, FS + x);
     let mut out = Grown::default();
-    let store_most = |f: &Fauna, k: usize| super::provision::capacity(ph, f, &mm, k);
+    let store_most = |f: &Fauna, k: usize| ph.store_most * f.living_of(&mm, k) / mm[STORE];
     let mut pot = 0.0;
     for (k, gained) in [old, young].into_iter().zip(surplus.gained) {
         let to_young = (g[YOUNG].clamp(0.0, 1.0) as f64 * gained).min(f.mol[k][STORE].max(0.0));
@@ -132,18 +132,12 @@ pub(super) fn grow(
         let matured = if n < N_WHOLE { r.binomial(n as u32, share) as f64 } else { n * share };
         out.matured = matured;
         let part = matured / n;
-        let mut moved: [f64; NF] = std::array::from_fn(|q| f.mol[young][q] * part);
+        let moved: [f64; NF] = std::array::from_fn(|q| f.mol[young][q] * part);
         for (q, &m) in moved.iter().enumerate() {
-            f.mol[young][q] -= m;
-        }
-        super::provision::pack(ph, &mut moved, &mm);
-        for (q, &m) in moved.iter().enumerate() {
-            f.mol[old][q] += m;
+            (f.mol[young][q], f.mol[old][q]) = (f.mol[young][q] - m, f.mol[old][q] + m);
         }
         (f.n[young], f.n[old]) = (n - matured, f.n[old] + matured);
         disperse(w, (f, x, i), (matured, &moved), r);
-        // Those remaining in the slot share one capacity when the stores are filled.
-        f.mol[old][STORE] += std::mem::take(&mut f.mol[old][super::CARGO]);
     }
     // The adults bear newborns, each at the share `bearing` of its cap, paying their building and their burning before
     // birth (`unborn`).
@@ -174,15 +168,9 @@ pub(super) fn grow(
         let room = (store_most(f, k) - f.mol[k][STORE]).max(0.0);
         spare -= gut.store_matter(chem, ph.c_copy, (&sub, &mut f.mol[k][STORE]), (room, spare, liquid), b);
     }
-    // Provisions and stored fuel belong to young in proportion to body matter, including those born this month.
-    for k in [old, young] {
-        super::provision::pack(ph, &mut f.mol[k], &mm);
-    }
+    // The newborns' share of the young's store is as their share of the young's body matter.
     if out.born > 0.0 {
-        let part = (out.newborn[BODY] / f.mol[young][BODY]).min(1.0);
-        for q in [STORE, super::CARGO] {
-            out.newborn[q] = part * f.mol[young][q];
-        }
+        out.newborn[STORE] = (out.newborn[BODY] / f.mol[young][BODY]).min(1.0) * f.mol[young][STORE];
     }
     b.dead[sub[STORE]] += pot;
     b.dead[sub[BODY]] += spare;

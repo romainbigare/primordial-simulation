@@ -348,7 +348,7 @@ mod tests {
         let mut empty = 0;
         for seed in 0..DRAWS {
             let mut f = Fauna::default();
-            let lot = Lot { to: 0, slot: 0, root: 0, genes: [0.0; NG], young: false, n: 0.25, mol: [2.0, 3.0, 4.0, 5.0], heat: 7.0 };
+            let lot = Lot { to: 0, slot: 0, root: 0, genes: [0.0; NG], young: false, n: 0.25, mol: [2.0, 3.0, 4.0], heat: 7.0 };
             let mut rng = Rng::taker(seed, 1, Stream::Landing, 0);
             let mut events = Vec::new();
             let landed = arrive(1.0, &[1.0; NF], &mut f, (0, &lot), &mut rng, &mut events).unwrap();
