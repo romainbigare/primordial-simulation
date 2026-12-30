@@ -5,7 +5,7 @@ use super::sites::{self, Scan};
 use super::starve::Starve;
 use super::tally::Tally;
 use super::{advance, header, island, list, month, verify, Island};
-use pcore::fauna::trial::{self, BRAIN, FREE, LARGE, MEASURED, SLOW, WIDE};
+use pcore::fauna::trial::{self, FREE, LARGE, MEASURED, SLOW, WIDE};
 use pcore::fauna::{CHILD, ENZYME, MASS, NG, REACH, REPAIR, STRENGTH};
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
@@ -31,19 +31,17 @@ const fn variant(name: &'static str, body: fn() -> Genes, laws: u32) -> Variant 
 }
 
 /// The laws the probes for the sites run with: the measured body's burning, without what it stores or how far it goes.
-const PROBE_LAWS: u32 = FREE | BRAIN | MEASURED;
-const MEASURED_LAWS: u32 = PROBE_LAWS | LARGE;
+const PROBE_LAWS: u32 = FREE | MEASURED;
+const MEASURED_LAWS: u32 = PROBE_LAWS | LARGE | WIDE;
 
-const VARIANTS: [Variant; 5] = [
+const VARIANTS: [Variant; 3] = [
     Variant { name: "none", body: None, laws: 0 },
-    variant("decided_sites", trial_body, FREE | BRAIN),
-    variant("measured", trial_body, MEASURED_LAWS),
-    variant("measured_wide", trial_body, MEASURED_LAWS | WIDE),
-    variant("people", long_body, MEASURED_LAWS | WIDE | SLOW),
+    variant("measured_wide", trial_body, MEASURED_LAWS),
+    variant("people", long_body, MEASURED_LAWS | SLOW),
 ];
 
 /// About 60 kg, the large hunter's row with a gut poor at splitting walls: it eats plants and prey.
-fn trial_body() -> Genes {
+pub fn trial_body() -> Genes {
     let mut genes = TAKER_KINDS[6].genes;
     genes[ENZYME] = -8.0;
     genes[REACH] = 0.0;
@@ -52,7 +50,7 @@ fn trial_body() -> Genes {
 }
 
 /// The trial body at the mass of a weaned young of it.
-fn weaned_body() -> Genes {
+pub fn weaned_body() -> Genes {
     let mut genes = trial_body();
     genes[MASS] += genes[CHILD];
     genes
@@ -118,6 +116,7 @@ fn run(seed: u64, years: u64, variants: &[&Variant]) {
 fn year(w: &mut World, plan: &worldgen::schedule::Schedule, start: &pcore::check::Totals, variant: &str, starve: &mut Starve) -> Tally {
     let mut tally = Tally::default();
     for _ in 0..w.cfg.months_per_year {
+        starve.before(w);
         month(w, plan, variant);
         tally.month(w);
         starve.month(w);

@@ -1,7 +1,7 @@
 //! Where the trial body is placed: on the cells whose own laws feed it best over a year, apart from each other. A cell
 //! is as good as what it gives the worse fed of an adult and a weaned young, which reaches less high.
 use super::food::{Genes, LABEL};
-use pcore::fauna::{adult, introduce};
+use pcore::fauna::{adult, introduce, trial};
 use pcore::World;
 use worldgen::life::START_STORE;
 use worldgen::testkit::copy;
@@ -36,7 +36,7 @@ impl Scan {
         pcore::month_start(&mut probe);
         for (i, land) in pcore::contract::lands(&probe).into_iter().enumerate() {
             if land > 0.0 {
-                group(&mut probe, i, body);
+                group(&mut probe, i, body, START_STORE);
             }
         }
         pcore::step(&mut probe);
@@ -63,13 +63,14 @@ impl Scan {
     }
 }
 
-/// Place a group of `body` in cell `i`; false where it has no empty slot.
-fn group(w: &mut World, i: usize, body: Genes) -> bool {
-    introduce(w, i, (body, LABEL), (GROUP, START_STORE * adult(&body)))
+/// Place a group of `body` in cell `i`, each member's store holding `stored` of its mass; false where it has no empty
+/// slot.
+fn group(w: &mut World, i: usize, body: Genes, stored: f64) -> bool {
+    introduce(w, i, (body, LABEL), (GROUP, stored * adult(&body)))
 }
 
 /// Place the groups of `body` on the best-fed land cells of `w`, each `MIN_APART` from those before it; a cell with no
-/// room gives way to the next best.
+/// room gives way to the next best. They arrive healthy, their stores full.
 pub fn place(w: &mut World, scans: &[Scan; 2], body: Genes, variant: &str) {
     let lands = pcore::contract::lands(w);
     let centre = |w: &World, i: usize| {
@@ -92,7 +93,7 @@ pub fn place(w: &mut World, scans: &[Scan; 2], body: Genes, variant: &str) {
         if chosen.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < MIN_APART) {
             continue;
         }
-        if !group(w, i, body) {
+        if !group(w, i, body, trial::store_most(&w.cfg.phys, LABEL)) {
             eprintln!("{} {variant}: cell {i} at {p:?} (score {score:.3}) has no empty slot; the next best is taken", w.seed);
             continue;
         }

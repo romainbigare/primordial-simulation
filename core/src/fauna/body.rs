@@ -114,7 +114,8 @@ pub(super) fn body(
     let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k * super::trial::rest(f.root[x % FS]);
+    let usual = upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel;
+    let rest = super::trial::resting(f.root[x % FS], (usual, upkeep(ph, m, 0.0, tissue)), k);
     let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
@@ -122,7 +123,8 @@ pub(super) fn body(
     let walking = day_range(ph, m) / busy * work;
     let load = 1.0 + (f.mol[x][CARGO] * mm[CARGO] + crate::life::living_kg(f.mol[x][PRENATAL], mm[PRENATAL])) / (n * m).max(1e-300);
     let line = (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
-    let above = super::trial::above_rest(f.root[x % FS], (line, rest), tissue * field_activity(ph, m, (pace, work)));
+    let above =
+        super::trial::above_rest(f.root[x % FS], (line, rest / ph.repair(g[REPAIR] as f64)), tissue * field_activity(ph, m, (pace, work)));
     let field = load * (above - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);

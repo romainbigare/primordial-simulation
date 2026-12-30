@@ -1,7 +1,12 @@
 //! TRIAL BRANCH ONLY: laws that differ for the takers of one starting kind, the trial body's, switched for the whole
 //! process by the runner (`set`), which runs its worlds one after another. With none on, every law is as it was.
 
+use super::body::{body, Body};
+use super::gut::Gut;
 use super::hop::HOPS;
+use super::{adult, mm, take, Fauna, BODY, NF, NG};
+use crate::life::{Parts, WET_TISSUE};
+use crate::World;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// All its adults hold a range: the hunters' range law (`range`) is not its own.
@@ -10,7 +15,8 @@ pub const FREE: u32 = 1;
 pub const BRAIN: u32 = 2;
 /// It builds at `SLOW_CAP` of the cap (`grow::cap`): its young grow and are born that much slower.
 pub const SLOW: u32 = 4;
-/// At full work it burns `MEASURED_SHARE` of the line of field rates (`Physics::c_field`), with all its rest in it.
+/// Its rest is Kleiber's line alone, its muscles and brain in it, and at full work it burns `MEASURED_SHARE` of the
+/// line of field rates (`Physics::c_field`), its rest in it.
 pub const MEASURED: u32 = 8;
 /// Its groups store up to `LARGE_STORE` kg of fuel a kg of living mass.
 pub const LARGE: u32 = 16;
@@ -43,6 +49,16 @@ pub(super) fn on(root: u32, law: u32) -> bool {
     LAWS.load(Relaxed) & law != 0 && root == ROOT.load(Relaxed)
 }
 
+/// What a member burns a s at rest, W: its `usual` upkeep (all its tissues and its gut) or, for the measured body, the
+/// `bare` line of Kleiber without strength or gut, each at its pace and repair `k`.
+pub(super) fn resting(root: u32, (usual, bare): (f64, f64), k: f64) -> f64 {
+    if on(root, MEASURED) {
+        bare * k
+    } else {
+        usual * k * rest(root)
+    }
+}
+
 /// What its upkeep at rest is multiplied by.
 pub(super) fn rest(root: u32) -> f64 {
     if on(root, BRAIN) {
@@ -62,7 +78,8 @@ pub(super) fn cap(root: u32) -> f64 {
 }
 
 /// What a member burns a s at full work beyond its rest, before its walking is taken out, W: `usual`, or for the
-/// measured body its share of `line` (the field line less the heat of digesting) less all of `rest`.
+/// measured body its share of `line` (the field line less the heat of digesting) less `rest`, its rest without its
+/// repair's factor: what a longer wear life costs comes on top.
 pub(super) fn above_rest(root: u32, (line, rest): (f64, f64), usual: f64) -> f64 {
     if on(root, MEASURED) {
         MEASURED_SHARE * line - rest
@@ -72,7 +89,7 @@ pub(super) fn above_rest(root: u32, (line, rest): (f64, f64), usual: f64) -> f64
 }
 
 /// The most fuel its group stores, kg a kg of living mass.
-pub(super) fn store_most(ph: &crate::Physics, root: u32) -> f64 {
+pub fn store_most(ph: &crate::Physics, root: u32) -> f64 {
     if on(root, LARGE) {
         LARGE_STORE
     } else {
@@ -96,4 +113,30 @@ pub(super) fn most_hops() -> usize {
     } else {
         HOPS
     }
+}
+
+/// The energy a body of `genes` and starting kind `root`, at its adult mass, could digest of what it reaches in each
+/// cell of `w`, J (none on a cell without land): the stock of each layer it reaches (`take::Fodder::reached`) times
+/// what its gut digests of a kg.
+pub fn in_reach(w: &World, (genes, root): ([f32; NG], u32)) -> Vec<f64> {
+    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
+    let (gut, mm) = (Gut::of(&w.chem, &p, &w.cfg.phys), mm(&w.chem, &p));
+    let mut one = Fauna::default();
+    (one.n[0], one.genes[0], one.root[0]) = (1.0, genes, root);
+    one.mol[0][BODY] = adult(&genes) * (1.0 - WET_TISSUE) / mm[BODY];
+    let lands = crate::contract::lands(w);
+    (0..lands.len()).map(|i| if lands[i] > 0.0 { reachable_in(w, i, &gut, &member(w, &p, &one, (i, &mm), &gut)) } else { 0.0 }).collect()
+}
+
+/// The first member of `f` as a body on the ground of cell `i`.
+fn member(w: &World, p: &Parts, f: &Fauna, (i, mm): (usize, &[f64; NF]), gut: &Gut) -> Body {
+    body(w, p, f, (0, mm), crate::contract::place(w, i).t, (gut.per_wall(), 0.0, 0.0))
+}
+
+/// What the body `b` could digest of the layers it reaches in cell `i`, J.
+fn reachable_in(w: &World, i: usize, gut: &Gut, b: &Body) -> f64 {
+    let snow = crate::contract::place(w, i).snow;
+    let layers = take::layers(w, i, w.life.cell_at(i), true);
+    let fodder = layers.iter().map(|l| l.fodder(gut, snow));
+    fodder.map(|f| f.reached(w, b) * f.kg * f.digests(&w.cfg.phys, b, gut.per_wall())).sum()
 }
