@@ -99,6 +99,7 @@ impl Default for Physics {
             situated_build: 0.10,
             c_hunt: 1.7,
             hunt_exp: 0.68,
+            catch: 0.21,
             prey_share: 9e-3,
             c_kill: 3e4,
             kill_exp_taker: -0.75,

@@ -6,6 +6,7 @@ use super::body::{body, Body};
 use super::grow::Growth;
 use super::gut::{digest, Gut};
 use super::month::settle;
+use super::take;
 use super::{adult, mm, satiety, sub, Kind, Members, Rates, BODY, CHILD, NF, NG, PRENATAL, STORE, YOUNG};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL, WET_TISSUE};
 use crate::math::dec;
@@ -117,4 +118,47 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
     }
     let scale = inside.iter().zip(&w.chem.subs).map(|(m, s)| (m * s.hf).abs()).sum::<f64>();
     assert!((h_in - h_out - b.heat).abs() <= 1e-9 * scale, "enthalpy {h_in} and {h_out} + {}", b.heat);
+}
+
+/// Prey get away (laws.md 3b): a hunter of twice the `catch` sees as far and takes twice the prey that are thin on the
+/// ground.
+#[test]
+fn twice_the_catch_takes_twice_the_thin_prey_and_sees_as_far() {
+    let mut w = world();
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let (gut, mm) = (Gut::of(&w.chem, &p, &w.cfg.phys), mm(&w.chem, &p));
+    let genes: [f32; NG] = worldgen::life::TAKER_KINDS[5].genes;
+    let kind = Kind { genes, root: 0, rates: Rates::animals(&w.cfg.phys) };
+    let one = Members::made(1.0, (adult(&genes), 0.0), &mm);
+    let mut hunted = |catch: f64| {
+        w.cfg.phys.catch = catch;
+        let b = body(&w, &p, &kind, (&one, &mm), w.cfg.phys.t_cat, (gut.per_wall(), 0.0, 0.0));
+        let hunter = take::Eater {
+            n: 1.0,
+            search: 0.0,
+            hunt: b.hunt,
+            sight: b.sight,
+            busy: b.busy,
+            chew: b.chew,
+            gut: f64::INFINITY,
+            most: f64::INFINITY,
+            reach: vec![1.0],
+            kill: vec![0.0],
+        };
+        let prey = take::Forage {
+            prey: &[Some(0)],
+            screen: &[0.0],
+            stock: &[10.0],
+            breaking: &[1e3],
+            energy: &[1e7],
+            walls: &[0.0],
+            per_wall: 0.0,
+            chewed: 1.0,
+            opened: 1.0,
+        };
+        (take::scheme(&[hunter], &prey, 1e10, 1.0).0[0][0], b.sight)
+    };
+    let ((low, near), (high, far)) = (hunted(0.2), hunted(0.4));
+    assert!(near == far && low > 0.0, "sight {near} and {far}, {low} kg taken");
+    assert!((high / low - 2.0).abs() < 1e-3, "{low} and {high} kg taken");
 }

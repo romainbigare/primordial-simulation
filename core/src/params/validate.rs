@@ -75,6 +75,7 @@ impl Config {
         require(p.c_field >= 0.0 && p.c_field.is_finite() && p.field_exp.is_finite(), || {
             format!("c_field ({}) must not be below 0, c_field and field_exp ({}) finite", p.c_field, p.field_exp)
         })?;
+        require(p.catch > 0.0 && p.catch <= 1.0, || format!("catch ({}) must be above 0 and at most 1", p.catch))?;
         require(p.prey_share > 0.0 && p.prey_share.is_finite(), || format!("prey_share ({}) must be above 0", p.prey_share))?;
         require(p.c_kill >= 0.0 && p.c_kill.is_finite() && p.kill_exp_taker.is_finite() && p.kill_exp_prey.is_finite(), || {
             format!("c_kill ({}) must not be below 0, c_kill and its powers ({}, {}) finite", p.c_kill, p.kill_exp_taker, p.kill_exp_prey)

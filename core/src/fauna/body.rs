@@ -90,8 +90,9 @@ pub(crate) struct Body {
 ///   vapour in it (Nagy and Peterson 1988).
 /// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
-///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
-///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
+///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open half that area over
+///   its speed away (`sight`), less where the cover hides them (`take::visible`). Of the prey it meets, the share
+///   `catch` does not get away: it takes prey over that share of the ground it searches (`hunt`).
 pub(crate) fn body(
     w: &World,
     p: &Parts,
@@ -125,7 +126,7 @@ pub(crate) fn body(
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
-    let hunt = ph.c_hunt * m.powf(ph.hunt_exp) * work;
+    let searched = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
     // Its search by bites: each bite costs the walk over the bite's area at its swath and the clipping (work, at its
@@ -157,8 +158,8 @@ pub(crate) fn body(
         gut,
         least: ph.drink_least * m.powf(ph.drink_exp) / DAY / chem.subs[p.liquid].molar_mass,
         grip: strength * m,
-        hunt,
-        sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
+        hunt: searched * ph.catch,
+        sight: if speed > 0.0 { searched / (2.0 * speed) } else { 0.0 },
         kin: kind.root,
     }
 }

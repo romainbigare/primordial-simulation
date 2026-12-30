@@ -1839,7 +1839,9 @@ its own mass):
   energy that of fuel and body matter, its break that of body matter as living tissue (`life::breaking`). A member
   subdues a prey member of up to max(`STRENGTH`, 0) m kg (a `STRENGTH` at or below 0 is none; its range runs to -1, so its mutation walks unbiased about a plant-eater's start of -0.5 instead of creeping up from a floor at 0; Carbone and others 1999), none of its own starting kind, and meets it
   over c_hunt m^`hunt_exp` m² a s at its pace of work (Pawar, Dell and Savage 2012): a strip 2 d wide at its speed v, so it
-  sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
+  sees d = half that area a s over v, m, in the open. Prey get away: of those a hunter meets it takes the share `catch`, the
+  same for every kind (hunters mostly fail: wolves make 0.21 kills per encounter with prey), so it takes what
+  it meets over c_hunt m^`hunt_exp` × `catch` m² a s (`Body::hunt`), and one that got away can be met again. The cover hides prey: a line of sight of length x through capture area
   a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
   area of the cover between the ground (over the snow) and the height of a member, its length (m / `rho_body`)^(1/3), over
   that height (`contract::leafage`, each size group's capture area spread over its crown, `contract::reached`). The width a hunter

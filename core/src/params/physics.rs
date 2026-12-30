@@ -192,6 +192,8 @@ pub struct Physics {
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,
+    /// The share of the prey a taker meets that it takes
+    pub catch: f64,
     /// The living mass of the adults of one hunter kind that hold ranges in a cell, kg per kg of the prey in it they can take
     pub prey_share: f64,
     /// The time a taker of 1 kg takes to chase, subdue and eat a prey member of 1 kg, s, and the powers of the taker's and the prey's living mass it grows as
