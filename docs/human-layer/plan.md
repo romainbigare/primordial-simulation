@@ -120,7 +120,7 @@ taught us comes first.
 
 1. **Five laws only**: Flow, Change, Bond, Copy, Choose (`docs/handover.md` 6). A sixth needs all of handover 14.2.
 2. **No goal in the code.** No "go home", "build a town", "trade", "rule" or "hate". No reward for a thing we hope to see. The
-   test: if you can list every use of a rule in advance, do not write it.
+   test: if you can list every use of a rule in advance, do not write it. **We give the feeling, never the result** (5.10).
 3. **Every ability costs something**: food, time, weight or risk.
 4. **Nobody knows what they did not see or hear.** No code gives a person a list of all places or all people.
 5. **Everything has one home.** Each kilogram is in one place: the ground, a body, a pile, a thing. A memory or a claim
@@ -178,11 +178,13 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
 3. **One pot.** What the members of a group take in a month is theirs together. It is shared so that each is left with
    the same days of life: what it holds and gets, over what it must burn. So it goes first to who has least, and the
    young live by the work of their elders. What is over builds: the young grow, each by the same part of what it could,
-   then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared.
+   then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared. The
+   fair pot is a stand-in: care takes its place in 2F (5.10).
 4. **Leave home, and join.** A young that is grown may leave and start a family of its own, by the animals' chance
    (`Physics::leave_share`). Groups of one family that end a month at the same place are one again: amounts add, and of two
    memories of one place the newer stays. Young left with no adult join the nearest group within a day's walk, and take
-   its family. The rules for the exact split and join are in roadmap 6.
+   its family. The rules for the exact split and join are in roadmap 6. The chance to leave and the rule for the young
+   left alone are stand-ins too: care and choice take their place in 2F (5.10).
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
 6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
@@ -307,7 +309,46 @@ The owner said yes to each of these. A change of one goes back to the owner.
 | When do we know if the land feeds them? | After the group, its pot and its walks are built, before memory and choice (P2.8). A no stops the work | An animal's body cannot answer it: its young feed themselves |
 | What if all die? | The world goes on without them, and the page says it. The player can place new people (3E) | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
+| What may be written, and what must come by itself? | The body and the feelings all people share are given. What differs from people to people must come by itself (5.10) | Evolution takes thousands of generations. 1,000 years of our world are about 40 |
 | How much time may people cost? | Up to three tenths more time a month; see [Cost](#cost) | A wish, not a gate. Measure first |
+
+### 5.10 What is given, what must come by itself
+
+Evolution made the human body and its feelings over thousands of generations. Our worlds run for tens. So people cannot
+evolve a feeling here: we give it at the start, and say so.
+
+**The test for each thing we want to write:**
+
+- **All peoples have it?** Then it is given, as an ability or a feeling, with its cost.
+- **It differs from people to people?** Then it was learned or chosen. It must come by itself.
+
+**We give the feeling, never the result.** "A hungry child near me weighs on me" may be written. "Take in a child who is
+alone" may not.
+
+| Given | How |
+|---|---|
+| The body: size, what it burns and stores, how fast it grows, how long it lasts | the animals' body laws with people's measured numbers (5.9) |
+| Hunger, thirst, cold, being tired, fear | what the body lacks or risks, as a weight in the choice |
+| Care: the hunger of another counts beside one's own, most for the young one lives with, less for a stranger | genes: how strong, and how fast it falls with how little one knows the other |
+| Liking to be near others | a gene, like the animals' `CROWD` |
+| To remember, to learn, to copy, to make a sign | the ability and its cost. What is remembered, learned, copied or meant is never given |
+
+The strengths are genes. People differ a little at the start. Who starts a new family takes the genes of the old one with
+one generation's small change, as an animal's newborn does (`life::kin::mutate`). Over a few hundred years this changes
+little. It lets families differ; it does not make them clever.
+
+**Stand-ins.** Four things about the family are written until 2F, because P2.8 asks only if the land can feed people. 2F
+deletes each of them whole; none stays beside what replaces it (`CLAUDE.md` 2.12).
+
+| Written now | What takes its place |
+|---|---|
+| The fair pot: all are left with the same days of life | Care. Each adult weighs its own hunger against the hunger of the others. What it gives, it does not have |
+| Young with no adult join the nearest group | Care again. Someone near feeds them, or nobody does. No rule of its own |
+| A grown young leaves by a fixed chance | Choice: is life better here or there? |
+| About 6.5 hours of work a day | Choice: go on while the next hour brings more than it costs, stop when there is enough. How long real people work is then a check, not a rule |
+
+Group size, the way of sharing, homes, tools, planting, trade, chiefs and war are on no list of things given. If one of
+them does not come, make seeing, memory or learning better. Never write it.
 
 <a id="code"></a>
 
@@ -612,7 +653,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2C | Gathering. The adults of a group have about 6.5 hours a day for food, the walk there and back included. The days of a month go to the cells within reach by a weight: what a day there brings, less its walk. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves as `hop` moves an animal, toward the place whose days bring most. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,gather,roam}.rs`, `core/src/fauna/take/`, `core/src/fauna/hop.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the sites of 0D | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
 | 2E | The holding, and asks: take a named matter, put it down, carry it to another cell. Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, **+** `core/src/choose/{mod,acts}.rs` | P2.1 and P2.2. Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
-| 2F | Memory of places, the choice, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C, whole | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
+| 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the four stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
@@ -635,6 +676,7 @@ Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
 | P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 | P2.6 · Groups or single (pairs) | The same world; groups as in 5.2, and every group kept at one member | Births, deaths and kg eaten per person are the same within the noise. If not, say what the shared memory changes, and ask the owner |
 | P2.8 · The families live | Four bands of 25, as families, on seeds 11 to 20, beside all the animals, 100 years after they are placed. No memory, no choice yet | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
+| P2.9 · Care (pairs) | After 2F. Care as given; care at zero; null run | More of the born grow up with care. We say what came by itself: who feeds whom, how many live together, when the young leave, how long they work. None of these has a wanted number |
 | P2.7 · Split and join | Five split into two and three, walk apart, one is killed, they meet again | Members, matter, heat and load add up at every step; the page can follow one body through it |
 
 **Done when** all pass and one can follow one load from the ground to the mouth. If P2.3 does not pass, people may still go
