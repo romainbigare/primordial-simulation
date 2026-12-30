@@ -195,7 +195,7 @@ law of its main burning from there.
 | `busy` | 0.5 | share of the day a taker searches and takes | grazers feed 8 to 13 hours a day (from memory) | anchored |
 | `bite_floor` | 0.1 body lengths | least height a bite reaches down to | grazing heights of 3 to 10 cm (from memory) | anchored, weak |
 | `reach_len` | 5 body lengths | highest a taker reaches | a tall browser reaches 5.5 m at about 1 m long (from memory) | anchored |
-| `store_most` | 0.3 kg/kg | most fuel a taker stores per kg living | mammals store 20 to 40% of lean mass before winter (from memory) | anchored |
+| `store_most` | 0.73 kg/kg | most fuel a taker stores per kg living | mammals store fat of 20 to 40% of lean mass before winter, here 30%, × 39 MJ/kg, over 16.1 MJ a kg of the model's fuel (from memory) | anchored, from memory |
 | `maturity` | [0.75, 0.95] of adult mass | the mean masses where young start and end maturing | a member does most of its growing before it breeds; the upper mass lies under the asymptote of the growth curve | tuned |
 | `dry_most` | 0.12 kg/kg | key liquid a taker can lose before it dies | most mammals die at a loss of about 12% (Schmidt-Nielsen 1962; Kemenyfy Rojas et al. 2026) | anchored |
 | `litter_rho` | 40 kg/m³ | bulk density of remains on the ground | forest floors 12 to 58 kg/m³ (FERA tables; Sharratt 1997) | anchored |

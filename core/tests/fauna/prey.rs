@@ -246,13 +246,14 @@ fn a_hunter_walks_toward_what_it_can_digest() {
 /// began when its store is full, and leaves it for the cover in far greater share when its store is empty.
 #[test]
 fn an_empty_member_gives_up_its_range() {
-    let stays = |store: f64| {
+    let stays = |fullness: f64| {
         let mut w = testkit::living(8, 12);
         let (i, lush, _) = twin_neighbours(&w);
         testkit::cover(&mut w, lush, LUSH_KG);
         let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (1.0, 0.0, 0.0, 4.0, 3.3, 0.0);
-        assert!(fauna::introduce(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, store * fauna::adult(&genes))));
+        let store = fullness * w.cfg.phys.store_most * fauna::adult(&genes);
+        assert!(fauna::introduce(&mut w, i, (genes, SMALL_PREY_ROW as u32), (MANY, store)));
         let books = Books::now(&w);
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
@@ -261,7 +262,7 @@ fn an_empty_member_gives_up_its_range() {
         let all: f64 = (0..w.mesh.cells().n()).map(members).sum();
         members(i) / all
     };
-    let (full, empty) = (stays(0.3), stays(0.0));
+    let (full, empty) = (stays(1.0), stays(0.0));
     println!("share of the members that stay in their cell: {full:.2} with a full store, {empty:.2} with an empty one");
     assert!(full > 0.5 && empty < 0.5 * full, "{full} of the members stay with a full store, {empty} with an empty one");
 }

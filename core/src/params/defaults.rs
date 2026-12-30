@@ -86,7 +86,7 @@ impl Default for Physics {
             busy: 0.5,
             bite_floor: 0.1,
             reach_len: 5.0,
-            store_most: 0.3,
+            store_most: 0.73,
             maturity: [0.75, 0.95],
             dry_most: 0.12,
             litter_rho: 40.0,
