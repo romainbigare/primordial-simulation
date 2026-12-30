@@ -175,10 +175,12 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
    group; the others stay. A stroke, a death or a birth that touches one member touches one member. Who leaves takes
    their exact share of body, fuel and heat, what they carry of the load, and a copy of the memory. No other rule
    splits a group.
-3. **One pot.** What the members of a group take in a month is theirs together. It pays first for what each member must
-   burn, the young's with the adults', then for growth, for the unborn and for the stores. So the young live by the
-   work of their elders. A group that cannot pay for all is short by the same part for each member.
-4. **Join.** Groups that end a month at the same place, of the same family, are one again: amounts add, and of two
+3. **One pot.** What the members of a group take in a month is theirs together. It is shared so that each is left with
+   the same days of life: what it holds and gets, over what it must burn. So it goes first to who has least, and the
+   young live by the work of their elders. What is over builds: the young grow, each by the same part of what it could,
+   then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared.
+4. **Leave home, and join.** A young that is grown may leave and start a family of its own, by the animals' chance
+   (`Physics::leave_share`). Groups of one family that end a month at the same place are one again: amounts add, and of two
    memories of one place the newer stays. The rules for the exact split and join are in roadmap 6.
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
@@ -194,8 +196,8 @@ A single animal leaves its slot when it must be known as itself (a tame one, pha
 
 | Part | Fields | Rule |
 |---|---|---|
-| Who | id, the id of the group it came from, family, adults and young | ids are given in an order fixed by the data and never used twice |
-| Body | the adults: the same parts as a slot's (matter and fuel in mol, heat in J, genes). Each young: its own matter, fuel and heat | the animals' body laws run on them, with the numbers of 5.9 |
+| Who | id, the id of the group it came from, family (the id of the group that began it), adults and young | ids are given in an order fixed by the data and never used twice |
+| Body | the adults: the same parts as a slot's (matter and fuel in mol). Each young: its own matter, fuel and month of birth. One heat in J and one set of genes for all | the animals' body laws run on them, with the numbers of 5.9 |
 | Place | cell, and the sample in the cell (`inside::at`) | in one cell at a time |
 | Load | links to holdings carried | weight makes walking cost more |
 | Work under way | what, where, metres done, joules left | saved, so it goes on next month |
@@ -605,7 +607,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 2A | Make the animals' body month work on "members with their amounts", held by a slot or by a group. Animals change by nothing | `core/src/fauna/{month,gut,grow,harm}.rs` | A pure clean-up: same hash and same `series.csv` (but the `ms_*` columns) before and after |
-| 2B | The group record: adults, each young, one pot (5.2), split and join, the list of 6.2, and people's own numbers in `Physics`. They eat what a test puts in their pot; they live, bear, grow, age and die | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
+| 2B | The group record: adults, each young, one pot (5.2), split and join, and people's own numbers in `Physics`: one set of body laws, two sets of rates. They eat what a test puts in their pot; they live, bear, grow, age and die. Then its place in the world: the list of 6.2 | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
 | 2C | Gathering: the working hours of a month go to the cells within a day's walk. Each cell gets hours by a weight: what a member digests there an hour, less the walk. The takers of a cell and the groups that work there share its food in one scheme (`take::Table`). The group's home moves as `hop` moves an animal | **+** `core/src/body/gather.rs`, `core/src/fauna/take/` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the sites of 0D | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
 | 2E | The holding, and asks: take a named matter, put it down, carry it to another cell. Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, **+** `core/src/choose/{mod,acts}.rs` | P2.1 and P2.2. Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
