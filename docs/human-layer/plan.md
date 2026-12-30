@@ -181,7 +181,8 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
    then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared.
 4. **Leave home, and join.** A young that is grown may leave and start a family of its own, by the animals' chance
    (`Physics::leave_share`). Groups of one family that end a month at the same place are one again: amounts add, and of two
-   memories of one place the newer stays. The rules for the exact split and join are in roadmap 6.
+   memories of one place the newer stays. Young left with no adult join the nearest group within a day's walk, and take
+   its family. The rules for the exact split and join are in roadmap 6.
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
 6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
@@ -198,7 +199,7 @@ A single animal leaves its slot when it must be known as itself (a tame one, pha
 |---|---|---|
 | Who | id, the id of the group it came from, family (the id of the group that began it), adults and young | ids are given in an order fixed by the data and never used twice |
 | Body | the adults: the same parts as a slot's (matter and fuel in mol). Each young: its own matter, fuel and month of birth. One heat in J and one set of genes for all | the animals' body laws run on them, with the numbers of 5.9 |
-| Place | cell, and the sample in the cell (`inside::at`) | in one cell at a time |
+| Place | a point on the map, in squares | the cell under it holds the record (`life::Cell`), as it holds its animals: one writer, and every harm to a cell reaches its people. Who walks to another cell is sent and lands, as animals do |
 | Load | links to holdings carried | weight makes walking cost more |
 | Work under way | what, where, metres done, joules left | saved, so it goes on next month |
 | Memory of places | up to a small fixed number: place, what was there, when, how sure, seen or heard | can be wrong or old |
