@@ -54,12 +54,18 @@ The owner's words: "Let's finish only what is essential for humans. Additional g
 
 **Essential.** People need these:
 
-- [ ] **The counts are right** (0A).
-- [ ] **The land can feed a body like a person** (0D). This is the largest risk of the whole plan.
+- [x] **The counts are right** (0A).
 - [ ] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
       animals came.
-- [ ] **We can run and judge pairs of worlds** (0B), and we know the noise and the cost (0C).
 - [x] **The owner said yes to the decisions** (5.9).
+
+**Before the first trial marked pairs** (P2.3):
+
+- [ ] **We can run and judge pairs of worlds** (0B), and we know the noise and the cost (0C).
+
+**The largest risk of the whole plan: can the land feed people?** An animal's body cannot answer it (0D). Its young
+must find their own food, and a person's child cannot. So the families of phase 2 answer it, in P2.8, before they get a
+memory or a choice. If they fail, we stop there and go back to the owner.
 
 **Not needed before people.** They stay open in the roadmap, and nobody waits for them:
 
@@ -84,7 +90,7 @@ Phases 0 and 1 may start now, side by side. Phase 2 needs every box above.
 
 | Phase | What one can see at the end | Needs |
 |---|---|---|
-| [0 · Ready for people](#p0) | Counts are right, and the land can feed a person | nothing |
+| [0 · Ready for people](#p0) | Counts are right, and we know what a person needs from the land | nothing |
 | [1 · People on the screen](#p1) | Made-up people live a calm day at true speed: they walk, talk, ride and build | nothing |
 | [2 · A person and a bundle](#p2) | Someone carries a load, leaves it, and comes back for it | section 2 |
 | [3 · The flooded bank](#p3) | The player changes who can come back. **First to play** | 2 |
@@ -162,17 +168,21 @@ Why groups: the cost of a month follows the number of records, not of people. 10
 records; 5,000 people are about 1,000. The same record then serves a band and a town, and nothing is built twice.
 Why records and not slots: a family stands at a place inside a cell, remembers, and carries. A slot can do none of it.
 
-1. **The count is whole**, at any size. The amounts of a group are sums; a member holds the mean of its age group
-   (adults, young), as in a slot. So the animals' body month runs on a group as it runs on a slot.
+1. **The count is whole**, at any size. The adults of a group are held as a slot holds them: sums, and each has the
+   mean. **Each young has its own body and its own age**: a childhood lasts many years, and a mean over a baby and a
+   child of twelve is neither. The animals' body laws run on both.
 2. **Split.** Each member picks a trip by its own draw, with the same weights. Those who pick the same trip go as one
    group; the others stay. A stroke, a death or a birth that touches one member touches one member. Who leaves takes
    their exact share of body, fuel and heat, what they carry of the load, and a copy of the memory. No other rule
    splits a group.
-3. **Join.** Groups that end a month at the same place, of the same family, are one again: amounts add, and of two
+3. **One pot.** What the members of a group take in a month is theirs together. It pays first for what each member must
+   burn, the young's with the adults', then for growth, for the unborn and for the stores. So the young live by the
+   work of their elders. A group that cannot pay for all is short by the same part for each member.
+4. **Join.** Groups that end a month at the same place, of the same family, are one again: amounts add, and of two
    memories of one place the newer stays. The rules for the exact split and join are in roadmap 6.
-4. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
+5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
-5. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
+6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
    number). The card says "one of 5 of this family". A god tool that hits one body hits one member. To look at a person
    or to follow one never splits a group.
 
@@ -185,7 +195,7 @@ A single animal leaves its slot when it must be known as itself (a tame one, pha
 | Part | Fields | Rule |
 |---|---|---|
 | Who | id, the id of the group it came from, family, adults and young | ids are given in an order fixed by the data and never used twice |
-| Body | the same parts as an animal's: matter and fuel in mol, heat in J, genes, wear | the animals' body laws run on it, unchanged |
+| Body | the adults: the same parts as a slot's (matter and fuel in mol, heat in J, genes). Each young: its own matter, fuel and heat | the animals' body laws run on them, with the numbers of 5.9 |
 | Place | cell, and the sample in the cell (`inside::at`) | in one cell at a time |
 | Load | links to holdings carried | weight makes walking cost more |
 | Work under way | what, where, metres done, joules left | saved, so it goes on next month |
@@ -211,8 +221,8 @@ The rules:
    short list of trips: from where, to where, doing what, how many times. Each trip costs time and energy. The month's
    result is booked once.
 2. **A trip that does not fit goes on next month.** Its metres are saved.
-3. **One function says where a member is at a moment of its group's plan**: **+** `place_at(plan, member, moment)` in Rust. The page plays
-   the same trips as straight legs with times, as it does for animals (`MotionKey` in `web/src/walk/walk-types.ts`).
+3. **One function says where a member is at a moment of its group's plan**: **+** `place_at(plan, member, moment)` in
+   Rust. The page plays the same trips as straight legs with times, as it does for animals (`MotionKey` in `web/src/walk/walk-types.ts`).
 4. **A stroke carries its moment.** When the player hits the map, the page sends the moment of its clock. The core uses
    `place_at` with that moment to know who stands there. So what the player sees is what is hit. The moment is recorded
    with the stroke, so the run can be repeated.
@@ -285,12 +295,13 @@ The owner said yes to each of these. A change of one goes back to the owner.
 | Where do people come from? | They are placed once, from outside, as the animals are. Printed with the run as a start condition | Their body did not evolve here, and we say so |
 | How many, and when? | 4 bands of 25, some years after the animals | About the size of real bands (Birdsell 1968, from memory); too few die out by bad luck |
 | Where? | On the land that feeds them best, near open water; found by the same numbers the laws use | Not by hand, not by a beautiful view |
-| What body? | One kind: about 60 kg, warm, the animals' genes and laws | No second set of body laws |
+| What body? | One kind: about 60 kg, warm, the animals' body laws, with people's own measured numbers: what they burn, store, how fast they bear and grow, how long they last (2B) | An animal of 60 kg burns about a third more, bears about eight times as fast and is grown in two years |
 | What limits their number? | Only food and costs. The hunters' law of ranges (`core/src/fauna/range.rs`) is not theirs | They eat plants too, and that law counts prey alone |
-| What extra abilities? | Hands, a better memory, learning, copying. The brain costs about a fifth more energy at rest | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
-| Field or single? | Small groups from day one, which may hold one person (5.2) | Fast with many people, and nothing to build twice |
+| What extra abilities? | Hands, a better memory, learning, copying. The brain is paid for: it is inside what people are measured to burn | A brain takes about a fifth of a body's rest energy (Aiello and Wheeler 1995) |
+| Field or single? | Small groups from day one, which may hold one person, and which eat from one pot (5.2) | Fast with many people, and nothing to build twice. A child cannot find its own food |
 | How does a walk fit in a month? | 5.4 | What one sees is what is hit |
 | How do people look while the months run? | A calm day at true speed; what they made changes at the month's end | Chosen from the [one-minute scene](phase-1/README.md) |
+| When do we know if the land feeds them? | After the group, its pot and its walks are built, before memory and choice (P2.8). A no stops the work | An animal's body cannot answer it: its young feed themselves |
 | What if all die? | The world goes on without them, and the page says it. The player can place new people (3E) | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | How much time may people cost? | Up to three tenths more time a month; see [Cost](#cost) | A wish, not a gate. Measure first |
@@ -306,7 +317,7 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 |---|---|---|
 | Order of the month, draws | `core/src/{schedule,job,rng}.rs`, `core/src/life/{mod,chunk}.rs` | |
 | Seeing and choosing | `core/src/fauna/{sense,hop,way}.rs` | **+** `core/src/choose/{mod,see,value,acts}.rs` (2), `contact.rs` (6) |
-| Groups and things | `core/src/life/{mod,saved,books}.rs`, `core/src/fauna/{month,gut,grow,harm}.rs` | **+** `core/src/life/{situated,holding}.rs` |
+| Groups and things | `core/src/life/{mod,saved,books}.rs`, `core/src/fauna/{month,gut,grow,harm}.rs` | **+** `core/src/life/{situated,holding}.rs`, **+** `core/src/body/` (2) |
 | Taking from the land | `core/src/contract/`, `core/src/store/` | **+** `core/src/contract/asks.rs` |
 | Places in a cell | `core/src/inside/`, `core/src/recell/`, `core/src/cover/patches.rs` | **+** `core/src/inside/footprint.rs` (4) |
 | Joined things | `core/src/change/`, `core/src/flame/` | **+** `core/src/bond/{mod,load,heat}.rs` (4), `float.rs` (8), `joint.rs` (11) |
@@ -487,7 +498,8 @@ Each phase has the same parts: the idea, the packages, the trials, when it is do
 
 ## Phase 0 · Ready for people
 
-**The idea.** Before we add persons, a count of animals must mean what it says, and the land must be able to feed a person.
+**The idea.** Before we add people, a count of animals must mean what it says, and we must know what a person needs from
+the land.
 
 **The landing rule.** A lot of young can hold less than one member. At the destination, `arrive` makes the count
 whole by a draw. If the slot has neither adults nor young after that draw, its matter and heat go to the ground
@@ -498,18 +510,17 @@ there and then. See [the count and food trials](phase-0/README.md).
 | 0A | Write the test that shows the fault: land lots of less than one member in empty slots, over many draws. Then mend the cause: a slot that ends the landing with no members is emptied there with `Fauna::tidy`, and its matter and heat go to the ground as the evicted's do (`Event::Buried`) | `core/src/fauna/deliver.rs`, `core/tests/fauna/leaving.rs` | The test failed before and passes now; books close; the mean count over many draws has not moved |
 | 0B | The runner (8.4) | `cli/examples/people_trials/` | It repeats a run to the same hash and complains about a missing row |
 | 0C | The table of costs before people | `docs/costs.md` only if a number moved | A table for size 32 and 64 |
-| 0D | **Can the land feed a body like a person?** Four bands of 25 of a trial body: about 60 kg, eats plants and prey, poor at splitting plant walls (`ENZYME` −8, `REACH` 0, `STRENGTH` 1). Beside all the ordinary animals. No new law on main | `cli/examples/people_trials/`; two changes of `core` on a branch only ([the food trial](phase-0/README.md#food-trial)) | P0.4: a plain yes or no, with what they eat and what kills them |
+| 0D | **Is there food for a body like a person?** Four bands of 25 of a trial body: about 60 kg, eats plants and prey, poor at splitting plant walls (`ENZYME` −8, `REACH` 0, `STRENGTH` 1). Beside all the ordinary animals. No new law on main | `cli/examples/people_trials/`; its own laws on the branch `trial/food-laws` ([the food trial](phase-0/README.md#food-trial)) | P0.4 says what they eat and what kills them |
 
 0A changes a law, so it is a commit of its own with its reason, and it needs the slow tests once. 0A and 0B can run side
-by side. Do 0D early: a no changes the plan. Then look for the cause first (too little food they can digest, no way to
-store it, too few of them), before any people code.
+by side.
 
 | Trial | Set up | Passes when |
 |---|---|---|
 | P0.1 · Members | Empty slot, one member, a count that crosses 64 (`N_WHOLE`), a landing, the last death, a full cell, a cut cell | After the month no slot has matter and no members; members, matter and heat add up |
 | P0.2 · Noise | The same world on seeds 1 to 5: nothing, `--split`, `--clear` | We know how much a harmless change moves plants and each kind of animal. This is the noise later trials must beat |
 | P0.3 · Runner | Take out a row, double a row, mix up units | The reader refuses each |
-| P0.4 · Food for people | The bands of 0D on seeds 11 to 20, 100 years after they are placed | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. Prey over 3 kg still lives too |
+| P0.4 · Food for people | The bands of 0D on seeds 1 to 5, for 100 years | It is a look, with no pass: it tells what the families of phase 2 must have. P2.8 is the test |
 
 **Commands.** Use a new folder for each run. The page brings animals at year 10; these runs bring them at year 4 to save
 time. Do not mix the two in one table.
@@ -583,22 +594,25 @@ walking through walls or trees, a builder far from what they build, a jolt when 
 
 ## Phase 2 · A person, a bundle and a place remembered
 
-**Start only** when every box of section 2 is ticked.
+**Start only** when the first boxes of section 2 are ticked.
 
-**The idea.** One real person, a group of one, takes more than they can eat, puts some down, and comes back for it. Nobody told them to. The
-code knows go, take, put down, eat, rest, watch. It does not know "store".
+**Two parts, with a stop between them.** First the family: its body, its pot, its walks to food (2A to 2D). Then P2.8 says
+yes or no. Only after a yes come memory, choice and the page (2E to 2G).
+
+**The idea.** One real person, a group of one, takes more than they can eat, puts some down, and comes back for it.
+Nobody told them to. The code knows go, take, put down, eat, rest, watch. It does not know "store".
 
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 2A | Make the animals' body month work on "members with their amounts", held by a slot or by a group. Animals change by nothing | `core/src/fauna/{month,gut,grow,harm}.rs` | A pure clean-up: same hash and same `series.csv` (but the `ms_*` columns) before and after |
-| 2B | The group record and the holding, with split and join (5.2) and the list of 6.2. People live, age and die, but do not choose yet | **+** `core/src/life/{situated,holding}.rs` | P2.2, P2.5 and P2.7 |
-| 2C | The first people of a world, printed in the log | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5 |
-| 2D | Asks: take a named matter, put it down, carry it to another cell | **+** `core/src/contract/asks.rs` | P2.1 |
-| 2E | Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/choose/{mod,acts}.rs` | Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
-| 2F | Memory of places, the choice, learning, copying by watching (5.5, steps 9 and 10) | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
+| 2B | The group record: adults, each young, one pot (5.2), split and join, the list of 6.2, and people's own numbers in `Physics`. They eat what a test puts in their pot; they live, bear, grow, age and die | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
+| 2C | Gathering: the working hours of a month go to the cells within a day's walk. Each cell gets hours by a weight: what a member digests there an hour, less the walk. The takers of a cell and the groups that work there share its food in one scheme (`take::Table`). The group's home moves as `hop` moves an animal | **+** `core/src/body/gather.rs`, `core/src/fauna/take/` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
+| 2D | The first people of a world, printed in the log, on the sites of 0D | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
+| 2E | The holding, and asks: take a named matter, put it down, carry it to another cell. Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, **+** `core/src/choose/{mod,acts}.rs` | P2.1 and P2.2. Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
+| 2F | Memory of places, the choice, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C, whole | **+** `core/src/choose/{see,value}.rs` | P2.3 on seeds 1 to 5 |
 | 2G | The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-Order: 2A, 2B, then 2C and 2D side by side, 2E, 2F. 2G can start once 2B has fixed the record.
+Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
 
 **Details that are easy to get wrong**
 - A group's month runs exactly once, also while asleep, walking, crossing to another cell, or in the month it splits or joins.
@@ -617,6 +631,7 @@ Order: 2A, 2B, then 2C and 2D side by side, 2E, 2F. 2G can start once 2B has fix
 | P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the `place_at` of the core |
 | P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 | P2.6 · Groups or single (pairs) | The same world; groups as in 5.2, and every group kept at one member | Births, deaths and kg eaten per person are the same within the noise. If not, say what the shared memory changes, and ask the owner |
+| P2.8 · The families live | Four bands of 25, as families, on seeds 11 to 20, beside all the animals, 100 years after they are placed. No memory, no choice yet | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
 | P2.7 · Split and join | Five split into two and three, walk apart, one is killed, they meet again | Members, matter, heat and load add up at every step; the page can follow one body through it |
 
 **Done when** all pass and one can follow one load from the ground to the mouth. If P2.3 does not pass, people may still go

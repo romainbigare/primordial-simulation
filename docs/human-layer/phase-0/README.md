@@ -15,7 +15,7 @@ of each starting kind at year 12. Count a missing kind as zero. The split measur
 
 ## Food trial
 
-The question: can the land feed four bands of 25 bodies like a person, for a century, beside all the ordinary animals?
+The question: what does the land give four bands of 25 bodies like a person, for a century, beside all the ordinary animals?
 
 **The body** has the genes of the large hunter with `ENZYME` −8, `REACH` 0 and `STRENGTH` 1: about 60 kg, warm, it eats
 plants and prey and is poor at splitting plant walls. It is not a person. It cannot remember, store or learn.
@@ -25,24 +25,23 @@ their places: in each month of year 19 a copy of the world holds one band in eve
 such a band digests most for what it burns is the best. The thirst law cuts the work of a band with no liquid, so a dry
 place scores low by itself.
 
-**Two laws differ from the animals'**, by the [decisions](../plan.md#entry) on people. They live on a trial branch, and
-main keeps the animals' laws:
+**Its own laws** live on the branch `trial/food-laws` (`core/src/fauna/trial.rs`), never on main, where every kind keeps
+the animals' laws. There the runner can give the trial body: no hunters' ranges; what people are measured to burn; the
+fat they carry; the ground a camp walks over in a month; births and childhoods as slow as people's.
 
-- The trial body holds no range: in `core/src/fauna/range.rs` all its adults may bear young. Only food and costs limit it.
-- It pays for a brain: in `core/src/fauna/body.rs` its rest is 1.2 times as large. Its wear is reckoned without that part:
-  a brain's fuel does not age the body faster.
+**What it can and cannot tell.** It tells what the land gives such a body, what kills it and what it does to its prey.
+It cannot say if people can live there: a slot has no family. Each of its young must find its own food, and a person's
+child cannot. So this trial has no pass. It gives phase 2 its numbers, and **the families of phase 2 take the test**
+([P2.8](../plan.md#p2)).
 
-**The worlds** of one seed share everything up to year 20: no bands; the bands as decided; the bands with no brain cost;
-the bands under the hunters' law of ranges. Only the second one answers the question. The others say what each choice does.
-
-**The rule**, fixed before the runs. A seed passes when, at year 120, at least 50 members live, the mean count of the last
-ten years is at least 0.8 of the mean count of the years 61 to 70 after the placing, and plant eaters over 3 kg still
-live. The trial passes when 8 of the 10 seeds pass. By pure luck, with an even chance each, that happens about once in 18
-times. Try the tool on seeds 1 to 5. Judge once, on seeds 11 to 20. After a change of the body, the laws or the rule,
-judge on seeds nobody has looked at.
+**The rule for the families**, fixed before they exist. A seed passes when, 100 years after the placing, at least 50
+members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70, and plant
+eaters over 3 kg still live. The test passes when 8 of the 10 seeds pass. By pure luck, with an even chance each, that
+happens about once in 18 times. Try things on seeds 1 to 5. Judge once, on seeds 11 to 20, which nobody has looked at.
+After a change of the body, the laws or the rule, judge on seeds nobody has looked at.
 
 **Report** for each seed the count each ten years, what they ate (kg of plants and of prey, energy digested against
-energy due), births, and deaths by cause. A bad seed is shown like a good one.
+energy due), births, how many of the born grow up, and deaths by cause and age. A bad seed is shown like a good one.
 
 **Prey that lasts** is its own check: the ordinary kinds alone, on seeds 1 through 3, to year 204. It needs a plant eater
 over 3 kg alive at the end of each.
