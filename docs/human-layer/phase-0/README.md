@@ -34,10 +34,10 @@ It cannot say if people can live there: a slot has no family. Each of its young 
 child cannot. So this trial has no pass. It gives phase 2 its numbers, and **the families of phase 2 take the test**
 ([P2.8](../plan.md#p2)).
 
-**The rule for the families**, fixed before they exist. A seed passes when, 100 years after the placing, at least 50
-members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70, and plant
-eaters over 3 kg still live. The test passes when 8 of the 10 seeds pass. By pure luck, with an even chance each, that
-happens about once in 18 times. Try things on seeds 1 to 5. Judge once, on seeds 11 to 20, which nobody has looked at.
+**The rule for the families**, fixed before they take the test. A seed passes when, 100 years after the placing, at least 50
+members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70, and at
+least 100 plant eaters over 3 kg live: a real herd, not a last animal. The test passes when 8 of the 10 seeds pass. By
+pure luck, with an even chance each, that happens about once in 18 times. Try things on seeds 1 to 5. Judge once, on seeds 11 to 20, which nobody has looked at.
 After a change of the body, the laws or the rule, judge on seeds nobody has looked at.
 
 **Report** for each seed the count each ten years, what they ate (kg of plants and of prey, energy digested against

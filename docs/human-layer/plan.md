@@ -307,6 +307,7 @@ The owner said yes to each of these. A change of one goes back to the owner.
 | How does a walk fit in a month? | 5.4 | What one sees is what is hit |
 | How do people look while the months run? | A calm day at true speed; what they made changes at the month's end | Chosen from the [one-minute scene](phase-1/README.md) |
 | When do we know if the land feeds them? | After the group, its pot and its walks are built, before memory and choice (P2.8). A no stops the work | An animal's body cannot answer it: its young feed themselves |
+| What does a passed test leave alive? | At least 100 plant-eaters over 3 kg on an island, beside the people | One last animal is not a herd |
 | What if all die? | The world goes on without them, and the page says it. The player can place new people (3E) | One timeline; no rescue in secret |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | What may be written, and what must come by itself? | The body and the feelings all people share are given. What differs from people to people must come by itself (5.10) | Evolution takes thousands of generations. 1,000 years of our world are about 40 |
