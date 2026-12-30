@@ -41,7 +41,7 @@ const VARIANTS: [Variant; 3] = [
 ];
 
 /// About 60 kg, the large hunter's row with a gut poor at splitting walls: it eats plants and prey.
-pub fn trial_body() -> Genes {
+fn trial_body() -> Genes {
     let mut genes = TAKER_KINDS[6].genes;
     genes[ENZYME] = -8.0;
     genes[REACH] = 0.0;
@@ -50,7 +50,7 @@ pub fn trial_body() -> Genes {
 }
 
 /// The trial body at the mass of a weaned young of it.
-pub fn weaned_body() -> Genes {
+fn weaned_body() -> Genes {
     let mut genes = trial_body();
     genes[MASS] += genes[CHILD];
     genes

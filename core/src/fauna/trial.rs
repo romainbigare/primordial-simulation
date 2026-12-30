@@ -4,7 +4,7 @@
 use super::body::{body, Body};
 use super::gut::Gut;
 use super::hop::HOPS;
-use super::{adult, mm, take, Fauna, BODY, NF, NG};
+use super::{mm, take, Fauna, BODY, NF, NG};
 use crate::life::{Parts, WET_TISSUE};
 use crate::World;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -115,17 +115,18 @@ pub(super) fn most_hops() -> usize {
     }
 }
 
-/// The energy a body of `genes` and starting kind `root`, at its adult mass, could digest of what it reaches in each
-/// cell of `w`, J (none on a cell without land): the stock of each layer it reaches (`take::Fodder::reached`) times
-/// what its gut digests of a kg.
-pub fn in_reach(w: &World, (genes, root): ([f32; NG], u32)) -> Vec<f64> {
+/// The energy a body of `genes` and starting kind `root`, of living mass `mass` kg, could digest of what it reaches in
+/// each of the cells `cells` of `w`, J (none on a cell without land): the stock of each layer it reaches
+/// (`take::Fodder::reached`) times what its gut digests of a kg.
+pub fn in_reach(w: &World, (genes, root): ([f32; NG], u32), mass: f64, cells: &[usize]) -> Vec<f64> {
     let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
     let (gut, mm) = (Gut::of(&w.chem, &p, &w.cfg.phys), mm(&w.chem, &p));
     let mut one = Fauna::default();
     (one.n[0], one.genes[0], one.root[0]) = (1.0, genes, root);
-    one.mol[0][BODY] = adult(&genes) * (1.0 - WET_TISSUE) / mm[BODY];
+    one.mol[0][BODY] = mass * (1.0 - WET_TISSUE) / mm[BODY];
     let lands = crate::contract::lands(w);
-    (0..lands.len()).map(|i| if lands[i] > 0.0 { reachable_in(w, i, &gut, &member(w, &p, &one, (i, &mm), &gut)) } else { 0.0 }).collect()
+    let in_cell = |&i: &usize| if lands[i] > 0.0 { reachable_in(w, i, &gut, &member(w, &p, &one, (i, &mm), &gut)) } else { 0.0 };
+    cells.iter().map(in_cell).collect()
 }
 
 /// The first member of `f` as a body on the ground of cell `i`.
