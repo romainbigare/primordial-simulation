@@ -6,7 +6,7 @@ use super::body::{body, Body};
 use super::grow::Growth;
 use super::gut::{digest, Gut};
 use super::month::settle;
-use super::{adult, mm, satiety, sub, Members, BODY, CHILD, NF, NG, PRENATAL, STORE, YOUNG};
+use super::{adult, mm, satiety, sub, Kind, Members, Rates, BODY, CHILD, NF, NG, PRENATAL, STORE, YOUNG};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL, WET_TISSUE};
 use crate::math::dec;
 use crate::mols::Mols;
@@ -14,13 +14,13 @@ use crate::rng::{Rng, Stream};
 use crate::World;
 
 /// The test world of `worldgen::testkit`, as this build of the crate reads it (the kit is built against the other).
-fn world() -> World {
+pub(crate) fn world() -> World {
     let bytes = bincode::serialize(&worldgen::testkit::small_world()).expect("a world serialises");
     bincode::deserialize(&bytes).expect("the same layout")
 }
 
 /// What the books count of `mol` (per substance): the atoms of each element, and the enthalpy of formation, J.
-fn count(w: &World, mol: &[f64]) -> (Vec<f64>, f64) {
+pub(crate) fn count(w: &World, mol: &[f64]) -> (Vec<f64>, f64) {
     let mut atoms = vec![0.0; w.chem.subs[0].elems.len()];
     let mut enthalpy = 0.0;
     for (s, &m) in w.chem.subs.iter().zip(mol) {
@@ -45,6 +45,7 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
         mol[STORE] = n * share * adult(&genes) * 0.1 / mm[STORE];
         Members { n, mol }
     };
+    let kind = Kind { genes, root: 0, rates: Rates::animals(&w.cfg.phys) };
     let mut adults = members(10.0, 1.0);
     adults.mol[PRENATAL] = 6.0 * dec(genes[CHILD]) * adult(&genes) * (1.0 - WET_TISSUE) / mm[PRENATAL];
     let mut young = vec![members(1.0, 0.3), members(1.0, 0.7)];
@@ -60,8 +61,8 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
     let (mut bodies, mut gains, mut spared) = (Vec::new(), Vec::new(), 0.0);
     for (k, m) in std::iter::once(&mut adults).chain(young.iter_mut()).enumerate() {
         let t = w.cfg.phys.t_cat;
-        let each: Body = body(&w, &p, (&genes, 0), (m, &mm), t, (gut.per_wall(), 0.0, 0.0));
-        let most = satiety::most(&w, (&p, &gut), &genes, (m, &each, k > 0));
+        let each: Body = body(&w, &p, &kind, (m, &mm), t, (gut.per_wall(), 0.0, 0.0));
+        let most = satiety::most(&w, (&p, &gut), &kind, (m, &each, k > 0));
         let want = most * each.n * dt / crate::units::DAY;
         assert!(want > 0.0);
         let mut took = [0.0; NP];
@@ -72,7 +73,7 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
         let got = digest(&w.chem, (&p, &gut), m, (took, &[0.0; NP], each.gut * each.n * dt, &mut liquid), due, &mut b);
         // Thirst takes three in ten of the adults.
         let lack = if k == 0 { 0.3 } else { 0.0 };
-        let died = settle(&w, &p, &genes, (m, &each), (got.unpaid, lack), (&mut r, &mut b));
+        let died = settle(&w, &p, &kind, (m, &each), (got.unpaid, lack), (&mut r, &mut b));
         assert!(k > 0 || died.iter().sum::<f64>() > 0.0, "no adult died");
         gains.push(got.gained);
         spared += got.matter;
@@ -80,14 +81,15 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
     }
 
     // Growth and bearing from one pot.
-    let growth = Growth::of(&w, (&p, &gut), genes);
+    let growth = Growth::of(&w, (&p, &gut), kind);
     let mut pot = growth.pot(spared);
     growth.put_aside(&mut adults, gains[0], &mut pot);
     young.iter_mut().zip(&gains[1..]).for_each(|(m, &gained)| growth.put_aside(m, gained, &mut pot));
     let held = adults.n;
+    let mut wanted: f64 = young.iter().zip(&bodies[1..]).map(|(m, each)| growth.wants(m, each)).sum();
     for (m, each) in young.iter_mut().zip(&bodies[1..]) {
         let kg = m.living(&mm);
-        let before = growth.raise(m, each, &mut pot, &mut b).expect("a young to raise");
+        let before = growth.raise(m, each, &mut wanted, &mut pot, &mut b).expect("a young to raise");
         assert!(m.living(&mm) > kg, "a young that did not grow");
         adults.add(&growth.mature(m, before, &mut r));
     }
@@ -100,7 +102,7 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
         young.push(newborns.take(1.0));
     }
     let mut all: Vec<&mut Members> = std::iter::once(&mut adults).chain(young.iter_mut()).collect();
-    growth.put_back(&mut all, pot, &mut liquid, &mut r, &mut b);
+    growth.put_back(&mut [&mut all[..]], pot, &mut liquid, &mut r, &mut b);
     assert_eq!(young.len() as f64, all_young);
     assert!(young.iter().all(|m| m.n == 1.0 && m.mol[BODY] > 0.0));
 

@@ -183,6 +183,12 @@ pub struct Physics {
     pub jaw_exp: f64,
     /// Upkeep of the strength of a taker (its `STRENGTH` gene of 1), J per kg^`upkeep_exp` per day at `t_cat`
     pub c_strength: f64,
+    /// The share of the field line (`c_field`) a situated body burns
+    pub situated_field: f64,
+    /// Most fuel a situated body stores, kg per kg of its living mass
+    pub situated_store: f64,
+    /// The share of the building cap a situated body builds at
+    pub situated_build: f64,
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,

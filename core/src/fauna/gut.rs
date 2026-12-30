@@ -16,7 +16,7 @@ const HALVINGS: u32 = 30;
 /// The reactions a gut runs, found from the chemistry: the splitting of walls into fuel (if any) and the fuel it makes
 /// a unit, the burning of the fuel and the fuel a unit takes, the burning of body matter (if any) and the matter a
 /// unit takes, and the reverse of growth (`Chemistry::unbuild`, if any) with the liquid a unit takes.
-pub(super) struct Gut {
+pub(crate) struct Gut {
     pub(super) split: Option<(usize, f64)>,
     burn: (usize, f64),
     matter: Option<(usize, f64)>,
@@ -58,7 +58,7 @@ pub(super) fn split_share(gut: f64, need: f64, (energy, walls): (f64, f64), per_
 
 impl Gut {
     /// The gut of life of parts `p` in `chem`.
-    pub(super) fn of(chem: &Chemistry, p: &Parts, ph: &crate::Physics) -> Gut {
+    pub(crate) fn of(chem: &Chemistry, p: &Parts, ph: &crate::Physics) -> Gut {
         let has = |v: &[(u16, u16)], k: usize| v.iter().find(|q| q.0 as usize == k).map(|q| q.1 as f64);
         let split = chem.split().map(|k| {
             (k, has(&chem.reactions[k].outputs, p.sub[FUEL]).unwrap_or(0.0) / has(&chem.reactions[k].inputs, p.sub[WALL]).unwrap_or(1.0))
@@ -81,11 +81,11 @@ impl Gut {
         }
     }
     /// What a mol of fuel frees burnt, J.
-    pub(super) fn fuel(&self) -> f64 {
+    pub(crate) fn fuel(&self) -> f64 {
         self.fuel_j
     }
     /// What a mol of body matter freed burnt, J (none without a burning of it).
-    pub(super) fn matter(&self) -> f64 {
+    pub(crate) fn matter(&self) -> f64 {
         self.matter_j
     }
     /// The walls a gut of capacity `most` mol (a month's) splits of `took` (mol of life's parts) where the key liquid
@@ -112,13 +112,13 @@ impl Gut {
     /// fuel its splitting of walls makes, as burning them would free it. It reads no key liquid: the burning gives what
     /// the splitting takes (`digest`); where the gas or the energy to burn and the ground give too little of it, it
     /// counts more walls than are split.
-    pub(super) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
+    pub(crate) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
         let split = self.splits(chem, p, took, most);
         let shut = self.shut(took, split, walled);
         (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel() + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter() + split * self.per_wall()
     }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
-    pub(super) fn per_wall(&self) -> f64 {
+    pub(crate) fn per_wall(&self) -> f64 {
         self.split.map_or(0.0, |s| s.1 * self.fuel())
     }
 }
@@ -127,13 +127,13 @@ impl Gut {
 /// it took and did not burn, mol, the fuel its store gained, mol (none where it drew on its store), and its balance,
 /// J: what it digested less its upkeep (the change of its store and the body matter it kept, as burning them would
 /// free them, less what it could not pay).
-pub(super) struct Digested {
-    pub(super) unpaid: f64,
+pub(crate) struct Digested {
+    pub(crate) unpaid: f64,
     /// Energy in contents that stayed behind walls, J.
-    pub(super) shut: f64,
-    pub(super) matter: f64,
-    pub(super) gained: f64,
-    pub(super) balance: f64,
+    pub(crate) shut: f64,
+    pub(crate) matter: f64,
+    pub(crate) gained: f64,
+    pub(crate) balance: f64,
 }
 
 /// A group's amounts as its gut works on them: what it took (mol of life's parts) and what it holds (`Members::mol`).
@@ -220,7 +220,7 @@ fn wet_split(
 /// it did not split and the other solids it took go to the remains (`Books::dead`), with the fuel and body matter that
 /// stayed shut in their cells (`Gut::shut`: `walled` of what it took was inside cells with walls). The body matter left
 /// is for growth (`grow`).
-pub(super) fn digest(
+pub(crate) fn digest(
     chem: &Chemistry,
     (p, gut): (&Parts, &Gut),
     m: &mut Members,

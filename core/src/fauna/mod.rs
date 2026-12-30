@@ -10,13 +10,14 @@
 mod body;
 mod deliver;
 #[cfg(test)]
-mod group_tests;
+pub(crate) mod group_tests;
 mod grow;
 mod gut;
 mod harm;
 mod hop;
 mod introduce;
 mod kill;
+mod kind;
 mod lodge;
 mod meal;
 mod members;
@@ -36,9 +37,16 @@ pub use body::{
 pub use deliver::{deliver, leave_jump, leave_lots, leave_to, TakerFlow, TakerKill};
 pub use harm::{slay, Blow, Dead, TakerSlain, Toll};
 pub use introduce::introduce;
+pub use kind::{Kind, Rates};
 pub use meal::Meal;
 pub use members::Members;
 pub use month::step;
+// The laws of a body's month, for the situated bodies (`crate::body`).
+pub(crate) use body::{body, Body};
+pub(crate) use grow::Growth;
+pub(crate) use gut::{digest, Gut};
+pub(crate) use month::settle;
+pub(crate) use satiety::most;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
 

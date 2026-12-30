@@ -7,8 +7,8 @@
 //! `life/` (the passes of a cell's life and its registry, which the cover's chunks share), `params/` (the numbers of
 //! both).
 //!
-//! The other way round, the takers (`fauna/`) reach the land only through the contract: they name no module of the
-//! natural world's laws, only the contract, the shared life (`life`) and plain data (the chemistry, the units, the
+//! The other way round, the bodies (`fauna/`, `body/`) reach the land only through the contract: they name no module of
+//! the natural world's laws, only the contract, the shared life (`life`) and plain data (the chemistry, the units, the
 //! numbers, the draws).
 
 use std::path::Path;
@@ -34,7 +34,7 @@ const NATURAL: [&str; 14] = [
 /// The modules of the bodies.
 const BODIES: [&str; 9] = ["body", "choose", "copy", "bond", "nodes", "brain", "lineage", "lanes", "fauna"];
 
-/// The modules of the natural world's laws, which the takers reach only through the contract.
+/// The modules of the natural world's laws, which the bodies reach only through the contract.
 const LAND_LAWS: [&str; 10] = ["flow", "change", "cover", "space", "store", "solve", "clock", "inside", "ground", "check"];
 
 /// A line without its comment: the code before `//`.
@@ -106,10 +106,12 @@ fn the_natural_world_names_no_module_of_the_bodies() {
 }
 
 #[test]
-fn the_takers_reach_the_land_only_through_the_contract() {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/fauna");
-    assert!(p.exists(), "{} is gone: say where the takers are", p.display());
+fn the_bodies_reach_the_land_only_through_the_contract() {
     let mut hits = Vec::new();
-    scan(&p, &LAND_LAWS, &mut hits);
-    assert!(hits.is_empty(), "the takers name a law of the land:\n{}", hits.join("\n"));
+    for folder in ["fauna", "body"] {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src").join(folder);
+        assert!(p.exists(), "{} is gone: say where the bodies are", p.display());
+        scan(&p, &LAND_LAWS, &mut hits);
+    }
+    assert!(hits.is_empty(), "the bodies name a law of the land:\n{}", hits.join("\n"));
 }

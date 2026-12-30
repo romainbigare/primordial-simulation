@@ -27,8 +27,10 @@ fn a_free_living_body_burns_the_field_rate_in_its_tissues_share() {
         let tb = keep.max(ph.t_cat);
         let (pace, work) = (rx.arrhenius(tb) / rx.arrhenius(ph.t_cat), (rx.arrhenius(tb) / rx.arrhenius(fauna::WORK_T)).min(1.0));
         let tissue = fauna::tissue(ph, keep);
-        let (rest, field) =
-            (tissue * (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY, tissue * fauna::field_activity(ph, m, (pace, work)));
+        let (rest, field) = (
+            tissue * (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace / DAY,
+            tissue * fauna::field_activity(ph, m, (pace, work), 1.0),
+        );
         let line = tissue * (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
         println!(
             "{}: rest {rest:.3e} W, field activity {field:.3e} W, the line {line:.3e} W: {:.2} times its rest with its digesting",
@@ -42,7 +44,7 @@ fn a_free_living_body_burns_the_field_rate_in_its_tissues_share() {
             kind.name,
             rest + field
         );
-        assert_eq!(fauna::field_activity(ph, m, (pace, 0.0)), 0.0, "{}: no field activity where its rest passes the line", kind.name);
+        assert_eq!(fauna::field_activity(ph, m, (pace, 0.0), 1.0), 0.0, "{}: no field activity where its rest passes the line", kind.name);
     }
 }
 

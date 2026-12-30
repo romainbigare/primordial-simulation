@@ -4,7 +4,6 @@
 
 use super::{BODY, NF, N_WHOLE};
 use crate::chem::Chemistry;
-use crate::params::Physics;
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 
@@ -35,49 +34,49 @@ impl Members {
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF]) -> f64 {
         chem.heat_cap(sub, &self.mol)
     }
-    /// The most fuel they store, mol: `Physics::store_most` of their living mass.
-    pub(super) fn most_stored(&self, ph: &Physics, mm: &[f64; NF]) -> f64 {
-        ph.store_most * self.living(mm) / mm[super::STORE]
+    /// The most fuel they store, mol: the share `store_most` of their living mass (`Rates::store_most`).
+    pub(crate) fn most_stored(&self, store_most: f64, mm: &[f64; NF]) -> f64 {
+        store_most * self.living(mm) / mm[super::STORE]
     }
     /// `count` of them (at most all) leave with their share of what they hold.
-    pub(super) fn take(&mut self, count: f64) -> Members {
+    pub(crate) fn take(&mut self, count: f64) -> Members {
         let share = if self.n > 0.0 { count / self.n } else { 0.0 };
         let gone = Members { n: count, mol: std::array::from_fn(|q| self.mol[q] * share) };
         self.leave(&gone);
         gone
     }
     /// The members `gone`, and what they hold, are no longer among these.
-    pub(super) fn leave(&mut self, gone: &Members) {
+    pub(crate) fn leave(&mut self, gone: &Members) {
         self.n -= gone.n;
         (0..NF).for_each(|q| self.mol[q] -= gone.mol[q]);
     }
     /// The members `come`, and what they hold, join these.
-    pub(super) fn add(&mut self, come: &Members) {
+    pub(crate) fn add(&mut self, come: &Members) {
         self.n += come.n;
         (0..NF).for_each(|q| self.mol[q] += come.mol[q]);
     }
     /// What they hold is given to `gone`, part by part, and none are left: what no member carries.
-    pub(super) fn empty(&mut self, mut gone: impl FnMut(usize, f64)) {
+    pub(crate) fn empty(&mut self, mut gone: impl FnMut(usize, f64)) {
         for (q, m) in self.mol.iter_mut().enumerate() {
             gone(q, std::mem::take(m));
         }
         self.n = 0.0;
     }
     /// What rounding left below zero is set to zero and counted in `rounded`, mol.
-    pub(super) fn rounded(&mut self, rounded: &mut f64) {
+    pub(crate) fn rounded(&mut self, rounded: &mut f64) {
         for m in self.mol.iter_mut().filter(|m| **m < 0.0) {
             *rounded -= std::mem::take(m);
         }
     }
     /// Their count becomes whole where it is under `N_WHOLE` (`whole`).
-    pub(super) fn make_whole(&mut self, r: &mut Rng) {
+    pub(crate) fn make_whole(&mut self, r: &mut Rng) {
         self.n = whole(self.n, r);
     }
 }
 
 /// A count `n` below `N_WHOLE` that is not whole becomes whole by a draw from `r` that keeps its mean: its whole part,
 /// and one more with the chance of the rest (never rounded up as a rule).
-pub(super) fn whole(n: f64, r: &mut Rng) -> f64 {
+pub(crate) fn whole(n: f64, r: &mut Rng) -> f64 {
     if n < N_WHOLE && n.fract() != 0.0 {
         n.floor() + (r.f64() < n.fract()) as u8 as f64
     } else {

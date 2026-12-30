@@ -211,6 +211,13 @@ impl Config {
         require((0.0..=1.0).contains(&p.leave_share) && p.leave_widths >= 0.0 && p.leave_widths.is_finite(), || {
             format!("leave_share ({}) must be from 0 to 1 and leave_widths ({}) at least 0", p.leave_share, p.leave_widths)
         })?;
+        // A situated body's rates are shares of the takers' laws (`fauna::Rates::situated`).
+        require(p.situated_field > 0.0 && p.situated_store >= 0.0 && p.situated_build > 0.0, || {
+            format!(
+                "situated_field ({}) and situated_build ({}) must be above 0, situated_store ({}) at least 0",
+                p.situated_field, p.situated_build, p.situated_store
+            )
+        })?;
         let light = p.light_yield;
         require(light > 0.0 && light <= 1.0, || format!("light_yield ({light}) must be above 0 and at most 1"))
     }

@@ -8,6 +8,7 @@ pub mod kin;
 mod parts;
 mod saved;
 mod shared;
+mod situated;
 
 pub use books::{book, Books};
 pub use chunk::Chunk;
@@ -17,6 +18,7 @@ pub(crate) use disperse::moved_to;
 pub use kin::NO_ROOT;
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
 pub use shared::{breaking, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
+pub use situated::{Situated, Young};
 
 use crate::cover::Cover;
 use crate::fauna::{Fauna, DELIVER_TIME, SENSE_TIME, STEP_TIME};

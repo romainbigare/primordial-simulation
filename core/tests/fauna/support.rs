@@ -57,7 +57,7 @@ pub(crate) fn burnt_a_day(w: &World, row: usize, m: f64, t: f64) -> f64 {
     let tissue = fauna::tissue(ph, g[KEEP] as f64);
     let walking = fauna::day_range(ph, m) / (ph.busy * DAY) * work;
     let walk = walking * ph.busy * DAY * ph.c_move * (m / ph.move_ref).powf(ph.move_exp) * m;
-    let field = (tissue * fauna::field_activity(ph, m, (pace, work)) * DAY - walk).max(0.0);
+    let field = (tissue * fauna::field_activity(ph, m, (pace, work), 1.0) * DAY - walk).max(0.0);
     let coat = ph.meeh * m.powf(2.0 / 3.0) / (ph.r_air + g[fauna::COAT] as f64 * ph.r_coat);
     (rest + field + walk).max(coat * (g[KEEP] as f64 - t).max(0.0) * DAY)
 }

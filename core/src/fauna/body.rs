@@ -2,9 +2,10 @@
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
 //! capacity, and the liquid it turns over a day.
 
-use super::{Fauna, Members, BODY, COAT, ENZYME, FS, KEEP, NF, NG, PRENATAL, REACH, REPAIR, STRENGTH};
+use super::gut::Gut;
+use super::{Fauna, Kind, Members, BODY, COAT, ENZYME, FS, KEEP, NF, PRENATAL, REACH, REPAIR, STRENGTH};
 use crate::contract;
-use crate::life::Parts;
+use crate::life::{Parts, NP};
 use crate::math::dec;
 use crate::units::DAY;
 use crate::World;
@@ -18,60 +19,60 @@ pub const WORK_T: f64 = 310.0;
 
 /// One of members alike in a month, at their mean.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Body {
+pub(crate) struct Body {
     /// Members
-    pub(super) n: f64,
+    pub(crate) n: f64,
     /// Living mass, kg
-    pub(super) m: f64,
+    pub(crate) m: f64,
     /// Body temperature, K; its burning's pace there over at `t_cat`; whether it stands above its ground's temperature (`warm`)
-    pub(super) tb: f64,
-    pub(super) pace: f64,
-    pub(super) warm: bool,
+    pub(crate) tb: f64,
+    pub(crate) pace: f64,
+    pub(crate) warm: bool,
     /// The share of a mammal's tissue burning its tissue burns at the same temperature (`tissue`)
-    pub(super) tissue: f64,
+    pub(crate) tissue: f64,
     /// Its upkeep at rest (Kleiber's and its gut's), W; the heat its coat loses to its ground in the open, W, and at rest
     /// in its shell of what lies on the ground (`shell`), W
-    pub(super) rest: f64,
-    pub(super) open: f64,
-    pub(super) shelled: f64,
+    pub(crate) rest: f64,
+    pub(crate) open: f64,
+    pub(crate) shelled: f64,
     /// What a free-living body burns beyond its rest and its digesting, W (`field_activity`)
-    pub(super) field: f64,
+    pub(crate) field: f64,
     /// Its walking speed, m/s; the width of ground it searches a s, m²/s; its chewing power, W; its working time, s a day
-    pub(super) speed: f64,
-    pub(super) search: f64,
+    pub(crate) speed: f64,
+    pub(crate) search: f64,
     /// Its speed over the ground while it searches, m/s: its day range over its working time, at its work
-    pub(super) walking: f64,
-    pub(super) chew: f64,
-    pub(super) busy: f64,
+    pub(crate) walking: f64,
+    pub(crate) chew: f64,
+    pub(crate) busy: f64,
     /// The work a m walked costs it, J
-    pub(super) per_m: f64,
+    pub(crate) per_m: f64,
     /// The heat of digesting what it ate, W (`Physics::feeding_heat` of the energy it digests, `Gut::digestible`); it is
     /// set once the bite is known
-    pub(super) fed: f64,
+    pub(crate) fed: f64,
     /// The widest stem its jaw cuts, m (`contract::widest`)
-    pub(super) widest: f64,
+    pub(crate) widest: f64,
     /// The heights it reaches, m, and its bite's floor above the snow lying, m
-    pub(super) band: (f64, f64),
-    pub(super) floor: f64,
+    pub(crate) band: (f64, f64),
+    pub(crate) floor: f64,
     /// Walls its gut can split, mol a s; the least key liquid it passes through, mol a s
-    pub(super) gut: f64,
-    pub(super) least: f64,
+    pub(crate) gut: f64,
+    pub(crate) least: f64,
     /// The heaviest prey member it subdues, kg (max(`STRENGTH`, 0) × its mass); the ground it searches for prey a s, m²; its
     /// starting kind (it takes no prey of its own); how far it sees prey in the open, m
-    pub(super) grip: f64,
-    pub(super) hunt: f64,
-    pub(super) sight: f64,
-    pub(super) kin: u32,
+    pub(crate) grip: f64,
+    pub(crate) hunt: f64,
+    pub(crate) sight: f64,
+    pub(crate) kin: u32,
 }
 
-/// A member of `members` (their parts' molar masses `mm`) of genes `g` and starting kind `kin` on ground at `t` K, its gut
-/// splitting walls into `fuel` J of fuel a mol (`gut::split`).
+/// A member of `members` (their parts' molar masses `mm`) of kind `kind` (its genes `g`, its starting kind and its
+/// rates) on ground at `t` K, its gut splitting walls into `fuel` J of fuel a mol (`gut::split`).
 /// - Its body stands at its `KEEP` gene where the ground is colder, else at the ground's temperature; its upkeep and its
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
 ///   work were measured, at most 1 (a cold body runs and bites slower: Bennett 1990).
-/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `c_strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × `tissue` × pace × its
-///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `c_capacity` of the fuel it could free (as the
+/// - Upkeep at rest: Kleiber's law, (`c_basal` + `c_muscle` + `Rates::strength` × max(`STRENGTH`, 0)) × m^`upkeep_exp` × `tissue` × pace × its
+///   repair factor a day (Kleiber 1932; Elia 1992), and its gut's capacity, `Rates::capacity` of the fuel it could free (as the
 ///   cover's light capacity).
 /// - Heat: held above its ground it loses g (T_b − t) through its coat, g = `meeh` m^(2/3) / (`r_air` + COAT ×
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
@@ -91,15 +92,15 @@ pub(super) struct Body {
 ///   at its pace of work (the allometry of a consumer's search rate over ground, Pawar, Dell and Savage 2012), over a
 ///   strip as wide as it sees on both sides while it walks at its speed: it sees prey in the open the distance
 ///   `hunt` / (2 `speed`) away (`sight`), less where the cover hides them (`take::visible`).
-pub(super) fn body(
+pub(crate) fn body(
     w: &World,
     p: &Parts,
-    (g, kin): (&[f32; NG], u32),
+    kind: &Kind,
     (members, mm): (&Members, &[f64; NF]),
     t: f64,
     (fuel, remains, gathered): (f64, f64, f64),
 ) -> Body {
-    let (chem, ph, n) = (&w.chem, &w.cfg.phys, members.n);
+    let (chem, ph, n, g, rates) = (&w.chem, &w.cfg.phys, members.n, &kind.genes, &kind.rates);
     if n <= 0.0 || members.mol[BODY] <= 0.0 {
         return Body::default();
     }
@@ -112,7 +113,7 @@ pub(super) fn body(
     let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let rest = (upkeep(ph, m, rates.strength * strength, tissue) + rates.capacity * dec(g[ENZYME]) * m * fuel) * k;
     let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
@@ -120,7 +121,7 @@ pub(super) fn body(
     let walking = day_range(ph, m) / busy * work;
     // The prenatal matter it carries, over its mass: a mother walks and works with that much more.
     let load = 1.0 + crate::life::living_kg(members.mol[PRENATAL], mm[PRENATAL]) / (n * m).max(1e-300);
-    let field = load * (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
+    let field = load * (tissue * field_activity(ph, m, (pace, work), rates.field) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
@@ -158,11 +159,18 @@ pub(super) fn body(
         grip: strength * m,
         hunt,
         sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
-        kin,
+        kin: kind.root,
     }
 }
 
 impl Body {
+    /// What its members digest heats each by `feeding_heat` of the energy of it (the heat increment of feeding): the heat
+    /// of the digesting, W a member, is set (`fed`) from what they `took` (mol of life's parts) and what of it lies inside
+    /// cells with walls, `walled`.
+    pub(crate) fn feed(&mut self, w: &World, (p, gut): (&Parts, &Gut), (took, walled): (&[f64; NP], &[f64; NP])) {
+        let dt = w.cfg.calendar().month as f64;
+        self.fed = w.cfg.phys.feeding_heat * gut.digestible(&w.chem, p, (took, walled), self.gut * self.n * dt) / (self.n * dt);
+    }
     /// The heat its body loses a s in the mean over the day where it makes `made` W: in the open for its working time,
     /// in its shell for the rest, where it loses no less than it makes (a body sheds its shell before it must sweat in
     /// it) and no more than in the open.
@@ -177,7 +185,7 @@ impl Body {
     }
     /// The heat it burns a s while it works the share `work` of its working time, searching `walk` m a s at full work,
     /// W: what it makes (`made`), and no less than its body loses where it keeps its heat (`lost`).
-    pub(super) fn heat(&self, walk: f64, work: f64) -> f64 {
+    pub(crate) fn heat(&self, walk: f64, work: f64) -> f64 {
         let made = self.made(walk, work);
         if self.warm {
             made.max(self.lost(made))
@@ -188,7 +196,7 @@ impl Body {
     /// The key liquid it sheds as vapour a s at that, mol (`heat`): what it makes beyond what its body loses where it
     /// keeps its heat, at the liquid's heat of vaporisation `lv`; none at its ground's temperature, where its heat goes to
     /// its ground.
-    pub(super) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
+    pub(crate) fn vapour(&self, walk: f64, work: f64, lv: f64) -> f64 {
         let made = self.made(walk, work);
         if self.warm {
             (made - self.lost(made)).max(0.0) / lv
@@ -222,12 +230,12 @@ pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: 
     gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.groups[g].member_mass(mm))) * kept_work(w, p, f, g, t)
 }
 
-/// A body of living mass `m` kg, whose strength gene reads `strength` (0 or more) and whose tissue burns `tissue` of a
-/// mammal's, at rest without its gut, W at the pace `t_cat` (Kleiber's law): (`c_basal` + `c_muscle` + `c_strength` ×
-/// `strength`) × m^`upkeep_exp` × `tissue`. It is scaled by its pace and its repair; the one reader of it for `body` and
+/// A body of living mass `m` kg, whose strength costs `strength` J per kg^`upkeep_exp` a day (`Rates::strength` × its
+/// gene, 0 or more) and whose tissue burns `tissue` of a mammal's, at rest without its gut, W at the pace `t_cat`
+/// (Kleiber's law): (`c_basal` + `c_muscle` + `strength`) × m^`upkeep_exp` × `tissue`. It is scaled by its pace and its repair; the one reader of it for `body` and
 /// `stride`.
 pub(super) fn upkeep(ph: &crate::Physics, m: f64, strength: f64, tissue: f64) -> f64 {
-    m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + ph.c_strength * strength) / DAY * tissue
+    m.powf(ph.upkeep_exp) * (ph.c_basal + ph.c_muscle + strength) / DAY * tissue
 }
 
 /// The work a member of living mass `m` kg burns walking a metre, J: `c_move` × (m / `move_ref`)^`move_exp` J per kg and m
@@ -278,14 +286,15 @@ pub fn day_range(ph: &crate::Physics, m: f64) -> f64 {
 
 /// What a free-living body of living mass `m` kg burns beyond its rest and its digesting, W, at the pace `pace` of its
 /// burning over that at `t_cat` and the work `work` of its body over that at `WORK_T` (`body`): the field metabolic rate
-/// of mammals, `c_field` m^`field_exp` a day at `WORK_T` (Nagy, Girard and Brown 1999), at its body's pace, less the heat
+/// of mammals, `c_field` m^`field_exp` a day at `WORK_T`, its share `share` of it (`Rates::field`), (Nagy, Girard and Brown 1999), at its body's pace, less the heat
 /// of digesting it (`feeding_heat` of what it digests: the rest and the field activity are what its meal pays for, and
 /// the digesting heats it beside them) and less Kleiber's rest at its pace. It is what a free-living body does that a
 /// resting one does not (locomotion, standing, vigilance, quarrels, the heat to keep warm); none below zero. The walk
 /// of a searching body is booked inside it (`body` takes its mean power out of it). The cost of
 /// its gut and its repair (genes) come on top of it, not out of it.
-pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64)) -> f64 {
-    ((1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace)
+pub fn field_activity(ph: &crate::Physics, m: f64, (pace, work): (f64, f64), share: f64) -> f64 {
+    ((1.0 - ph.feeding_heat) * (share * ph.c_field) * m.powf(ph.field_exp) * work
+        - (ph.c_basal + ph.c_muscle) * m.powf(ph.upkeep_exp) * pace)
         .max(0.0)
         / DAY
 }

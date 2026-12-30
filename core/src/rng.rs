@@ -65,6 +65,8 @@ pub enum Stream {
     Kill = 1 << 61,
     /// The lots that landed in a cell after the chunks ran (`fauna::deliver`)
     Landing = 1 << 62,
+    /// A situated record's month (`body::month`), keyed by its number, under 2^53
+    Situated = 1 << 63,
 }
 
 pub struct Rng(u64);

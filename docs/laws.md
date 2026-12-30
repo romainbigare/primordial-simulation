@@ -2075,6 +2075,25 @@ over. The core holds no place of a member inside its cell, so its members stand 
   than a short sprint, which it never runs. It does not tire while it runs or floats: so a slow flood drowns almost no member that floats. A
   member's height, `stand_lengths` of its length, is one ratio for every size: a small body stands lower than that.
 
+**Situated bodies** (`life::Situated`, `body::month`; no world holds any yet). A record of members that stand at one
+place: its grown members held as sums, each young its own body and month of birth, one heat and one set of genes for
+all. Their bodies follow the laws above at their own rates (`fauna::Rates::situated`): their strength and gut cost no
+upkeep of their own, they burn the share `situated_field` of the field line, store up to `situated_store` of their living
+mass and build at the share `situated_build` of the cap; their count is whole. In a month:
+
+- **One pot.** What the record took is shared by the energy a gut digests of it, so that each body that gets any is left
+  with the same days of life, what it holds and gets over what it must burn; a body with more days than that gets none.
+  Each digests its part with its own gut and dies by what it could not pay, by wear and by frost. No body is food for
+  another.
+- **Growth.** The share `YOUNG` of each body's surplus is put by; the young grow from it, each by the same part of what
+  it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line; the adults
+  build their unborn and bear; what is left fills the stores of all by the same part of their room.
+- **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
+  heat capacity; only records of one line join, and the sums add.
+- **Heat.** The month moves no heat: its caller books what the record takes and gives with the ground, so that it holds
+  the heat of its bodies at their temperature.
+- **Not in it yet:** liquid (no body thirsts or sheds vapour).
+
 ## 3c. Flames in the remains on the ground
 `core/src/flame/`. Once a month after life's month and before the seeds land (`flame::month`), the remains on a land
 cell (its ground's body matter and walls, `contract::remains`) may burn. What burns into what and its heat come from
