@@ -3,6 +3,7 @@
 use crate::support::{
     a_hunt, eater, hunt, neighbour, of, scheme, twin_neighbours, ENERGY, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW,
 };
+use pcore::body;
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, FS, ROAM, WARM};
 use pcore::life::Parts;
 use worldgen::life::TAKER_KINDS;
@@ -148,6 +149,32 @@ fn prey_keep_away_from_predators() {
     println!("prey that fear: {feared:.0} in the cell of hunters, {free:.0} in the cell of none; with no fear {care_danger:.0} and {care_safe:.0}");
     assert!(free > 0.0 && feared < 0.05 * free, "prey that fear: {feared} in the cell of hunters, {free} in the other");
     assert!((care_danger - care_safe).abs() < 0.05 * care_safe && care_safe > 0.0, "prey that do not fear: {care_danger} and {care_safe}");
+}
+
+/// Situated bodies that take prey are a danger as hunting takers are (laws.md 3b, movement): the 3 kg kind of
+/// `prey_keep_away_from_predators`, fearing, with a cell that holds a record of 20 adults on one side and an equal cell
+/// of none on the other, ends the month in the cell with no record.
+#[test]
+fn an_animal_keeps_away_from_situated_bodies_that_take_prey() {
+    let mut w = testkit::living(8, 12);
+    let (i, danger, safe) = twin_neighbours(&w);
+    let mut genes = TAKER_KINDS[SMALL_PREY_ROW].genes;
+    (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH], genes[ROAM], genes[fauna::FEAR]) = (0.0, 0.0, 0.0, 0.0, 3.3, 2.0);
+    assert!(fauna::introduce(&mut w, i, (genes, SMALL_PREY_ROW as u32), (100.0 * MANY, 0.1 * fauna::adult(&genes))));
+    let mut hunting = TAKER_KINDS[6].genes;
+    (hunting[fauna::STRENGTH], hunting[ROAM]) = (1.0, -3.0);
+    let [west, north, east, south] = w.map.bounds(danger);
+    let each = body::Each { kg: fauna::adult(&hunting), store: 0.0 };
+    let at = [(west + east) / 2.0, (north + south) / 2.0];
+    let record = body::Newcomers { at, genes: hunting, root: 6, adults: (20, each), young: &[] };
+    assert!(body::introduce(&mut w, &record).is_some());
+    let books = Books::now(&w);
+    pcore::step(&mut w);
+    books.assert_kept(&w, 1e-9);
+    let prey =
+        |k: usize| of(&w, k).held().filter(|&x| of(&w, k).root[x] == SMALL_PREY_ROW as u32).map(|x| of(&w, k).members(x)).sum::<f64>();
+    let (near, free) = (prey(danger), prey(safe));
+    assert!(free > 0.0 && near < 0.05 * free, "{near} in the cell of the record, {free} in the other");
 }
 
 /// An eater takes no more than it can use (laws.md 3b, satiety): one that would digest ten times its most in a month of

@@ -1986,8 +1986,9 @@ its own mass):
   energy of that mass of fuel burnt), C
   the takers' living mass a m² of land there; in a cell but the one the member began in, C also holds its own slot's
   (a member that walks takes its kind's crowding with it: how many would share the cell, not a rule of the ideal free
-  distribution), T its ground's temperature, D the living mass a m² of land there of the groups of takers that could take
-  the member (those with `STRENGTH` times their member mass at least its member mass, of another starting kind: the
+  distribution), T its ground's temperature, D the living mass a m² of land there of the groups that could take
+  the member (the groups of takers and the adults of situated bodies with `STRENGTH` times their member mass at least
+  its member mass, of another starting kind: the
   landscape of fear, Laundré and others 2010; `FEAR` 0 does not care). A cell
   with no land, or where the kind would find no room (`lodge::seat`), has no weight. The share of members in each cell
   is carried through the hops on the cells reached. A share under `SHARE_LEAST` stays, and so does a

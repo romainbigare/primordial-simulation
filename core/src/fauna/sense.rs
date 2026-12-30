@@ -17,8 +17,9 @@ use crate::contract;
 use crate::life::Parts;
 use crate::World;
 
-/// A group of takers of a cell that take prey, as a member of another kind finds it a danger: the heaviest prey a member of
-/// it subdues, kg (`Body::grip`), its starting kind, and its living mass per m² of the cell's land, kg.
+/// A group of a cell that takes prey (of its takers, or the adults of a situated body), as a member of another kind finds
+/// it a danger: the heaviest prey a member of it subdues, kg (`Body::grip`), its starting kind, and its living mass per m²
+/// of the cell's land, kg.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Threat {
     pub(super) grip: f64,
@@ -31,7 +32,7 @@ pub(super) struct Threat {
 pub struct Sense {
     /// Per cell: the living mass of its takers per m² of its land, kg (none where it has no land)
     crowd: Vec<f64>,
-    /// Per cell: the groups of its takers that take prey
+    /// Per cell: the groups that take prey (`Threat`)
     threats: Vec<Vec<Threat>>,
     /// Per cell: its layers of cover as takers find them, `fodder[start[i]..start[i + 1]]`
     start: Vec<u32>,
@@ -95,7 +96,7 @@ pub fn sense(w: &mut World, records: &[u32]) {
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };
-        let threats = if land > 0.0 { threats(&cell.fauna, &mm, land) } else { Vec::new() };
+        let threats = if land > 0.0 { threats(cell, &mm, land) } else { Vec::new() };
         let fodder = if land > 0.0 && reach[i] {
             let snow = contract::place(w, i).snow;
             take::layers(w, i, cell, hunting).iter().map(|f| f.fodder(&gut, snow)).collect()
@@ -158,15 +159,18 @@ fn living(f: &Fauna, mm: &[f64; super::NF]) -> f64 {
     f.held().map(|x| f.living(mm, x)).sum()
 }
 
-/// The groups of `f` that take prey, as threats on a cell of `land` m² (parts' molar masses `mm`).
-fn threats(f: &Fauna, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
-    let groups = f.held().filter(|&x| f.genes[x][super::STRENGTH] > 0.0).flat_map(|x| [x, super::FS + x]);
-    groups
-        .filter(|&g| f.groups[g].n > 0.0)
-        .map(|g| Threat {
-            grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.groups[g].living(mm) / f.groups[g].n,
-            kin: f.root[g % super::FS],
-            kg: f.groups[g].living(mm) / land,
+/// The groups of `cell` that take prey, as threats on its `land` m² (parts' molar masses `mm`): those of its takers, then
+/// the adults of its situated bodies.
+fn threats(cell: &crate::life::Cell, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
+    let f = &cell.fauna;
+    let takers = f.held().flat_map(|x| [(x, x), (x, super::FS + x)]).map(|(x, g)| (&f.genes[x], f.root[x], &f.groups[g]));
+    let situated = cell.situated.iter().map(|g| (&g.genes, g.root, &g.adults));
+    takers
+        .chain(situated)
+        .filter(|(genes, _, members)| genes[super::STRENGTH] > 0.0 && members.n > 0.0)
+        .map(|(genes, kin, members)| {
+            let living = members.living(mm);
+            Threat { grip: genes[super::STRENGTH] as f64 * living / members.n, kin, kg: living / land }
         })
         .collect()
 }
