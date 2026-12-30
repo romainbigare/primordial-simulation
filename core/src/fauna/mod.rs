@@ -27,8 +27,10 @@ pub(crate) mod recell;
 mod satiety;
 mod sense;
 mod show;
+mod slots;
 pub mod take;
 mod thirst;
+mod visit;
 pub mod way;
 
 pub use body::{
@@ -45,10 +47,13 @@ pub use month::step;
 pub(crate) use body::{body, Body};
 pub(crate) use grow::Growth;
 pub(crate) use gut::{digest, Gut};
+pub(crate) use hop::within;
 pub(crate) use month::settle;
 pub(crate) use satiety::most;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
+pub(crate) use thirst::{share, work_one, Thirst};
+pub(crate) use visit::{layer_kg, lone, Lone, Visitor};
 
 use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT};

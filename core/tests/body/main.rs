@@ -25,16 +25,24 @@ fn middle(w: &World, i: usize) -> [f64; 2] {
 /// their own.
 fn genes() -> [f32; fauna::NG] {
     let mut genes = worldgen::life::TAKER_KINDS[6].genes;
-    (genes[fauna::ENZYME], genes[fauna::REACH], genes[fauna::STRENGTH]) = (-8.0, 0.0, 1.0);
+    // (It reaches down to the young sward of the testkit.)
+    (genes[fauna::ENZYME], genes[fauna::REACH], genes[fauna::STRENGTH]) = (-8.0, -1.0, 1.0);
+    // (They stand where they are put: a walk of a millimetre.)
+    genes[fauna::ROAM] = -3.0;
     genes
 }
 
 /// A record of `adults` grown bodies and `young` young at `at`.
 fn place(w: &mut World, at: [f64; 2], adults: u32, young: u32) -> u64 {
-    let kg = fauna::adult(&genes());
+    place_as(w, genes(), at, adults, young)
+}
+
+/// `place`, of the genes `genes`.
+fn place_as(w: &mut World, genes: [f32; fauna::NG], at: [f64; 2], adults: u32, young: u32) -> u64 {
+    let kg = fauna::adult(&genes);
     let each = |kg: f64| Each { kg, store: STORE * kg };
     let young: Vec<(Each, u64)> = (0..young).map(|k| (each(CHILD_SHARE * kg), w.month().saturating_sub(k as u64))).collect();
-    let who = Newcomers { at, genes: genes(), root: 6, adults: (adults, each(kg)), young: &young };
+    let who = Newcomers { at, genes, root: 6, adults: (adults, each(kg)), young: &young };
     body::introduce(w, &who).expect("a record")
 }
 
@@ -64,7 +72,7 @@ fn feed(w: &mut World) -> Intakes {
         for g in w.life.cell_at(i).situated.clone() {
             let t = pcore::contract::place(w, i).t;
             let mut intake = Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() };
-            let given = Given { intake, liquid: 0.0, t, remains: 0.0, lying: 0.0 };
+            let given = Given { intake, cell: i, t, remains: 0.0, lying: 0.0 };
             let energy = 1.3 * body::needs(w, &g, &given).burn;
             let mut took = [0.0; NP];
             (took[FUEL], took[MATTER]) = (0.5 * energy / joules[0], 0.5 * energy / joules[1]);
@@ -77,21 +85,6 @@ fn feed(w: &mut World) -> Intakes {
         }
     }
     intakes
-}
-
-/// A month of the takers and the records, the records fed.
-fn month(w: &mut World) {
-    next_month(w);
-    pcore::contract::ways_to_liquid(w);
-    fauna::sense(w);
-    for i in 0..w.mesh.cells().n() {
-        if w.life.cell_at(i).fauna.any() {
-            testkit::takers_month(w, i);
-        }
-    }
-    fauna::deliver(w);
-    let intakes = feed(w);
-    body::live(w, &intakes, 0.0);
 }
 
 /// The island a year old with takers, and twelve records on six of its dry cells.
@@ -120,33 +113,93 @@ fn loaded(w: &World) -> World {
     v
 }
 
-/// Three years of months, saved and read back half way.
+/// Three years of the world's months, the records feeding themselves beside the takers, saved and read back half way.
+/// New records come every half year: as the numbers stand, a group does not live on what it can gather.
 fn three_years(threads: usize, break_off: bool) -> World {
     pcore::par::on_threads(threads, || {
         let mut w = peopled();
         let books = Books::now(&w);
         let months = 3 * w.cfg.months_per_year;
+        let places: Vec<[f64; 2]> = records(&w).iter().step_by(2).map(|g| g.at).collect();
+        let (mut eaten, mut moves) = (0.0, 0);
+        let mut roaming = genes();
+        roaming[fauna::ROAM] = 3.9;
         for m in 0..months {
-            month(&mut w);
+            if m % 6 == 0 {
+                places.iter().for_each(|&at| {
+                    place_as(&mut w, roaming, at, 2, 1);
+                });
+            }
+            pcore::step(&mut w);
+            eaten += w.counts.record_meals.iter().map(|x| x.cover_kg + x.prey_kg).sum::<f64>();
+            moves += w.life.plans().iter().filter(|x| x.to.is_some()).count();
             assert_eq!(pcore::check::broken(&w), None, "month {m}");
             if break_off && m == months / 2 {
                 w = loaded(&w);
             }
         }
         books.assert_kept(&w, 1e-9);
+        assert!(eaten > 0.0 && moves > 0, "{eaten} kg eaten, {moves} moves");
         w
     })
 }
 
 #[test]
-fn records_and_takers_live_three_years_the_same_on_any_threads_and_through_a_save() {
+fn records_that_feed_themselves_keep_the_books_the_same_on_any_threads_and_through_a_save() {
     let one = three_years(1, false);
-    let all = records(&one);
-    let members: f64 = all.iter().map(Situated::members).sum();
-    assert!(all.len() >= 12 && members > 42.0, "{} records of {members} members: nobody was born", all.len());
     assert!((0..one.mesh.cells().n()).any(|i| one.life.cell_at(i).fauna.any()), "no taker lives");
     assert!(saved(&one) == saved(&three_years(4, false)), "4 threads changed the world");
     assert!(saved(&one) == saved(&three_years(1, true)), "a save and load changed the world");
+}
+
+/// Two records on one cell with the same effort, of 2 and of 4 adults, get shares of what grows there in that ratio, whichever
+/// has the lower number, with takers eating beside them.
+#[test]
+fn records_share_what_a_cell_offers_by_their_adults() {
+    for adults in [[2, 4], [4, 2]] {
+        let mut w = living(16, 12);
+        let i = testkit::dry_lands(&w)[0];
+        takers(&mut w, i, 0, (30.0, 0.2));
+        let at = middle(&w, i);
+        let ids = adults.map(|n| place(&mut w, at, n, 0));
+        let books = Books::now(&w);
+        pcore::step(&mut w);
+        books.assert_kept(&w, 1e-9);
+        assert_eq!(pcore::check::broken(&w), None);
+        let ate = |id: u64| w.counts.record_meals.iter().find(|x| x.id == id).expect("a meal").cover_kg;
+        let (a, b) = (ate(ids[0]), ate(ids[1]));
+        assert!(a > 0.0 && (b / a - adults[1] as f64 / adults[0] as f64).abs() < 1e-9, "{a} kg and {b} kg to {adults:?} adults");
+    }
+}
+
+/// A record on a cell with no liquid fetches it from a cell that has some, and pays the walk; with none anywhere its
+/// members die of the lack.
+#[test]
+fn a_dry_place_drinks_from_the_next_cell_or_dies_of_the_lack() {
+    let mut w = living(16, 12);
+    next_month(&mut w);
+    pcore::contract::ways_to_liquid(&mut w);
+    let dry = testkit::dry_lands(&w)
+        .into_iter()
+        .find(|&i| pcore::contract::open_liquid(&w, i) == 0.0 && pcore::contract::to_liquid(&w, i, 1.0).0.is_finite())
+        .expect("a dry cell by liquid");
+    let at = middle(&w, dry);
+    place(&mut w, at, 4, 0);
+    let books = Books::now(&w);
+    // (A copy holds no ways to liquid: nothing is in reach of it.)
+    let mut none = w.clone();
+    pcore::month_start(&mut none);
+    let lived = |w: &mut World| {
+        let intakes = feed(w);
+        body::live(w, &intakes);
+        let meal = w.counts.record_meals.pop().expect("a meal");
+        (meal.died[pcore::life::LACK as usize], meal.due)
+    };
+    let (near, far) = (lived(&mut w), lived(&mut none));
+    assert!(near.0 == 0.0 && far.0 > 0.0, "died of the lack: {} by the liquid, {} with none", near.0, far.0);
+    assert!(near.1 > far.1, "the walk to the liquid costs nothing");
+    books.assert_kept(&w, 1e-9);
+    assert_eq!(pcore::check::broken(&w), None);
 }
 
 /// The world's own month runs the records (with nothing taken they burn their stores), and its books close.
@@ -233,31 +286,62 @@ fn a_harm_names_whom_each_record_lost() {
     assert_eq!(dead.all(), before.members() - held[0].members());
 }
 
-/// Young left with no adult join the nearest record that has one, within reach, and take its line; not a farther one, and
-/// none out of reach.
+/// Young left with no adult join the nearest record that has one, within a day's walk, and take its line; not a farther
+/// one, and none out of reach.
 #[test]
-fn young_left_alone_join_the_nearest_within_reach() {
-    let mut w = living(8, 12);
-    let i = testkit::dry_lands(&w)[0];
-    let [x, y] = middle(&w, i);
+fn young_left_alone_join_the_nearest_within_a_days_walk() {
+    let mut w = living(32, 12);
     let side = w.map.length(w.map.square_depth());
+    let cells = testkit::dry_lands(&w);
+    // Two places farther apart than a young walks and comes back in a day.
+    let (i, far) = cells
+        .iter()
+        .flat_map(|&i| cells.iter().map(move |&j| (i, j)))
+        .find(|&(i, j)| (middle(&w, i)[0] - middle(&w, j)[0]).abs() * side > 40e3)
+        .expect("two cells far apart");
+    let [x, y] = middle(&w, i);
     let alone = place(&mut w, [x, y], 0, 2);
+    let off = middle(&w, far);
+    let beyond = place(&mut w, off, 0, 2);
     let farther = place(&mut w, [x - 0.3, y], 2, 0);
     let near = place(&mut w, [x + 0.2, y], 2, 0);
     let books = Books::now(&w);
     next_month(&mut w);
-    let mut short = w.clone();
-    pcore::flow::ensure(&mut short);
-    let intakes = feed(&mut short);
-    body::live(&mut short, &intakes, 0.1 * side);
-    assert_eq!(records(&short).len(), 3, "young joined beyond their reach");
     let intakes = feed(&mut w);
-    body::live(&mut w, &intakes, side);
+    body::live(&mut w, &intakes);
     let all = records(&w);
-    assert_eq!(all.iter().map(|g| g.id).collect::<Vec<_>>(), [farther, near]);
-    assert!(all[1].young.len() == 2 && all[0].young.is_empty(), "the young joined the farther record");
-    assert_eq!(all[1].line, near);
+    let mut ids: Vec<u64> = all.iter().map(|g| g.id).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, [beyond, farther, near], "young beyond a day's walk stay alone");
+    let keeper = all.iter().find(|g| g.id == near).expect("the near record");
+    assert!(keeper.young.len() == 2 && keeper.line == near, "the young did not join the near record");
     assert!(all.iter().all(|g| g.id != alone));
     books.assert_kept(&w, 1e-9);
     assert_eq!(pcore::check::broken(&w), None);
+}
+
+/// With bare ground to the west of them and a sward to the east, a record's walk of the month ends east of where it
+/// began, and another of the same genes and stores beside it ends where it does.
+#[test]
+fn a_record_walks_toward_the_richer_side() {
+    let mut w = testkit::small_world();
+    let cells = testkit::dry_lands(&w);
+    let mean = cells.iter().map(|&i| middle(&w, i)[0]).sum::<f64>() / cells.len() as f64;
+    let off = |c: usize| (middle(&w, c)[0] - mean).abs();
+    let i = *cells.iter().min_by(|&&a, &&b| off(a).total_cmp(&off(b))).expect("land");
+    let at = middle(&w, i);
+    let east: Vec<usize> = cells.iter().copied().filter(|&c| middle(&w, c)[0] > at[0]).collect();
+    east.iter().for_each(|&c| testkit::cover(&mut w, c, 0.5));
+    let mut walking = genes();
+    walking[fauna::ROAM] = 3.9;
+    (0..2).for_each(|_| {
+        place_as(&mut w, walking, at, 2, 0);
+    });
+    next_month(&mut w);
+    pcore::contract::ways_to_liquid(&mut w);
+    let reach = body::reach(&w);
+    fauna::sense(&mut w, &reach.seen);
+    body::plan(&mut w, reach);
+    let ends: Vec<[f64; 2]> = w.life.plans().iter().filter_map(|p| p.to).collect();
+    assert!(ends.len() == 2 && ends[0] == ends[1] && ends[0][0] > at[0] + 0.5, "from {at:?} they end at {ends:?}");
 }

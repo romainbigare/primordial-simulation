@@ -1,21 +1,31 @@
 //! The records in their places (laws.md 3b): their month on the chunks of life, after the takers', and then the landing,
-//! one by one in the order of the cells and the numbers: who left takes a number, records of one line at one place are
+//! one by one in the order of the cells and the numbers: who walked stands where its walk ended, who left takes a number,
+//! records of one line at one place are
 //! one again, young with no adult join the nearest record that has one, and the empty are gone.
 
-use super::month::{month, share_heat, Given, Intake};
+use super::month::{month, prepare, share_heat, Given, Intake, Lived, Ready};
+use super::plan::day_walk;
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, run_on, Books, Chunk, Parts, Situated};
+use crate::life::{book, run_on, Books, Chunk, Parts, Situated, DEATHS, NP};
+use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
 
 /// What the records took from the cells in a month, by their numbers; a record not named took nothing.
 pub type Intakes = BTreeMap<u64, Intake>;
 
-/// The month of the records of the world, each given what `taken` says it took, and their landing; young left with no
-/// adult join a record within `reach` m. Where the world holds no record nothing runs and nothing is drawn. Every record
+/// The month of the records of the world, each given what `taken` says it took, and their landing. Where the world holds no record nothing runs and nothing is drawn. Every record
 /// `taken` names must be there: what it took is out of the cells.
-pub fn live(w: &mut World, intakes: &Intakes, reach: f64) {
+pub fn live(w: &mut World, intakes: &Intakes) {
+    lived(w, intakes, &Moves::new());
+}
+
+/// The places the records walked to in a month, by their numbers.
+type Moves = BTreeMap<u64, [f64; 2]>;
+
+/// `live`, the records that walked standing at the places of `moves` as they land.
+fn lived(w: &mut World, intakes: &Intakes, moves: &Moves) {
     let records = || w.life.cells.iter().flat_map(|c| &c.situated);
     let found = records().filter(|g| intakes.contains_key(&g.id)).count();
     assert_eq!(found, intakes.len(), "something was taken for a record that is not there");
@@ -34,13 +44,16 @@ pub fn live(w: &mut World, intakes: &Intakes, reach: f64) {
             }
         },
     );
-    land(w, reach);
+    let fetch = std::mem::take(&mut w.life.out.fetch);
+    contract::fetched(w, &fetch);
+    land(w, moves);
 }
 
-/// The month of the records of cell `i` of chunk `d`, in their order: each is given what it took and what the cell offers
-/// as the ones before left it, lives (`month`), and books with the ground what it took and gave, its heat and that of
-/// those that left it coming to their warmth (`life::book`, `share_heat`). Those that left stand at the end of the cell's
-/// list with no number, until they land.
+/// The month of the records of cell `i` of chunk `d`, in their order. Each is given what it took, and each of their
+/// bodies the same share of the open liquid it asks, after the takers of the cell had theirs; each lives (`month`), its
+/// vapour taken from the ground as the ones before left it (`contract::vapour`), and books with the ground what it took and
+/// gave, its heat and that of those that left it coming to their warmth (`life::book`, `share_heat`). Those that left
+/// stand at the end of the cell's list with no number, until they land.
 fn cell(w: &World, d: &mut Chunk, i: usize, intakes: &Intakes) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (sub, t) = (fauna::sub(&p), contract::place(w, i).t);
@@ -50,29 +63,128 @@ fn cell(w: &World, d: &mut Chunk, i: usize, intakes: &Intakes) {
     let remains = contract::remains(w, d, i);
     let lying = remains * contract::land(w, i) / members.max(1.0);
     let mut records = std::mem::take(d.records(i));
+    let found = contract::liquid(w, d, i);
+    let ready: Vec<(Given, Ready)> = records
+        .iter()
+        .map(|g| {
+            let intake = intakes.get(&g.id).copied().unwrap_or_default();
+            let given = Given { intake, cell: i, t, remains, lying };
+            (given, prepare(w, g, &given))
+        })
+        .collect();
+    let asks = ready.iter().map(|x| x.1.asks()).sum();
+    let share = fauna::share(asks, found.open + found.running + found.soft);
     let mut left = Vec::new();
-    for g in &mut records {
-        let found = contract::liquid(w, d, i);
-        let intake = intakes.get(&g.id).copied().unwrap_or_default();
-        let given = Given { intake, liquid: found.open + found.pores, t, remains, lying };
+    for (g, (given, ready)) in records.iter_mut().zip(ready) {
         let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
-        let mut out = month(w, g, &given, &mut b);
+        let (members, mut paid) = (g.members(), 0.0);
+        let shed = |shed: f64| {
+            let found = contract::liquid(w, d, i);
+            let ground = found.open + found.pores;
+            let drunk = shed.min(ground);
+            paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(found.soft)]);
+            ground - drunk
+        };
+        let mut out = month(w, g, &given, ready, share, shed, &mut b);
         let warmth = |x: &Situated| x.warmth(&w.chem, &sub, t);
         let target = warmth(g) + out.left.iter().map(warmth).sum::<f64>();
-        let held = book(w, &mut d.moves, (i, t), (g.heat + intake.heat, 0.0), target, &b);
+        let held = book(w, &mut d.moves, (i, t), (g.heat + given.intake.heat - paid, 0.0), target, &b);
         share_heat(w, g, &mut out.left, t, held);
         d.counts.rounded[0] += out.rounded;
+        d.out.fetch.extend(out.fetch.iter().map(|&(from, mol)| (from, i, mol)));
+        d.counts.record_meals.push(Meal::of(g.id, members, &given.intake, &out));
         left.append(&mut out.left);
     }
     records.append(&mut left);
     *d.records(i) = records;
 }
 
+/// What a record ate and lived in a month, for the tape and the trials; no law reads it.
+#[derive(Clone, Debug)]
+pub struct Meal {
+    pub id: u64,
+    /// Members as the month began
+    pub members: f64,
+    /// The cover and the prey it ate, kg, the energy its bodies digested and had to burn, J
+    pub cover_kg: f64,
+    pub prey_kg: f64,
+    pub digested: f64,
+    pub due: f64,
+    /// The time its adults were out searching a day, s, and how far each walked beyond that in the month (its walk as a
+    /// whole among it), m
+    pub hours: f64,
+    pub metres: f64,
+    pub born: u32,
+    /// The months of birth of the young that grew up
+    pub grown: Vec<u64>,
+    /// Members that died, by cause (`life::DEATHS`), and of each young that had a share of them its month of birth and
+    /// those shares
+    pub died: [f64; DEATHS],
+    pub young_died: Vec<(u64, [f64; DEATHS])>,
+}
+
+impl Meal {
+    fn of(id: u64, members: f64, intake: &Intake, out: &Lived) -> Meal {
+        Meal {
+            id,
+            members,
+            cover_kg: intake.cover_kg,
+            prey_kg: intake.prey_kg,
+            digested: out.digested,
+            due: out.due,
+            hours: intake.hours,
+            metres: intake.walked + intake.moved,
+            born: out.born,
+            grown: out.grown.clone(),
+            died: out.died,
+            young_died: out.young_died.clone(),
+        }
+    }
+}
+
+/// The records live by what the month's cells gave them (`life::Outbox`): what each took, the walk its plan made
+/// and the mass carried from other cells to its own (`contract::travelled`), then their month and landing (`live`).
+pub fn month_of(w: &mut World) {
+    let intakes = gathered(w);
+    let moves = w.life.gather.plans.iter().filter_map(|x| Some((x.id, x.to?))).collect();
+    lived(w, &intakes, &moves);
+}
+
+/// What each record that has a plan took in the month, summed over the cells in their order.
+fn gathered(w: &mut World) -> Intakes {
+    let Some(p) = Parts::of(&w.chem) else { return Intakes::new() };
+    let takes = std::mem::take(&mut w.life.out.takes);
+    let days = w.cfg.calendar().month as f64 / DAY;
+    let mut intakes = Intakes::new();
+    let mut own = BTreeMap::new();
+    for plan in &w.life.gather.plans {
+        let walked = plan.visits.iter().map(|v| v.share * 2.0 * v.metres * days).sum();
+        intakes.insert(plan.id, Intake { walked, moved: plan.walked, ..Intake::default() });
+        own.insert(plan.id, plan.own);
+    }
+    let mut sent: BTreeMap<usize, [f64; 2]> = BTreeMap::new();
+    for t in takes {
+        let x = intakes.get_mut(&t.id).expect("a plan for each record that takes");
+        (0..NP).for_each(|q| (x.took[q], x.walled[q]) = (x.took[q] + t.took[q], x.walled[q] + t.walled[q]));
+        (x.heat, x.hours) = (x.heat + t.heat, x.hours + t.searching);
+        (x.cover_kg, x.prey_kg) = (x.cover_kg + t.cover_kg, x.prey_kg + t.prey_kg);
+        let at = own[&t.id];
+        if at != t.cell {
+            let kg: f64 = (0..NP).map(|q| t.took[q] * w.chem.subs[p.sub[q]].molar_mass).sum();
+            sent.entry(t.cell).or_default()[0] += kg;
+            sent.entry(at).or_default()[1] += kg;
+        }
+    }
+    contract::travelled(w, sent);
+    intakes
+}
+
 /// The landing of the month, serial: all records in the order of the cells and of their lists. Who left takes a number;
-/// those with no member are gone (their leavings lie in the ground); records of one line at one place join, in the order
-/// of their numbers; young with no adult join the nearest record with one within `reach` m (`join_orphans`); and each
+/// those with no member are gone (their leavings lie in the ground); those of `moves` stand at their new places; records
+/// of one line at one place join, in the order of their numbers; young with no adult join the nearest record with one
+/// within a day's walk (`join_orphans`); and each
 /// stands on the cell under its place again. The mass that went to another cell is booked (`contract::travelled`).
-fn land(w: &mut World, reach: f64) {
+fn land(w: &mut World, moves: &Moves) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let mm = fauna::mm(&w.chem, &p);
     let mut at: BTreeMap<(u64, u64, u64), Situated> = BTreeMap::new();
@@ -83,6 +195,13 @@ fn land(w: &mut World, reach: f64) {
     });
     all.retain(|g| g.members() > 0.0);
     all.sort_by_key(|g| g.id);
+    let mut sent = BTreeMap::new();
+    for g in &mut all {
+        if let Some(&to) = moves.get(&g.id) {
+            carry(&mut sent, (w.cell_under(g.at), w.cell_under(to)), kg(g, &mm));
+            g.at = to;
+        }
+    }
     for g in all {
         let key = (g.line, g.at[0].to_bits(), g.at[1].to_bits());
         let one = match at.remove(&key) {
@@ -93,7 +212,7 @@ fn land(w: &mut World, reach: f64) {
     }
     let mut all: Vec<Situated> = at.into_values().collect();
     all.sort_by_key(|g| g.id);
-    let sent = join_orphans(w, &mut all, reach, &mm);
+    join_orphans(w, &p, &mut all, &mm, &mut sent);
     for g in all {
         let i = w.cell_under(g.at);
         w.life.cells[i].situated.push(g);
@@ -101,15 +220,36 @@ fn land(w: &mut World, reach: f64) {
     contract::travelled(w, sent);
 }
 
+/// The kg of record `g` (parts' molar masses `mm`).
+fn kg(g: &Situated, mm: &[f64; fauna::NF]) -> f64 {
+    g.amounts().iter().zip(mm).map(|(a, m)| a * m).sum()
+}
+
+/// Books in `sent` the `kg` that went from cell `from` to cell `to`: by cell, what left its head and what came to it.
+fn carry(sent: &mut BTreeMap<usize, [f64; 2]>, (from, to): (usize, usize), kg: f64) {
+    if from != to {
+        sent.entry(from).or_default()[0] += kg;
+        sent.entry(to).or_default()[1] += kg;
+    }
+}
+
+/// The farthest a young of record `g` can go in a day and come back, m, the least of them (`plan::day_walk`).
+fn young_walk(w: &World, p: &Parts, g: &Situated, mm: &[f64; fauna::NF]) -> f64 {
+    let gut = fauna::Gut::of(&w.chem, p, &w.cfg.phys);
+    let (kind, t) = (g.kind(&w.cfg.phys), contract::place(w, w.cell_under(g.at)).t);
+    let walk = |y: &crate::life::Young| day_walk(&fauna::body(w, p, &kind, (&y.held, mm), t, (gut.per_wall(), 0.0, 0.0)));
+    g.young.iter().map(walk).fold(f64::INFINITY, f64::min)
+}
+
 /// Each record of `all` (in the order of their numbers) with young and no adult joins the nearest record with an adult
-/// within `reach` m, of two as near the lower number, and takes its line. Returns per cell the kg that left its head and
-/// the kg that came to it.
-fn join_orphans(w: &World, all: &mut Vec<Situated>, reach: f64, mm: &[f64; fauna::NF]) -> Vec<(usize, [f64; 2])> {
-    let mut sent: BTreeMap<usize, [f64; 2]> = BTreeMap::new();
+/// within a day's walk of its young (`young_walk`), of two as near the lower number, and takes its line; the mass that
+/// went to another cell is booked in `sent`.
+fn join_orphans(w: &World, p: &Parts, all: &mut Vec<Situated>, mm: &[f64; fauna::NF], sent: &mut BTreeMap<usize, [f64; 2]>) {
     let mut k = 0;
     while k < all.len() {
         let near = (all[k].adults.n <= 0.0)
             .then(|| {
+                let reach = young_walk(w, p, &all[k], mm);
                 let grown = all.iter().enumerate().filter(|(_, g)| g.adults.n > 0.0);
                 let near = grown.map(|(j, g)| (apart(w, all[k].at, g.at), j)).filter(|x| x.0 <= reach);
                 near.min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
@@ -119,18 +259,12 @@ fn join_orphans(w: &World, all: &mut Vec<Situated>, reach: f64, mm: &[f64; fauna
             k += 1;
             continue;
         };
-        let (from, to) = (w.cell_under(all[k].at), w.cell_under(all[j].at));
-        if from != to {
-            let kg: f64 = all[k].amounts().iter().zip(mm).map(|(a, m)| a * m).sum();
-            sent.entry(from).or_default()[0] += kg;
-            sent.entry(to).or_default()[1] += kg;
-        }
+        carry(sent, (w.cell_under(all[k].at), w.cell_under(all[j].at)), kg(&all[k], mm));
         let young = all.remove(k);
         let j = if j > k { j - 1 } else { j };
         let keeper = all.remove(j);
         all.insert(j, Situated::join(keeper, young));
     }
-    sent.into_iter().collect()
 }
 
 /// How far apart the places `a` and `b` are, in squares from the map's north-west corner, m: by the side of a square from

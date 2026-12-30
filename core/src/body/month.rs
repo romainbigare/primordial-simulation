@@ -3,9 +3,11 @@
 //! wear and frost, and then all grow from one pot: the young, those that are grown joining the adults or leaving, the
 //! unborn and the newborns, and the stores.
 
+use super::grow::{bury, grow};
 use super::pot::shares;
-use crate::fauna::{self, Body, Growth, Gut, Kind, Members, NF, STORE};
-use crate::life::{Books, Parts, Situated, Young, DEATHS, FUEL, MATTER, NP};
+use crate::contract;
+use crate::fauna::{self, way, Body, Growth, Gut, Kind, Members, Thirst, NF, STORE};
+use crate::life::{Books, Parts, Situated, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
 use crate::rng::{Rng, Stream};
 use crate::units::DAY;
 use crate::World;
@@ -21,14 +23,19 @@ pub struct Intake {
     /// The time its adults are out searching a day, s, and how far each walked beyond that in the month, m
     pub hours: f64,
     pub walked: f64,
+    /// How far each member walked as the record moved, m
+    pub moved: f64,
+    /// The cover and the prey it ate, kg (for the tape; no law reads them)
+    pub cover_kg: f64,
+    pub prey_kg: f64,
 }
 
 /// What a record was given for a month, and where it stands.
 #[derive(Clone, Copy, Debug)]
 pub struct Given {
     pub intake: Intake,
-    /// The key liquid the ground holds for its guts to split walls with, mol
-    pub liquid: f64,
+    /// The cell it stands in
+    pub cell: usize,
     /// The temperature of its ground, K, the remains lying on it, kg a m², and each member's share of them, kg
     pub t: f64,
     pub remains: f64,
@@ -42,6 +49,8 @@ pub struct Need {
     pub burn: f64,
     /// The most they could use (`satiety`): burnt, built and stored
     pub most: f64,
+    /// What of `burn` is the adults'
+    pub adults: f64,
 }
 
 /// What happened in a record's month, for its caller to book and to tell.
@@ -58,37 +67,46 @@ pub struct Lived {
     pub left: Vec<Situated>,
     /// What rounding left below zero and was set to zero, mol
     pub rounded: f64,
+    /// What its bodies digested and what they had to burn, J
+    pub digested: f64,
+    pub due: f64,
+    /// The month of birth of each young that had a share of deaths, and those shares by cause
+    pub young_died: Vec<(u64, [f64; DEATHS])>,
+    /// The liquid its bodies fetched from far cells: the cell, mol
+    pub fetch: Vec<(usize, f64)>,
 }
 
 /// One body of a record as its month works on it: the members it is (the adults, or one young), what each is, the metres
-/// a second it walks in the mean over the day, and the work of its other walking in the month, J.
-struct One {
-    body: Body,
+/// a second it walks in the mean over the day, the work of its other walking in the month, J, and the share of its work
+/// its liquid allows.
+pub(super) struct One {
+    pub(super) body: Body,
     walk: f64,
     way: f64,
+    work: f64,
 }
 
 impl One {
     /// What its members burn in the month, J.
     fn due(&self, dt: f64) -> f64 {
-        self.body.heat(self.walk, 1.0) * self.body.n * dt + self.way
+        self.body.heat(self.walk, self.work) * self.body.n * dt + self.way
     }
 }
 
 /// The bodies of record `g`, of kind `kind`: its adults, then each young. An adult walks while it searches for `hours` a
-/// day and `walked` m beyond that; a young walks its own day's range.
+/// day and `walked` m beyond that; a young walks its own day's range; all walk `moved` m as the record moves.
 fn bodies(w: &World, p: &Parts, kind: &Kind, g: &Situated, given: &Given) -> Vec<One> {
     let (mm, gut) = (fauna::mm(&w.chem, p), Gut::of(&w.chem, p, &w.cfg.phys));
     let ground = (gut.per_wall(), given.remains, given.lying);
     let of = |m: &Members| fauna::body(w, p, kind, (m, &mm), given.t, ground);
     let adults = of(&g.adults);
     let walk = adults.walking * given.intake.hours / DAY;
-    let way = adults.n * given.intake.walked * adults.per_m;
+    let way = adults.n * (given.intake.walked + given.intake.moved) * adults.per_m;
     let young = g.young.iter().map(|y| {
         let body = of(&y.held);
-        One { body, walk: body.walking * body.busy / DAY, way: 0.0 }
+        One { body, walk: body.walking * body.busy / DAY, way: body.n * given.intake.moved * body.per_m, work: 1.0 }
     });
-    std::iter::once(One { body: adults, walk, way }).chain(young).collect()
+    std::iter::once(One { body: adults, walk, way, work: 1.0 }).chain(young).collect()
 }
 
 /// What record `g` must take in a month of what it is `given` (its place and its walks; not what it took) and the most it
@@ -100,6 +118,7 @@ pub fn needs(w: &World, g: &Situated, given: &Given) -> Need {
     let mut need = Need::default();
     for (one, (m, young)) in bodies(w, &p, &kind, g, given).iter().zip(held) {
         need.burn += one.due(dt) / (1.0 - w.cfg.phys.feeding_heat);
+        need.adults += if young { 0.0 } else { one.due(dt) / (1.0 - w.cfg.phys.feeding_heat) };
         need.most += fauna::most(w, (&p, &gut), &kind, (m, &one.body, young)) * one.body.n * dt / DAY;
     }
     need
@@ -131,127 +150,161 @@ fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Gi
     Some(out.collect())
 }
 
-/// Each body digests its part of the pot and pays its upkeep, then each loses what it could not keep. Returns per body
-/// the fuel its store gained, mol, and the body matter all took and did not burn, mol.
+/// A record's bodies as its month begins: each with what it walks, what it gets of the pot and what it asks of liquid.
+pub struct Ready {
+    ones: Vec<One>,
+    /// Each body's part of the pot (none where nothing of it can be digested) and its thirst
+    pot: Option<Vec<[f64; NP]>>,
+    thirsts: Vec<Thirst>,
+}
+
+impl Ready {
+    /// The liquid its bodies ask of their cell, mol.
+    pub fn asks(&self) -> f64 {
+        self.thirsts.iter().map(Thirst::asks).sum()
+    }
+}
+
+/// The bodies of record `g` at the start of its month, with what it was `given`.
+pub fn prepare(w: &World, g: &Situated, given: &Given) -> Ready {
+    let Some(p) = Parts::of(&w.chem) else { return Ready { ones: Vec::new(), pot: None, thirsts: Vec::new() } };
+    let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
+    let ones = bodies(w, &p, &g.kind(&w.cfg.phys), g, given);
+    let pot = parts(w, &p, &gut, &ones, g, given);
+    let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
+    let (lv, liquid_mm, matter) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, chem.subs[p.sub[MATTER]].molar_mass);
+    let wet = matter * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm;
+    let thirsts = ones
+        .iter()
+        .enumerate()
+        .map(|(i, o)| Thirst::of(&o.body, o.walk, (dt, lv), pot.as_ref().map_or(0.0, |x| x[i][MATTER] * wet)))
+        .collect();
+    Ready { ones, pot, thirsts }
+}
+
+/// Each body has the share `share` of what it asks of its cell's liquid and fetches what it can of the rest from the
+/// nearest open liquid (`way::fetch`), and keeps the work that allows (`fauna::work_one`): the way's work joins what it
+/// burns. Returns the share of each that dies of thirst.
+fn drink(w: &World, p: &Parts, ready: &mut Ready, (cell, share): (usize, f64), out: &mut Lived) -> Vec<f64> {
+    let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
+    let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
+    let mut lack = vec![0.0; ready.ones.len()];
+    for ((one, thirst), lack) in ready.ones.iter_mut().zip(&ready.thirsts).zip(&mut lack) {
+        let b = one.body;
+        if b.n <= 0.0 {
+            continue;
+        }
+        let mut given = thirst.asks() * share;
+        let short = (thirst.asks() - given - thirst.eaten).max(0.0);
+        let (far, from) = contract::to_liquid(w, cell, short);
+        let got = way::fetch((b.n, b.m, b.speed, b.per_m), (short, liquid_mm, days), far, w.cfg.phys.dry_most);
+        (given, one.way) = (given + got.mol, one.way + got.work);
+        if from != cell && got.mol > 0.0 {
+            out.fetch.push((from, got.mol));
+        }
+        (one.work, *lack) = fauna::work_one(&b, thirst, (one.walk, given), (dt, lv));
+    }
+    lack
+}
+
+/// Each body digests its part of the pot and pays its upkeep, then each loses what it could not keep or drink (`lack`).
+/// Returns per body the fuel its store gained, mol, and the body matter all took and did not burn, mol.
 fn feed(
     w: &World,
     (p, gut): (&Parts, &Gut),
-    ones: &mut [One],
+    (ready, lack): (&mut Ready, &[f64]),
     g: &mut Situated,
     (given, liquid): (&Given, &mut f64),
     (out, r, b): (&mut Lived, &mut Rng, &mut Books<0>),
 ) -> (Vec<f64>, f64) {
     let dt = w.cfg.calendar().month as f64;
     let kind = g.kind(&w.cfg.phys);
-    let pot = parts(w, p, gut, ones, g, given);
-    if pot.is_none() {
+    if ready.pot.is_none() {
         (0..NP).for_each(|q| b.dead[p.sub[q]] += given.intake.took[q]);
     }
     let (mut gained, mut unpaid, mut spared) = (Vec::new(), Vec::new(), 0.0);
     let held = std::iter::once(&mut g.adults).chain(g.young.iter_mut().map(|y| &mut y.held));
-    for (i, (one, m)) in ones.iter_mut().zip(held).enumerate() {
+    for (i, (one, m)) in ready.ones.iter_mut().zip(held).enumerate() {
         if one.body.n <= 0.0 {
             gained.push(0.0);
             unpaid.push(0.0);
             continue;
         }
-        let took = pot.as_ref().map_or([0.0; NP], |x| x[i]);
-        let walled: [f64; NP] = std::array::from_fn(|q| {
-            if (q == FUEL || q == MATTER) && given.intake.took[q] > 0.0 {
-                given.intake.walled[q] * (took[q] / given.intake.took[q])
-            } else {
-                0.0
-            }
-        });
-        one.body.feed(w, (p, gut), (&took, &walled));
+        let took = ready.pot.as_ref().map_or([0.0; NP], |x| x[i]);
         let most = one.body.gut * one.body.n * dt;
-        let got = fauna::digest(&w.chem, (p, gut), m, (took, &walled, most, liquid), one.due(dt), b);
+        let due = one.due(dt);
+        let got = fauna::digest(&w.chem, (p, gut), m, (took, &walled(given, &took), most, liquid), due, b);
+        (out.digested, out.due) = (out.digested + got.balance + due, out.due + due);
         gained.push(got.gained);
         unpaid.push(got.unpaid);
         spared += got.matter;
     }
     // All digest before any loses members.
+    let born: Vec<u64> = g.young.iter().map(|y| y.born).collect();
     let held = std::iter::once(&mut g.adults).chain(g.young.iter_mut().map(|y| &mut y.held));
-    for ((one, m), unpaid) in ones.iter().zip(held).zip(unpaid) {
+    for (i, ((one, m), unpaid)) in ready.ones.iter().zip(held).zip(unpaid).enumerate() {
         if one.body.n > 0.0 {
-            let died = fauna::settle(w, p, &kind, (m, &one.body), (unpaid, 0.0), (r, b));
+            let died = fauna::settle(w, p, &kind, (m, &one.body), (unpaid, lack[i]), (r, b));
             out.died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
+            if i > 0 && died.iter().any(|&d| d > 0.0) {
+                out.young_died.push((born[i - 1], died));
+            }
         }
     }
     (gained, spared)
 }
 
-/// The dead are no longer held: what a body with no members holds goes to the remains, and the young that died leave the
-/// list (their months of birth in `lost`), with their bodies, fuel gains and `ones`.
-fn bury(p: &Parts, g: &mut Situated, (ones, gained): (&mut Vec<One>, &mut Vec<f64>), out: &mut Lived, b: &mut Books<0>) {
-    let sub = fauna::sub(p);
-    if g.adults.n <= 0.0 {
-        g.adults.empty(|q, m| b.dead[sub[q]] += m);
-    }
-    for k in (0..g.young.len()).rev() {
-        if g.young[k].held.n <= 0.0 {
-            g.young[k].held.empty(|q, m| b.dead[sub[q]] += m);
-            out.lost.push(g.young.remove(k).born);
-            ones.remove(k + 1);
-            gained.remove(k + 1);
-        }
-    }
-}
-
-/// The record grows from one pot (`Growth`): each body puts aside of its surplus, the young grow by what the pot gives
-/// each, those grown join the adults or, by the chance `Physics::leave_share`, leave; the adults build their unborn and
-/// bear; what is left fills the stores of all by the same part.
-fn grow(
-    w: &World,
-    growth: &Growth,
-    g: &mut Situated,
-    (ones, gained, spared): (&[One], &[f64], f64),
-    liquid: &mut f64,
-    (out, r, b): (&mut Lived, &mut Rng, &mut Books<0>),
-) {
-    let mut pot = growth.pot(spared);
-    growth.put_aside(&mut g.adults, gained[0], &mut pot);
-    g.young.iter_mut().zip(&gained[1..]).for_each(|(y, &gained)| growth.put_aside(&mut y.held, gained, &mut pot));
-    let mut wanted: f64 = g.young.iter().zip(&ones[1..]).map(|(y, one)| growth.wants(&y.held, &one.body)).sum();
-    for (y, one) in g.young.iter_mut().zip(&ones[1..]) {
-        let Some(before) = growth.raise(&mut y.held, &one.body, &mut wanted, &mut pot, b) else { continue };
-        let grown = growth.mature(&mut y.held, before, r);
-        if grown.n <= 0.0 {
-            continue;
-        }
-        out.grown.push(y.born);
-        if r.f64() < w.cfg.phys.leave_share {
-            let (from, root, genes, at) = (g.id, g.root, g.genes, g.at);
-            out.left.push(Situated { id: 0, from, line: 0, root, genes, adults: grown, young: Vec::new(), heat: 0.0, at });
+/// Of what lies inside cells with walls of what the record was `given`, the part in the share `took` of the pot.
+fn walled(given: &Given, took: &[f64; NP]) -> [f64; NP] {
+    std::array::from_fn(|q| {
+        if (q == FUEL || q == MATTER) && given.intake.took[q] > 0.0 {
+            given.intake.walled[q] * (took[q] / given.intake.took[q])
         } else {
-            g.adults.add(&grown);
+            0.0
         }
-    }
-    g.young.retain(|y| y.held.n > 0.0);
-    let mut newborns = growth.bear(&mut g.adults, (&ones[0].body, 1.0), &mut pot, b);
-    out.born = newborns.n as u32;
-    let born = w.month();
-    for _ in 0..out.born {
-        g.young.push(Young { held: newborns.take(1.0), born });
-    }
-    let mut all: Vec<&mut Members> = std::iter::once(&mut g.adults).chain(g.young.iter_mut().map(|y| &mut y.held)).collect();
-    growth.put_back(&mut [&mut all[..]], pot, liquid, r, b);
+    })
 }
 
-/// The month of record `g` with what it was `given`, its reactions booked in `b`; its draws are of its own stream of the
-/// month (`Stream::Situated`, keyed by its number, never by its place). It moves no heat: the caller books what the
-/// record takes and gives with the ground, the heat of it and of those that left coming to their `Situated::warmth`, and
-/// shares what they then hold among them (`share_heat`); so the dead's heat goes to the ground.
-pub fn month(w: &World, g: &mut Situated, given: &Given, b: &mut Books<0>) -> Lived {
+/// The heat of digesting its part of the pot heats each body (`Body::feed`), and the vapour its bodies then shed at
+/// their work, mol.
+fn warm(w: &World, (p, gut): (&Parts, &Gut), ready: &mut Ready, lack: &[f64], given: &Given) -> f64 {
+    let (lv, dt) = (w.chem.subs[p.liquid].lv, w.cfg.calendar().month as f64);
+    let mut shed = 0.0;
+    for (i, one) in ready.ones.iter_mut().enumerate().filter(|(_, o)| o.body.n > 0.0) {
+        let took = ready.pot.as_ref().map_or([0.0; NP], |x| x[i]);
+        one.body.feed(w, (p, gut), (&took, &walled(given, &took)));
+        shed += one.body.vapour(one.walk, one.work, lv) * one.body.n * dt * (1.0 - lack[i]);
+    }
+    shed
+}
+
+/// The month of record `g`, its bodies `ready` (`prepare`) with what it was `given`, its reactions booked in `b`; its
+/// draws are of its own stream of the month (`Stream::Situated`, keyed by its number, never by its place). Its bodies
+/// have the share `share` of the liquid they ask of their cell and fetch of the rest (`drink`); `vapour` is told what they
+/// shed, mol, takes it from the ground, and says the liquid left there for their guts, mol. The month moves no heat: the
+/// caller books what the record takes and gives with the ground, the heat of it and of those that left coming to their
+/// `Situated::warmth` less what the vapour took, and shares what they then hold among them (`share_heat`); so the dead's
+/// heat goes to the ground.
+pub fn month(
+    w: &World,
+    g: &mut Situated,
+    given: &Given,
+    mut ready: Ready,
+    share: f64,
+    vapour: impl FnOnce(f64) -> f64,
+    b: &mut Books<0>,
+) -> Lived {
     let mut out = Lived::default();
     let r = &mut Rng::taker(w.seed, w.month(), Stream::Situated, g.id);
     let Some(p) = Parts::of(&w.chem) else { return out };
     let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
     let kind = g.kind(&w.cfg.phys);
-    let mut ones = bodies(w, &p, &kind, g, given);
+    let lack = drink(w, &p, &mut ready, (given.cell, share), &mut out);
+    let shed = warm(w, (&p, &gut), &mut ready, &lack, given);
     // The liquid the ground holds for its guts, what digesting takes of it gone for the growing.
-    let mut liquid = given.liquid;
-    let (mut gained, spared) = feed(w, (&p, &gut), &mut ones, g, (given, &mut liquid), (&mut out, r, b));
+    let mut liquid = vapour(shed);
+    let (mut gained, spared) = feed(w, (&p, &gut), (&mut ready, &lack), g, (given, &mut liquid), (&mut out, r, b));
+    let mut ones = ready.ones;
     bury(&p, g, (&mut ones, &mut gained), &mut out, b);
     let growth = Growth::of(w, (&p, &gut), kind);
     grow(w, &growth, g, (&ones, &gained, spared), &mut liquid, (&mut out, r, b));

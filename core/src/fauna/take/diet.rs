@@ -43,6 +43,8 @@ pub(super) struct Rate {
     pub(super) searching: f64,
     pub(super) walls: f64,
     pub(super) out: f64,
+    /// The energy a member digests a day, J
+    pub(super) digested: f64,
 }
 
 /// The rooms `Menu::rate` works in, one set for the whole scheme, a number per item: what a s of search meets of it, kg,
@@ -127,6 +129,7 @@ impl Menu {
         into.walls = full * self.items.iter().enumerate().map(|(k, it)| each[k] * at[it.layer] * layers.walls[it.layer]).sum::<f64>() / DAY;
         self.items.iter().zip(each.iter()).for_each(|(it, k)| into.fall[it.layer] = x.n * k * full);
         (into.searching, into.out) = (full * x.busy / slow, full);
+        into.digested = full * digested;
     }
 
     /// The items the eater takes at what it meets (`rooms.meet`): the prey model's zero-one rule (MacArthur and Pianka

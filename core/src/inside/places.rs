@@ -82,6 +82,21 @@ impl Grid {
     }
 }
 
+/// The place, in squares from the map's north-west corner, of the centre of one of the samples of cell `i` of `w` that no
+/// liquid stands over, the one `u` (0 to 1) picks in their order; none where it has none.
+pub fn dry_place(w: &World, i: usize, u: f64) -> Option<[f64; 2]> {
+    let (s, ponds) = (w.terrain_samples(), w.pond_levels());
+    let (side, depth) = sides(w, i);
+    let dry: Vec<usize> = (w.map.leaves()[i].split(depth).enumerate())
+        .filter(|(_, sample)| crate::flow::dry_at(&s, &ponds, s.index(sample)))
+        .map(|x| x.0)
+        .collect();
+    let p = *dry.get(((u * dry.len() as f64) as usize).min(dry.len().saturating_sub(1)))?;
+    let [w0, n0, e0, s0] = w.map.bounds(i);
+    let centre = |k: usize, from: f64, to: f64| from + (k as f64 + 0.5) / side as f64 * (to - from);
+    Some([centre(p % side, w0, e0), centre(p / side, n0, s0)])
+}
+
 /// The ground of cell `i` of `w` a flood killed plants on, of the samples `killed` (each its weight, its centre in
 /// squares and the level the flood stood to over it, m; `Footprint::Flood`): their middle and their level by weight,
 /// the way the surface rose over the ground (a `sheet`'s, a deluge's, which ran down the land: the straight slope through

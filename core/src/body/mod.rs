@@ -3,13 +3,20 @@
 //! on it (`life::Cell`), and their month runs on the chunks of life (`place`). It reaches the land only through the
 //! contract, what it is given and the books of life.
 
+mod grow;
 mod introduce;
 mod month;
 mod place;
+mod plan;
 mod pot;
+mod tables;
 #[cfg(test)]
 mod tests;
+mod trips;
+mod walk;
 
 pub use introduce::{introduce, Each, Newcomers};
-pub use month::{month, needs, share_heat, Given, Intake, Lived, Need};
-pub use place::{live, Intakes};
+pub use month::{month, needs, prepare, share_heat, Given, Intake, Lived, Need, Ready};
+pub use place::{live, month_of, Intakes, Meal};
+pub use plan::{plan, reach, Plan, Reach};
+pub use trips::Visit;

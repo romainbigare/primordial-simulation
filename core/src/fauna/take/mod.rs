@@ -69,13 +69,15 @@ impl Found {
         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
         let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
         let energy = per_kg(FUEL) * gut.fuel() + per_kg(MATTER) * gut.matter();
-        let (walls, over) = (per_kg(WALL), contract::above(snow, self.span));
-        Fodder { frame, prey, energy, walls, kg: self.shown.kg, width: self.shown.width, span: self.span, snow, over }
+        let (walls, matter, over) = (per_kg(WALL), per_kg(MATTER), contract::above(snow, self.span));
+        let breaking = self.shown.breaking / self.shown.kg;
+        Fodder { frame, prey, energy, walls, matter, breaking, kg: self.shown.kg, width: self.shown.width, span: self.span, snow, over }
     }
 }
 
 /// A layer as far as what a mouth of a given band, floor, jaw and grip reaches of it: whether it is a frame, whether it is
-/// prey, the energy a kg holds besides its walls and the walls in it, what it shows, kg, the width of a frame's main stem, m, the span of heights it stands over, m, the soft solid on its ground, m, and the share of the span over that. It is all a
+/// prey, the energy a kg holds besides its walls, the walls and the body matter in it and the energy to break it, what it
+/// shows, kg, the width of a frame's main stem, m, the span of heights it stands over, m, the soft solid on its ground, m, and the share of the span over that. It is all a
 /// cell's takers need to find the forage it offers (`Fodder::reached`), so a table of cells keeps no more of a layer.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fodder {
@@ -84,6 +86,9 @@ pub(super) struct Fodder {
     /// The energy a kg of it holds besides its walls (fuel and body matter, burnt), J, and the walls in a kg, mol
     pub(super) energy: f64,
     pub(super) walls: f64,
+    /// The body matter in a kg, mol, and the energy to break a kg, J
+    pub(super) matter: f64,
+    pub(super) breaking: f64,
     pub(super) kg: f64,
     width: f64,
     span: (f64, f64),
@@ -202,58 +207,49 @@ impl Reach {
     }
 }
 
-/// What the slots of cell `i`, its members `bodies`, can reach of `layers` (`Reach`, `Fodder::reached`), for a gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into
-/// fuel (`Reach`; how many of them it can, `scheme`).
-pub(super) fn reachable(w: &World, i: usize, gut: &Gut, layers: &[Found], bodies: &[Body; GROUPS]) -> Reach {
-    let snow = contract::place(w, i).snow;
-    let fodder: Vec<Fodder> = layers.iter().map(|f| f.fodder(gut, snow)).collect();
+/// What the eaters `bodies` of a cell can reach of its layers as `fodder` holds them (`Reach`, `Fodder::reached`), for a
+/// gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into fuel (`Reach`;
+/// how many of them it can, `scheme`).
+pub(super) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]) -> Reach {
     let reach: Vec<Vec<f64>> =
         bodies.iter().map(|b| if b.n > 0.0 { fodder.iter().map(|f| f.reached(w, b)).collect() } else { Vec::new() }).collect();
-    let widest: Vec<f64> = (0..layers.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
+    let widest: Vec<f64> = (0..fodder.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
-    let breaking = layers.iter().map(|f| f.shown.breaking / f.shown.kg).collect();
+    let breaking = fodder.iter().map(|f| f.breaking).collect();
     let energy = fodder.iter().map(|f| f.energy).collect();
     let walls = fodder.iter().map(|f| f.walls).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
-    let prey = layers.iter().map(|f| if let Source::Prey(p) = f.source { Some(p.group) } else { None }).collect();
-    let screen = layers.iter().map(|f| if let Source::Prey(p) = f.source { p.screen } else { 0.0 }).collect();
-    let kill =
-        bodies
-            .iter()
-            .map(|b| {
-                if b.busy <= 0.0 {
-                    return Vec::new();
-                }
-                layers
-                    .iter()
-                    .map(|f| {
-                        if let (Source::Prey(p), true) = (f.source, b.m > 0.0) {
-                            kill_time(&w.cfg.phys, b.m, p.mass) / p.mass
-                        } else {
-                            0.0
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
+    let prey = fodder.iter().map(|f| f.prey.map(|p| p.group)).collect();
+    let screen = fodder.iter().map(|f| f.prey.map_or(0.0, |p| p.screen)).collect();
+    let kill = bodies
+        .iter()
+        .map(|b| {
+            if b.busy <= 0.0 {
+                return Vec::new();
+            }
+            let time = |f: &Fodder| match f.prey {
+                Some(p) if b.m > 0.0 => kill_time(&w.cfg.phys, b.m, p.mass) / p.mass,
+                _ => 0.0,
+            };
+            fodder.iter().map(time).collect()
+        })
+        .collect();
     Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
 }
 
-/// The slots of `bodies` as eaters of the scheme, digesting at most `most` J a day.
-pub(super) fn eaters<'a>(
-    bodies: &[Body; GROUPS],
-    (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]),
-    most: &[f64; GROUPS],
-) -> Vec<EaterRef<'a>> {
-    (0..GROUPS)
-        .map(|x| EaterRef {
-            n: bodies[x].n,
-            search: bodies[x].search,
-            hunt: bodies[x].hunt,
-            sight: bodies[x].sight,
-            busy: bodies[x].busy,
-            chew: bodies[x].chew,
-            gut: bodies[x].gut,
+/// The eaters `bodies` of the scheme, each digesting at most its `most` J a day.
+pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), most: &[f64]) -> Vec<EaterRef<'a>> {
+    bodies
+        .iter()
+        .enumerate()
+        .map(|(x, b)| EaterRef {
+            n: b.n,
+            search: b.search,
+            hunt: b.hunt,
+            sight: b.sight,
+            busy: b.busy,
+            chew: b.chew,
+            gut: b.gut,
             most: most[x],
             reach: &share[x],
             kill: &kill[x],
@@ -262,8 +258,8 @@ pub(super) fn eaters<'a>(
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` (its life's parts `p`) for all the slots (`contract::take`),
-/// `taken` kg of each layer per slot, shared by the slots' parts of it (prey are taken by `kill`). Returns the mol of each
-/// substance each slot took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
+/// `taken` kg of each layer per eater, shared by the eaters' parts of it (prey are taken by `kill`). Returns the mol of each
+/// substance each eater took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
 /// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
 pub(super) fn bite(
     w: &World,
@@ -271,8 +267,9 @@ pub(super) fn bite(
     (i, p): (usize, &Parts),
     layers: &[Found],
     taken: &[Vec<f64>],
-) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
-    let (mut mol, mut walled, mut heat) = (std::array::from_fn(|_| Mols::zero(w.chem.ns())), [[0.0; NP]; GROUPS], [0.0; GROUPS]);
+) -> (Vec<Mols>, Vec<[f64; NP]>, Vec<f64>) {
+    let n = taken.len();
+    let (mut mol, mut walled, mut heat) = (vec![Mols::zero(w.chem.ns()); n], vec![[0.0; NP]; n], vec![0.0; n]);
     let wants: Vec<_> = layers
         .iter()
         .enumerate()
@@ -285,7 +282,7 @@ pub(super) fn bite(
     let bites = contract::take_forage(w, d, i, wants.iter().map(|&(_, layer, shown, want)| (layer, shown, want)));
     for ((l, _, _, want), got) in wants.into_iter().zip(bites) {
         let behind_walls = got.mol[p.sub[WALL]] > 0.0;
-        for x in 0..GROUPS {
+        for x in 0..n {
             let share = taken[x][l] / want;
             mol[x].iter_mut().zip(&got.mol).for_each(|(a, b)| *a += b * share);
             if behind_walls {

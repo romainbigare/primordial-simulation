@@ -48,6 +48,9 @@ pub struct Counters {
     /// Local intake, upkeep and losses of each group in the last month, before dispersal.
     #[serde(skip)]
     pub taker_meals: Vec<crate::fauna::Meal>,
+    /// What each record of situated bodies ate and lived in the last month
+    #[serde(skip)]
+    pub record_meals: Vec<crate::body::Meal>,
     /// What each slot of takers did in the last month, cell by cell (`fauna::TakerDay`), for the page; no law reads it
     #[serde(skip)]
     pub taker_days: Vec<crate::fauna::TakerDay>,
@@ -127,6 +130,7 @@ impl Counters {
             taker_flows,
             taker_kills,
             taker_meals,
+            record_meals,
             taker_days,
             taker_slain,
             grown,
@@ -159,6 +163,7 @@ impl Counters {
         self.takers_moved.iter_mut().zip(takers_moved).for_each(|(a, b)| *a += b);
         self.taker_kills.extend(taker_kills);
         self.taker_meals.extend(taker_meals);
+        self.record_meals.extend(record_meals);
         self.taker_days.extend(taker_days);
         self.taker_slain.extend(taker_slain);
         self.grown.extend(grown);

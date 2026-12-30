@@ -68,7 +68,7 @@ impl Sense {
         self.per_wall
     }
     /// The energy a kg of fuel burnt frees, J: the unit the forage's least is counted in (`hop::FORAGE_LEAST`).
-    pub(super) fn fuel_kg(&self) -> f64 {
+    pub(crate) fn fuel_kg(&self) -> f64 {
         self.fuel_kg
     }
     /// The share of the room for ranges of cell `i` that the adults of the hunters of starting kind `root` fill (0
@@ -83,13 +83,15 @@ impl Sense {
 }
 
 /// What the takers see of every cell at the start of life's month (`Sense`), on the pool: the cells that hold land show
-/// their cover if a slot that walks can reach them (`reached`), and every cell its takers' mass and its slots. None where life has no parts for takers.
-pub fn sense(w: &mut World) {
+/// their cover if a slot that walks or a record (`records`) can reach them (`reached`), and every cell its takers' mass and its slots. None where life has no parts for takers.
+pub fn sense(w: &mut World, records: &[u32]) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
     let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
-    let reach = reached(w);
-    let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna));
+    let mut reach = reached(w);
+    records.iter().for_each(|&c| reach[c as usize] = true);
+    let strong = |c: &crate::life::Cell| c.situated.iter().any(|g| g.genes[super::STRENGTH] > 0.0);
+    let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna) || strong(c));
     let seen = |i: usize| {
         let (cell, land) = (&w.life.cells[i], contract::land(w, i));
         let kg = if land > 0.0 { living(&cell.fauna, &mm) / land } else { 0.0 };

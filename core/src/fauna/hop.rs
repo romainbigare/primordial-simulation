@@ -134,21 +134,20 @@ pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
 /// What a member of cell `a` may do, in a hop of spreading `d`, into `may`: end in a cell that has a share
 /// (`Level::spread`, its own among them) and a weight: the cell, the way to it, m, and the log of its weight (its worth
 /// and the log of its share). The share of a cell of no weight stays, as at a border that cannot be crossed.
-fn options(taste: &mut Taste, a: u32, d: f64, may: &mut Vec<(u32, f64, f64)>) {
-    let w = taste.w;
+fn options(w: &World, a: u32, d: f64, mut worth: impl FnMut(u32) -> Option<f64>, may: &mut Vec<(u32, f64, f64)>) {
     may.clear();
     let mut stays = 0.0;
     w.mesh.cells().spread(a as usize, d, |c, way, share| {
         if c == a {
             stays += share;
         } else if share > 0.0 {
-            match taste.worth(c) {
+            match worth(c) {
                 Some(s) => may.push((c, way, s + share.ln())),
                 None => stays += share,
             }
         }
     });
-    if let Some(s) = (stays > 0.0).then(|| taste.worth(a)).flatten() {
+    if let Some(s) = (stays > 0.0).then(|| worth(a)).flatten() {
         may.push((a, 0.0, s + stays.ln()));
     }
 }
@@ -173,7 +172,7 @@ impl Steps {
         if let Some(Some(result)) = self.from.get(index) {
             *result
         } else {
-            options(taste, a, d, may);
+            options(taste.w, a, d, |c| taste.worth(c), may);
             self.weigh(a, may)
         }
     }
@@ -242,7 +241,7 @@ pub(super) fn walks(
         Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: &mut scratch.seen, seen_cells: &mut scratch.seen_cells };
     let steps = &mut scratch.steps;
     let may = &mut scratch.may;
-    options(&mut taste, i as u32, spread, may);
+    options(w, i as u32, spread, |c| taste.worth(c), may);
     if let Some(here) = may.iter().find(|m| m.0 == i as u32).map(|m| m.2) {
         let leaving: f64 = may.iter().filter(|m| m.0 != i as u32).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {
@@ -272,6 +271,26 @@ pub(super) fn walks(
     }
     let to = at.iter().copied().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
     Hops { to, walked }
+}
+
+/// The cells the walk of a month from cell `i` of one of genes `genes` may look at, in their order: its own and those
+/// within `HOPS` steps of it.
+pub(crate) fn within(w: &World, i: usize, genes: &[f32; NG]) -> Vec<usize> {
+    let (cells, d) = (w.mesh.cells(), spreading(genes));
+    let mut all = std::collections::BTreeSet::from([i]);
+    let mut at = vec![i];
+    for _ in 0..HOPS {
+        let mut next = Vec::new();
+        for &a in &at {
+            cells.spread(a, d, |c, _, share| {
+                if share > 0.0 && all.insert(c as usize) {
+                    next.push(c as usize);
+                }
+            });
+        }
+        at = next;
+    }
+    all.into_iter().collect()
 }
 
 /// Adds `share` to the share of cell `c` in `shares`, which stays sorted by cell (the cells reached are few: at most a

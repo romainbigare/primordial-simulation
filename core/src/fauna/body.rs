@@ -18,7 +18,7 @@ pub const BAND: f64 = 0.5;
 pub const WORK_T: f64 = 310.0;
 
 /// One of members alike in a month, at their mean.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Body {
     /// Members
     pub(crate) n: f64,
@@ -78,7 +78,7 @@ pub(crate) struct Body {
 ///   `r_coat`) (Meeh 1879; Scholander et al. 1950), at work in the open; at rest through the shell it gathers of what
 ///   lies on the ground (`shell`), `gathered` kg of it lying `remains` kg a m² of its cell.
 /// - The walk: speed √(`walk_froude` g h), h its hip height (`height`) (Alexander and Jayes 1983), at `c_move` × (m / `move_ref`)^`move_exp` J per
-///   kg and m (Taylor et al. 1982); it searches a strip as wide as its body, `busy` of the day,
+///   kg and m (Taylor et al. 1982); it searches a strip as wide as its body, `Rates::busy` of the day,
 ///   bite by bite: a bite of area (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
 ///   takes `bite_time` to clip (Shipley et al. 1994), so the ground it clips is bounded by its bites. Its speed over
 ///   the ground while it searches (`walking`) is its day range (`day_range`) over its working time, at its work: it

@@ -5,7 +5,7 @@
 //! and its counters. When it ends the world takes them, chunk by chunk, so every sum runs in the order of the cells
 //! (`World::take_chunks`).
 
-use super::{Cell, Situated};
+use super::{Cell, Outbox, Situated};
 use crate::store::{book_by_array, Class, Moves, Node};
 use crate::{Counters, World};
 
@@ -16,6 +16,8 @@ pub struct Chunk<'a> {
     first: usize,
     /// The view of the store of its cells and the moves gathered on it
     pub moves: Moves,
+    /// What it wrote for the records
+    pub(crate) out: Outbox,
     pub(crate) counts: Counters,
 }
 
@@ -27,7 +29,7 @@ impl<'a> Chunk<'a> {
         if room > 0 {
             moves.reserve(room, ns);
         }
-        Chunk { cells, first, moves, counts: Counters::default() }
+        Chunk { cells, first, moves, out: Outbox::default(), counts: Counters::default() }
     }
     /// The cells of its chunk, by index, in order.
     pub fn cells(&self) -> std::ops::Range<usize> {
@@ -142,7 +144,7 @@ pub(crate) fn run_on(
             }
         },
     );
-    let done: Vec<(Moves, Counters)> = items.into_iter().map(|c| (c.moves, c.counts)).collect();
+    let done: Vec<(Moves, Counters, Outbox)> = items.into_iter().map(|c| (c.moves, c.counts, c.out)).collect();
     w.life.air_seen.clear();
     w.life.cells = cells;
     w.take_chunks(done);
@@ -160,7 +162,7 @@ impl World {
         let mut c = Chunk::new(i, &mut one, self.chem.ns(), 1);
         c.moves.open(self, i, Node::new(Class::Life, i));
         let r = f(self, &mut c);
-        let done = vec![(c.moves, c.counts)];
+        let done = vec![(c.moves, c.counts, c.out)];
         let [cell] = one;
         self.life.cells[i] = cell;
         self.take_chunks(done);
@@ -170,8 +172,11 @@ impl World {
     /// array of the store by one task, the chunks' changes in their order and each chunk's in the order of its cells,
     /// `store::book_by_array`) with the potential energy of what life gave its ground or took from it
     /// (`store::life_moved`).
-    pub(crate) fn take_chunks(&mut self, mut done: Vec<(Moves, Counters)>) {
-        done.iter_mut().for_each(|d| self.counts.add(&mut d.1));
+    pub(crate) fn take_chunks(&mut self, mut done: Vec<(Moves, Counters, Outbox)>) {
+        for d in &mut done {
+            self.counts.add(&mut d.1);
+            self.life.out.append(&mut d.2);
+        }
         let open: Vec<&Moves> = done.iter().map(|d| &d.0).filter(|m| m.gathered()).collect();
         if open.is_empty() {
             return;

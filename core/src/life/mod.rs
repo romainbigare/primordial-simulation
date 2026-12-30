@@ -5,6 +5,7 @@ mod books;
 mod chunk;
 mod disperse;
 pub mod kin;
+mod outbox;
 mod parts;
 mod saved;
 mod shared;
@@ -16,6 +17,7 @@ pub(crate) use chunk::{bounds, run, run_on};
 pub use disperse::lot;
 pub(crate) use disperse::moved_to;
 pub use kin::NO_ROOT;
+pub use outbox::{Gather, Outbox, Take};
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
 pub use shared::{breaking, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
 pub use situated::{Situated, Young};
@@ -88,13 +90,31 @@ pub struct Life {
     /// pass's start (`World::a_seen`, of each substance), the same for every cell under it, worked out where first read;
     /// else empty
     pub(crate) air_seen: Vec<std::sync::OnceLock<Vec<f64>>>,
+    /// The records' plans of the month, and what the chunks of the pass under way wrote for them
+    pub(crate) gather: Gather,
+    pub(crate) out: Outbox,
 }
 
 impl Clone for Life {
     /// A copy of it, without the ways to liquid (`Life::to_liquid`) and the takers' view (`Life::sense`), which life's
     /// month finds again before its takers read them, and with no pass running (`Life::air_seen` empty).
     fn clone(&self) -> Life {
-        let Life { numbered, cells, stands, cover_light, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
+        let Life {
+            numbered,
+            cells,
+            stands,
+            cover_light,
+            env,
+            land,
+            levels,
+            wet,
+            to_liquid: _,
+            sense: _,
+            sorted,
+            air_seen: _,
+            gather: _,
+            out: _,
+        } = self;
         Life {
             numbered: *numbered,
             cells: cells.clone(),
@@ -108,31 +128,29 @@ impl Clone for Life {
             sense: Default::default(),
             sorted: sorted.clone(),
             air_seen: Vec::new(),
+            gather: Default::default(),
+            out: Default::default(),
         }
     }
 }
 
 /// Once a month, after Flow's state is built in full: where the soil's liquid saturates each cell's land
-/// (`contract::wet_grounds`) and, where takers live, who walk them, the ways to liquid (`contract::ways_to_liquid`) and
-/// what they see of the cells round them (`fauna::sense`; none else); the month of each cell's life, one task per chunk on the pool;
-/// then the flames in what it left on the ground (`flame::month`); the cover's seeds land (`cover::landed`), and what
-/// the takers sent (`fauna::deliver`). The kills of the month are counted anew (`Counters::taker_kills`, `Counters::taker_days`, `Counters::taker_slain`).
+/// (`contract::wet_grounds`) and, where bodies live, who walk (takers and records), the ways to liquid
+/// (`contract::ways_to_liquid`), what they see of the cells round them (`fauna::sense`) and the records' plans
+/// (`body::plan`; none else); the month of each cell's life, one task per chunk on the pool; then the records live by what
+/// they took (`body::month_of`), before any flame or flood can reach them; then the flames in what the month left on the
+/// ground (`flame::month`); the cover's seeds land (`cover::landed`), and what the takers sent (`fauna::deliver`). The
+/// kills of the month are counted anew (`Counters::taker_kills`, `Counters::taker_days`, `Counters::taker_slain`).
 pub fn month(w: &mut World) {
     crate::contract::wet_grounds(w);
-    if w.life.cells.iter().any(|c| c.fauna.any()) {
-        let t = w.now_ns();
-        crate::contract::ways_to_liquid(w);
-        crate::fauna::sense(w);
-        w.counts.taker_ns[SENSE_TIME] += w.now_ns() - t;
-    } else {
-        w.life.to_liquid = Default::default();
-        w.life.sense = Default::default();
-    }
-    let load = w.life.cells.iter().filter(|c| c.cover.any() || c.fauna.any()).count();
+    look(w);
+    let load = w.life.cells.iter().enumerate().filter(|(i, c)| c.cover.any() || c.fauna.any() || !w.life.gather.visitors(*i).is_empty());
+    let load = load.count();
     w.counts.taker_kills.clear();
     w.counts.taker_meals.clear();
     w.counts.taker_days.clear();
     w.counts.taker_slain.clear();
+    w.counts.record_meals.clear();
     run(w, load, |w, d| {
         crate::cover::step(w, d);
         let t = w.now_ns();
@@ -140,15 +158,30 @@ pub fn month(w: &mut World) {
         d.counts.taker_ns[STEP_TIME] += w.now_ns() - t;
     });
     w.life.cover_light.clear();
+    crate::body::month_of(w);
     crate::flame::month(w);
     crate::cover::landed(w);
     let t = w.now_ns();
     crate::fauna::deliver(w);
     w.counts.taker_ns[DELIVER_TIME] += w.now_ns() - t;
-    // (No pass fills what the records take from the cells, and no walk says how far young left alone reach: both are
-    // empty.)
-    crate::body::live(w, &Default::default(), 0.0);
     w.wear_marks();
+}
+
+/// What the bodies that walk see at the start of the month, and the records' plans.
+fn look(w: &mut World) {
+    let records = w.life.cells.iter().any(|c| !c.situated.is_empty());
+    (w.life.gather, w.life.out) = Default::default();
+    if records || w.life.cells.iter().any(|c| c.fauna.any()) {
+        let t = w.now_ns();
+        crate::contract::ways_to_liquid(w);
+        let reach = crate::body::reach(w);
+        crate::fauna::sense(w, &reach.seen);
+        w.counts.taker_ns[SENSE_TIME] += w.now_ns() - t;
+        crate::body::plan(w, reach);
+    } else {
+        w.life.to_liquid = Default::default();
+        w.life.sense = Default::default();
+    }
 }
 
 impl Cell {

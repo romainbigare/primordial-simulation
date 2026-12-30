@@ -16,7 +16,9 @@ use crate::World;
 /// What eaters took of the groups of prey among `layers` of cell `i` (`taken` kg of each layer per eater): the members
 /// killed leave `f` (their amounts, and their share of the slot's heat), and what they held, with what they ate of the
 /// cover in the month (in `took`, mol of each substance, `walled`, the part of its fuel and body matter inside cells with
-/// walls, and `heat`, J, of each group), goes to the eaters' `took`, `walled` and `heat`, the eaters' shares of the layer each. The groups are taken in their order (a kill takes what its prey held when
+/// walls, and `heat`, J, of each group), goes to the eaters' `took`, `walled` and `heat`, the eaters' shares of the layer
+/// each (the first `GROUPS` eaters are the groups; those after them are visiting records), and the kg of prey each ate to
+/// `ate`. The groups are taken in their order (a kill takes what its prey held when
 /// it comes: what it killed later goes to the survivors). The members killed are counted in `counts.takers_died`, and per prey group and eater group in `counts.taker_kills` (for the tape). Returns, per group,
 /// the share of its members that live, by which the rest of its month is scaled (1 for a group that is not prey).
 pub(super) fn kills(
@@ -24,9 +26,9 @@ pub(super) fn kills(
     i: usize,
     f: &mut Fauna,
     (layers, taken): (&[Found], &[Vec<f64>]),
-    (took, walled, heat): (&mut [Mols; GROUPS], &mut [[f64; NP]; GROUPS], &mut [f64; GROUPS]),
+    (took, walled, heat): (&mut [Mols], &mut [[f64; NP]], &mut [f64]),
     counts: &mut Counters,
-    meals: &mut [super::Meal; GROUPS],
+    (meals, ate): (&mut [super::Meal; GROUPS], &mut [f64]),
 ) -> [f64; GROUPS] {
     let mut alive = [1.0; GROUPS];
     // The members each eater group took of each prey group (prey group, eater group, members).
@@ -60,14 +62,18 @@ pub(super) fn kills(
         heat[g] -= gut_heat;
         for (e, t) in taken.iter().enumerate().filter(|(_, t)| t[l] > 0.0) {
             let part = t[l] / want;
-            meals[e].prey += part * k * found.shown.kg;
-            record(&mut by_group, (i as u32, g as u32, e as u32), killed * part);
+            ate[e] += part * k * found.shown.kg;
+            // (The table of kills is of slot by slot: what a record took of a slot is told in its own row.)
+            if e < GROUPS {
+                record(&mut by_group, (i as u32, g as u32, e as u32), killed * part);
+            }
             (0..NF).for_each(|q| took[e][sub[q]] += part * mol[q]);
             took[e].iter_mut().zip(&gut).for_each(|(a, b)| *a += part * b);
             walled[e].iter_mut().zip(behind).for_each(|(a, b)| *a += part * b);
             heat[e] += part * (warmth + gut_heat);
         }
     }
+    meals.iter_mut().zip(ate.iter()).for_each(|(row, &kg)| row.prey = kg);
     by_group.sort_by_key(|k| (k.prey_group, k.eater_group));
     counts.taker_kills.extend(by_group);
     alive

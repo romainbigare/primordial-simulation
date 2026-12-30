@@ -131,6 +131,33 @@ pub fn ways_to_liquid(w: &mut World) {
     w.life.to_liquid = Ways { open, land, fields: Default::default() };
 }
 
+/// The liquid open and running on cell `i` as the month found it, mol (`ways_to_liquid`).
+pub fn open_liquid(w: &World, i: usize) -> f64 {
+    w.life.to_liquid.open.get(i).copied().unwrap_or(0.0)
+}
+
+/// The cells within `most` m of cell `from` by the shortest way over the cells that hold land, from centre to centre, with
+/// that way, in the order of the cells; `from` itself at 0, where it holds land or not.
+pub fn ways_within(w: &World, from: usize, most: f64) -> Vec<(u32, f64)> {
+    let cells = w.mesh.cells();
+    let mut way = std::collections::BTreeMap::from([(from, 0.0)]);
+    let mut next = std::collections::BinaryHeap::from([std::cmp::Reverse((Far(0.0), from))]);
+    while let Some(std::cmp::Reverse((Far(d), i))) = next.pop() {
+        if d > way[&i] {
+            continue;
+        }
+        let (links, around) = cells.around(i);
+        for (&l, &j) in links.iter().zip(around) {
+            let (j, there) = (j as usize, d + cells.dist()[l as usize]);
+            if there < most && way.get(&j).is_none_or(|&before| there < before) && super::land(w, j) > 0.0 {
+                way.insert(j, there);
+                next.push(std::cmp::Reverse((Far(there), j)));
+            }
+        }
+    }
+    way.into_iter().map(|(c, d)| (c as u32, d)).collect()
+}
+
 /// The shortest way of each cell over the cells that hold `land` to the nearest of `sources`, m (infinite where none is
 /// reached), and that source.
 fn shortest(w: &World, land: &[bool], sources: impl Iterator<Item = usize>) -> Vec<(f64, u32)> {

@@ -1,7 +1,7 @@
 //! The month of a situated record: what a grown body burns a day, a line over sixty years of months with books that
 //! close, its parting and joining, and a record read back going on as it was.
 
-use super::{month, needs, share_heat, Given, Intake, Lived};
+use super::{month, needs, prepare, share_heat, Given, Intake, Lived};
 use crate::fauna::group_tests::{count, world};
 use crate::fauna::{adult, mm, sub, Gut, Members, BODY, CHILD, ENZYME, KEEP, MASS, NF, NG, REACH, REPAIR, STORE, STRENGTH};
 use crate::life::{Books, Parts, Situated, Young, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
@@ -53,7 +53,7 @@ fn record(w: &World, id: u64, adults: f64) -> Situated {
 
 /// What a record is given before it takes anything: its adults search half of each day.
 fn given(w: &World) -> Given {
-    Given { intake: Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() }, liquid: 1e12, t: GROUND, remains: 0.0, lying: 0.0 }
+    Given { intake: Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() }, cell: 0, t: GROUND, remains: 0.0, lying: 0.0 }
 }
 
 #[test]
@@ -100,7 +100,8 @@ fn live(w: &mut World, run: &mut Run, years: u64, empty: u64) {
             (0..NP).for_each(|q| run.taken[q] += given.intake.took[q]);
             let (before, adults) = (g.members(), g.adults.n);
             (run.member_months, run.grown_months) = (run.member_months + before, run.grown_months + adults);
-            let mut out: Lived = month(w, g, &given, run.books.as_mut().expect("books"));
+            let ready = prepare(w, g, &given);
+            let mut out: Lived = month(w, g, &given, ready, 1.0, |_| 1e12, run.books.as_mut().expect("books"));
             let gone: f64 = out.died.iter().sum::<f64>() + out.left.iter().map(Situated::members).sum::<f64>();
             assert!(
                 g.members().fract() == 0.0 && (g.members() - (before + out.born as f64 - gone)).abs() < 1e-9,

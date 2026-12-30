@@ -2092,12 +2092,42 @@ mass and build at the share `situated_build` of the cap; their count is whole. I
 - **Place.** A record stands at a place on the map (`at`, squares); the cell under it holds it (`life::Cell`), as it holds
   its takers, so a cut of the cells, a save and every harm to a cell reach it. It covers and shades nothing. Its mass
   counts in the potential energy of the cell's life.
-- **Month** (`body::live`, after the takers' month and their deliveries): on the chunks of life, the records of a cell in
-  the order of their numbers, each given what it took from the cells (`body::Intake`: matter with its heat and its share
-  inside walls, the hours and the walk; no pass of the world takes any yet, so each lives on its stores), the liquid the
-  ground holds and its member's share of the remains; then the books with the ground. Then, one by one: who left takes a
-  number; records of one line at one place are one; young with no adult join the nearest record with an adult within the
-  reach given (none yet in the world's month) and take its line; the empty are gone.
+- **What a trip brings** (`body::trips`; central place foraging, Orians and Pearson 1979, from memory). From a cell, a day
+  in another costs the walk there and back, t_w = 2 d / v, d the shortest way over land cells centre to centre (0 for the
+  cell itself); the time at work is t_e = min(the working day − t_w, what one can use a day / e), e what a grown body of
+  the record's kind digests a second there of the stocks as the month finds them, by the takers' own scheme
+  (`fauna::lone`); the trip is worth V = (e t_e − the walk's work) / (t_w + t_e). There is none where the walk fills the
+  day (`busy` of it, as a taker's: the most a body works, since it must sleep;
+  within it a record stops when it has what it can use) or brings nothing over its work. The ways of a cell and what a kind finds in a cell are
+  found when first asked in the month and kept for all records (`body::tables`).
+- **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The month is cut in
+  `fauna::take::SUBSTEPS` parts, and each part goes to the cell with the best trip, given what the record itself took there
+  in the parts before (of two alike, the lower cell): the zero-one rule of the diet (Charnov 1976). The liquid the adults
+  could have (the open liquid of their cell, what is in their take, what they can fetch) cuts their working time by the
+  law of thirst, and then the parts are given out again.
+- **Walk** (`body::walk`). Once a month the record may move, whole, to the best of the cells the takers' walk may look at
+  from its own (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km
+  off). One quantity says which: the best a trip from the cell brings an hour away, over the month's working time left
+  after the walk there, in the share of it the liquid there allows, less the work of the walk and of the way to liquid. It
+  stays unless another is better, and of two others alike takes the lower cell; it goes only to a cell with dry ground.
+  No draw, no crowd, no room, no fear. It walks in the month it decides in: it still gathers from where it stands, the way
+  is taken from that month's working time and paid in its work (every body walks it), and it stands on the new cell's dry
+  ground as the month lands.
+- **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups:
+  the adults that are there (by the share of the parts), the working time the walk there left them, the record's most a
+  day. They
+  take their bite and their kills as the groups do, and what they took leaves with them. Records are nobody's prey.
+- **Month** (`body::month_of`, `body::live`: straight after the chunks, before the flames, so that nothing kills a record
+  whose take is under way): what each record took is summed over its cells; the matter taken elsewhere is carried to its
+  own cell (its potential energy is booked). Then, on the chunks of life, the records of a cell in the order of their
+  numbers, each with what it took, the liquid of the ground and its member's share of the remains; then the books with
+  the ground. Then, one by one: who left takes a number; who walked stands at
+  its new place; records of one line at one place are one; young with no adult join the nearest record with an adult
+  within a day's walk of the young (the least among them, there and back) and take its line; the empty are gone.
+- **Liquid.** Each body thirsts by the takers' law in its own cell: the records of a cell get the same share of what they
+  ask of its open liquid, after the takers had theirs; what a body lacks it fetches from the nearest open liquid, paying
+  the way, and works less for what the way costs it; what is still missing kills by the lack. Its vapour is paid from
+  the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
   heat capacity; the sums add, and the one with adults keeps its number, line and place.
 - **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
@@ -2105,7 +2135,6 @@ mass and build at the share `situated_build` of the cap; their count is whole. I
   from the record's own stream. A boot or a finger names members of the takers only.
 - **Heat.** The month of one record moves no heat: the pass books what it takes and gives with the ground, so that it holds
   the heat of its bodies at their temperature.
-- **Not in it yet:** liquid (no body thirsts or sheds vapour).
 
 ## 3c. Flames in the remains on the ground
 `core/src/flame/`. Once a month after life's month and before the seeds land (`flame::month`), the remains on a land

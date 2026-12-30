@@ -26,10 +26,11 @@ mod forage;
 mod liquid;
 mod place;
 mod stand;
+pub use crate::inside::dry_place;
 pub use crate::store::Moves;
 pub(crate) use forage::{forage, take_forage, Crown};
 pub use forage::{leaf_by_crown, leafage, shown, slots, take, Bite, Shown};
-pub use liquid::{fetched, liquid, to_liquid, vapour, ways_to_liquid, Liquid, Ways, LEVELS};
+pub use liquid::{fetched, liquid, open_liquid, to_liquid, vapour, ways_to_liquid, ways_within, Liquid, Ways, LEVELS};
 pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
 pub use stand::{stand, stands, Stand};
 

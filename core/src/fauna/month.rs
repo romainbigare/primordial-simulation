@@ -7,22 +7,21 @@
 //! of the cell's life (`life::book`), with its heat.
 
 use super::body::{body, Body};
-use super::deliver::send;
-use super::grow::{grow, Surplus};
-use super::gut::{digest, Gut};
+use super::gut::Gut;
 use super::hop::{self, Hops};
 use super::kill;
-use super::lodge::{lodge, merge_alike, Packet};
+use super::lodge::Packet;
 use super::members::whole;
 use super::range::held_by;
 use super::satiety;
 use super::show;
-use super::thirst::{self, Thirst};
-use super::{mm, sub, take, way, Fauna, Kind, Members, Rates, FS, GROUPS, KEEP, NF, REPAIR, STORE};
-use crate::contract::{self, Moves};
-use crate::life::{book, Books, Cell, Chunk, Parts, AGE, LACK, MATTER, NO_ROOT, NP, PHASE, SPENT, WET_TISSUE};
+use super::slots::{close, live_slot, Ground, Month};
+use super::thirst;
+use super::{mm, sub, take, Fauna, Kind, Members, Rates, Visitor, FS, GROUPS, NF, REPAIR};
+use crate::contract;
+use crate::life::{Books, Cell, Chunk, Outbox, Parts, Take, AGE, LACK, NO_ROOT, NP, PHASE, SPENT};
 use crate::math::one_minus_exp;
-use crate::rng::{Rng, Stream};
+use crate::rng::Rng;
 use crate::World;
 use crate::{mols::Mols, units::DAY};
 
@@ -32,132 +31,173 @@ pub fn step(w: &World, d: &mut Chunk) {
     let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
     let mut scratch = hop::WalkScratch::default();
     for i in d.cells() {
-        if d.at(i).fauna.any() {
+        if d.at(i).fauna.any() || !w.life.gather.visitors(i).is_empty() {
             cell(w, d, (&p, &gut), i, &mut scratch);
         }
     }
 }
 
-/// The month of the takers of cell `i` of chunk `d`: what they take at the work their liquid allows (`liquids`) and the
-/// walks they pay for (`hop::walks`, with the walks to liquid in `Liquids::way`), one bite of each layer for all, their
-/// vapour, then each slot's groups' digestion and deaths (`settle`), its growth and births (`grow`), the members it
-/// sends away (`send`), and the books.
+/// The month of the takers of cell `i` of chunk `d`, in its stages: what the cell offers its eaters (`board`), what each
+/// takes at the work its liquid allows (`take_of`), the bite and the kills (`eat`), what the takers shed (`shed`), then
+/// each slot's groups live by what they took (`live_slot`) and the cell is closed (`close`). The records that come to
+/// gather (`visit`) eat of the same scheme after the groups; what they took leaves with them (`Chunk::out`).
 fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &mut hop::WalkScratch) {
-    let (chem, dt, t) = (&w.chem, w.cfg.calendar().month as f64, contract::place(w, i).t);
-    let (area, lv, days) = (contract::land(w, i), chem.subs[p.liquid].lv, dt / DAY);
-    let (mm, rates) = (mm(chem, p), Rates::animals(&w.cfg.phys));
+    let (dt, mm, rates) = (w.cfg.calendar().month as f64, mm(&w.chem, p), Rates::animals(&w.cfg.phys));
+    let t = contract::place(w, i).t;
     contract::open(w, d, i);
-    // What lies on its ground, kg a m², and each member's share of the cell's: each sits in its own heap.
-    let (remains, members) = (contract::remains(w, d, i), d.at(i).fauna.groups.iter().map(|m| m.n).sum::<f64>());
-    let share = remains * area / members.max(1.0);
-    let mut bodies = bodies_of(w, p, (&d.at(i).fauna, rates), &mm, t, (gut.per_wall(), remains, share));
-    // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
-    let layers = if area > 0.0 { take::layers(w, i, d.at(i), take::hunts(&d.at(i).fauna)) } else { Vec::new() };
-    let reach = take::reachable(w, i, gut, &layers, &bodies);
-    let most = {
-        let f = &d.at(i).fauna;
-        std::array::from_fn(|g| satiety::most(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)))
-    };
-    let found = contract::liquid(w, d, i);
-    let eaters = take::eaters(&bodies, (&reach.share, &reach.kill), &most);
-    let forage = reach.forage();
-    let mut table = take::Table::new(eaters, &forage, area);
-    let at_full = table.solve(days, &[1.0; GROUPS]);
-    let mut plan = liquids(w, p, (i, &bodies), &layers, &found, &at_full);
-    let (holding, hops) = hops_of(w, (i, d.at(i)), &bodies, (&mm, rates), scratch);
-    // Their hops about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
-    let mut hopped: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].n * hops[g % FS][g / FS].walked);
-    (0..GROUPS).for_each(|g| plan.way[g] += hopped[g] * bodies[g].per_m);
-    // Where no slot's work is cut the take is the one `liquids` found at full work (the same bodies, layers and days).
-    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] { at_full } else { table.solve(days, &plan.work) };
-    let afoot: [f64; GROUPS] = std::array::from_fn(|g| bodies[g].walking * searching[g] / DAY);
-    show::days(w, p, d, i, &bodies, (&plan.work, &plan.drink, &plan.drunk), &eating);
-    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &layers, &taken);
-    let mut meals = super::meal::options(w, i, &bodies, &reach, &taken, &took);
-    // The prey they killed: its members leave, and what is left of their month is that of the members that live.
-    let alive = {
-        let (f, _, counts) = d.fauna_with(i);
-        kill::kills(w, i, f, (&layers, &taken), (&mut took, &mut walled, &mut heat), counts, &mut meals)
-    };
+    let mut board = board(w, d, (p, gut), i);
+    let mut work = take_of(w, d, (p, gut), i, &board, scratch);
+    let (bite, alive) = eat(w, d, (p, gut), i, &board, &work);
+    // What is left of their month is that of the members that live.
     for g in 0..GROUPS {
-        bodies[g].n *= alive[g];
-        plan.way[g] *= alive[g];
-        plan.drink[g].1 *= alive[g];
-        hopped[g] *= alive[g];
+        board.bodies[g].n *= alive[g];
+        work.plan.way[g] *= alive[g];
+        work.plan.drink[g].1 *= alive[g];
+        work.hopped[g] *= alive[g];
     }
-    heat_of_feeding(w, (p, gut), &mut bodies, (&took, &walled));
-    // The vapour they shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join it
-    // there), then the soft solid; the liquid their guts split walls with leaves it too.
-    let shed: f64 = (0..GROUPS).map(|g| bodies[g].vapour(afoot[g], plan.work[g], lv) * bodies[g].n * dt * (1.0 - plan.lack[g])).sum();
-    let ground = found.open + found.pores;
-    let drunk = shed.min(ground);
-    let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(found.soft)]);
+    heat_of_feeding(w, (p, gut), &mut board.bodies, (&bite.took, &bite.walled));
+    let afoot = work.afoot(&board);
+    let (liquid, paid) = shed(w, d, p, (i, dt), (&board, &work, &afoot));
     let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
     // What a group killed to the last member took after its kill (the prey it killed in the order of the kills) lies on the ground.
-    for g in (0..GROUPS).filter(|&g| bodies[g].n <= 0.0) {
-        took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
+    for g in (0..GROUPS).filter(|&g| board.bodies[g].n <= 0.0) {
+        bite.took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
     }
-    let (f, moves, counts) = d.fauna_with(i);
-    counts.takers_moved[1] += (0..GROUPS).map(|g| hopped[g] * bodies[g].m).sum::<f64>();
-    let e = f.heat() + heat.iter().sum::<f64>() - paid;
-    let mut liquid = ground - drunk;
-    let (filled, year): (Vec<usize>, f32) = (f.held().collect(), w.cfg.months_per_year as f32);
-    let mut packets = Vec::new();
+    let (f, _, counts) = d.fauna_with(i);
+    counts.takers_moved[1] += (0..GROUPS).map(|g| work.hopped[g] * board.bodies[g].m).sum::<f64>();
+    let e = f.heat() + bite.heat[..GROUPS].iter().sum::<f64>() - paid;
+    let (filled, mut packets) = (f.held().collect::<Vec<usize>>(), Vec::new());
+    let mut ground = Ground { liquid, b: &mut b };
+    let mut meals = bite.meals;
     for x in filled {
-        meals[x].root = f.root[x];
-        // One stream of draws per slot and month, drawn in a fixed order: deaths of its adults, of its young, its
-        // maturing, its young that leave, its births, the cells its members walk to, the mutation of its newborns.
-        let mut r = Rng::taker(w.seed, w.month(), Stream::Month, (i * FS + x) as u64);
-        let mut surplus = Surplus { gained: [0.0; 2], matter: 0.0, holding: holding[x] };
-        let mut kept = [None, None];
-        for (c, g) in [x, FS + x].into_iter().enumerate().filter(|&(_, g)| bodies[g].n > 0.0) {
-            let body = &bodies[g];
-            let row = &mut meals[g];
-            row.members = body.n;
-            row.work = plan.work[g];
-            row.feeding = if body.busy > 0.0 { eating[g] / body.busy } else { 0.0 };
-            row.reserve = f.groups[g].mol[STORE] * gut.fuel();
-            row.due = body.heat(afoot[g], plan.work[g]) * body.n * dt + plan.way[g];
-            let part = std::array::from_fn(|q| took[g][p.sub[q]]);
-            let result = digest(chem, (p, gut), &mut f.groups[g], (part, &walled[g], body.gut * body.n * dt, &mut liquid), row.due, &mut b);
-            row.digested = result.balance + row.due;
-            row.shut = result.shut;
-            kept[c] = Some(result);
-        }
-        // Both groups digest before either loses members.
-        let mut balance = 0.0;
-        for (c, result) in kept.into_iter().enumerate() {
-            let Some(result) = result else { continue };
-            let g = x + c * FS;
-            let died = settle(w, p, &f.kind(x, rates), (&mut f.groups[g], &bodies[g]), (result.unpaid, plan.lack[g]), (&mut r, &mut b));
-            meals[g].unpaid = result.unpaid * meals[g].due;
-            meals[g].deaths.iter_mut().zip(died).for_each(|(a, d)| *a += d);
-            counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
-            (surplus.gained[c], surplus.matter, balance) = (result.gained, surplus.matter + result.matter, balance + result.balance);
-        }
-        let grown = grow(w, (p, gut), (f, x, i, rates, (&bodies[x], &bodies[FS + x])), &surplus, (&mut r, &mut b, &mut liquid));
-        (meals[x].births, meals[x].matured) = (grown.newborns.n, grown.matured);
-        counts.takers_moved[0] += send(f, x, &hops[x], &grown, &mut r);
-        f.tidy(x, |q, m| b.dead[sub(p)[q]] += m);
-        [x, FS + x].into_iter().for_each(|g| f.groups[g].rounded(&mut counts.rounded[0]));
-        if f.root[x] != NO_ROOT {
-            f.net[x] += ((balance / f.living(&mm, x).max(1e-300)) as f32 - f.net[x]) / year;
-        }
+        let month = Month { i, mm: &mm, rates, bodies: &board.bodies, work: &work, bite: &bite, afoot: &afoot };
+        let (grown, r) = live_slot(w, (p, gut), (f, counts, &mut meals), x, &month, &mut ground);
         if grown.newborns.n > 0.0 {
             packets.push((Packet { x, newborns: grown.newborns }, r));
         }
     }
-    counts.taker_meals.extend(
-        meals
-            .into_iter()
-            .filter(|row| row.members > 0.0 || row.deaths[crate::life::TAKEN as usize] > 0.0 || row.births + row.matured > 0.0),
-    );
-    lodge_newborns(w, (p, &mm), f, packets, (&mut b, &mut counts.takers_died[SPENT as usize]));
-    // The liquid fetched from far cells is theirs (`deliver`).
-    f.out
-        .drink
-        .extend((0..GROUPS).filter(|&g| plan.drink[g].0 != i && plan.drink[g].1 > 0.0).map(|g| (plan.drink[g].0 as u32, plan.drink[g].1)));
-    ends_heat(w, p, f, moves, (i, t), (e, &b));
+    close(w, d, (p, &mm), (i, t), (meals, packets, e), (&work, &mut b));
+}
+
+/// What a cell offers its eaters in a month: the body of a member of each group of its takers, the records that came to
+/// it, its layers and what each eater reaches of them, the most a member of each can use a day, J, and its liquid.
+struct Board<'a> {
+    bodies: [Body; GROUPS],
+    guests: &'a [Visitor],
+    layers: Vec<take::Found>,
+    all: Vec<Body>,
+    reach: take::Reach,
+    most: Vec<f64>,
+    found: contract::Liquid,
+}
+
+fn board<'a>(w: &'a World, d: &Chunk, (p, gut): (&Parts, &Gut), i: usize) -> Board<'a> {
+    let (chem, t, area) = (&w.chem, contract::place(w, i).t, contract::land(w, i));
+    let (mm, rates) = (mm(chem, p), Rates::animals(&w.cfg.phys));
+    // What lies on its ground, kg a m², and each member's share of the cell's: each sits in its own heap.
+    let (remains, members) = (contract::remains(w, d, i), d.at(i).fauna.groups.iter().map(|m| m.n).sum::<f64>());
+    let share = remains * area / members.max(1.0);
+    let bodies = bodies_of(w, p, (&d.at(i).fauna, rates), &mm, t, (gut.per_wall(), remains, share));
+    // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
+    let guests = w.life.gather.visitors(i);
+    let hunting = take::hunts(&d.at(i).fauna) || guests.iter().any(|g| g.body.grip > 0.0);
+    let layers = if area > 0.0 { take::layers(w, i, d.at(i), hunting) } else { Vec::new() };
+    let snow = contract::place(w, i).snow;
+    let fodder: Vec<take::Fodder> = layers.iter().map(|f| f.fodder(gut, snow)).collect();
+    // The eaters of the cell: the groups of its takers, then the records that came to it.
+    let all: Vec<Body> = bodies.iter().copied().chain(guests.iter().map(|g| g.body)).collect();
+    let reach = take::reachable(w, gut, &fodder, &all);
+    let most: Vec<f64> = {
+        let f = &d.at(i).fauna;
+        let own = (0..GROUPS).map(|g| satiety::most(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)));
+        own.chain(guests.iter().map(|g| g.most)).collect()
+    };
+    let found = contract::liquid(w, d, i);
+    Board { bodies, guests, layers, all, reach, most, found }
+}
+
+/// What the eaters do in the month: the kg each takes of each layer, its searching time and its time out eating, the
+/// groups' plan for liquid, the walks of the slots and the members holding a range, and the distance each group hops, m.
+pub(super) struct Work {
+    pub(super) taken: Vec<Vec<f64>>,
+    pub(super) searching: Vec<f64>,
+    pub(super) eating: Vec<f64>,
+    pub(super) plan: thirst::Liquids,
+    pub(super) holding: [f64; FS],
+    pub(super) hops: [[Hops; 2]; FS],
+    pub(super) hopped: [f64; GROUPS],
+}
+
+fn take_of(w: &World, d: &Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, scratch: &mut hop::WalkScratch) -> Work {
+    let (days, area) = (w.cfg.calendar().month as f64 / DAY, contract::land(w, i));
+    let (mm, rates) = (mm(&w.chem, p), Rates::animals(&w.cfg.phys));
+    let eaters = take::eaters(&board.all, (&board.reach.share, &board.reach.kill), &board.most);
+    let forage = board.reach.forage();
+    let mut table = take::Table::new(eaters, &forage, area);
+    let at_full = table.solve(days, &vec![1.0; board.all.len()]);
+    let mut plan = thirst::liquids(w, p, (i, &board.bodies), &board.layers, &board.found, &at_full);
+    let (holding, hops) = hops_of(w, (i, d.at(i)), &board.bodies, (&mm, rates), scratch);
+    // Their hops about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
+    let hopped: [f64; GROUPS] = std::array::from_fn(|g| board.bodies[g].n * hops[g % FS][g / FS].walked);
+    (0..GROUPS).for_each(|g| plan.way[g] += hopped[g] * board.bodies[g].per_m);
+    // Where no slot's work is cut the take is the one `liquids` found at full work (the same bodies, layers and days).
+    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] {
+        at_full
+    } else {
+        let work: Vec<f64> = plan.work.iter().copied().chain(board.guests.iter().map(|_| 1.0)).collect();
+        table.solve(days, &work)
+    };
+    Work { taken, searching, eating, plan, holding, hops, hopped }
+}
+
+/// What the eaters got by their bites and kills: the mol of each substance, the part of it inside cells with walls, the
+/// heat with it, and the groups' rows of the month.
+pub(super) struct Bite {
+    pub(super) took: Vec<Mols>,
+    pub(super) walled: Vec<[f64; NP]>,
+    pub(super) heat: Vec<f64>,
+    pub(super) meals: [super::Meal; GROUPS],
+}
+
+impl Work {
+    /// The distance each group searches a day, m.
+    fn afoot(&self, board: &Board) -> [f64; GROUPS] {
+        std::array::from_fn(|g| board.bodies[g].walking * self.searching[g] / DAY)
+    }
+}
+
+/// One bite of each layer for all, then the prey killed; the records' takes leave with them. Returns with it the share
+/// of each group that lives.
+fn eat(w: &World, d: &mut Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, work: &Work) -> (Bite, [f64; GROUPS]) {
+    let bodies = &board.bodies;
+    show::days(w, p, d, i, bodies, (&work.plan.work, &work.plan.drink, &work.plan.drunk), &work.eating);
+    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &board.layers, &work.taken);
+    let mut meals = super::meal::options(w, i, bodies, &board.reach, &work.taken, &took);
+    // What each eater took of the cover, kg; and of prey, the kill's to add.
+    let cover: Vec<f64> = took.iter().map(|m| m.iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum()).collect();
+    let mut ate = vec![0.0; board.all.len()];
+    // The prey they killed: its members leave, and what is left of their month is that of the members that live.
+    let alive = {
+        let (f, _, counts) = d.fauna_with(i);
+        kill::kills(w, i, f, (&board.layers, &work.taken), (&mut took, &mut walled, &mut heat), counts, (&mut meals, &mut ate))
+    };
+    let took_of = |e: usize| (std::array::from_fn(|q| took[e][p.sub[q]]), walled[e], heat[e], cover[e], ate[e]);
+    send_away(&mut d.out, (i, board.guests), &work.searching, took_of);
+    (Bite { took, walled, heat, meals }, alive)
+}
+
+/// The vapour the groups shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join
+/// it there), then the soft solid. Returns the liquid left there for their guts to split walls with, mol, and the heat the
+/// vapour took, J.
+fn shed(w: &World, d: &mut Chunk, p: &Parts, (i, dt): (usize, f64), (board, work, afoot): (&Board, &Work, &[f64; GROUPS])) -> (f64, f64) {
+    let lv = w.chem.subs[p.liquid].lv;
+    let shed: f64 = (0..GROUPS)
+        .map(|g| board.bodies[g].vapour(afoot[g], work.plan.work[g], lv) * board.bodies[g].n * dt * (1.0 - work.plan.lack[g]))
+        .sum();
+    let ground = board.found.open + board.found.pores;
+    let drunk = shed.min(ground);
+    let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(board.found.soft)]);
+    (ground - drunk, paid)
 }
 
 /// The body of a member of each group of `f` on ground at `t` K (`body`), of its slot's kind (`Fauna::kind`).
@@ -165,47 +205,13 @@ fn bodies_of(w: &World, p: &Parts, (f, rates): (&Fauna, Rates), mm: &[f64; NF], 
     std::array::from_fn(|g| body(w, p, &f.kind(g % FS, rates), (&f.groups[g], mm), t, ground))
 }
 
-/// Each slot's heat, and the young that leave, end at their members' temperature; what the burning released beyond it goes
-/// to the ground (`life::book`): cell `i` of ground temperature `t` holds `e` J in all, the books are `b`.
-fn ends_heat(w: &World, p: &Parts, f: &mut Fauna, moves: &mut Moves, (i, t): (usize, f64), (e, b): (f64, &Books<0>)) {
-    let chem = &w.chem;
-    let target: [f64; FS] = std::array::from_fn(|x| f.cap(chem, &sub(p), x) * (f.genes[x][KEEP] as f64).max(t));
-    let leaving: Vec<f64> = f.out.lots.iter().map(|y| y.cap(chem, &sub(p)) * y.tb(t)).collect();
-    let all: f64 = target.iter().sum::<f64>() + leaving.iter().sum::<f64>();
-    let left = book(w, moves, (i, t), (e, 0.0), all, b);
-    let share = if all > 0.0 { left / all } else { 0.0 };
-    f.e = target.map(|x| x * share);
-    f.out.lots.iter_mut().zip(leaving).for_each(|(y, h)| y.heat = h * share);
-}
-
 /// What each group digests heats its members (`Body::feed`), of what it `took` (mol of each substance) and the share of
 /// it `walled` inside cells with walls.
-fn heat_of_feeding(
-    w: &World,
-    (p, gut): (&Parts, &Gut),
-    bodies: &mut [Body; GROUPS],
-    (took, walled): (&[Mols; GROUPS], &[[f64; NP]; GROUPS]),
-) {
+fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROUPS], (took, walled): (&[Mols], &[[f64; NP]])) {
     for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
         let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
         b.feed(w, (p, gut), (&part, &walled[g]));
     }
-}
-
-/// The newborns lodge in the order of their slots (`packets`: each with the stream of draws of its slot), then slots alike
-/// in every gene join.
-fn lodge_newborns(
-    w: &World,
-    (p, mm): (&Parts, &[f64; NF]),
-    f: &mut Fauna,
-    packets: Vec<(Packet, Rng)>,
-    (b, died): (&mut Books<0>, &mut f64),
-) {
-    let waiting: Vec<usize> = packets.iter().map(|q| q.0.x).collect();
-    for (k, (packet, mut r)) in packets.into_iter().enumerate() {
-        lodge(w, (f, &packet), (&sub(p), mm), (&mut r, b, died), &waiting[k + 1..]);
-    }
-    merge_alike(w, f, mm);
 }
 
 /// The walks of the slots of cell `i` (its life `cell`): the share of each slot's adults that hold a range (`range`; the
@@ -240,50 +246,19 @@ fn hops_of(
     (holding, hops)
 }
 
-/// What the slots of cell `i` do for liquid in the month: the share of their work each keeps, the share of its members
-/// that die of thirst, the work of their ways, J (to the liquid, and about the cells, `hop`), the cell each fetched
-/// liquid from and the mol, and the mol each drank (what `show` makes its drinks a day of).
-struct Liquids {
-    work: [f64; GROUPS],
-    lack: [f64; GROUPS],
-    way: [f64; GROUPS],
-    drink: [(usize, f64); GROUPS],
-    drunk: [f64; GROUPS],
-}
-
-/// The plan of the slots `bodies` of cell `i` for liquid: what they would take of `layers` at full work and the
-/// liquid of it (`WET_TISSUE` of the living mass of the body matter), their need at that work (`Thirst`), their shares of
-/// the open liquid `found`, what they fetch by the way to the nearest open liquid of the rest (`way::fetch`), the work
-/// each keeps (`thirst::work`), and what they drink: their need beyond the liquid of what
-/// they eat, no more than their share and what they fetch, which is all of it where their work is cut.
-fn liquids(
-    w: &World,
-    p: &Parts,
-    (i, bodies): (usize, &[Body; GROUPS]),
-    layers: &[take::Found],
-    found: &contract::Liquid,
-    at_full: &take::Solved,
-) -> Liquids {
-    let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
-    let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let (full, searching) = (&at_full.0, &at_full.1);
-    let matter = chem.subs[p.sub[MATTER]].molar_mass;
-    let wet: Vec<f64> =
-        layers.iter().map(|f| f.shown.parts[MATTER] * matter / f.shown.kg * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm).collect();
-    let afoot: [f64; GROUPS] = std::array::from_fn(|x| bodies[x].walking * searching[x] / DAY);
-    let thirsts: [Thirst; GROUPS] =
-        std::array::from_fn(|x| Thirst::of(&bodies[x], afoot[x], (dt, lv), full[x].iter().zip(&wet).map(|(k, l)| k * l).sum()));
-    let mut given = thirst::shares(&thirsts, found.open + found.running + found.soft);
-    let (mut work_of_way, mut drink, mut drunk) = ([0.0; GROUPS], [(i, 0.0); GROUPS], [0.0; GROUPS]);
-    for x in (0..GROUPS).filter(|&x| bodies[x].n > 0.0) {
-        let (b, short) = (&bodies[x], (thirsts[x].asks() - given[x] - thirsts[x].eaten).max(0.0));
-        let (way, from) = contract::to_liquid(w, i, short);
-        let got = way::fetch((b.n, b.m, b.speed, b.per_m), (short, liquid_mm, days), way, w.cfg.phys.dry_most);
-        (given[x], work_of_way[x], drink[x]) = (given[x] + got.mol, got.work, (from, got.mol));
-        drunk[x] = given[x].min((thirsts[x].asks() - thirsts[x].eaten).max(0.0));
+/// What the records that came to cell `i` took leaves with them: of each `guest` its take, what of it lies inside walls,
+/// its heat, its cover and prey (`took_of`, by its place among the eaters) and the time its adults were out searching.
+fn send_away(
+    out: &mut Outbox,
+    (i, guests): (usize, &[Visitor]),
+    searching: &[f64],
+    took_of: impl Fn(usize) -> ([f64; NP], [f64; NP], f64, f64, f64),
+) {
+    for (k, g) in guests.iter().enumerate() {
+        let e = GROUPS + k;
+        let (took, walled, heat, cover_kg, prey_kg) = took_of(e);
+        out.takes.push(Take { id: g.id, cell: i, took, walled, heat, searching: g.share * searching[e], cover_kg, prey_kg });
     }
-    let (work, lack) = thirst::work(bodies, &thirsts, &afoot, &given, (dt, lv));
-    Liquids { work, lack, way: work_of_way, drink, drunk }
 }
 
 /// The members lost to unpaid upkeep, wear, frost and thirst of `members`, of kind `kind`, each as `b`, drawn from `r`.

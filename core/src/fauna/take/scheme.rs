@@ -93,6 +93,14 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
 }
 
 impl Table<'_, '_> {
+    /// What the eater of the first seat does a day at the stocks as they are, the prey out as `out` says: the energy a
+    /// member digests, J, and the share of each layer's stock its members take. None where no eater is at work.
+    pub(in crate::fauna) fn day(&mut self, out: &[f64]) -> Option<(f64, Vec<f64>)> {
+        let mut rates = Vec::new();
+        self.rates(self.layers.stock, out, &mut rates);
+        rates.pop().map(|r| (r.digested, r.fall))
+    }
+
     pub(in crate::fauna) fn solve(&mut self, days: f64, work: &[f64]) -> Solved {
         for seat in &self.seats {
             self.eaters[seat.eater].n = seat.members * work[seat.eater];

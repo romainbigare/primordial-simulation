@@ -36,14 +36,7 @@ pub struct Meal {
     pub deaths: [f64; DEATHS],
 }
 
-pub(super) fn options(
-    w: &World,
-    i: usize,
-    bodies: &[Body; GROUPS],
-    reach: &Reach,
-    taken: &[Vec<f64>],
-    took: &[Mols; GROUPS],
-) -> [Meal; GROUPS] {
+pub(super) fn options(w: &World, i: usize, bodies: &[Body; GROUPS], reach: &Reach, taken: &[Vec<f64>], took: &[Mols]) -> [Meal; GROUPS] {
     std::array::from_fn(|g| {
         let mut row = Meal { cell: i as u32, root: bodies[g].kin, young: g >= FS, ..Meal::default() };
         if bodies[g].n > 0.0 {
