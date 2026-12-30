@@ -1,10 +1,10 @@
 //! The takers: animals as a field (laws.md 3b). Each ground cell holds up to `FS` kinds of takers, each a slot of
-//! members of one kind in two groups, its adults and its young: their real counts, the amounts of the fuel they store
-//! and their body matter (`life::Parts`), the slot's heat and a small vector of genes, as plain arrays per cell
-//! (`Fauna`). Once a month, right after the cover's month on the same cell, each group takes, pays its upkeep and keeps
-//! its body's heat (`month`), and its members die by what they could not pay, by wear, by frost and by thirst; then each
-//! slot's surplus grows its young, its young that reach an adult's mass join its adults, and its adults bear young
-//! (`grow`). A taker reads the land and moves matter only through the
+//! members of one kind in two groups, its adults and its young: their real counts, the amounts of the fuel they store,
+//! their body matter and their prenatal matter (`life::Parts`), the slot's heat and a small vector of genes, as plain
+//! arrays per cell (`Fauna`). Once a month, right after the cover's month on the same cell, each group takes, pays its
+//! upkeep and keeps its body's heat (`month`), and its members die by what they could not pay, by wear, by frost and by
+//! thirst; then each slot's surplus grows its young and its adults' unborn, its young mature by their mass, and its
+//! adults bear whole newborns (`grow`). A taker reads the land and moves matter only through the
 //! contract (`contract`); its books are the life of the cell's (`life::book`).
 
 mod body;

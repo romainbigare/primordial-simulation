@@ -1755,10 +1755,11 @@ light) shades (1.4) and holds the ground (1.3).
 
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,
-adults and young: per group a real count of members (whole below `N_WHOLE`) and the mol of stored fuel (5) and body
-matter (10); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
-`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`, `FEAR`; `fauna::RANGE`) and its starting kind. Living mass is body matter / (1 −
-`WET_TISSUE`); that liquid is not booked. They are part of the cell's life node (one writer: the chunk), reach the land
+adults and young: per group a real count of members (whole below `N_WHOLE`) and three amounts in mol: its store (fuel,
+5), its body and its prenatal matter (both body matter, 10; `fauna::STORE`, `BODY`, `PRENATAL`); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
+`REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`, `FEAR`; `fauna::RANGE`) and its starting kind. Living mass is the body's matter / (1 −
+`WET_TISSUE`); that liquid is not booked. The prenatal matter is paid for and not yet born: it is no part of a member's
+living mass (`Fauna::living_of`). They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
 
@@ -1793,6 +1794,9 @@ its own mass):
   gut's capacity and the repair gene come on top of it, so their cost is paid. A body that keeps no heat has a line a
   fraction of a mammal's: its walk is the same work a metre, so the walk takes the whole of its field term and the rest
   of its walk is a cost on top of the line.
+- **The weight of the unborn** (`body::body`): a member carries the living mass of its group's prenatal matter over its
+  members, and its field activity and the work of every metre it walks (`Body::per_m`) are larger by that mass over its
+  own.
 - **The walk while it searches** (`body::day_range`, `Body::walking`): a member walks `c_day_range` m^`day_range_exp`
   m a day (the day range of herbivorous mammals, Garland 1983; Carbone et al. 2005) over its working time `busy`, at
   the share of its work its body keeps. The ground it clips is the bites' (the take, below); a body eats at feeding
@@ -1830,7 +1834,8 @@ its own mass):
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
 - **Prey and the kill** (`take::layers`, `take::visible`, `kill::kills`): where a cell holds a taker of `STRENGTH` over 0,
-  each group of its takers is one more layer beside the cover's: its stock the members' body matter and store, its
+  each group of its takers is one more layer beside the cover's: its stock the members' body matter (their prenatal
+  matter with it) and store, its
   energy that of fuel and body matter, its break that of body matter as living tissue (`life::breaking`). A member
   subdues a prey member of up to max(`STRENGTH`, 0) m kg (a `STRENGTH` at or below 0 is none; its range runs to -1, so its mutation walks unbiased about a plant-eater's start of -0.5 instead of creeping up from a floor at 0; Carbone and others 1999), none of its own starting kind, and meets it
   over c_hunt m^`hunt_exp` m² a s at its pace of work (Pawar, Dell and Savage 2012): a strip 2 d wide at its speed v, so it
@@ -1904,7 +1909,8 @@ its own mass):
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
-  count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter and store go to the ground.
+  count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter, prenatal matter and store go to the
+  ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
   fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the
   matter to build is `YOUNG` of the body matter the slot took and did not burn. Building pays
@@ -1914,8 +1920,12 @@ its own mass):
   - Young grow at their cap less the share they hold back as they near the adult's mass, 1 − (m / M)^(1/4): dm/dt =
     a m^(3/4)(1 − (m / M)^(1/4)) (`grow::growing`; West, Brown and Enquist 2001), so a young takes about two litter
     intervals to reach nine tenths of the adult's mass (about 0.8, 1.7 and 2.7 years for 3, 60 and 400 kg, real first
-    births at about 0.7, 1.7 and 3 years, from memory); the share that crosses the adult mass joins the adults (von Foerster's flux, masses even in
-    log between the newborn's, `CHILD` of the adult's, and the adult's: min(1, Δln m / ln(M / m0))).
+    births at about 0.7, 1.7 and 3 years, from memory).
+  - Young mature by their group's mean mass. The thresholds of its members are taken as even over the band `maturity`,
+    shares of M: when the mean rises from m0 to m in a month, of the young still there the share (m − s) / (f − s)
+    matures, s the larger of m0 and the band's lower mass, f its upper mass; none while m is at or below s, all once m
+    is at f or above (`grow::maturity_share`). The upper mass lies under M, which the growth law only nears, so a lone
+    young matures too. Those that mature join the adults with their share of the young's amounts. Adults do not grow.
   - Adults bear newborns of `CHILD` of their mass: young that feed themselves, so `CHILD` is the share of the adult's
     mass real young are weaned at, 17 to 40% (its range; from memory), and the mother pays for all their growth from
     nothing, gestation and suckling together. An unborn grows by dm/dt = a m^(3/4)(1 − u), u = (m / M)^(1/4), its
@@ -1926,19 +1936,24 @@ its own mass):
     mass a litter is of about 3 and takes about a year (60 kg), so a mother bears about 0.6 of her mass a year, and a
     kind from few members on rich ground grows within a factor of three of the line of the most a kind increases,
     M^-0.26 a year (Fenchel 1974; Hennemann 1983; the coefficient from memory; `core/tests/fauna/`).
-  - A young that feeds itself at weaning carries fat (Pond 1978; from memory): each newborn is born with the store its mother
-    holds per kg of her living mass, the fuel moved from her store to the young's (both groups of the slot, nothing booked
-    outside), and it travels with the packet (`lodge`) and with the young that walk (`land::send`).
-  - Below `N_WHOLE` maturing is a binomial draw, newborns the whole part plus one by a draw; a draw never makes matter.
-    An empty group gives its amounts to the other; the pot's rest goes back to the stores up to their most. A slot of no
-    members is empty.
+  - What the adults build for their unborn is their group's prenatal matter, paid for before any young is born. Only
+    whole newborns leave it: as many as it holds bodies of `CHILD` of the adult's mass (`grow::viable_births`), and the
+    rest stays with the adults for the months after. It goes with its members: a share of the group that dies leaves that
+    share to the ground, a kill gives it to the eaters with the rest of the prey, members that walk and the parts of a
+    cell cut in finer cells take their share of it, and a group of no members gives it to the ground (`Fauna::tidy`).
+  - A young that feeds itself at weaning carries fat (Pond 1978; from memory): for each newborn the store its mother
+    holds per kg of her living mass moves from her group's store to the young's, at most `store_most` of the newborn's
+    mass (nothing booked outside). The newborns' packet holds of the young's store the share their body is of the young's
+    body, and it travels with them (`lodge`).
+  - Below `N_WHOLE` maturing is a binomial draw; a draw never makes matter. The pot's rest goes back to the stores up to
+    their most. A slot of no members is empty.
   - **The store** takes the body matter that was neither burnt nor built, up to the room it has under `store_most` of
     its living mass, by the reverse of growth (`Chemistry::unbuild`, `Gut::store_matter`): a unit takes 1 of body matter
     and the 26 of the key liquid growth gave out from the cell's ground, and gives 118 of fuel; its 3 of the nitrogen
     mineral and 1 of the salt go to the ground. It costs the work of building, `c_copy` a kg of the matter, burnt from
     the fuel it made (the liquid and the gas the cell offers limit it). What the store cannot hold goes to the ground.
   - One keyed stream per slot and month (`rng::Purpose::Fauna`), in order: deaths of adults, of young, maturing, the
-    young that leave home, births, the cells its members walk to, mutation.
+    young that leave home, the counts made whole, the cells its members walk to, mutation.
 - **Leaving home** (`grow::grow`, `deliver::disperse`). A young that matures leaves home for good with a chance
   `leave_share`, the same for every kind, before the adults bear. It jumps from a point drawn evenly over its cell, in
   an even direction, a distance drawn from an exponential whose median is `leave_widths` times the width of its home
