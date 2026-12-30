@@ -5,8 +5,8 @@ use super::sites::{self, Scan};
 use super::starve::Starve;
 use super::tally::Tally;
 use super::{advance, header, island, list, month, verify, Island};
-use pcore::fauna::trial::{self, BRAIN, FREE, SLOW};
-use pcore::fauna::{ENZYME, NG, REACH, REPAIR, STRENGTH};
+use pcore::fauna::trial::{self, BRAIN, FREE, LARGE, MEASURED, SLOW, WIDE};
+use pcore::fauna::{CHILD, ENZYME, MASS, NG, REACH, REPAIR, STRENGTH};
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::copy;
@@ -30,14 +30,16 @@ const fn variant(name: &'static str, body: fn() -> Genes, laws: u32) -> Variant 
     Variant { name, body: Some(body), laws }
 }
 
-const VARIANTS: [Variant; 7] = [
+/// The laws the probes for the sites run with: the measured body's burning, without what it stores or how far it goes.
+const PROBE_LAWS: u32 = FREE | BRAIN | MEASURED;
+const MEASURED_LAWS: u32 = PROBE_LAWS | LARGE;
+
+const VARIANTS: [Variant; 5] = [
     Variant { name: "none", body: None, laws: 0 },
-    variant("bands", trial_body, 0),
-    variant("decided", trial_body, FREE | BRAIN),
-    variant("no_brain", trial_body, FREE),
-    variant("ranged", trial_body, BRAIN),
-    variant("slow", trial_body, FREE | BRAIN | SLOW),
-    variant("slow_long", long_body, FREE | BRAIN | SLOW),
+    variant("decided_sites", trial_body, FREE | BRAIN),
+    variant("measured", trial_body, MEASURED_LAWS),
+    variant("measured_wide", trial_body, MEASURED_LAWS | WIDE),
+    variant("people", long_body, MEASURED_LAWS | WIDE | SLOW),
 ];
 
 /// About 60 kg, the large hunter's row with a gut poor at splitting walls: it eats plants and prey.
@@ -46,6 +48,13 @@ fn trial_body() -> Genes {
     genes[ENZYME] = -8.0;
     genes[REACH] = 0.0;
     genes[STRENGTH] = 1.0;
+    genes
+}
+
+/// The trial body at the mass of a weaned young of it.
+fn weaned_body() -> Genes {
+    let mut genes = trial_body();
+    genes[MASS] += genes[CHILD];
     genes
 }
 
@@ -74,11 +83,15 @@ fn run(seed: u64, years: u64, variants: &[&Variant]) {
     for _ in 1..PLACE_YEAR {
         advance(&mut w, &plan, &start, "shared");
     }
-    // The year before placing: each month a thrown-away copy says how well each cell feeds the body.
-    let mut scan = Scan::default();
+    // The year before placing: each month thrown-away copies say how well each cell feeds an adult and a weaned young.
+    let mut scans = [Scan::default(), Scan::default()];
     for _ in 0..w.cfg.months_per_year {
         if variants.iter().any(|v| v.body.is_some()) {
-            scan.month(&w, trial_body());
+            trial::set(LABEL, PROBE_LAWS);
+            for (scan, body) in scans.iter_mut().zip([trial_body(), weaned_body()]) {
+                scan.month(&w, body);
+            }
+            trial::set(LABEL, 0);
         }
         month(&mut w, &plan, "shared");
     }
@@ -89,7 +102,7 @@ fn run(seed: u64, years: u64, variants: &[&Variant]) {
         // Placing reads each cell as a month's start finds it; the control is prepared the same way.
         pcore::month_start(&mut branch);
         if let Some(body) = variant.body {
-            sites::place(&mut branch, &scan, body(), variant.name);
+            sites::place(&mut branch, &scans, body(), variant.name);
         }
         let name = variant.name;
         record(&branch, &Tally::default(), name);

@@ -121,7 +121,9 @@ pub(super) fn body(
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let walking = day_range(ph, m) / busy * work;
     let load = 1.0 + (f.mol[x][CARGO] * mm[CARGO] + crate::life::living_kg(f.mol[x][PRENATAL], mm[PRENATAL])) / (n * m).max(1e-300);
-    let field = load * (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
+    let line = (1.0 - ph.feeding_heat) * ph.c_field * m.powf(ph.field_exp) * work / DAY;
+    let above = super::trial::above_rest(f.root[x % FS], (line, rest), tissue * field_activity(ph, m, (pace, work)));
+    let field = load * (above - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };

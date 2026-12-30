@@ -88,7 +88,7 @@ JUDGE_SEEDS = 10
 FOOD_UNITS = {f'P0.4.{name}': unit for name, unit in [
     ('adults', 'members'), ('young', 'members'), ('cells', 'cells'), ('adult_mass', 'kg'),
     ('member_months', 'member-months'), ('plants', 'kg'), ('prey', 'kg'), ('digested', 'J'), ('due', 'J'),
-    ('unpaid', 'J'), ('births', 'members'), ('matured', 'members'), ('no_adult_months', 'months'),
+    ('unpaid', 'J'), ('unpaid_months', 'member-months'), ('land', 'km2'), ('births', 'members'), ('matured', 'members'), ('no_adult_months', 'months'),
     ('large_plant_eaters', 'members'), *[(f'deaths_{c}', 'members') for c in CAUSES],
     *[(f'kind{k}', 'members') for k in range(KINDS)]]}
 

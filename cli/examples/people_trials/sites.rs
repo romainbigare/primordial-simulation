@@ -1,4 +1,5 @@
-//! Where the trial body is placed: on the cells whose own laws feed it best over a year, apart from each other.
+//! Where the trial body is placed: on the cells whose own laws feed it best over a year, apart from each other. A cell
+//! is as good as what it gives the worse fed of an adult and a weaned young, which reaches less high.
 use super::food::{Genes, LABEL};
 use pcore::fauna::{adult, introduce};
 use pcore::World;
@@ -69,16 +70,19 @@ fn group(w: &mut World, i: usize, body: Genes) -> bool {
 
 /// Place the groups of `body` on the best-fed land cells of `w`, each `MIN_APART` from those before it; a cell with no
 /// room gives way to the next best.
-pub fn place(w: &mut World, scan: &Scan, body: Genes, variant: &str) {
+pub fn place(w: &mut World, scans: &[Scan; 2], body: Genes, variant: &str) {
     let lands = pcore::contract::lands(w);
     let centre = |w: &World, i: usize| {
         let [west, north, east, south] = w.map.bounds(i);
         [(west + east) / 2.0, (north + south) / 2.0]
     };
-    let mut ranked: Vec<(f64, usize)> =
-        (0..lands.len()).filter(|&i| lands[i] > 0.0).filter_map(|i| scan.score(centre(w, i)).map(|s| (s, i))).collect();
+    let score = |i: usize| {
+        let p = centre(w, i);
+        Some(scans[0].score(p)?.min(scans[1].score(p)?))
+    };
+    let mut ranked: Vec<(f64, usize)> = (0..lands.len()).filter(|&i| lands[i] > 0.0).filter_map(|i| score(i).map(|s| (s, i))).collect();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    eprintln!("{} {variant}: {} land cells ranked over {} months", w.seed, ranked.len(), scan.months.len());
+    eprintln!("{} {variant}: {} land cells ranked over {} months", w.seed, ranked.len(), scans[0].months.len());
     let mut chosen: Vec<[f64; 2]> = Vec::new();
     for (score, i) in ranked {
         if chosen.len() == SITES {

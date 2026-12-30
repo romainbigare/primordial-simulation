@@ -119,15 +119,16 @@ impl Taste<'_> {
 }
 
 /// The spreading of a hop, D = σ² / 2, m², of a wandering whose spread σ, each way across the map, is
-/// 10^`ROAM` / √`HOPS` m.
-pub(super) fn spreading(genes: &[f32; NG]) -> f64 {
-    10f64.powf(2.0 * genes[ROAM] as f64) / (2 * HOPS) as f64
+/// 10^`ROAM` / √`HOPS` m (the trial body's own: `trial::wander`).
+pub(super) fn spreading(genes: &[f32; NG], root: u32) -> f64 {
+    let (roam, hops) = super::trial::wander(root, genes[ROAM] as f64);
+    10f64.powf(2.0 * roam) / (2 * hops) as f64
 }
 
 /// Whether the members of a slot of genes `genes` in cell `i` can cross to any cell (`Level::spread`).
-pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
+pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG], root: u32) -> bool {
     let mut any = false;
-    w.mesh.cells().spread(i, spreading(genes), |c, _, share| any |= c as usize != i && share > 0.0);
+    w.mesh.cells().spread(i, spreading(genes, root), |c, _, share| any |= c as usize != i && share > 0.0);
     any
 }
 
@@ -225,10 +226,11 @@ pub(super) fn walks(
     floater: bool,
     scratch: &mut WalkScratch,
 ) -> Hops {
-    if !w.life.sense.sees(i) || !wanders(w, i, genes) {
+    if !w.life.sense.sees(i) || !wanders(w, i, genes, root) {
         return Hops::default();
     }
-    let spread = spreading(genes);
+    let spread = spreading(genes, root);
+    let hops = super::trial::wander(root, genes[ROAM] as f64).1;
     for c in scratch.seen_cells.drain(..) {
         scratch.seen[c as usize] = None;
     }
@@ -245,7 +247,7 @@ pub(super) fn walks(
     options(&mut taste, i as u32, spread, may);
     if let Some(here) = may.iter().find(|m| m.0 == i as u32).map(|m| m.2) {
         let leaving: f64 = may.iter().filter(|m| m.0 != i as u32).map(|m| (m.2 - here).exp()).sum();
-        if HOPS as f64 * leaving < SHARE_LEAST {
+        if hops as f64 * leaving < SHARE_LEAST {
             return Hops::default();
         }
     }
@@ -253,7 +255,7 @@ pub(super) fn walks(
     let (at, next, sums, touched) = (&mut scratch.at, &mut scratch.next, &mut scratch.sums, &mut scratch.touched);
     at.push((i as u32, 1.0));
     let mut walked = 0.0;
-    for _ in 0..HOPS {
+    for _ in 0..hops {
         next.clear();
         for &(a, share) in at.iter() {
             let (start, end, total) = steps.of((&mut taste, spread), a, may);

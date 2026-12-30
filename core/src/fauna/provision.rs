@@ -13,7 +13,7 @@ use crate::{
 /// Fuel the group can retain in tissue and as a load, mol.
 pub(super) fn capacity(ph: &Physics, f: &Fauna, mm: &[f64; NF], g: usize) -> f64 {
     let effort = f.genes[g % FS][COOP].clamp(0.0, 1.0) as f64;
-    (ph.store_most + effort * ph.cargo_most) * f.living_of(mm, g) / mm[STORE]
+    (super::trial::store_most(ph, f.root[g % FS]) + effort * ph.cargo_most) * f.living_of(mm, g) / mm[STORE]
 }
 
 /// Spoiled fuel enters the remains. The rest can pay upkeep just like internal fuel.
@@ -35,8 +35,8 @@ pub(super) fn spoilage(w: &World, p: &Parts, t: f64) -> f64 {
 }
 
 /// Pack only what cannot fit in tissue, before the group splits for travel.
-pub(super) fn pack(ph: &Physics, mol: &mut [f64; NF], mm: &[f64; NF]) {
-    let internal = ph.store_most * crate::life::living_kg(mol[super::BODY], mm[super::BODY]) / mm[STORE];
+pub(super) fn pack(ph: &Physics, root: u32, mol: &mut [f64; NF], mm: &[f64; NF]) {
+    let internal = super::trial::store_most(ph, root) * crate::life::living_kg(mol[super::BODY], mm[super::BODY]) / mm[STORE];
     let load = (mol[STORE] - internal).max(0.0);
     mol[STORE] -= load;
     mol[CARGO] += load;
@@ -64,7 +64,7 @@ pub(super) fn share(
         return;
     }
     let (to, from) = (x + FS * k, x + FS * (1 - k));
-    let extra = (f.mol[from][STORE] - w.cfg.phys.store_most * f.living_of(mm, from) / mm[STORE]).max(0.0);
+    let extra = (f.mol[from][STORE] - super::trial::store_most(&w.cfg.phys, f.root[x]) * f.living_of(mm, from) / mm[STORE]).max(0.0);
     let asked = want.min(effort * extra * gut.fuel());
     let paid = asked - burn(&w.chem, gut, (&sub(p), &mut f.mol[from]), asked, b);
     donor.gained = (donor.gained - paid / gut.fuel()).max(0.0);

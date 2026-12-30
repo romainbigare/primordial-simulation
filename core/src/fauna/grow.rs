@@ -136,7 +136,7 @@ pub(super) fn grow(
         for (q, &m) in moved.iter().enumerate() {
             f.mol[young][q] -= m;
         }
-        super::provision::pack(ph, &mut moved, &mm);
+        super::provision::pack(ph, f.root[x], &mut moved, &mm);
         for (q, &m) in moved.iter().enumerate() {
             f.mol[old][q] += m;
         }
@@ -159,7 +159,7 @@ pub(super) fn grow(
         f.n[young] += born;
         let stored = (f.mol[old][STORE] * (born * m_child) / f.living_of(&mm, old).max(1e-300))
             .clamp(0.0, f.mol[old][STORE].max(0.0))
-            .min(ph.store_most * born * m_child / mm[STORE]);
+            .min(super::trial::store_most(ph, f.root[x]) * born * m_child / mm[STORE]);
         (f.mol[old][STORE], f.mol[young][STORE]) = (f.mol[old][STORE] - stored, f.mol[young][STORE] + stored);
         out.born = born;
         out.newborn[BODY] = born_body;
@@ -176,7 +176,7 @@ pub(super) fn grow(
     }
     // Provisions and stored fuel belong to young in proportion to body matter, including those born this month.
     for k in [old, young] {
-        super::provision::pack(ph, &mut f.mol[k], &mm);
+        super::provision::pack(ph, f.root[x], &mut f.mol[k], &mm);
     }
     if out.born > 0.0 {
         let part = (out.newborn[BODY] / f.mol[young][BODY]).min(1.0);

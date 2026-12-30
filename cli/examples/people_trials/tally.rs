@@ -11,6 +11,8 @@ use worldgen::life::TAKER_KINDS;
 const CAUSES: [&str; DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame", "crushed"];
 /// Plant-eaters of an adult over this mass, kg, are the large prey a hunting people could empty the land of.
 const LARGE_KG: f64 = 3.0;
+/// Unpaid upkeep of a group under this, J, is a rounding and no lack.
+const LACK_J: f64 = 1.0;
 
 /// The trial body's year: intakes in kg and energies in J of all its members together.
 #[derive(Default)]
@@ -21,6 +23,8 @@ pub struct Tally {
     digested: f64,
     due: f64,
     unpaid: f64,
+    /// The member-months of the groups that left some upkeep unpaid
+    unpaid_months: f64,
     births: f64,
     matured: f64,
     deaths: [f64; DEATHS],
@@ -37,6 +41,9 @@ impl Tally {
             self.digested += row.digested;
             self.due += row.due;
             self.unpaid += row.unpaid;
+            if row.unpaid > LACK_J {
+                self.unpaid_months += row.members;
+            }
             self.births += row.births;
             self.matured += row.matured;
             self.deaths.iter_mut().zip(row.deaths).for_each(|(a, b)| *a += b);
@@ -65,6 +72,8 @@ impl Tally {
             ("digested", self.digested, "J"),
             ("due", self.due, "J"),
             ("unpaid", self.unpaid, "J"),
+            ("unpaid_months", self.unpaid_months, "member-months"),
+            ("land", pcore::contract::lands(w).iter().sum::<f64>() / 1e6, "km2"),
             ("births", self.births, "members"),
             ("matured", self.matured, "members"),
             ("no_adult_months", self.no_adult_months, "months"),

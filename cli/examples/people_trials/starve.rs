@@ -12,7 +12,7 @@ pub struct Starve {
 
 impl Starve {
     pub fn open(seed: u64, variant: &str) -> Starve {
-        let looked_at = seed <= 2 && ["decided", "slow_long"].contains(&variant);
+        let looked_at = seed <= 2 && ["measured_wide", "people"].contains(&variant);
         let out = std::env::var("STARVE_DIR").ok().filter(|_| looked_at).map(|dir| {
             let file = File::create(format!("{dir}/starve_{seed}_{variant}.csv")).expect("the side log");
             let mut out = BufWriter::new(file);
