@@ -29,7 +29,8 @@ place scores low by itself.
 main keeps the animals' laws:
 
 - The trial body holds no range: in `core/src/fauna/range.rs` all its adults may bear young. Only food and costs limit it.
-- It pays for a brain: in `core/src/fauna/body.rs` its rest is 1.2 times as large.
+- It pays for a brain: in `core/src/fauna/body.rs` its rest is 1.2 times as large. Its wear is reckoned without that part:
+  a brain's fuel does not age the body faster.
 
 **The worlds** of one seed share everything up to year 20: no bands; the bands as decided; the bands with no brain cost;
 the bands under the hunters' law of ranges. Only the second one answers the question. The others say what each choice does.

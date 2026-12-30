@@ -470,7 +470,7 @@ For the effect of a stroke the pair is the same world with the stroke, with no s
 
 ### 8.4 The runner
 
-One small program runs the pairs, so that nobody does it by hand: `cli/examples/people_trials.rs` on the work
+One small program runs the pairs, so that nobody does it by hand: `cli/examples/people_trials/` on the work
 branch, using the testkit and the real month. It reads a list (trial, seeds, variants, years), runs each world, and writes
 one table: `trial, seed, variant, year, number, unit, hash`. A second small script reads the table and prints the ten
 pairs, the count of right ways and the middle difference. It must complain about a missing or a double row. That is all.
@@ -496,7 +496,7 @@ there and then. See [the count and food trials](phase-0/README.md).
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 0A | Write the test that shows the fault: land lots of less than one member in empty slots, over many draws. Then mend the cause: a slot that ends the landing with no members is emptied there with `Fauna::tidy`, and its matter and heat go to the ground as the evicted's do (`Event::Buried`) | `core/src/fauna/deliver.rs`, `core/tests/fauna/leaving.rs` | The test failed before and passes now; books close; the mean count over many draws has not moved |
-| 0B | The runner (8.4) | `cli/examples/people_trials.rs` | It repeats a run to the same hash and complains about a missing row |
+| 0B | The runner (8.4) | `cli/examples/people_trials/` | It repeats a run to the same hash and complains about a missing row |
 | 0C | The table of costs before people | `docs/costs.md` only if a number moved | A table for size 32 and 64 |
 | 0D | **Can the land feed a body like a person?** Four bands of 25 of a trial body: about 60 kg, eats plants and prey, poor at splitting plant walls (`ENZYME` −8, `REACH` 0, `STRENGTH` 1). Beside all the ordinary animals. No new law on main | `cli/examples/people_trials/`; two changes of `core` on a branch only ([the food trial](phase-0/README.md#food-trial)) | P0.4: a plain yes or no, with what they eat and what kills them |
 
