@@ -15,15 +15,36 @@ of each starting kind at year 12. Count a missing kind as zero. The split measur
 
 ## Food trial
 
-In a separate worktree, change only the large hunter's starting genes in `worldgen/src/life/takers.rs`.
-Set `ENZYME` to −8, `REACH` to 0 and `STRENGTH` to 1. Keep its mass, draw key, initial store and placement rule.
-The trial body enters at year 14 because `PREY_TAKERS_AFTER` is ten years. Read the starting count from the placement
-line and the final count at year 114. A population must survive and grow from its small start on at least four of
-the five seeds. Check for surviving plant eaters over 3 kg as well.
+The question: can the land feed four bands of 25 bodies like a person, for a century, beside all the ordinary animals?
 
-The separate long check uses the normal starting kinds on seeds 1 through 3 and ends at year 204.
-A death total for the whole island cannot tell us what killed a particular kind. Keep that distinction when
-reading a run. Leave the trial genes, raw tables and pictures off main.
+**The body** has the genes of the large hunter with `ENZYME` −8, `REACH` 0 and `STRENGTH` 1: about 60 kg, warm, it eats
+plants and prey and is poor at splitting plant walls. It is not a person. It cannot remember, store or learn.
+
+**The start.** Plant eaters come at year 4 and hunters at year 14, as always. The bands come at year 20. The laws find
+their places: in each month of year 19 a copy of the world holds one band in every cell with room, and the cell where
+such a band digests most for what it burns is the best. The thirst law cuts the work of a band with no liquid, so a dry
+place scores low by itself.
+
+**Two laws differ from the animals'**, by the [decisions](../plan.md#entry) on people. They live on a trial branch, and
+main keeps the animals' laws:
+
+- The trial body holds no range: in `core/src/fauna/range.rs` all its adults may bear young. Only food and costs limit it.
+- It pays for a brain: in `core/src/fauna/body.rs` its rest is 1.2 times as large.
+
+**The worlds** of one seed share everything up to year 20: no bands; the bands as decided; the bands with no brain cost;
+the bands under the hunters' law of ranges. Only the second one answers the question. The others say what each choice does.
+
+**The rule**, fixed before the runs. A seed passes when, at year 120, at least 50 members live, the mean count of the last
+ten years is at least 0.8 of the mean count of the years 61 to 70 after the placing, and plant eaters over 3 kg still
+live. The trial passes when 8 of the 10 seeds pass. By pure luck, with an even chance each, that happens about once in 18
+times. Try the tool on seeds 1 to 5. Judge once, on seeds 11 to 20. After a change of the body, the laws or the rule,
+judge on seeds nobody has looked at.
+
+**Report** for each seed the count each ten years, what they ate (kg of plants and of prey, energy digested against
+energy due), births, and deaths by cause. A bad seed is shown like a good one.
+
+**Prey that lasts** is its own check: the ordinary kinds alone, on seeds 1 through 3, to year 204. It needs a plant eater
+over 3 kg alive at the end of each.
 
 ## Run the comparisons
 

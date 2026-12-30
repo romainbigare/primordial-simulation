@@ -494,10 +494,10 @@ core and the page both read; kinds that live for days are rates, not slots; make
 ### 5.7 People: the field is not enough
 
 A field can hold "0.3 houses per km²", not one house in one valley with its family, its store and its path. So people
-will need a thin layer of single agents and things (a band, a household, a store, a boat) on top of the field, each
-with a place inside a cell, a memory and what it holds. The passage keeps exact books, real counts and one writer for
-each number: a member leaves a slot with its exact share of the slot's matter and heat and joins again by sums
-(section 6). The contract already lets a single agent be one more taker beside the field.
+live in a thin layer of small groups (a family, which may be one person) and things (a store, a boat) on top of the
+field, each with a place inside a cell, a memory and what it holds (`docs/human-layer/plan.md` 5.2). The passage keeps
+exact books, real counts and one writer for each number: a member leaves with its exact share of the matter and heat
+and joins again by sums (section 6). The contract already lets a group be one more taker beside the field.
 
 ### 5.8 For the page: the walk and the kills (both built; the points after them not)
 
