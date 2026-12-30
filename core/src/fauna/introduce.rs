@@ -1,6 +1,6 @@
 //! Placing takers from outside the world (an edit, laws.md 5): a slot of them in a cell, booked from the outside node.
 
-use super::{mm, sub, BODY, KEEP, NF, NG, STORE};
+use super::{mm, sub, Members, BODY, KEEP, NF, NG, STORE};
 use crate::contract;
 use crate::life::{kin, Parts, WET_TISSUE};
 use crate::World;
@@ -22,7 +22,7 @@ pub fn introduce(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), (memb
     let tb = (genes[KEEP] as f64).max(contract::place(w, i).t);
     let heat = w.chem.heat_cap(&sub, &mol) * tb;
     let f = &mut w.life.cells[i].fauna;
-    (f.n[x], f.mol[x], f.e[x], f.genes[x], f.root[x]) = (members, mol, heat, genes, root);
+    (f.groups[x], f.e[x], f.genes[x], f.root[x]) = (Members { n: members, mol }, heat, genes, root);
     // (The takers' side is their own: the store books the outside node's.)
     contract::placed(w, i, (0..NF).map(|q| (sub[q], mol[q])), heat);
     true

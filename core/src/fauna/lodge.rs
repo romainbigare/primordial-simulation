@@ -3,17 +3,17 @@
 //! of its kind it is alike to, or founds one of its own. Slots of takers join only when alike in every gene, never
 //! because the cell's slots are all held: a mean of two unlike kinds would be good at neither.
 
-use super::{distance, grow::whole, Fauna, BODY, FS, NF, NG, RANGE};
+use super::{distance, Fauna, Members, BODY, FS, NF, NG, RANGE};
 use crate::life::kin::{self, APART};
 use crate::life::{Books, NO_ROOT};
 use crate::rng::Rng;
 use crate::World;
 
-/// The newborns of a slot in a month: their slot, their count, the mol of body matter they hold and of store they carry (in its young).
+/// The newborns of a slot in a month: their slot, and they with the body matter they hold and the store they carry (in
+/// its young).
 pub(super) struct Packet {
     pub(super) x: usize,
-    pub(super) n: f64,
-    pub(super) mol: [f64; NF],
+    pub(super) newborns: Members,
 }
 
 /// A slot that something landing took because it was in deficit (`room`): its members and its amounts, mol of each
@@ -65,8 +65,8 @@ pub(super) fn room(alike: f32, f: &mut Fauna, (genes, root): (&[f32; NG], u32), 
     }
     out.n = f.members(y);
     for g in [y, FS + y] {
-        (0..NF).for_each(|q| out.mol[q] += f.mol[g][q]);
-        (f.n[g], f.mol[g]) = (0.0, [0.0; NF]);
+        let gone = std::mem::take(&mut f.groups[g]);
+        (0..NF).for_each(|q| out.mol[q] += gone.mol[q]);
     }
     (Some((y, true)), out)
 }
@@ -86,7 +86,7 @@ pub(super) fn take_slot(f: &mut Fauna, y: usize, (genes, root): (&[f32; NG], u32
 /// slot's after a generation's mutation drawn from `r` (`life::kin::mutate`, `RANGE`, `mut_size`), lodges by `room`;
 /// a slot in deficit it takes (not its own, nor one whose newborns still wait in `waiting`) dies as remains (its
 /// members added to `died`); with no room it stays in its parent slot with no new genes. Its young count becomes whole
-/// where it is under `N_WHOLE` (`whole`).
+/// where it is under `N_WHOLE` (`Members::make_whole`).
 pub(super) fn lodge(
     w: &World,
     (f, p): (&mut Fauna, &Packet),
@@ -100,15 +100,11 @@ pub(super) fn lodge(
     let (Some((to, founds)), evicted) = room(w.cfg.phys.alike, f, (&genes, root), &not) else { return };
     *died += evicted.n;
     (0..NF).for_each(|q| b.dead[sub[q]] += evicted.mol[q]);
-    let kg = crate::life::living_kg(p.mol[BODY], mm[BODY]);
+    let kg = crate::life::living_kg(p.newborns.mol[BODY], mm[BODY]);
     if to != x {
-        f.n[FS + x] -= p.n;
-        f.n[FS + to] += p.n;
-        for (q, &m) in p.mol.iter().enumerate() {
-            f.mol[FS + x][q] -= m;
-            f.mol[FS + to][q] += m;
-        }
-        f.n[FS + to] = whole(f.n[FS + to], r);
+        f.groups[FS + x].leave(&p.newborns);
+        f.groups[FS + to].add(&p.newborns);
+        f.groups[FS + to].make_whole(r);
     }
     let living = f.living(mm, to);
     take_slot(f, to, (&genes, root), founds, (kg, living));
@@ -131,8 +127,8 @@ pub(super) fn merge_alike(w: &World, f: &mut Fauna, mm: &[f64; NF]) {
             (0..gs.len()).for_each(|g| f.genes[big][g] += share * (gs[g] - f.genes[big][g]));
             f.net[big] += share * (ns - f.net[big]);
             for (from, to) in [(small, big), (FS + small, FS + big)] {
-                f.n[to] += std::mem::take(&mut f.n[from]);
-                (0..NF).for_each(|q| f.mol[to][q] += std::mem::take(&mut f.mol[from][q]));
+                let gone = std::mem::take(&mut f.groups[from]);
+                f.groups[to].add(&gone);
             }
             (f.root[small], f.net[small]) = (NO_ROOT, 0.0);
         }

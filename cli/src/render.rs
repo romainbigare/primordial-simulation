@@ -353,8 +353,8 @@ pub fn takers(w: &World, path: &str) -> Result<(), String> {
                 out += &format!(
                     "{i},{x},{y},{side},{slot},{},{},{},{kg},{per_km2},{},{}\n",
                     f.root[slot],
-                    f.n[slot],
-                    f.n[pcore::fauna::FS + slot],
+                    f.groups[slot].n,
+                    f.groups[pcore::fauna::FS + slot].n,
                     f.net[slot],
                     genes.join(",")
                 );

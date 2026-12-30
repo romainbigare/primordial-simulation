@@ -1759,7 +1759,7 @@ adults and young: per group a real count of members (whole below `N_WHOLE`) and 
 5), its body and its prenatal matter (both body matter, 10; `fauna::STORE`, `BODY`, `PRENATAL`); per slot its heat, its balance (`Fauna::net`), 15 genes (`fauna::MASS`, `CHILD`, `YOUNG`, `ENZYME`,
 `REACH`, `KEEP`, `COAT`, `REPAIR`, `ROAM`, `FORAGE`, `CROWD`, `WARM`, `FAITH`, `STRENGTH`, `FEAR`; `fauna::RANGE`) and its starting kind. Living mass is the body's matter / (1 −
 `WET_TISSUE`); that liquid is not booked. The prenatal matter is paid for and not yet born: it is no part of a member's
-living mass (`Fauna::living_of`). They are part of the cell's life node (one writer: the chunk), reach the land
+living mass (`Members::living`). They are part of the cell's life node (one writer: the chunk), reach the land
 only through the contract (0; `cli/tests/sides.rs`) and book as the life (`life::Books`, `life::book`). They live on
 its land (`contract::land`); where it goes under they find nothing and starve.
 
@@ -1909,7 +1909,7 @@ its own mass):
   wear the energy its body spends at rest (`Body::rest`: Kleiber's law at its pace, its gut and its repair) per kg over
   `e_life` × 10^`REPAIR` (Rubner 1908), not what its work and walking burn beyond it; frozen (`Physics::frozen`, the key liquid's melting point
   lowered by `harden` (1 − min(1, pace)), `PHASE`); thirst (`LACK`). Below `N_WHOLE` the dead are a binomial draw and a
-  count becomes whole by a draw that keeps its mean (`grow::whole`). Their matter, prenatal matter and store go to the
+  count becomes whole by a draw that keeps its mean (`members::whole`). Their matter, prenatal matter and store go to the
   ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
   fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the

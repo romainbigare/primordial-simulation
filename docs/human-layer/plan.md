@@ -336,7 +336,7 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 |---|---|
 | take members out of a slot with their exact matter and heat | `Fauna::remove` (`core/src/fauna/mod.rs`) |
 | clear a slot with no members | `Fauna::tidy` (same file) |
-| make a small count whole, keeping the mean | `whole` (`core/src/fauna/grow.rs`) |
+| make a small count whole, keeping the mean | `whole`, `Members::make_whole` (`core/src/fauna/members.rs`) |
 | send bodies to another cell | `Lot`, `Outbox`, `deliver` (`core/src/fauna/deliver.rs`) |
 | find room in a cell for a kind | `seat`, `room` (`core/src/fauna/lodge.rs`) |
 | book a body's month | `life::Books`, `life::book` (`core/src/life/books.rs`) |

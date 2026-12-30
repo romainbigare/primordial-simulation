@@ -36,7 +36,7 @@ fn flooded(mut w: World, e: Edit) -> (World, Vec<f64>) {
     for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
         [SMALL, LARGE, HEAVY].into_iter().for_each(|row| takers(&mut w, i, row, (MEMBERS, 0.0)));
     }
-    let before: Vec<f64> = (0..w.mesh.cells().n()).map(|j| w.life.cell_at(j).fauna.n.iter().sum()).collect();
+    let before: Vec<f64> = (0..w.mesh.cells().n()).map(|j| w.life.cell_at(j).fauna.groups.iter().map(|m| m.n).sum()).collect();
     let books = Books::now(&w);
     assert_eq!(w.edit(&[e]), [true], "the flood was made");
     books.assert_kept(&w, 1e-9);
@@ -45,7 +45,7 @@ fn flooded(mut w: World, e: Edit) -> (World, Vec<f64>) {
     assert!((slain.iter().map(|s| s.members).sum::<f64>() - w.counts.takers_died[DROWNED as usize]).abs() < 1e-9);
     for (j, &n) in before.iter().enumerate() {
         let (lost, told) = (
-            n - w.life.cell_at(j).fauna.n.iter().sum::<f64>(),
+            n - w.life.cell_at(j).fauna.groups.iter().map(|m| m.n).sum::<f64>(),
             slain.iter().filter(|s| s.cell as usize == j).map(|s| s.members).sum::<f64>(),
         );
         assert!((lost - told).abs() <= 1e-9 * n.max(1.0), "cell {j} lost {lost} members, told {told}");

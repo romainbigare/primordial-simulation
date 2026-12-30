@@ -9,5 +9,5 @@ serde.workspace = true
 [dev-dependencies]
 worldgen = { path = "../worldgen", features = ["testkit"] }
 serde_json = "1"
-# The tests that read a state back as a snapshot holds it (`core/tests/edit/`)
+# The tests that read a state back as a snapshot holds it (`core/tests/edit/`, `core/src/fauna/group_tests.rs`)
 bincode = "1.3"

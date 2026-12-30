@@ -37,8 +37,8 @@ fn a_slot_that_takes_nothing_starves_as_its_upkeep_says() {
         testkit::takers_month(&mut w, i);
         n = if k == 1 { n * (1.0 - wear) * STORE_MONTHS } else { 0.0 };
         let f = of(&w, i);
-        assert!((f.n[0] - n).abs() <= 1e-9 * n, "month {k}: {} members, the law says {n} (at {t} K)", f.n[0]);
-        println!("month {k}: {:.3} members", f.n[0]);
+        assert!((f.groups[0].n - n).abs() <= 1e-9 * n, "month {k}: {} members, the law says {n} (at {t} K)", f.groups[0].n);
+        println!("month {k}: {:.3} members", f.groups[0].n);
     }
     books.assert_kept(&w, 1e-9);
     for (row, kind) in TAKER_KINDS.iter().enumerate() {
@@ -51,7 +51,7 @@ fn a_slot_that_takes_nothing_starves_as_its_upkeep_says() {
         for k in 1..=12 {
             testkit::takers_month(&mut w, i);
             let f = of(&w, i);
-            if f.root[0] == NO_ROOT || f.mol[0][STORE] <= 0.0 {
+            if f.root[0] == NO_ROOT || f.groups[0].mol[STORE] <= 0.0 {
                 short = Some(k);
                 break;
             }
@@ -88,23 +88,23 @@ fn counts_are_never_rounded_up() {
         let store = 60.0 * burnt_a_day(&w, row, m, t) * w.cfg.days_per_month as f64 / per_kg(&w);
         testkit::takers(&mut w, i, row, (n, store));
     }
-    let mut was = of(&w, i).n;
+    let mut was = of(&w, i).groups.map(|m| m.n);
     for k in 0..50 {
         testkit::takers_month(&mut w, i);
         let f = of(&w, i);
-        for (g, &n) in f.n.iter().enumerate() {
+        for (g, n) in f.groups.map(|m| m.n).into_iter().enumerate() {
             assert!(n <= was[g], "month {k}, group {g}: {n} members after {}", was[g]);
             assert!(n >= N_WHOLE || n.fract() == 0.0, "month {k}, group {g}: {n} members, not whole");
-            assert!(n > 0.0 || f.mol[g] == [0.0; fauna::NF], "month {k}, group {g}: a group of none holds {:?}", f.mol[g]);
-            assert!(n == 0.0 || f.mol[g][BODY] > 0.0, "month {k}, group {g}: members with no body");
+            assert!(n > 0.0 || f.groups[g].mol == [0.0; fauna::NF], "month {k}, group {g}: a group of none holds {:?}", f.groups[g].mol);
+            assert!(n == 0.0 || f.groups[g].mol[BODY] > 0.0, "month {k}, group {g}: members with no body");
         }
         assert!((0..FS).all(|x| f.members(x) > 0.0 || f.root[x] == NO_ROOT), "month {k}: a slot of none is held");
-        was = f.n;
+        was = f.groups.map(|m| m.n);
     }
-    let left: f64 = of(&w, i).n.iter().sum();
+    let left: f64 = of(&w, i).groups.iter().map(|m| m.n).sum();
     println!(
         "members left after 50 months: {left}; living kg {:.3e}",
-        (0..FS).map(|x| of(&w, i).mol[x][BODY]).sum::<f64>() * w.chem.subs[10].molar_mass / (1.0 - WET_TISSUE)
+        (0..FS).map(|x| of(&w, i).groups[x].mol[BODY]).sum::<f64>() * w.chem.subs[10].molar_mass / (1.0 - WET_TISSUE)
     );
     books.assert_kept(&w, 1e-9);
 }

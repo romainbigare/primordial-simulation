@@ -3,10 +3,10 @@
 //! fetched from a far cell, which is that cell's. All wait in the outbox of their cell (`Outbox`) and land after every
 //! chunk ran (`deliver`), cell by cell in the order of the cells and of what each sent, as the cover's seeds land.
 
-use super::grow::{whole, Grown};
+use super::grow::Grown;
 use super::hop::Hops;
 use super::lodge::{room, take_slot};
-use super::{mm, sub, Fauna, FS, NF, NG, N_WHOLE};
+use super::{mm, sub, Fauna, Members, FS, NF, NG, N_WHOLE};
 use crate::contract;
 use crate::life::{moved_to, Parts, SPENT};
 use crate::math::dec;
@@ -76,10 +76,11 @@ pub(crate) struct Outbox {
     pub(super) drink: Vec<(u32, f64)>,
 }
 
-/// The young of slot `x` of `f` in cell `i` that mature this month, `n` members holding `moved` mol of each part, just
-/// joined to its adults: those that leave (`leave_lots`), each lot from a point of its own (`leave_to`), leave the
-/// adults for the outbox; the rest stay. All draws are from `r`.
-pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), (n, moved): (f64, &[f64; NF]), r: &mut Rng) {
+/// The young of slot `x` of `f` in cell `i` that mature this month, the members `matured`, just joined to its adults:
+/// those that leave (`leave_lots`), each lot from a point of its own (`leave_to`), leave the adults for the outbox; the
+/// rest stay. All draws are from `r`.
+pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), matured: &Members, r: &mut Rng) {
+    let Members { n, mol: moved } = *matured;
     if n <= 0.0 {
         return;
     }
@@ -91,8 +92,7 @@ pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), (n, mov
         }
         let Some(j) = leave_to(w, i, f.genes[x][super::ROAM], r).filter(|&j| j != i) else { continue };
         let mol: [f64; NF] = std::array::from_fn(|q| moved[q] * share);
-        f.n[x] -= each;
-        (0..NF).for_each(|q| f.mol[x][q] -= mol[q]);
+        f.groups[x].leave(&Members { n: each, mol });
         f.out.lots.push(Lot { to: j as u32, slot: x as u32, root: f.root[x], genes: f.genes[x], young: false, n: each, mol, heat: 0.0 });
     }
 }
@@ -137,26 +137,25 @@ pub(super) fn send(f: &mut Fauna, x: usize, hops: &[Hops; 2], grown: &Grown, r: 
     for g in [x, FS + x] {
         let hops = &hops[g / FS];
         let young = g >= FS;
-        let born = if young { grown.born } else { 0.0 };
-        let n = f.n[g] - born;
+        let born = if young { grown.newborns.n } else { 0.0 };
+        let n = f.groups[g].n - born;
         if n <= 0.0 || hops.to.is_empty() {
             continue;
         }
-        let ready = |q: usize, mol: f64| if young { mol - grown.newborn[q] } else { mol };
-        let base: [f64; NF] = std::array::from_fn(|q| ready(q, f.mol[g][q]).max(0.0));
-        let counted = f.n[g] < N_WHOLE;
+        let ready = |q: usize, mol: f64| if young { mol - grown.newborns.mol[q] } else { mol };
+        let base: [f64; NF] = std::array::from_fn(|q| ready(q, f.groups[g].mol[q]).max(0.0));
+        let counted = f.groups[g].n < N_WHOLE;
         let members: Vec<f64> = if counted { whole_draws(n, hops, r) } else { hops.to.iter().map(|&(_, s)| n * s).collect() };
         for (&(to, _), m) in hops.to.iter().zip(members) {
             if m <= 0.0 || (!counted && m < LOT_LEAST) {
                 continue;
             }
             let mol: [f64; NF] = std::array::from_fn(|q| base[q] * m / n);
-            f.n[g] -= m;
-            (0..NF).for_each(|q| f.mol[g][q] -= mol[q]);
+            f.groups[g].leave(&Members { n: m, mol });
             f.out.lots.push(Lot { to, slot: x as u32, root: f.root[x], genes: f.genes[x], young, n: m, mol, heat: 0.0 });
             sent += m;
         }
-        f.n[g] = whole(f.n[g], r);
+        f.groups[g].make_whole(r);
     }
     sent
 }
@@ -315,8 +314,8 @@ fn arrive(
     let (Some((y, founds)), evicted) = room(alike, f, (&b.genes, b.root), &[]) else { return Err(b.n) };
     let lost = if evicted.n > 0.0 || evicted.mol != [0.0; NF] { std::mem::take(&mut f.e[y]) } else { 0.0 };
     let g = if b.young { FS + y } else { y };
-    f.n[g] = whole(f.n[g] + b.n, r);
-    (0..NF).for_each(|q| f.mol[g][q] += b.mol[q]);
+    f.groups[g].add(&Members { n: b.n, mol: b.mol });
+    f.groups[g].make_whole(r);
     f.e[y] += b.heat;
     let (kg, living) = (crate::life::living_kg(b.mol[super::BODY], mm[super::BODY]), f.living(mm, y));
     take_slot(f, y, (&b.genes, b.root), founds, (kg, living));
@@ -352,7 +351,7 @@ mod tests {
             let mut rng = Rng::taker(seed, 1, Stream::Landing, 0);
             let mut events = Vec::new();
             let landed = arrive(1.0, &[1.0; NF], &mut f, (0, &lot), &mut rng, &mut events).unwrap();
-            members += f.n[0];
+            members += f.groups[0].n;
             let (mut buried, mut heat) = ([0.0; NF], 0.0);
             for event in events {
                 match event {
@@ -366,13 +365,13 @@ mod tests {
                 }
             }
             for q in 0..NF {
-                assert_eq!(f.mol[0][q] + buried[q], lot.mol[q]);
+                assert_eq!(f.groups[0].mol[q] + buried[q], lot.mol[q]);
             }
             assert_eq!(f.e[0] + heat, lot.heat);
             if landed.is_none() {
                 empty += 1;
                 assert_eq!(f.members(0), 0.0);
-                assert_eq!(f.mol[0], [0.0; NF]);
+                assert_eq!(f.groups[0].mol, [0.0; NF]);
                 assert_eq!(f.e[0], 0.0);
             } else {
                 assert_eq!(f.members(0), 1.0);

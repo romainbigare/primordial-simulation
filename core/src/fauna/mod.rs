@@ -9,6 +9,8 @@
 
 mod body;
 mod deliver;
+#[cfg(test)]
+mod group_tests;
 mod grow;
 mod gut;
 mod harm;
@@ -17,6 +19,7 @@ mod introduce;
 mod kill;
 mod lodge;
 mod meal;
+mod members;
 mod month;
 mod range;
 pub(crate) mod recell;
@@ -34,6 +37,7 @@ pub use deliver::{deliver, leave_jump, leave_lots, leave_to, TakerFlow, TakerKil
 pub use harm::{slay, Blow, Dead, TakerSlain, Toll};
 pub use introduce::introduce;
 pub use meal::Meal;
+pub use members::Members;
 pub use month::step;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
@@ -54,7 +58,7 @@ pub(crate) const DELIVER_TIME: usize = 2;
 pub const FS: usize = 8;
 /// The groups of members of a cell's takers: of each slot its adults (group x), then its young (group `FS` + x).
 pub const GROUPS: usize = 2 * FS;
-/// The parts of a taker in `Fauna::mol`: stored fuel, body matter and prenatal matter.
+/// The parts of a taker in `Members::mol`: stored fuel, body matter and prenatal matter.
 pub const NF: usize = 3;
 pub const STORE: usize = 0;
 pub const BODY: usize = 1;
@@ -123,10 +127,8 @@ pub const N_WHOLE: f64 = 64.0;
 /// The takers of one ground cell, in `FS` slots, each of two groups of members: its adults and its young.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Fauna {
-    /// Per group (`GROUPS`): its members, a real count (whole below `N_WHOLE`)
-    pub n: [f64; GROUPS],
-    /// Per group: mol of each part (`STORE`, `BODY`, `PRENATAL`)
-    pub mol: [[f64; NF]; GROUPS],
+    /// Per group (`GROUPS`): its members and what they hold
+    pub groups: [Members; GROUPS],
     /// Per slot: its heat, J (its members at their own temperature)
     pub e: [f64; FS],
     /// Per slot: its genes, and the starting kind it descends from (a label for the tape; `NO_ROOT` when empty)
@@ -145,8 +147,7 @@ impl Default for Fauna {
     /// No takers.
     fn default() -> Fauna {
         Fauna {
-            n: [0.0; GROUPS],
-            mol: [[0.0; NF]; GROUPS],
+            groups: [Members::default(); GROUPS],
             e: [0.0; FS],
             genes: [[0.0; NG]; FS],
             root: [NO_ROOT; FS],
@@ -165,33 +166,21 @@ impl Fauna {
     pub fn held(&self) -> impl Iterator<Item = usize> + '_ {
         (0..FS).filter(|&x| self.root[x] != NO_ROOT)
     }
-    /// The living mass of group `g`, kg: its body matter with the liquid of living tissue (`life::WET_TISSUE`).
-    pub fn living_of(&self, mm: &[f64; NF], g: usize) -> f64 {
-        crate::life::living_kg(self.mol[g][BODY], mm[BODY])
-    }
     /// The living mass of slot `x`, its adults and its young, kg.
     pub fn living(&self, mm: &[f64; NF], x: usize) -> f64 {
-        self.living_of(mm, x) + self.living_of(mm, FS + x)
+        self.groups[x].living(mm) + self.groups[FS + x].living(mm)
     }
     /// The members of slot `x`, its adults and its young.
     pub fn members(&self, x: usize) -> f64 {
-        self.n[x] + self.n[FS + x]
-    }
-    /// The living mass of a member of group `g`, kg (none for a group of no members).
-    pub fn member_mass(&self, mm: &[f64; NF], g: usize) -> f64 {
-        if self.n[g] > 0.0 {
-            self.living_of(mm, g) / self.n[g]
-        } else {
-            0.0
-        }
+        self.groups[x].n + self.groups[FS + x].n
     }
     /// The heat capacity of slot `x`, its adults and its young, J/K.
     pub fn cap(&self, chem: &Chemistry, sub: &[usize; NF], x: usize) -> f64 {
-        [x, FS + x].iter().map(|&g| chem.heat_cap(sub, &self.mol[g])).sum()
+        [x, FS + x].iter().map(|&g| self.groups[g].cap(chem, sub)).sum()
     }
     /// Its amounts of each part, group by group (mol).
     pub fn all_mol(&self) -> impl Iterator<Item = &[f64; NF]> + '_ {
-        self.mol.iter()
+        self.groups.iter().map(|g| &g.mol)
     }
     /// Its heat, J.
     pub fn heat(&self) -> f64 {
@@ -201,29 +190,28 @@ impl Fauna {
     /// the group's amounts and of its slot's heat, in proportion to the heat capacity it holds. Returns their amounts
     /// of each part, mol, and their heat, J.
     pub(crate) fn remove(&mut self, chem: &Chemistry, sub: &[usize; NF], g: usize, killed: f64) -> ([f64; NF], f64) {
-        let (x, k) = (g % FS, killed / self.n[g]);
+        let x = g % FS;
         let slot_cap = self.cap(chem, sub, x);
-        let mol: [f64; NF] = std::array::from_fn(|q| self.mol[g][q] * k);
-        let part_cap = chem.heat_cap(sub, &mol);
-        let warmth = if slot_cap > 0.0 { self.e[x] * part_cap / slot_cap } else { 0.0 };
-        self.n[g] -= killed;
-        (0..NF).for_each(|q| self.mol[g][q] -= mol[q]);
+        let gone = self.groups[g].take(killed);
+        let warmth = if slot_cap > 0.0 { self.e[x] * gone.cap(chem, sub) / slot_cap } else { 0.0 };
         self.e[x] -= warmth;
-        (mol, warmth)
+        (gone.mol, warmth)
     }
     /// With no members to carry them, what the group holds becomes remains.
     pub(crate) fn tidy(&mut self, x: usize, mut gone: impl FnMut(usize, f64)) {
         for g in [x, FS + x] {
-            if self.n[g] <= 0.0 {
-                for (q, m) in self.mol[g].iter_mut().enumerate() {
-                    gone(q, std::mem::take(m));
-                }
-                self.n[g] = 0.0;
+            if self.groups[g].n <= 0.0 {
+                self.groups[g].empty(&mut gone);
             }
         }
         if self.members(x) <= 0.0 {
             self.root[x] = NO_ROOT;
         }
+    }
+    /// The adults and the young of slot `x`.
+    fn slot_mut(&mut self, x: usize) -> (&mut Members, &mut Members) {
+        let (adults, young) = self.groups.split_at_mut(FS);
+        (&mut adults[x], &mut young[x])
     }
 }
 

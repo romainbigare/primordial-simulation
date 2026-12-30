@@ -40,7 +40,7 @@ fn shape(w: &mut World) {
 
 /// The members of each group over all cells.
 fn members(w: &World) -> [f64; GROUPS] {
-    std::array::from_fn(|g| (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).fauna.n[g]).sum())
+    std::array::from_fn(|g| (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).fauna.groups[g].n).sum())
 }
 
 #[test]

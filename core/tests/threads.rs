@@ -31,7 +31,7 @@ fn roster(threads: usize, chunks: u32) -> Vec<u8> {
         }
         assert!(pcore::cover::sums(&w).iter().any(|s| s.slots > 0.0), "nothing lives");
         assert!(
-            (0..w.mesh.cells().n()).any(|i| w.life.cell_at(i).fauna.n[pcore::fauna::FS..].iter().any(|&n| n > 0.0)),
+            (0..w.mesh.cells().n()).any(|i| w.life.cell_at(i).fauna.groups[pcore::fauna::FS..].iter().any(|m| m.n > 0.0)),
             "no takers were born"
         );
         saved(&w)

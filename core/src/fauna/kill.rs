@@ -36,10 +36,10 @@ pub(super) fn kills(
     for (l, found) in layers.iter().enumerate() {
         let Source::Prey(prey) = found.source else { continue };
         let (g, want) = (prey.group, taken.iter().map(|t| t[l]).sum::<f64>());
-        if want <= 0.0 || f.n[g] <= 0.0 {
+        if want <= 0.0 || f.groups[g].n <= 0.0 {
             continue;
         }
-        let (n, share) = (f.n[g], (want / found.shown.kg).min(1.0));
+        let (n, share) = (f.groups[g].n, (want / found.shown.kg).min(1.0));
         let killed = if n < N_WHOLE {
             Rng::taker(w.seed, w.month(), Stream::Kill, (i * GROUPS + g) as u64).binomial(n as u32, share) as f64
         } else {

@@ -6,7 +6,7 @@
 //! to its growth (`grow`); the walls it did not split pass to the ground. The fuel and body matter inside the cells of
 //! what it took (`Gut::shut`) are its to digest only as far as chewing broke those cells or its gut split their walls.
 
-use super::{Fauna, BODY, NF, STORE};
+use super::{Members, BODY, NF, STORE};
 use crate::chem::{Chemistry, Reaction};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL};
 
@@ -136,7 +136,7 @@ pub(super) struct Digested {
     pub(super) balance: f64,
 }
 
-/// A group's amounts as its gut works on them: what it took (mol of life's parts) and what it holds (`Fauna::mol`).
+/// A group's amounts as its gut works on them: what it took (mol of life's parts) and what it holds (`Members::mol`).
 #[derive(Clone, Copy)]
 struct Held {
     took: [f64; NP],
@@ -212,7 +212,7 @@ fn wet_split(
     lo
 }
 
-/// Group `x` of `f` digests `took` (mol of life's parts) over the month: its gut splits up to `most` mol of walls,
+/// The group of members `m` digests `took` (mol of life's parts) over the month: its gut splits up to `most` mol of walls,
 /// slowed by what it took that slows the splitting (`Reaction::inhibited`, by its mol per kg of what it took), as far as
 /// the key liquid allows (`wet_split`: what the cell's ground still holds, `liquid` mol, and what the burning gives; the
 /// ground is lessened by the rest alone); it burns for `energy` J the fuel it took and split, then the body matter it
@@ -223,12 +223,12 @@ fn wet_split(
 pub(super) fn digest(
     chem: &Chemistry,
     (p, gut): (&Parts, &Gut),
-    (f, x): (&mut Fauna, usize),
+    m: &mut Members,
     (took, walled, most, liquid): ([f64; NP], &[f64; NP], f64, &mut f64),
     energy: f64,
     b: &mut Books<0>,
 ) -> Digested {
-    let mut held = Held { took, own: f.mol[x] };
+    let mut held = Held { took, own: m.mol };
     let could = gut.splits(chem, p, &took, most);
     let split = wet_split(chem, (p, gut), &held, (walled, could, energy), (*liquid, b));
     let shut = gut.shut(&held.took, split, walled);
@@ -236,7 +236,7 @@ pub(super) fn digest(
     let (before, asked) = (held.own[STORE], b.ext[p.liquid]);
     let unpaid = work_through(chem, (p, gut), &mut held, (walled, split, energy), b);
     *liquid -= (b.ext[p.liquid] - asked).max(0.0);
-    f.mol[x] = held.own;
+    m.mol = held.own;
     (0..NP).filter(|&q| q != FUEL && q != MATTER).for_each(|q| b.dead[p.sub[q]] += held.took[q].max(0.0));
     let (change, matter) = (held.own[STORE] - before, held.took[MATTER].max(0.0));
     let balance = change * gut.fuel() + matter * gut.matter() - unpaid;

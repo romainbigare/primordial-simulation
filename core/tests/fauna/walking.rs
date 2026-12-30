@@ -48,7 +48,7 @@ fn the_walk_is_paid_from_the_store() {
         assert!(fauna::introduce(&mut w, i, (genes, COLD_ROW as u32), (MANY, store)));
         pcore::step(&mut w);
         books.assert_kept(&w, 1e-9);
-        let kept: f64 = (0..w.mesh.cells().n()).map(|k| of(&w, k).mol.iter().map(|g| g[STORE]).sum::<f64>()).sum();
+        let kept: f64 = (0..w.mesh.cells().n()).map(|k| of(&w, k).groups.iter().map(|g| g.mol[STORE]).sum::<f64>()).sum();
         (
             kept * w.chem.subs[Parts::of(&w.chem).expect("life's parts").sub[pcore::life::FUEL]].molar_mass,
             w.counts.takers_moved,

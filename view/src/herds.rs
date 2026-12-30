@@ -79,7 +79,7 @@ pub fn herds(w: &World) -> Vec<u8> {
         cell.u32(CellWord::slots, slots.len() as u32);
         out.record(&cell);
         for x in slots {
-            let each = |g: usize| if f.n[g] > 0.0 { f.living_of(&mm, g) / f.n[g] } else { 0.0 };
+            let each = |g: usize| f.groups[g].member_mass(&mm);
             let mass_kind = fauna::adult(&f.genes[x]);
             let mass = if each(x) > 0.0 { each(x) } else { mass_kind };
             let s = fauna::stride(w, &p, f, (x, mass), t);
@@ -88,8 +88,8 @@ pub fn herds(w: &World) -> Vec<u8> {
             slot.u32(SlotWord::slot, x as u32);
             slot.u32(SlotWord::root, f.root[x]);
             let numbers = [
-                (SlotWord::adults, f.n[x]),
-                (SlotWord::young, f.n[fauna::FS + x]),
+                (SlotWord::adults, f.groups[x].n),
+                (SlotWord::young, f.groups[fauna::FS + x].n),
                 (SlotWord::adultKg, mass_kind),
                 (SlotWord::youngKg, each(fauna::FS + x)),
                 (SlotWord::roamM, 10f64.powf(f.genes[x][ROAM] as f64)),

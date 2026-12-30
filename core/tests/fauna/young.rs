@@ -59,23 +59,31 @@ fn newborns_grow_by_the_law_of_growth_and_the_books_are_kept() {
     let mm = fauna::mm(&w.chem, &p);
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let newborn = f.living_of(&mm, FS);
-    let (built, law) = (newborn + pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]), litter(&w, row, f.n[0]));
+    let newborn = f.groups[FS].living(&mm);
+    let (built, law) = (newborn + pcore::life::living_kg(f.groups[0].mol[PRENATAL], mm[PRENATAL]), litter(&w, row, f.groups[0].n));
     println!(
         "month 1: {:.1} adults bore {:.1} young, {built:.4e} kg; the law {law:.4e} kg (the share {:.4} of their cap)",
-        f.n[0],
-        f.n[FS],
+        f.groups[0].n,
+        f.groups[FS].n,
         bearing(child / m)
     );
     assert!((built - law).abs() <= 1e-6 * law, "the newborns hold {built} kg, the law of growth gives {law} kg");
-    assert!((f.n[FS] - newborn / child).abs() <= 1e-9 * f.n[FS], "{} newborns of {built} kg at {child} kg each", f.n[FS]);
+    assert!(
+        (f.groups[FS].n - newborn / child).abs() <= 1e-9 * f.groups[FS].n,
+        "{} newborns of {built} kg at {child} kg each",
+        f.groups[FS].n
+    );
     for k in 2..=6 {
         testkit::takers_month(&mut w, i);
         let f = of(&w, i);
-        println!("month {k}: {:.1} adults, {:.1} young", f.n[0], f.n[FS]);
-        assert!(f.n.iter().all(|&n| n >= N_WHOLE || n.fract() == 0.0), "month {k}: a count under {N_WHOLE} not whole: {:?}", f.n);
+        println!("month {k}: {:.1} adults, {:.1} young", f.groups[0].n, f.groups[FS].n);
+        assert!(
+            f.groups.iter().all(|m| m.n >= N_WHOLE || m.n.fract() == 0.0),
+            "month {k}: a count under {N_WHOLE} not whole: {:?}",
+            f.groups
+        );
     }
-    assert!(of(&w, i).n[0] > 0.0 && of(&w, i).n[FS] > 0.0, "no adults or no young after six months");
+    assert!(of(&w, i).groups[0].n > 0.0 && of(&w, i).groups[FS].n > 0.0, "no adults or no young after six months");
     books.assert_kept(&w, 1e-9);
 }
 
@@ -95,10 +103,10 @@ fn a_newborn_carries_its_mothers_store_per_kg() {
     let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let per_kg = |g: usize| f.mol[g][STORE] / f.living_of(&mm, g);
+    let per_kg = |g: usize| f.groups[g].mol[STORE] / f.groups[g].living(&mm);
     let (old, young) = (per_kg(0), per_kg(FS));
     println!("store per kg of living mass: adults {old:.4e} mol, newborns {young:.4e} mol");
-    assert!(f.n[FS] > 0.0 && young > 0.0, "no young, or young with no store");
+    assert!(f.groups[FS].n > 0.0 && young > 0.0, "no young, or young with no store");
     assert!((young - old).abs() <= 0.05 * old, "the newborns hold {young} mol of store a kg, their mothers {old}");
     books.assert_kept(&w, 1e-9);
 }
@@ -120,8 +128,9 @@ fn a_slot_with_no_store_builds_young_of_the_matter_it_takes() {
     let mm = fauna::mm(&w.chem, &Parts::of(&w.chem).expect("life's parts"));
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let (built, law) = (f.living_of(&mm, FS) + pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]), litter(&w, row, f.n[0]));
-    println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.n[0]);
+    let (built, law) =
+        (f.groups[FS].living(&mm) + pcore::life::living_kg(f.groups[0].mol[PRENATAL], mm[PRENATAL]), litter(&w, row, f.groups[0].n));
+    println!("{:.1} adults bore {built:.4e} kg of young; the law {law:.4e} kg", f.groups[0].n);
     assert!((built - law).abs() <= 1e-6 * law, "the young hold {built} kg of a slot with no store, the law of growth gives {law} kg");
     books.assert_kept(&w, 1e-9);
 }
@@ -143,8 +152,8 @@ fn a_surplus_of_body_matter_is_kept_in_the_store() {
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
     let (held, most) = (
-        (0..2 * FS).map(|x| f.mol[x][STORE]).sum::<f64>(),
-        w.cfg.phys.store_most * (0..2 * FS).map(|g| f.living_of(&mm, g)).sum::<f64>() / mm[STORE],
+        (0..2 * FS).map(|x| f.groups[x].mol[STORE]).sum::<f64>(),
+        w.cfg.phys.store_most * (0..2 * FS).map(|g| f.groups[g].living(&mm)).sum::<f64>() / mm[STORE],
     );
     println!("the stores hold {held:.4e} mol of fuel, at most {most:.4e}");
     assert!(held > 0.0 && held <= most * (1.0 + 1e-9), "the stores hold {held} mol of fuel, the most is {most}");
@@ -192,10 +201,10 @@ fn a_fraction_of_a_birth_stays_with_the_adult() {
     testkit::takers(&mut w, i, 1, (1.0, mass));
     testkit::takers_month(&mut w, i);
     let f = of(&w, i);
-    let developing = pcore::life::living_kg(f.mol[0][PRENATAL], mm[PRENATAL]);
+    let developing = pcore::life::living_kg(f.groups[0].mol[PRENATAL], mm[PRENATAL]);
     assert!(developing > 0.0 && developing < child);
-    assert_eq!(f.n[FS], 0.0);
-    assert!((f.member_mass(&mm, 0) - mass).abs() < 1e-12);
+    assert_eq!(f.groups[FS].n, 0.0);
+    assert!((f.groups[0].member_mass(&mm) - mass).abs() < 1e-12);
     books.assert_kept(&w, 1e-9);
     let mut restored: World = bincode::deserialize(&bincode::serialize(&w).expect("save")).expect("read back");
     restored.mesh = std::sync::Arc::new(World::mesh_of(&restored.map, &restored.cfg));
@@ -208,7 +217,7 @@ fn a_fraction_of_a_birth_stays_with_the_adult() {
         testkit::takers_month(run, i);
         books.assert_kept(run, 1e-9);
     }
-    assert_eq!(of(&w, i).mol, of(&restored, i).mol);
+    assert_eq!(of(&w, i).groups.map(|g| g.mol), of(&restored, i).groups.map(|g| g.mol));
 }
 
 /// The band of maturing masses (`Physics::maturity`) must rise strictly between nothing and an adult's mass.

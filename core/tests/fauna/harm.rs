@@ -18,12 +18,12 @@ fn a_toll_of_members_kills_exactly_the_least_of_that_and_the_group() {
         let (mut w, i) = start();
         takers(&mut w, i, 0, (n, 0.0));
         let p = Parts::of(&w.chem).expect("life's parts");
-        let held = of(&w, i).n[0];
+        let held = of(&w, i).groups[0].n;
         let blow = Blow::on(&w, i, CRUSHED, 0);
         let mut f = of(&w, i).clone();
         let dead = slay(&w.chem, &p, &mut f, &blow, |_, g| Toll::Members(if g == 0 { k } else { 1e9 }));
         assert_eq!(dead.members[0], k.min(held), "{k} of {held}");
         assert!(dead.members[1..].iter().all(|&m| m == 0.0), "a group that holds none lost {:?}", &dead.members[1..]);
-        assert_eq!(f.n[0], held - k.min(held));
+        assert_eq!(f.groups[0].n, held - k.min(held));
     }
 }

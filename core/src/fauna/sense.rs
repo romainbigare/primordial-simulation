@@ -160,11 +160,11 @@ fn living(f: &Fauna, mm: &[f64; super::NF]) -> f64 {
 fn threats(f: &Fauna, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
     let groups = f.held().filter(|&x| f.genes[x][super::STRENGTH] > 0.0).flat_map(|x| [x, super::FS + x]);
     groups
-        .filter(|&g| f.n[g] > 0.0)
+        .filter(|&g| f.groups[g].n > 0.0)
         .map(|g| Threat {
-            grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.living_of(mm, g) / f.n[g],
+            grip: f.genes[g % super::FS][super::STRENGTH] as f64 * f.groups[g].living(mm) / f.groups[g].n,
             kin: f.root[g % super::FS],
-            kg: f.living_of(mm, g) / land,
+            kg: f.groups[g].living(mm) / land,
         })
         .collect()
 }

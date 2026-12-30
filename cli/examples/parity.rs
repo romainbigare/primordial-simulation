@@ -70,10 +70,10 @@ fn main() {
         counts_b.extend(b.plants.iter().flatten().copied());
         let (fa, fb) = (&x.life.cell_at(i).fauna, &y.life.cell_at(i).fauna);
         fauna_cells += usize::from(serde_json::to_value(fa).unwrap() != serde_json::to_value(fb).unwrap());
-        fauna_a.extend(fa.n);
-        fauna_b.extend(fb.n);
-        fauna_mol_a.extend(fa.mol.iter().flatten().copied());
-        fauna_mol_b.extend(fb.mol.iter().flatten().copied());
+        fauna_a.extend(fa.groups.iter().map(|g| g.n));
+        fauna_b.extend(fb.groups.iter().map(|g| g.n));
+        fauna_mol_a.extend(fa.groups.iter().flat_map(|g| g.mol));
+        fauna_mol_b.extend(fb.groups.iter().flat_map(|g| g.mol));
         fauna_labels += fa.root.iter().zip(&fb.root).filter(|(a, b)| a != b).count();
     }
     println!(

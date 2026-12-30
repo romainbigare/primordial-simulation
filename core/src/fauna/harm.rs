@@ -121,7 +121,7 @@ pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, toll: impl 
         heat: 0.0,
     };
     for g in 0..GROUPS {
-        let n = f.n[g];
+        let n = f.groups[g].n;
         if n <= 0.0 {
             continue;
         }

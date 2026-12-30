@@ -2,7 +2,7 @@
 //! at rest, the heat its coat loses, how fast it walks, searches and chews, the band of heights it reaches, its gut's
 //! capacity, and the liquid it turns over a day.
 
-use super::{Fauna, BODY, COAT, ENZYME, FS, KEEP, NF, PRENATAL, REACH, REPAIR, STRENGTH};
+use super::{Fauna, Members, BODY, COAT, ENZYME, FS, KEEP, NF, NG, PRENATAL, REACH, REPAIR, STRENGTH};
 use crate::contract;
 use crate::life::Parts;
 use crate::math::dec;
@@ -16,10 +16,10 @@ pub const BAND: f64 = 0.5;
 /// at its own temperature over the pace at this one.
 pub const WORK_T: f64 = 310.0;
 
-/// A member of a group of a slot in a month, at its group's mean.
+/// One of members alike in a month, at their mean.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Body {
-    /// Members of the group
+    /// Members
     pub(super) n: f64,
     /// Living mass, kg
     pub(super) m: f64,
@@ -64,8 +64,8 @@ pub(super) struct Body {
     pub(super) kin: u32,
 }
 
-/// A member of group `x` of `f` (`GROUPS`: its slot's adults or young; its parts' molar masses `mm`) on ground at `t` K, its gut splitting walls
-/// into `fuel` J of fuel a mol (`gut::split`).
+/// A member of `members` (their parts' molar masses `mm`) of genes `g` and starting kind `kin` on ground at `t` K, its gut
+/// splitting walls into `fuel` J of fuel a mol (`gut::split`).
 /// - Its body stands at its `KEEP` gene where the ground is colder, else at the ground's temperature; its upkeep and its
 ///   work run at the pace of its burning there (the bare rate law, Gillooly et al. 2001): its upkeep over the pace at
 ///   `t_cat`, where Kleiber's numbers stand; its work (walking, chewing) over the pace at `WORK_T`, where the rows of
@@ -94,16 +94,16 @@ pub(super) struct Body {
 pub(super) fn body(
     w: &World,
     p: &Parts,
-    f: &Fauna,
-    (x, mm): (usize, &[f64; NF]),
+    (g, kin): (&[f32; NG], u32),
+    (members, mm): (&Members, &[f64; NF]),
     t: f64,
     (fuel, remains, gathered): (f64, f64, f64),
 ) -> Body {
-    let (chem, ph, g, n) = (&w.chem, &w.cfg.phys, &f.genes[x % FS], f.n[x]);
-    if n <= 0.0 || f.mol[x][BODY] <= 0.0 {
+    let (chem, ph, n) = (&w.chem, &w.cfg.phys, members.n);
+    if n <= 0.0 || members.mol[BODY] <= 0.0 {
         return Body::default();
     }
-    let m = f.member_mass(mm, x);
+    let m = members.member_mass(mm);
     let len = length(ph, m);
     let (keep, rx) = (g[KEEP] as f64, &chem.reactions[p.burn]);
     let tb = keep.max(t);
@@ -119,7 +119,7 @@ pub(super) fn body(
     let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
     let walking = day_range(ph, m) / busy * work;
     // The prenatal matter it carries, over its mass: a mother walks and works with that much more.
-    let load = 1.0 + crate::life::living_kg(f.mol[x][PRENATAL], mm[PRENATAL]) / (n * m).max(1e-300);
+    let load = 1.0 + crate::life::living_kg(members.mol[PRENATAL], mm[PRENATAL]) / (n * m).max(1e-300);
     let field = load * (tissue * field_activity(ph, m, (pace, work)) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
@@ -158,7 +158,7 @@ pub(super) fn body(
         grip: strength * m,
         hunt,
         sight: if speed > 0.0 { hunt / (2.0 * speed) } else { 0.0 },
-        kin: f.root[x % FS],
+        kin,
     }
 }
 
@@ -219,7 +219,7 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
 /// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
 /// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
 pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.member_mass(mm, g))) * kept_work(w, p, f, g, t)
+    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.groups[g].member_mass(mm))) * kept_work(w, p, f, g, t)
 }
 
 /// A body of living mass `m` kg, whose strength gene reads `strength` (0 or more) and whose tissue burns `tissue` of a

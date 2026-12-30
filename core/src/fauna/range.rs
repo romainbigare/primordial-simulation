@@ -15,13 +15,13 @@ use crate::Physics;
 /// their mother's range and take none (`mm`: the molar masses of the parts).
 pub(super) fn occupied(ph: &Physics, f: &Fauna, mm: &[f64; NF]) -> Vec<(u32, f64)> {
     let mut by_kind: Vec<(u32, f64)> = Vec::new();
-    for x in f.held().filter(|&x| f.genes[x][STRENGTH] > 0.0 && f.n[x] > 0.0) {
-        let grip = f.genes[x][STRENGTH] as f64 * f.member_mass(mm, x);
+    for x in f.held().filter(|&x| f.genes[x][STRENGTH] > 0.0 && f.groups[x].n > 0.0) {
+        let grip = f.genes[x][STRENGTH] as f64 * f.groups[x].member_mass(mm);
         let prey: f64 = (0..FS * 2)
-            .filter(|&g| f.root[g % FS] != f.root[x] && f.n[g] > 0.0 && f.member_mass(mm, g) <= grip)
-            .map(|g| f.living_of(mm, g))
+            .filter(|&g| f.root[g % FS] != f.root[x] && f.groups[g].n > 0.0 && f.groups[g].member_mass(mm) <= grip)
+            .map(|g| f.groups[g].living(mm))
             .sum();
-        let need = f.living_of(mm, x) / (ph.prey_share * prey).max(1e-300);
+        let need = f.groups[x].living(mm) / (ph.prey_share * prey).max(1e-300);
         match by_kind.iter_mut().find(|k| k.0 == f.root[x]) {
             Some(k) => k.1 += need,
             None => by_kind.push((f.root[x], need)),

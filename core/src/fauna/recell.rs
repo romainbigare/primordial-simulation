@@ -2,7 +2,7 @@
 //! (whole below `N_WHOLE`, a mean above it, `members`); what the members hold goes with them, and a slot's heat by the
 //! heat capacity each part holds of it.
 
-use super::grow::whole;
+use super::members::whole;
 use super::{Fauna, FS, GROUPS, NF, NG, NO_ROOT, N_WHOLE};
 use crate::recell::CutCells;
 use crate::rng::{Purpose, Rng};
@@ -21,11 +21,11 @@ pub(crate) fn recell(
     for (i, c) in old.iter().enumerate().filter(|&(i, c)| f.parts[i].len() > 1 && c.any()) {
         let parts = &f.parts[i];
         for g in 0..GROUPS {
-            members(c.n[g], f, i, land, Rng::new(seed, month, (i * GROUPS + g) as u64, Purpose::Cut), &mut count);
-            parts.iter().for_each(|&q| new[q].n[g] = count[q]);
-            let w = if c.n[g] > 0.0 { &count[..] } else { land };
+            members(c.groups[g].n, f, i, land, Rng::new(seed, month, (i * GROUPS + g) as u64, Purpose::Cut), &mut count);
+            parts.iter().for_each(|&q| new[q].groups[g].n = count[q]);
+            let w = if c.groups[g].n > 0.0 { &count[..] } else { land };
             for k in 0..NF {
-                f.share_of(i, c.mol[g][k], w, |p, v| new[p].mol[g][k] = v);
+                f.share_of(i, c.groups[g].mol[k], w, |p, v| new[p].groups[g].mol[k] = v);
             }
         }
         for x in (0..FS).filter(|&x| c.root[x] != NO_ROOT) {
@@ -40,7 +40,7 @@ pub(crate) fn recell(
 
 /// The `n` members of a group of old cell `i` among its parts, into `count`, by the shares of land. Under `N_WHOLE` the
 /// count is whole and each member draws its part. Else each part but the heir takes its share, made whole where that is
-/// under `N_WHOLE` (`grow::whole`, never more than is left), and the heir takes the rest, made whole the same way: so the
+/// under `N_WHOLE` (`members::whole`, never more than is left), and the heir takes the rest, made whole the same way: so the
 /// parts add up to `n`, save the fraction of a member where the heir too falls under `N_WHOLE` with a fraction.
 fn members(n: f64, f: &CutCells, i: usize, land: &[f64], mut draws: Rng, count: &mut [f64]) {
     let parts = &f.parts[i];
@@ -70,7 +70,7 @@ fn members(n: f64, f: &CutCells, i: usize, land: &[f64], mut draws: Rng, count: 
 fn empty_slots(c: &mut Fauna) {
     let held: Vec<usize> = c.held().collect();
     for x in held {
-        let none = |g: usize| c.n[g] == 0.0 && c.mol[g].iter().all(|&m| m == 0.0);
+        let none = |g: usize| c.groups[g].n == 0.0 && c.groups[g].mol.iter().all(|&m| m == 0.0);
         if none(x) && none(FS + x) && c.e[x] == 0.0 {
             (c.genes[x], c.root[x], c.net[x]) = ([0.0; NG], NO_ROOT, 0.0);
         }

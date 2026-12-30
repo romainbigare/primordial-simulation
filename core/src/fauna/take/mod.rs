@@ -152,12 +152,12 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> V
         contract::leafage(crowns, (0.0, snow + height), snow) / height
     };
     (0..GROUPS)
-        .filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0)
+        .filter(|&g| f.groups[g].n > 0.0 && f.groups[g].mol[BODY] > 0.0)
         .map(|g| {
             let mut mol = Mols::zero(w.chem.ns());
-            (0..super::NF).for_each(|q| mol[sub[q]] += f.mol[g][q]);
-            let kg = (0..super::NF).map(|q| f.mol[g][q] * mm[q]).sum();
-            let mass = f.living_of(&mm, g) / f.n[g];
+            (0..super::NF).for_each(|q| mol[sub[q]] += f.groups[g].mol[q]);
+            let kg = (0..super::NF).map(|q| f.groups[g].mol[q] * mm[q]).sum();
+            let mass = f.groups[g].living(&mm) / f.groups[g].n;
             let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
             let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
             let mut parts = [0.0; NP];

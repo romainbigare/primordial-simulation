@@ -105,9 +105,9 @@ impl Living {
         for x in f.held() {
             if f.root[x] == LABEL {
                 here |= f.members(x) > 0.0;
-                self.adults += f.n[x];
-                self.young += f.n[FS + x];
-                self.adult_kg += f.living_of(mm, x);
+                self.adults += f.groups[x].n;
+                self.young += f.groups[FS + x].n;
+                self.adult_kg += f.groups[x].living(mm);
             } else if TAKER_KINDS[f.root[x] as usize].genes[STRENGTH] <= 0.0 && adult(&f.genes[x]) > LARGE_KG {
                 self.large_plant_eaters += f.members(x);
             }

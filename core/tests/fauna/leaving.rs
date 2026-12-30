@@ -72,7 +72,7 @@ fn leaving_keeps_the_books() {
             fauna::deliver(&mut w);
             left += w.counts.taker_flows.iter().filter(|f| f.from as usize == i).map(|f| f.members).sum::<f64>();
             let f = of(&w, i);
-            assert!(f.n.iter().all(|&n| n >= 0.0) && f.mol.iter().flatten().all(|&m| m >= 0.0), "below none: {:?}", f.n);
+            assert!(f.groups.iter().all(|g| g.n >= 0.0 && g.mol.iter().all(|&m| m >= 0.0)), "below none: {:?}", f.groups);
         }
         assert!(left > 0.0, "no member left the cell");
         books.assert_kept(&w, 1e-9);
@@ -105,8 +105,8 @@ fn fractional_landings_leave_no_empty_matter() {
     for j in 0..w.mesh.cells().n() {
         let f = of(&w, j);
         for x in (0..fauna::FS).filter(|&x| f.members(x) == 0.0) {
-            assert_eq!(f.mol[x], [0.0; fauna::NF], "cell {j}, slot {x}");
-            assert_eq!(f.mol[fauna::FS + x], [0.0; fauna::NF]);
+            assert_eq!(f.groups[x].mol, [0.0; fauna::NF], "cell {j}, slot {x}");
+            assert_eq!(f.groups[fauna::FS + x].mol, [0.0; fauna::NF]);
             assert_eq!(f.e[x], 0.0);
         }
     }

@@ -46,8 +46,8 @@ fn a_record_names_prey_the_eater_grips() {
         let (before, mm) = (of(&w, i).clone(), fauna::mm(&w.chem, &p));
         testkit::takers_month(&mut w, i);
         let (kg, grip) = (
-            |g: usize| before.living_of(&mm, g) / before.n[g],
-            |e: usize| before.genes[e % FS][fauna::STRENGTH] as f64 * before.living_of(&mm, e) / before.n[e],
+            |g: usize| before.groups[g].living(&mm) / before.groups[g].n,
+            |e: usize| before.genes[e % FS][fauna::STRENGTH] as f64 * before.groups[e].living(&mm) / before.groups[e].n,
         );
         for k in &w.counts.taker_kills {
             let (g, e) = (k.prey_group as usize, k.eater_group as usize);

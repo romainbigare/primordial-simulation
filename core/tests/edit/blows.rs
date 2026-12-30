@@ -28,10 +28,10 @@ fn a_stomp_crushes_the_named_members_where_they_stood() {
     let mut w = small_world();
     let i = inland(&w);
     takers(&mut w, i, 0, (MEMBERS, 0.1));
-    let (books, before, laid) = (Books::now(&w), w.life.cell_at(i).fauna.n[0], ground(&w, i));
+    let (books, before, laid) = (Books::now(&w), w.life.cell_at(i).fauna.groups[0].n, ground(&w, i));
     assert_eq!(w.edit(&[Edit { place: middle(&w, i), act: Act::Slay { group: 0, members: NAMED, cause: CRUSHED, lies: None } }]), [true]);
     books.assert_kept(&w, 1e-9);
-    assert_eq!(w.life.cell_at(i).fauna.n[0], before - NAMED);
+    assert_eq!(w.life.cell_at(i).fauna.groups[0].n, before - NAMED);
     assert_eq!(w.counts.takers_died[CRUSHED as usize], NAMED);
     let slain = w.settle().slain;
     assert!(slain.len() == 1 && slain[0].members == NAMED && slain[0].cause == CRUSHED && slain[0].lies.is_none(), "told {slain:?}");
