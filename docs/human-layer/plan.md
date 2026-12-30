@@ -55,7 +55,7 @@ The owner's words: "Let's finish only what is essential for humans. Additional g
 **Essential.** People need these:
 
 - [x] **The counts are right** (0A).
-- [ ] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
+- [x] **There is prey that lasts**: on seeds 1 to 3, at least one plant-eater over 3 kg still lives 200 years after the
       animals came.
 - [x] **The owner said yes to the decisions** (5.9).
 
