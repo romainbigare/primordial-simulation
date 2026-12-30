@@ -337,7 +337,7 @@ The strengths are genes. People differ a little at the start. Who starts a new f
 one generation's small change, as an animal's newborn does (`life::kin::mutate`). Over a few hundred years this changes
 little. It lets families differ; it does not make them clever.
 
-**Stand-ins.** Four things about the family are written until 2F, because P2.8 asks only if the land can feed people. 2F
+**Stand-ins.** Three things about the family are written until 2F, because P2.8 asks only if the land can feed people. 2F
 deletes each of them whole; none stays beside what replaces it (`CLAUDE.md` 2.12).
 
 | Written now | What takes its place |
@@ -345,7 +345,11 @@ deletes each of them whole; none stays beside what replaces it (`CLAUDE.md` 2.12
 | The fair pot: all are left with the same days of life | Care. Each adult weighs its own hunger against the hunger of the others. What it gives, it does not have |
 | Young with no adult join the nearest group | Care again. Someone near feeds them, or nobody does. No rule of its own |
 | A grown young leaves by a fixed chance | Choice: is life better here or there? |
-| About 6.5 hours of work a day | Choice: go on while the next hour brings more than it costs, stop when there is enough. How long real people work is then a check, not a rule |
+
+**How long they work is theirs to decide**, from the start. The body sets the most: half the day, as for the animals
+(`busy`), for a body must sleep. Within it they stop when they have what they can use, and do not go where a trip costs
+more than it brings. In 2F being tired weighs in too. That real people work about 6.5 hours a day in the mean is a check
+of the world, never a rule in it.
 
 Group size, the way of sharing, homes, tools, planting, trade, chiefs and war are on no list of things given. If one of
 them does not come, make seeing, memory or learning better. Never write it.
@@ -650,10 +654,10 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 |---|---|---|---|
 | 2A | Make the animals' body month work on "members with their amounts", held by a slot or by a group. Animals change by nothing | `core/src/fauna/{month,gut,grow,harm}.rs` | A pure clean-up: same hash and same `series.csv` (but the `ms_*` columns) before and after |
 | 2B | The group record: adults, each young, one pot (5.2), split and join, and people's own numbers in `Physics`: one set of body laws, two sets of rates. They eat what a test puts in their pot; they live, bear, grow, age and die. Then its place in the world: the list of 6.2 | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
-| 2C | Gathering. The adults of a group have about 6.5 hours a day for food, the walk there and back included. The days of a month go to the cells within reach by a weight: what a day there brings, less its walk. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves as `hop` moves an animal, toward the place whose days bring most. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,gather,roam}.rs`, `core/src/fauna/take/`, `core/src/fauna/hop.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
+| 2C | Gathering. The adults of a group decide how long they work a day, the walk there and back included: until they have what they can use, half the day at the most (5.10). The days of a month go, one part after the other, to the cell within reach where a trip brings most an hour away, the walk counted. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves to the best place, by the same measure, among those an animal's walk of a month could reach. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,trips,tables,walk}.rs`, `core/src/fauna/{visit,sense}.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the sites of 0D | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
 | 2E | The holding, and asks: take a named matter, put it down, carry it to another cell. Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, **+** `core/src/choose/{mod,acts}.rs` | P2.1 and P2.2. Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
-| 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the four stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
+| 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
