@@ -114,7 +114,7 @@ pub(super) fn body(
     let tissue = tissue(ph, keep);
     let gut = dec(g[ENZYME]) * m * pace;
     let strength = (g[STRENGTH] as f64).max(0.0);
-    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k;
+    let rest = (upkeep(ph, m, strength, tissue) + ph.c_capacity * dec(g[ENZYME]) * m * fuel) * k * super::trial::rest(f.root[x % FS]);
     let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
@@ -213,7 +213,7 @@ impl Body {
     /// Speakman 2005): a tissue that burns a share of a mammal's wears out after that share of a mammal's energy. It is
     /// not what its work and its heat beyond it burn.
     pub(super) fn wear(&self, ph: &crate::Physics, repair: f32, dt: f64) -> f64 {
-        self.rest * dt / (self.m * ph.e_life * self.tissue * dec(repair)).max(1e-300)
+        self.rest / super::trial::rest(self.kin) * dt / (self.m * ph.e_life * self.tissue * dec(repair)).max(1e-300)
     }
 }
 

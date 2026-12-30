@@ -8,6 +8,7 @@
 mod food;
 mod noise;
 mod sites;
+mod starve;
 mod tally;
 
 use pcore::job::Job;

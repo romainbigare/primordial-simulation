@@ -26,6 +26,7 @@ mod sense;
 mod show;
 pub mod take;
 mod thirst;
+pub mod trial;
 pub mod way;
 
 pub use body::{

@@ -48,7 +48,7 @@ pub(super) fn vacant(occupied: f64) -> bool {
 /// The share of the adults of slot `x` of `f` that hold a range, where its kind's ranges fill `occupied` of the cell's
 /// room: all of a slot that takes no prey.
 pub(super) fn held_by(f: &Fauna, x: usize, occupied: f64) -> f64 {
-    if f.genes[x][STRENGTH] > 0.0 {
+    if f.genes[x][STRENGTH] > 0.0 && !super::trial::on(f.root[x], super::trial::FREE) {
         holding(occupied)
     } else {
         1.0

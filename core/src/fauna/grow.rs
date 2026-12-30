@@ -40,7 +40,7 @@ fn cap(w: &World, b: &Body, cost: f64) -> f64 {
     if b.n <= 0.0 {
         0.0
     } else {
-        (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost
+        (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost * super::trial::cap(b.kin)
     }
 }
 

@@ -2,9 +2,11 @@
 //! ordinary kinds live. One variant places groups of the trial body where the laws feed it best (`sites`); the control
 //! leaves them out, for what they do to their prey.
 use super::sites::{self, Scan};
+use super::starve::Starve;
 use super::tally::Tally;
 use super::{advance, header, island, list, month, verify, Island};
-use pcore::fauna::{ENZYME, NG, REACH, STRENGTH};
+use pcore::fauna::trial::{self, BRAIN, FREE, SLOW};
+use pcore::fauna::{ENZYME, NG, REACH, REPAIR, STRENGTH};
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::copy;
@@ -17,13 +19,26 @@ pub const LABEL: u32 = TAKER_KINDS.len() as u32;
 
 pub type Genes = [f32; NG];
 
-/// A world of the trial: its name and the body it places; none for the control.
+/// A world of the trial: its name, the body it places (none for the control) and the laws of its own (`trial`).
 struct Variant {
     name: &'static str,
     body: Option<fn() -> Genes>,
+    laws: u32,
 }
 
-const VARIANTS: [Variant; 2] = [Variant { name: "none", body: None }, Variant { name: "bands", body: Some(trial_body) }];
+const fn variant(name: &'static str, body: fn() -> Genes, laws: u32) -> Variant {
+    Variant { name, body: Some(body), laws }
+}
+
+const VARIANTS: [Variant; 7] = [
+    Variant { name: "none", body: None, laws: 0 },
+    variant("bands", trial_body, 0),
+    variant("decided", trial_body, FREE | BRAIN),
+    variant("no_brain", trial_body, FREE),
+    variant("ranged", trial_body, BRAIN),
+    variant("slow", trial_body, FREE | BRAIN | SLOW),
+    variant("slow_long", long_body, FREE | BRAIN | SLOW),
+];
 
 /// About 60 kg, the large hunter's row with a gut poor at splitting walls: it eats plants and prey.
 fn trial_body() -> Genes {
@@ -31,6 +46,13 @@ fn trial_body() -> Genes {
     genes[ENZYME] = -8.0;
     genes[REACH] = 0.0;
     genes[STRENGTH] = 1.0;
+    genes
+}
+
+/// The trial body with a wear life 10^0.5 times as long, paid in its upkeep.
+fn long_body() -> Genes {
+    let mut genes = trial_body();
+    genes[REPAIR] = 0.5;
     genes
 }
 
@@ -47,6 +69,7 @@ pub fn trial(seeds: &str, years: &str, variants: &str) {
 }
 
 fn run(seed: u64, years: u64, variants: &[&Variant]) {
+    trial::set(LABEL, 0);
     let Island { mut w, plan, start } = island(seed);
     for _ in 1..PLACE_YEAR {
         advance(&mut w, &plan, &start, "shared");
@@ -62,6 +85,7 @@ fn run(seed: u64, years: u64, variants: &[&Variant]) {
     verify(&w, &start, "shared");
     for variant in variants {
         let mut branch = copy(&w);
+        trial::set(LABEL, variant.laws);
         // Placing reads each cell as a month's start finds it; the control is prepared the same way.
         pcore::month_start(&mut branch);
         if let Some(body) = variant.body {
@@ -69,19 +93,21 @@ fn run(seed: u64, years: u64, variants: &[&Variant]) {
         }
         let name = variant.name;
         record(&branch, &Tally::default(), name);
+        let mut starve = Starve::open(seed, name);
         for _ in 0..years {
-            let tally = year(&mut branch, &plan, &start, name);
+            let tally = year(&mut branch, &plan, &start, name, &mut starve);
             record(&branch, &tally, name);
         }
     }
 }
 
 /// One year of a variant, with what the trial body did in each of its months.
-fn year(w: &mut World, plan: &worldgen::schedule::Schedule, start: &pcore::check::Totals, variant: &str) -> Tally {
+fn year(w: &mut World, plan: &worldgen::schedule::Schedule, start: &pcore::check::Totals, variant: &str, starve: &mut Starve) -> Tally {
     let mut tally = Tally::default();
     for _ in 0..w.cfg.months_per_year {
         month(w, plan, variant);
         tally.month(w);
+        starve.month(w);
     }
     verify(w, start, variant);
     tally
