@@ -1,8 +1,8 @@
 //! Placing takers from outside the world (an edit, laws.md 5): a slot of them in a cell, booked from the outside node.
 
-use super::{mm, sub, Members, BODY, KEEP, NF, NG, STORE};
+use super::{mm, sub, Members, KEEP, NF, NG};
 use crate::contract;
-use crate::life::{kin, Parts, WET_TISSUE};
+use crate::life::{kin, Parts};
 use crate::World;
 
 /// Place `members` takers of genes `genes` and starting kind `root` in an empty slot of cell `i`, each at the living
@@ -16,13 +16,12 @@ pub fn introduce(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), (memb
         return false;
     }
     let (sub, mm) = (sub(&p), mm(&w.chem, &p));
-    let mut mol = [0.0; NF];
-    mol[BODY] = members * super::adult(&genes) * (1.0 - WET_TISSUE) / mm[BODY];
-    mol[STORE] = members * store / mm[STORE];
+    let held = Members::made(members, (super::adult(&genes), store), &mm);
+    let mol = held.mol;
     let tb = (genes[KEEP] as f64).max(contract::place(w, i).t);
     let heat = w.chem.heat_cap(&sub, &mol) * tb;
     let f = &mut w.life.cells[i].fauna;
-    (f.groups[x], f.e[x], f.genes[x], f.root[x]) = (Members { n: members, mol }, heat, genes, root);
+    (f.groups[x], f.e[x], f.genes[x], f.root[x]) = (held, heat, genes, root);
     // (The takers' side is their own: the store books the outside node's.)
     contract::placed(w, i, (0..NF).map(|q| (sub[q], mol[q])), heat);
     true

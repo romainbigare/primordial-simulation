@@ -97,19 +97,23 @@ impl Situated {
     fn clone_bare(&self) -> Situated {
         Situated { adults: Members::default(), young: Vec::new(), heat: 0.0, ..*self }
     }
-    /// Two records of one line are one: amounts and heat add, the young stand in the order of their births (born in the
-    /// same month, those of the lower number first). The one with more members keeps its number, of two alike the lower.
+    /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the order of
+    /// their births (born in the same month, those of the lower number first). The one with adults keeps its number, its
+    /// line and its place; of two alike the one with more members, then the lower number.
     pub fn join(a: Situated, b: Situated) -> Situated {
-        assert_eq!(a.line, b.line, "only records of one line join");
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
-        let more_in_high = high.members() > low.members();
+        let grown = |g: &Situated| g.adults.n > 0.0;
+        let high_keeps = match (grown(&low), grown(&high)) {
+            (a, b) if a != b => b,
+            _ => high.members() > low.members(),
+        };
         low.young.append(&mut high.young);
         low.young.sort_by_key(|y| y.born);
         let young = std::mem::take(&mut low.young);
         let mut adults = low.adults;
         adults.add(&high.adults);
         let heat = low.heat + high.heat;
-        let keeper = if more_in_high { high } else { low };
+        let keeper = if high_keeps { high } else { low };
         Situated { adults, young, heat, ..keeper }
     }
 }

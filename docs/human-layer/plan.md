@@ -356,7 +356,7 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 A group or a holding is new state. If you forget one of these places, the books drift or a save loses people. Tick
 all of them in the same change.
 
-- [ ] `core/src/life/mod.rs`: the field, `Clone for Life`, and the sums (`Cell::amounts`, `Cell::takers_kg`)
+- [ ] `core/src/life/mod.rs`: the field, `Clone for Life`, and the sums (`Cell::amounts`, `Cell::bodies_kg`)
 - [ ] `core/src/life/saved.rs`: what is written and read
 - [ ] `core/src/check.rs`: `totals` (matter and heat) and `broken` (no NaN, nothing below zero)
 - [ ] `core/src/recell/life.rs`: what happens when a cell is cut in parts

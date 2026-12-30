@@ -5,7 +5,7 @@
 //! and its counters. When it ends the world takes them, chunk by chunk, so every sum runs in the order of the cells
 //! (`World::take_chunks`).
 
-use super::Cell;
+use super::{Cell, Situated};
 use crate::store::{book_by_array, Class, Moves, Node};
 use crate::{Counters, World};
 
@@ -45,6 +45,15 @@ impl<'a> Chunk<'a> {
     pub(crate) fn fauna_with(&mut self, i: usize) -> (&mut crate::fauna::Fauna, &mut Moves, &mut Counters) {
         (&mut self.cells[i - self.first].fauna, &mut self.moves, &mut self.counts)
     }
+    /// The takers of its cell `i` and the records on it, and its counters, each apart (`fauna::slay`).
+    pub(crate) fn bodies_with(&mut self, i: usize) -> ((&mut crate::fauna::Fauna, &mut Vec<Situated>), &mut Counters) {
+        let cell = &mut self.cells[i - self.first];
+        ((&mut cell.fauna, &mut cell.situated), &mut self.counts)
+    }
+    /// The records on its cell `i`.
+    pub(crate) fn records(&mut self, i: usize) -> &mut Vec<Situated> {
+        &mut self.cells[i - self.first].situated
+    }
     /// The cover of its cell `i`, its view and its counters, each apart (`cover::step`).
     pub(crate) fn cover_with(&mut self, i: usize) -> (&mut crate::cover::Cover, &mut Moves, &mut Counters) {
         (&mut self.cells[i - self.first].cover, &mut self.moves, &mut self.counts)
@@ -58,12 +67,12 @@ const LOAD_SLOT: usize = 4;
 
 /// What cell `c` costs the month (`LOAD_BARE`, `LOAD_SLOT`).
 fn load_of(c: &Cell) -> usize {
-    LOAD_BARE + LOAD_SLOT * (c.cover.held().count() + c.fauna.held().count())
+    LOAD_BARE + LOAD_SLOT * (c.cover.held().count() + c.fauna.held().count() + c.situated.len())
 }
 
 /// Whether cell `c` holds life that opens its view of the store.
 fn holds_life(c: &Cell) -> bool {
-    c.cover.any() || c.fauna.any()
+    c.cover.any() || c.holds_bodies()
 }
 
 /// The first cell of each chunk of the world (`Config::chunks` runs of its cells of about equal load, `load_of`, none

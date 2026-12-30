@@ -470,7 +470,7 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      bare (its patches that hold no living plant, the share d of the land; not the ground whose stems it broke in 2, where
      the plants that bore its force live on) lies under this one first, so of a drowned share s only (s − d) / (1 − d) of
      the rest dies.
-     **The takers drown** (`World::drown_takers`,
+     **The takers drown** (`World::drown_bodies`,
      `edit/caught.rs`; 3b, "A flood"): from how its liquid rose over each sample while it ran (`course::Rise`: on a
      ladder of depths, `RUNGS` from `RUNG_FIRST_M` each twice the one before, when it first stood deeper than each and
      the fastest it ran while it did), on each cell that holds takers the members on the ground it stood deeper over
@@ -2023,15 +2023,16 @@ its own mass):
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
-  each group a toll of its members die (`Toll`): a `Share`, whole members drawn below `N_WHOLE` by a keyed binomial
-  (never rounded up), or `Members(k)`, exactly `k` of them with no draw, at most all the group holds (a harm that hits
-  where it stands, whose members the page's walk names: `Act::Slay`, below). Each dead member goes with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
+  each group a share of its members die, whole members drawn below `N_WHOLE` by a keyed binomial (never rounded up), and
+  so of each record's adults and young (3b, situated bodies). A harm that hits where it stands, whose members the page's
+  walk names (`Act::Slay`, below), kills exactly `k` of one group with no draw, at most all it holds
+  (`fauna::slay_named`). Each dead member goes with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
   emptied (`Fauna::tidy`). The caller books the dead to its ground by its own books: the store's for an edit
   (`contract::died_at`), the chunk's for the flames (3c). They are counted in `Counters::takers_died` by cause and
   recorded for the page (`Counters::taker_slain`: the record says where the bodies lie, `lies`, none where they lie in
   their cell). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the edits (0); flames (`FLAME`) in 3c.
 - **A boot and a finger** (`Act::Slay`, `edit/slay.rs`): of the takers of the cell under its place, the `members` of one
-  group die of the named `cause` (`CRUSHED` or `BROKEN`; `Toll::Members`; the page's walk knows which members stand under the tool, the core how many of the group
+  group die of the named `cause` (`CRUSHED` or `BROKEN`; `fauna::slay_named`; the page's walk knows which members stand under the tool, the core how many of the group
   live there). A boot crushes them where they stood (`CRUSHED`). A finger breaks them (`BROKEN`) and throws them: with
   `lies`, the place they land at, their remains and heat go on from their cell's ground to the ground of the cell under
   `lies` (`World::carry`, as a flood's wrack, both sides booked) and the record says where they lie.
@@ -2075,8 +2076,8 @@ over. The core holds no place of a member inside its cell, so its members stand 
   than a short sprint, which it never runs. It does not tire while it runs or floats: so a slow flood drowns almost no member that floats. A
   member's height, `stand_lengths` of its length, is one ratio for every size: a small body stands lower than that.
 
-**Situated bodies** (`life::Situated`, `body::month`; no world holds any yet). A record of members that stand at one
-place: its grown members held as sums, each young its own body and month of birth, one heat and one set of genes for
+**Situated bodies** (`life::Situated`, `body::month`; only an edit or a test places any, `body::introduce`). A record of
+members that stand at one place: its grown members held as sums, each young its own body and month of birth, one heat and one set of genes for
 all. Their bodies follow the laws above at their own rates (`fauna::Rates::situated`): their strength and gut cost no
 upkeep of their own, they burn the share `situated_field` of the field line, store up to `situated_store` of their living
 mass and build at the share `situated_build` of the cap; their count is whole. In a month:
@@ -2088,9 +2089,21 @@ mass and build at the share `situated_build` of the cap; their count is whole. I
 - **Growth.** The share `YOUNG` of each body's surplus is put by; the young grow from it, each by the same part of what
   it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line; the adults
   build their unborn and bear; what is left fills the stores of all by the same part of their room.
+- **Place.** A record stands at a place on the map (`at`, squares); the cell under it holds it (`life::Cell`), as it holds
+  its takers, so a cut of the cells, a save and every harm to a cell reach it. It covers and shades nothing. Its mass
+  counts in the potential energy of the cell's life.
+- **Month** (`body::live`, after the takers' month and their deliveries): on the chunks of life, the records of a cell in
+  the order of their numbers, each given what it took from the cells (`body::Intake`: matter with its heat and its share
+  inside walls, the hours and the walk; no pass of the world takes any yet, so each lives on its stores), the liquid the
+  ground holds and its member's share of the remains; then the books with the ground. Then, one by one: who left takes a
+  number; records of one line at one place are one; young with no adult join the nearest record with an adult within the
+  reach given (none yet in the world's month) and take its line; the empty are gone.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
-  heat capacity; only records of one line join, and the sums add.
-- **Heat.** The month moves no heat: its caller books what the record takes and gives with the ground, so that it holds
+  heat capacity; the sums add, and the one with adults keeps its number, line and place.
+- **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
+  height and pace, kills the same share of the records' members as of the takers', adults and each young, whole and drawn
+  from the record's own stream. A boot or a finger names members of the takers only.
+- **Heat.** The month of one record moves no heat: the pass books what it takes and gives with the ground, so that it holds
   the heat of its bodies at their temperature.
 - **Not in it yet:** liquid (no body thirsts or sheds vapour).
 

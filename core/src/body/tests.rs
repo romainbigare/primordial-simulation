@@ -1,7 +1,7 @@
 //! The month of a situated record: what a grown body burns a day, a line over sixty years of months with books that
 //! close, its parting and joining, and a record read back going on as it was.
 
-use super::{month, needs, share_heat, Given, Lived};
+use super::{month, needs, share_heat, Given, Intake, Lived};
 use crate::fauna::group_tests::{count, world};
 use crate::fauna::{adult, mm, sub, Gut, Members, BODY, CHILD, ENZYME, KEEP, MASS, NF, NG, REACH, REPAIR, STORE, STRENGTH};
 use crate::life::{Books, Parts, Situated, Young, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
@@ -53,16 +53,7 @@ fn record(w: &World, id: u64, adults: f64) -> Situated {
 
 /// What a record is given before it takes anything: its adults search half of each day.
 fn given(w: &World) -> Given {
-    Given {
-        took: [0.0; NP],
-        walled: [0.0; NP],
-        liquid: 1e12,
-        hours: w.cfg.phys.busy * DAY,
-        walked: 0.0,
-        t: GROUND,
-        remains: 0.0,
-        lying: 0.0,
-    }
+    Given { intake: Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() }, liquid: 1e12, t: GROUND, remains: 0.0, lying: 0.0 }
 }
 
 #[test]
@@ -104,9 +95,9 @@ fn live(w: &mut World, run: &mut Run, years: u64, empty: u64) {
             let mut given = given(w);
             if empty == 0 || now % empty != empty - 1 {
                 let energy = 1.15 * needs(w, g, &given).burn;
-                (given.took[FUEL], given.took[MATTER]) = (0.3 * energy / gut.fuel(), 0.7 * energy / gut.matter());
+                (given.intake.took[FUEL], given.intake.took[MATTER]) = (0.3 * energy / gut.fuel(), 0.7 * energy / gut.matter());
             }
-            (0..NP).for_each(|q| run.taken[q] += given.took[q]);
+            (0..NP).for_each(|q| run.taken[q] += given.intake.took[q]);
             let (before, adults) = (g.members(), g.adults.n);
             (run.member_months, run.grown_months) = (run.member_months + before, run.grown_months + adults);
             let mut out: Lived = month(w, g, &given, run.books.as_mut().expect("books"));

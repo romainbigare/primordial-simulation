@@ -71,6 +71,7 @@ pub fn totals(w: &World) -> Totals {
             x.amounts(&p).for_each(|(k, a)| subs[k].add(a));
             thermal.add(x.cover.e);
             thermal.add(x.fauna.heat());
+            x.situated.iter().for_each(|g| thermal.add(g.heat));
         }
     }
     let mut elems = vec![0.0; chem.n_elements];
@@ -166,5 +167,27 @@ pub fn broken(w: &World) -> Option<String> {
         let mol = first_bad("mol", mols.as_flattened(), at_least_0).or_else(|| first_bad("members", &ns, at_least_0));
         mol.or_else(|| first_bad("e", &f.e, at_least_0)).map(|x| format!("the takers of cell {i}: {x}"))
     });
-    found.or(cover).or(takers)
+    found.or(cover).or(takers).or_else(|| records(w))
+}
+
+/// The first record that is not sound: nothing below zero or NaN, whole members, at least one, its place in its cell, its
+/// number given once, no later than the last given, and the records of a cell in the order of their numbers.
+fn records(w: &World) -> Option<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    w.life.cells.iter().enumerate().find_map(|(i, x)| {
+        let mut before = 0;
+        x.situated.iter().find_map(|g| {
+            let held = std::iter::once(&g.adults).chain(g.young.iter().map(|y| &y.held));
+            let sound = held.clone().all(|m| m.n >= 0.0 && m.n.fract() == 0.0 && m.mol.iter().all(|&a| a.is_finite() && a >= 0.0))
+                && g.young.iter().all(|y| y.held.n == 1.0)
+                && g.members() >= 1.0
+                && g.heat.is_finite()
+                && g.heat >= 0.0;
+            let placed = w.cell_under(g.at) == i && g.at.iter().all(|v| v.is_finite());
+            let numbered = g.id > before && g.id <= w.life.numbered && seen.insert(g.id);
+            before = g.id;
+            (!(sound && placed && numbered))
+                .then(|| format!("the record {} of cell {i}: sound {sound}, placed {placed}, numbered {numbered}", g.id))
+        })
+    })
 }

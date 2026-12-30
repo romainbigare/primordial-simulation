@@ -1,5 +1,5 @@
 //! The life of the cells over a cut: where their new cells lie on each old cell's cover (`cover::recell::OnParts`), and
-//! their cover, takers and the light not yet used.
+//! their cover, takers, records and the light not yet used.
 
 use super::CutCells;
 use crate::cover::recell::OnParts;
@@ -63,7 +63,8 @@ fn on_parts(w: &World, f: &CutCells, land: &[f64], on: &Ground) -> OnParts {
     OnParts { land: land.to_vec(), patch, at, low: [on.low.clone(), lows(w)] }
 }
 
-/// Give each new cell of `w` its life: its cover, its takers and its share of the light not yet used.
+/// Give each new cell of `w` its life: its cover, its takers, the records that stand on it and its share of the light not
+/// yet used.
 pub(super) fn share(w: &mut World, f: &CutCells, x: &Weights, on: &Ground) {
     let parts = on_parts(w, f, &x.land, on);
     let old = std::mem::replace(&mut w.life, Life::new(&w.mesh));
@@ -73,7 +74,13 @@ pub(super) fn share(w: &mut World, f: &CutCells, x: &Weights, on: &Ground) {
     let takers = old.cells.iter().map(|c| &c.fauna).collect::<Vec<_>>();
     let slot_cap = |a: &Fauna, slot| matter.as_ref().map_or(0.0, |p| a.cap(&w.chem, &crate::fauna::sub(p), slot));
     let takers = crate::fauna::recell::recell(&takers, f, &x.land, (w.seed, w.month()), slot_cap);
-    w.life.cells = covers.into_iter().zip(takers).map(|(cover, fauna)| Cell { cover, fauna }).collect();
+    w.life.cells = covers.into_iter().zip(takers).map(|(cover, fauna)| Cell { cover, fauna, ..Default::default() }).collect();
+    // Each record goes to the new cell under its place (the cells are only cut, so those of a cell keep their order).
+    w.life.numbered = old.numbered;
+    for g in old.cells.iter().flat_map(|c| &c.situated) {
+        let i = w.cell_under(g.at);
+        w.life.cells[i].situated.push(g.clone());
+    }
     let light = |of: fn(&CoverLight) -> f64| f.share(&old.cover_light.iter().map(of).collect::<Vec<_>>(), &x.land);
     let (absorbed, ground, aside) = (light(|l| l.absorbed), light(|l| l.ground), light(|l| l.aside));
     w.life.cover_light = (0..absorbed.len()).map(|c| CoverLight { absorbed: absorbed[c], ground: ground[c], aside: aside[c] }).collect();

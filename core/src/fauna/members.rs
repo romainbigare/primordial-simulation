@@ -39,6 +39,13 @@ impl Members {
         store_most * self.living(mm) / mm[super::STORE]
     }
     /// `count` of them (at most all) leave with their share of what they hold.
+    /// `n` members of `kg` of living mass each with `store` kg of fuel each (parts' molar masses `mm`).
+    pub(crate) fn made(n: f64, (kg, store): (f64, f64), mm: &[f64; NF]) -> Members {
+        let mut mol = [0.0; NF];
+        mol[super::BODY] = n * kg * (1.0 - crate::life::WET_TISSUE) / mm[super::BODY];
+        mol[super::STORE] = n * store / mm[super::STORE];
+        Members { n, mol }
+    }
     pub(crate) fn take(&mut self, count: f64) -> Members {
         let share = if self.n > 0.0 { count / self.n } else { 0.0 };
         let gone = Members { n: count, mol: std::array::from_fn(|q| self.mol[q] * share) };

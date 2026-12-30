@@ -10,17 +10,25 @@ use crate::rng::{Rng, Stream};
 use crate::units::DAY;
 use crate::World;
 
-/// What a record was given for a month, and where it stands.
-#[derive(Clone, Copy, Debug)]
-pub struct Given {
-    /// What it took, mol of each of life's parts, and of that what lies inside cells with walls
+/// What a record took from the cells in a month. The matter is already out of the cells and in no node: the record's month
+/// takes it in.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Intake {
+    /// What it took, mol of each of life's parts, and of that what lies inside cells with walls; the heat that came with it, J
     pub took: [f64; NP],
     pub walled: [f64; NP],
-    /// The key liquid the ground holds for its guts to split walls with, mol
-    pub liquid: f64,
+    pub heat: f64,
     /// The time its adults are out searching a day, s, and how far each walked beyond that in the month, m
     pub hours: f64,
     pub walked: f64,
+}
+
+/// What a record was given for a month, and where it stands.
+#[derive(Clone, Copy, Debug)]
+pub struct Given {
+    pub intake: Intake,
+    /// The key liquid the ground holds for its guts to split walls with, mol
+    pub liquid: f64,
     /// The temperature of its ground, K, the remains lying on it, kg a m², and each member's share of them, kg
     pub t: f64,
     pub remains: f64,
@@ -74,8 +82,8 @@ fn bodies(w: &World, p: &Parts, kind: &Kind, g: &Situated, given: &Given) -> Vec
     let ground = (gut.per_wall(), given.remains, given.lying);
     let of = |m: &Members| fauna::body(w, p, kind, (m, &mm), given.t, ground);
     let adults = of(&g.adults);
-    let walk = adults.walking * given.hours / DAY;
-    let way = adults.n * given.walked * adults.per_m;
+    let walk = adults.walking * given.intake.hours / DAY;
+    let way = adults.n * given.intake.walked * adults.per_m;
     let young = g.young.iter().map(|y| {
         let body = of(&y.held);
         One { body, walk: body.walking * body.busy / DAY, way: 0.0 }
@@ -104,7 +112,7 @@ fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Gi
     let dt = w.cfg.calendar().month as f64;
     let net = 1.0 - w.cfg.phys.feeding_heat;
     let most: f64 = ones.iter().map(|o| o.body.gut * o.body.n * dt).sum();
-    let total = gut.digestible(&w.chem, p, (&given.took, &given.walled), most);
+    let total = gut.digestible(&w.chem, p, (&given.intake.took, &given.intake.walled), most);
     if total <= 0.0 {
         return None;
     }
@@ -114,9 +122,9 @@ fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Gi
     let f = shares(&need, &store, total);
     let sum: f64 = f.iter().sum();
     let last = f.iter().rposition(|&x| x > 0.0)?;
-    let mut left = given.took;
+    let mut left = given.intake.took;
     let out = f.iter().enumerate().map(|(i, &x)| {
-        let part: [f64; NP] = if i == last { left } else { std::array::from_fn(|q| given.took[q] * (x / sum)) };
+        let part: [f64; NP] = if i == last { left } else { std::array::from_fn(|q| given.intake.took[q] * (x / sum)) };
         (0..NP).for_each(|q| left[q] -= part[q]);
         part
     });
@@ -137,7 +145,7 @@ fn feed(
     let kind = g.kind(&w.cfg.phys);
     let pot = parts(w, p, gut, ones, g, given);
     if pot.is_none() {
-        (0..NP).for_each(|q| b.dead[p.sub[q]] += given.took[q]);
+        (0..NP).for_each(|q| b.dead[p.sub[q]] += given.intake.took[q]);
     }
     let (mut gained, mut unpaid, mut spared) = (Vec::new(), Vec::new(), 0.0);
     let held = std::iter::once(&mut g.adults).chain(g.young.iter_mut().map(|y| &mut y.held));
@@ -149,8 +157,8 @@ fn feed(
         }
         let took = pot.as_ref().map_or([0.0; NP], |x| x[i]);
         let walled: [f64; NP] = std::array::from_fn(|q| {
-            if (q == FUEL || q == MATTER) && given.took[q] > 0.0 {
-                given.walled[q] * (took[q] / given.took[q])
+            if (q == FUEL || q == MATTER) && given.intake.took[q] > 0.0 {
+                given.intake.walled[q] * (took[q] / given.intake.took[q])
             } else {
                 0.0
             }

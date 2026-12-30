@@ -82,7 +82,7 @@ pub fn herds(w: &World) -> Vec<u8> {
             let each = |g: usize| f.groups[g].member_mass(&mm);
             let mass_kind = fauna::adult(&f.genes[x]);
             let mass = if each(x) > 0.0 { each(x) } else { mass_kind };
-            let s = fauna::stride(w, &p, f, (x, mass), t);
+            let s = fauna::stride(w, &p, (&f.kind(x % fauna::FS, fauna::Rates::animals(&w.cfg.phys)), mass), t);
             let day = days.get(&(i as u32, x as u32));
             let mut slot = Record::<SLOT_WORDS>::new();
             slot.u32(SlotWord::slot, x as u32);

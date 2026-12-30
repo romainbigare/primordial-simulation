@@ -3,7 +3,7 @@
 //! capacity, and the liquid it turns over a day.
 
 use super::gut::Gut;
-use super::{Fauna, Kind, Members, BODY, COAT, ENZYME, FS, KEEP, NF, PRENATAL, REACH, REPAIR, STRENGTH};
+use super::{Kind, Members, BODY, COAT, ENZYME, KEEP, NF, PRENATAL, REACH, REPAIR, STRENGTH};
 use crate::contract;
 use crate::life::{Parts, NP};
 use crate::math::dec;
@@ -224,10 +224,10 @@ fn work(rx: &crate::chem::Reaction, tb: f64) -> f64 {
     rx.relative_rate(tb, WORK_T).min(1.0)
 }
 
-/// How fast a member of group `g` of `f` (living mass m, its parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
+/// How fast a member of `members` (of kind `kind`, their parts' molar masses `mm`) flees, m/s, on ground at `t` K: its
 /// gallop (`gallop`) at the share of its work its body keeps (`kept_work`).
-pub fn flight(w: &World, p: &Parts, f: &Fauna, (g, mm): (usize, &[f64; NF]), t: f64) -> f64 {
-    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, f.groups[g].member_mass(mm))) * kept_work(w, p, f, g, t)
+pub fn flight(w: &World, p: &Parts, kind: &Kind, (members, mm): (&Members, &[f64; NF]), t: f64) -> f64 {
+    gallop(&w.cfg.phys, w.cfg.gravity, length(&w.cfg.phys, members.member_mass(mm))) * kept_work(w, p, kind, t)
 }
 
 /// A body of living mass `m` kg, whose strength costs `strength` J per kg^`upkeep_exp` a day (`Rates::strength` × its
@@ -250,10 +250,10 @@ pub fn gallop(ph: &crate::Physics, g: f64, len: f64) -> f64 {
     (ph.run_froude * g * height(ph, len)).sqrt()
 }
 
-/// The share of its work a member of group `g` of `f` keeps on ground at `t` K (`work`, at the larger of the heat its
-/// body keeps and `t`).
-pub fn kept_work(w: &World, p: &Parts, f: &Fauna, g: usize, t: f64) -> f64 {
-    work(&w.chem.reactions[p.burn], (f.genes[g % FS][KEEP] as f64).max(t))
+/// The share of its work a member of kind `kind` keeps on ground at `t` K (`work`, at the larger of the heat its body
+/// keeps and `t`).
+pub fn kept_work(w: &World, p: &Parts, kind: &Kind, t: f64) -> f64 {
+    work(&w.chem.reactions[p.burn], (kind.genes[KEEP] as f64).max(t))
 }
 
 /// The height a member of length `len` m stands, m: `stand_lengths` of its length, the depth of liquid that floats it.

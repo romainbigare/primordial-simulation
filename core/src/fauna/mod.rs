@@ -35,7 +35,7 @@ pub use body::{
     day_range, field_activity, flight, gallop, height, kept_work, length, move_work, shell, swim, tissue, walk_speed, BAND, WORK_T,
 };
 pub use deliver::{deliver, leave_jump, leave_lots, leave_to, TakerFlow, TakerKill};
-pub use harm::{slay, Blow, Dead, TakerSlain, Toll};
+pub use harm::{slay, slay_named, Blow, Dead, Lost, TakerSlain};
 pub use introduce::introduce;
 pub use kind::{Kind, Rates};
 pub use meal::Meal;
@@ -215,6 +215,10 @@ impl Fauna {
         if self.members(x) <= 0.0 {
             self.root[x] = NO_ROOT;
         }
+    }
+    /// What the members of slot `x` are to the laws of a body, at rates `rates` (`Rates::animals`).
+    pub fn kind(&self, x: usize, rates: Rates) -> Kind {
+        Kind { genes: self.genes[x], root: self.root[x], rates }
     }
     /// The adults and the young of slot `x`.
     fn slot_mut(&mut self, x: usize) -> (&mut Members, &mut Members) {

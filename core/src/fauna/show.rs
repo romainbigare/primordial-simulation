@@ -3,12 +3,12 @@
 //! top sprint), and what each slot did in its month (`TakerDay`).
 
 use super::body::{gallop, height, kept_work, length, move_work, tissue, upkeep, walk_speed, Body};
-use super::{way, Fauna, FS, GROUPS, KEEP, REPAIR, STRENGTH};
+use super::{way, Kind, FS, GROUPS, KEEP, REPAIR, STRENGTH};
 use crate::life::{Chunk, Parts};
 use crate::units::DAY;
 use crate::World;
 
-/// How a member of living mass `m` kg of group `g` of `f` moves on ground at `t` K (`stride`).
+/// How a member of living mass `m` kg moves on ground at `t` K (`stride`).
 #[derive(Clone, Copy, Debug)]
 pub struct Stride {
     /// Its walk, its gallop and its top sprint at the share of its work its body keeps (`kept_work`), m/s
@@ -24,13 +24,13 @@ pub struct Stride {
     pub rest: f64,
 }
 
-/// The movement of a member of living mass `m` kg of group `g` of `f` on ground at `t` K: its walk, its gallop and its
-/// top sprint (`sprint`) at the work its body keeps (`kept_work`), the height it stands and the work of its walk.
-pub fn stride(w: &World, p: &Parts, f: &Fauna, (g, m): (usize, f64), t: f64) -> Stride {
-    let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, f, g, t));
-    let (genes, tb) = (&f.genes[g % FS], (f.genes[g % FS][KEEP] as f64).max(t));
+/// The movement of a member of living mass `m` kg of kind `kind` on ground at `t` K: its walk, its gallop and its top
+/// sprint (`sprint`) at the work its body keeps (`kept_work`), the height it stands and the work of its walk.
+pub fn stride(w: &World, p: &Parts, (kind, m): (&Kind, f64), t: f64) -> Stride {
+    let (ph, len, kept) = (&w.cfg.phys, length(&w.cfg.phys, m), kept_work(w, p, kind, t));
+    let (genes, tb) = (&kind.genes, (kind.genes[KEEP] as f64).max(t));
     let k = w.chem.reactions[p.burn].relative_rate(tb, ph.t_cat) * ph.repair(genes[REPAIR] as f64);
-    let rest = upkeep(ph, m, ph.c_strength * (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
+    let rest = upkeep(ph, m, kind.rates.strength * (genes[STRENGTH] as f64).max(0.0), tissue(ph, genes[KEEP] as f64)) * k;
     Stride {
         walk: walk_speed(w, m) * kept,
         run: gallop(ph, w.cfg.gravity, len) * kept,

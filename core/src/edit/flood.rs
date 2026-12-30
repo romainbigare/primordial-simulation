@@ -3,7 +3,7 @@
 //! each sample how deep and fast it ran, how long it stood over the plants' roots and how deep it stands at its end; the
 //! land samples it flooded (`Flooded`) take one path (`World::flood`): it scours and lays the ground (`World::scour`),
 //! drowns the plants under it by the time it stood over their roots (`Flooded::drown_share`, `World::drown`: the dead
-//! trees stand) and the takers it caught (`World::drown_takers`), carries the dead that lie to its edge (`World::wrack`), fills the closed hollows it ends in
+//! trees stand) and the takers and records it caught (`World::drown_bodies`), carries the dead that lie to its edge (`World::wrack`), fills the closed hollows it ends in
 //! (`World::pour_pond`), and what stands on the land stays as a sheet over the ground (`flow::lay_sheet`) until the
 //! month's passes run it down the ways, swelling the channels it runs into (`flow::flood_channels`).
 
@@ -119,7 +119,7 @@ impl World {
     /// (`scour_flood`) and the samples built again over it. It breaks the stems its force passes and lays their logs
     /// (`break_under`, `lay_logs`), drowns the share `Flooded::drown_share` of the plants of
     /// the land it covers that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left
-    /// standing, and the takers it caught that could not swim (`World::drown_takers`, by `Left::caught`); the dead that
+    /// standing, and the takers and records it caught that could not swim (`World::drown_bodies`, by `Left::caught`); the dead that
     /// lie, plants and takers, are carried to its edge (`World::wrack`), and the takers counted with where they came
     /// ashore (`Dead::count`, `Wrack::ends`). What each closed hollow gained is
     /// poured into its body (`fill_hollows`); what each other sample gained stands on its cell as a sheet (what it lost
@@ -149,7 +149,7 @@ impl World {
         dead.extend(self.drown_under(&standing, left.surge));
         // (The flood's own number for the draws of its takers: its first sample and the level its surface stands at there.)
         let edit = flooded.first().map_or(0, |f| f.level.to_bits() ^ (f.k as u64).rotate_left(32));
-        let drowned = self.drown_takers(&left.caught, edit, &mut dead);
+        let drowned = self.drown_bodies(&left.caught, edit, &mut dead);
         let wrack = self.wrack(flooded, &dead);
         drowned.into_iter().for_each(|d| d.count(&mut self.counts, wrack.ends.get(&d.cell).copied()));
         let (mut sheet, poured) = self.fill_hollows(liquid, &left.stands, &left.bodies);

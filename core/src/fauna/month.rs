@@ -56,7 +56,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let reach = take::reachable(w, i, gut, &layers, &bodies);
     let most = {
         let f = &d.at(i).fauna;
-        std::array::from_fn(|g| satiety::most(w, (p, gut), &kind_of(f, rates, g % FS), (&f.groups[g], &bodies[g], g >= FS)))
+        std::array::from_fn(|g| satiety::most(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)))
     };
     let found = contract::liquid(w, d, i);
     let eaters = take::eaters(&bodies, (&reach.share, &reach.kill), &most);
@@ -129,7 +129,7 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
         for (c, result) in kept.into_iter().enumerate() {
             let Some(result) = result else { continue };
             let g = x + c * FS;
-            let died = settle(w, p, &kind_of(f, rates, x), (&mut f.groups[g], &bodies[g]), (result.unpaid, plan.lack[g]), (&mut r, &mut b));
+            let died = settle(w, p, &f.kind(x, rates), (&mut f.groups[g], &bodies[g]), (result.unpaid, plan.lack[g]), (&mut r, &mut b));
             meals[g].unpaid = result.unpaid * meals[g].due;
             meals[g].deaths.iter_mut().zip(died).for_each(|(a, d)| *a += d);
             counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
@@ -160,14 +160,9 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     ends_heat(w, p, f, moves, (i, t), (e, &b));
 }
 
-/// The kind of slot `x` of `f`, of the rates of the takers of the cells.
-fn kind_of(f: &Fauna, rates: Rates, x: usize) -> Kind {
-    Kind { genes: f.genes[x], root: f.root[x], rates }
-}
-
-/// The body of a member of each group of `f` on ground at `t` K (`body`), of its slot's kind (`kind_of`).
+/// The body of a member of each group of `f` on ground at `t` K (`body`), of its slot's kind (`Fauna::kind`).
 fn bodies_of(w: &World, p: &Parts, (f, rates): (&Fauna, Rates), mm: &[f64; NF], t: f64, ground: (f64, f64, f64)) -> [Body; GROUPS] {
-    std::array::from_fn(|g| body(w, p, &kind_of(f, rates, g % FS), (&f.groups[g], mm), t, ground))
+    std::array::from_fn(|g| body(w, p, &f.kind(g % FS, rates), (&f.groups[g], mm), t, ground))
 }
 
 /// Each slot's heat, and the young that leave, end at their members' temperature; what the burning released beyond it goes

@@ -59,6 +59,7 @@ fn main() {
     let mut labels = 0usize;
     let mut cover_cells = 0usize;
     let mut fauna_cells = 0usize;
+    let mut record_cells = 0usize;
     let n = x.mesh.cells().n().min(y.mesh.cells().n());
     for i in 0..n {
         let (a, b) = (x.life.cover(i), y.life.cover(i));
@@ -70,6 +71,7 @@ fn main() {
         counts_b.extend(b.plants.iter().flatten().copied());
         let (fa, fb) = (&x.life.cell_at(i).fauna, &y.life.cell_at(i).fauna);
         fauna_cells += usize::from(serde_json::to_value(fa).unwrap() != serde_json::to_value(fb).unwrap());
+        record_cells += usize::from(x.life.cell_at(i).situated != y.life.cell_at(i).situated);
         fauna_a.extend(fa.groups.iter().map(|g| g.n));
         fauna_b.extend(fb.groups.iter().map(|g| g.n));
         fauna_mol_a.extend(fa.groups.iter().flat_map(|g| g.mol));
@@ -86,7 +88,7 @@ fn main() {
         "sample_to_different":sx.to.iter().zip(&sy.to).filter(|(a,b)|a!=b).count(),
         "chem_equal":serde_json::to_value(&x.chem).unwrap()==serde_json::to_value(&y.chem).unwrap(),
         "cells":[x.mesh.cells().n(),y.mesh.cells().n()],"stores":stores,
-        "cover_mol":numbers(&mol_a,&mol_b),"plant_counts":numbers(&counts_a,&counts_b),"different_root_slots":labels,"cover_cells_different":cover_cells,"fauna_cells_different":fauna_cells,
+        "cover_mol":numbers(&mol_a,&mol_b),"plant_counts":numbers(&counts_a,&counts_b),"different_root_slots":labels,"cover_cells_different":cover_cells,"fauna_cells_different":fauna_cells,"record_cells_different":record_cells,
         "relief_equal":serde_json::to_value(&x.relief).unwrap()==serde_json::to_value(&y.relief).unwrap(),
         "fauna_counts":numbers(&fauna_a,&fauna_b),"fauna_mol":numbers(&fauna_mol_a,&fauna_mol_b),"fauna_root_slots":fauna_labels,
         "ground_height":numbers(&(0..n).map(|i|x.ground_z(i)).collect::<Vec<_>>(),&(0..n).map(|i|y.ground_z(i)).collect::<Vec<_>>())}))

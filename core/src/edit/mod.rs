@@ -111,7 +111,7 @@ pub enum Act {
     /// in time (`World::begin_rain`, `course`); then the flood path (`World::flood`)
     Rain { radius_m: f64, depth_m: f64 },
     /// `members` members of group `group` of the takers of the cell under the place, who stood there, die of the cause `cause`
-    /// (`life::CRUSHED`, a boot's, or `life::BROKEN`, a finger's; `World::slay_members`, `fauna::Toll::Members`: at most all
+    /// (`life::CRUSHED`, a boot's, or `life::BROKEN`, a finger's; `World::slay_members`, `fauna::slay_named`: at most all
     /// the group holds). With `lies` their bodies are thrown to that place (squares) and their remains carried to the cell
     /// under it (`World::carry`); none: they lie where they stood
     Slay { group: u8, members: f64, cause: u8, lies: Option<[f64; 2]> },
