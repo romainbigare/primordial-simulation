@@ -10,6 +10,7 @@ The programs behind the long runs with records (people) on seeds 1 to 5. Not par
   folder of the session that made them: change them first. The start worlds (seeds 1 to 5 at year 3) are in `start/`, in an
   old saved form that only these patched trees read.
 - `result-*.txt`: `r6` food by energy only; `n1` two needs; `n2` two needs with the gut's limit; `nb` two needs without it.
+  `n3` as `n2`, the records of one cell walking as one (`pkg/together` in the bundle; not taken: people halve).
 - `pkg-branches.bundle`: the helpers' step-by-step branches (`git clone` or `git fetch` from it).
 
 Seeds 11 to 20 are for the final test: never run them here.
