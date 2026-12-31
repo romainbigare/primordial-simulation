@@ -37,7 +37,7 @@ See what became of the person and the bundle. Everything after that must be as c
 | square | one piece of the map, 2 km wide |
 | cell | the piece the laws work on: a square, or a part of one |
 | slot | one kind of animal in one cell, held as a count |
-| group | some people in one place who share one memory and one load; it may hold one person |
+| group | some people in one place who share one memory; it may hold one person |
 | the books | the sums of matter and energy; nothing may appear or vanish |
 | the contract | `core/src/contract/`: the only door between bodies and the land |
 | seed | the number a world is made from; the same seed gives the same world |
@@ -162,7 +162,7 @@ The arrows to the map go one way. Nothing on the page writes into the world, but
 ### 5.2 People live in small groups
 
 Plants and animals are counts in slots, tied to a cell. **People are records of small groups, from the first day.** A
-group is some people in one place who share one memory and one load, like a family. It may hold one person.
+group is some people in one place who share one memory, like a family. It may hold one person.
 
 Why groups: the cost of a month follows the number of records, not of people. 100 people in families are about 20
 records; 5,000 people are about 1,000. The same record then serves a band and a town, and nothing is built twice.
@@ -173,8 +173,7 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
    child of twelve is neither. The animals' body laws run on both.
 2. **Split.** Each member picks a trip by its own draw, with the same weights. Those who pick the same trip go as one
    group; the others stay. A stroke, a death or a birth that touches one member touches one member. Who leaves takes
-   their exact share of body, fuel and heat, what they carry of the load, and a copy of the memory. No other rule
-   splits a group.
+   their exact share of body, fuel and heat, and a copy of the memory. No other rule splits a group.
 3. **One pot.** What the members of a group take in a month is theirs together. It is shared so that each is left with
    the same days of life: what it holds and gets, over what it must burn. So it goes first to who has least, and the
    young live by the work of their elders. What is over builds: the young grow, each by the same part of what it could,
@@ -202,14 +201,18 @@ A single animal leaves its slot when it must be known as itself (a tame one, pha
 | Who | id, the id of the group it came from, family (the id of the group that began it), adults and young | ids are given in an order fixed by the data and never used twice |
 | Body | the adults: the same parts as a slot's (matter and fuel in mol). Each young: its own matter, fuel and month of birth. One heat in J and one set of genes for all | the animals' body laws run on them, with the numbers of 5.9 |
 | Place | a point on the map, in squares | the cell under it holds the record (`life::Cell`), as it holds its animals: one writer, and every harm to a cell reaches its people. Who walks to another cell is sent and lands, as animals do |
-| Load | links to holdings carried | weight makes walking cost more |
-| Work under way | what, where, metres done, joules left | saved, so it goes on next month |
 | Memory of places | up to a small fixed number: place, what was there, when, how sure, seen or heard | can be wrong or old |
 | Memory of acts | short chains of acts and what came of them | copied with mistakes |
 | Ties (phase 6) | up to a small fixed number: who, what to expect of them | one-sided; can be wrong |
 
 A **holding** is matter that is not ground, plant or body: a bundle, a pile, a cut stem. It has an id, its substances in
-mol, its heat in J, and one holder: a group or a place on the ground.
+mol, its heat in J, and one place on the map. The cell under that place holds it, as it holds a group.
+
+**Nobody owns a holding, and no record says who carries it.** Between two months every walk is over, so each holding lies
+somewhere: most often beside the group that made it. Who walks may take it along: then its place goes with theirs, and its
+weight is paid in the walk. So one thing is never in two hands, and nothing has to be handed over when a group splits,
+joins or dies. In the same way work that takes many months keeps its state in the thing itself (a wall half built), not in
+the group.
 
 ### 5.4 The month and the walk
 
@@ -225,7 +228,8 @@ The rules:
 1. **The world decides the month as a whole.** A member has so many working hours a day (`busy`). The month's plan is a
    short list of trips: from where, to where, doing what, how many times. Each trip costs time and energy. The month's
    result is booked once.
-2. **A trip that does not fit goes on next month.** Its metres are saved.
+2. **Every walk ends inside its month.** A month of walking is longer than an island. So a group always stands at one
+   place when the month ends, and no half walk is saved.
 3. **One function says where a member is at a moment of its group's plan**: **+** `place_at(plan, member, moment)` in
    Rust. The page plays the same trips as straight legs with times, as it does for animals (`MotionKey` in `web/src/walk/walk-types.ts`).
 4. **A stroke carries its moment.** When the player hits the map, the page sends the moment of its clock. The core uses
@@ -254,7 +258,7 @@ People come after the plants' month, side by side with the animals' take, becaus
    rate, animals too. If a thing cannot be shared, a keyed draw decides. Nobody gets more than is there.
 6. **Book.** Move the matter with its heat, once, on both sides.
 7. **Live.** Run the body's month: eat, burn, grow, bear, wear, die.
-8. **Land.** Arrivals, births and deaths, in the order of the data. What the dead held lies on the ground.
+8. **Land.** Arrivals, births and deaths, in the order of the data.
 9. **Learn.** Compare what came with what was expected. Better: this place or act is worth a little more next time.
    Worse: a little less. Old memories fade. Learn only from what truly happened.
 10. **Copy.** Who sees another do well may take over the act or the place, with a small mistake. Watching costs time.
@@ -657,9 +661,9 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2B | The group record: adults, each young, one pot (5.2), split and join, and people's own numbers in `Physics`: one set of body laws, two sets of rates. They eat what a test puts in their pot; they live, bear, grow, age and die. Then its place in the world: the list of 6.2 | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
 | 2C | Gathering. The adults of a group decide how long they work a day, the walk there and back included: until they have what they can use, half the day at the most (5.10). The days of a month go, one part after the other, to the cell within reach where a trip brings most an hour away, the walk counted. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves to the best place, by the same measure, among those an animal's walk of a month could reach. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,trips,tables,walk}.rs`, `core/src/fauna/{visit,sense}.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the places the walk's own measure finds best | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs`, **+** `core/src/body/site.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
-| 2E | The holding, and asks: take a named matter, put it down, carry it to another cell. Trips in a month, unfinished trips, `place_at` (5.4) | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, **+** `core/src/choose/{mod,acts}.rs` | P2.1 and P2.2. Hours and joules of a trip are what the sum on paper says; save in the middle of a trip and go on |
+| 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as wet as the air makes it; animals and people find it as they find seeds; a flame takes it. Then **the acts**: take more than one eats, and it lies at home; take from a holding by name (`asks`: if there is too little, each gets a part by what it asked); take it along on a walk, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
-| 2G | The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
+| 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
 
@@ -667,22 +671,24 @@ Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
 - A group's month runs exactly once, also while asleep, walking, crossing to another cell, or in the month it splits or joins.
 - Birth is never a choice. It comes from the body's surplus, as for animals. The mother pays.
 - A child knows nothing until it sees or is shown something.
-- When the last member of a group dies, the plan ends and the load falls to the ground at their place. When one of several
-  dies, the others take up the load as far as they can carry it; the rest falls. The body becomes remains.
+- When a group dies, its holdings lie where they are. The bodies become remains.
 - A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
-- Carrying uphill costs more. Use the animals' cost of walking with the load added to the mass.
+- Use the animals' cost of walking with the load added to the mass.
+- Food kept is worth something only where it lasts longer than hunger is away. Wet and warm, it rots in weeks; dry or cold,
+  it keeps for months. Never make it last so that people save.
+- To know more places can hurt: all go to the same best one. Judge memory by the living, not by what is known.
 
 | Trial | Set up | Passes when |
 |---|---|---|
 | P2.1 · Sharing | 6 kg on the ground. Two people ask for 4 kg and 8 kg at the same time, same effort | They get 2 kg and 4 kg with its heat. The other order of ids gives the same. With an animal eating too, the sum is still 6 kg |
-| P2.2 · One place | A group crosses a cell's edge, is saved in the middle, the cell is cut, the group dies | Always one record, one place, one load; nothing lost, nothing double |
+| P2.2 · One place | A group takes a holding along over a cell's edge, the world is saved, the cell is cut, the group dies | Always one record, one holding, each at one place; nothing lost, nothing double |
 | P2.3 · Coming back (pairs) | No store and no orders at the start. Memory on; memory off; null run | More kg eaten later per person, after effort and loss, with memory. A pile emptied out of sight: the person still comes, finds nothing, and changes its mind |
 | P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the `place_at` of the core |
 | P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 | P2.6 · Groups or single (pairs) | The same world; groups as in 5.2, and every group kept at one member | Births, deaths and kg eaten per person are the same within the noise. If not, say what the shared memory changes, and ask the owner |
 | P2.8 · The families live | Four bands of 25, as families, on seeds 11 to 20, beside all the animals, 100 years after they are placed. No memory, no choice yet | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
 | P2.9 · Care (pairs) | After 2F. Care as given; care at zero; null run | More of the born grow up with care. We say what came by itself: who feeds whom, how many live together, when the young leave, how long they work. None of these has a wanted number |
-| P2.7 · Split and join | Five split into two and three, walk apart, one is killed, they meet again | Members, matter, heat and load add up at every step; the page can follow one body through it |
+| P2.7 · Split and join | Five split into two and three, walk apart, one is killed, they meet again | Members, matter and heat add up at every step; the page can follow one body through it |
 
 **Done when** all pass and one can follow one load from the ground to the mouth. If P2.3 does not pass, people may still go
 on to phase 3 with what they do find, and the lead says so plainly. **Send back** for: matter in two places, a load that
