@@ -44,7 +44,7 @@ impl Shore<'_> {
     }
     /// The level of part `p` over the mean surface: its lowest floor where it holds no liquid.
     fn level(&self, p: usize, part: &Part) -> f64 {
-        self.levels.get(p).copied().unwrap_or(part.floors()[0].0)
+        self.levels.get(p).copied().unwrap_or(part.low())
     }
     /// The ground above `h`, m²: its samples in no part (no liquid stands on them) and each part's floors at `h` and over.
     pub fn above(&self, h: f64) -> f64 {
@@ -80,7 +80,7 @@ impl Shore<'_> {
     /// above it lies deeper; 0 (all the ground) where none holds liquid; held by `holding`, so seeds that woke hold
     /// ground even where all of it lies deeper by now (and live there on their store, `cover::upkeep`).
     pub fn found(&self, reach: f64) -> f64 {
-        let wet = self.c.parts.iter().enumerate().map(|(q, p)| (self.level(q, p), p)).filter(|(x, p)| *x > p.floors()[0].0);
+        let wet = self.c.parts.iter().enumerate().map(|(q, p)| (self.level(q, p), p)).filter(|(x, p)| *x > p.low());
         self.holding((wet.map(|(x, _)| x - reach).fold(f64::NEG_INFINITY, f64::max) - self.c.low).max(0.0))
     }
     /// The line `h` where ground lies above it; else, where none does (the ground under a kind's plants worn or settled
@@ -122,7 +122,8 @@ impl Shore<'_> {
                 let (at_lo, at_mid) = (if lo == y { at_y } else { at_reach }, p.under_x(mid));
                 let (part, sum) = (at_mid[0] - at_lo[0], at_mid[1] - at_lo[1]);
                 f.aired += at_x[0] - at_lo[0];
-                f.work += at_x[0] - at_mid[0] + ((reach - x) * part + sum) / roots.max(1e-9);
+                // (The sums' heights are over the part's lowest floor.)
+                f.work += at_x[0] - at_mid[0] + ((reach - (x - p.low())) * part + sum) / roots.max(1e-9);
             }
             if y < x - reach && at_reach[0] > at_y[0] {
                 f.airless += at_reach[0] - at_y[0];

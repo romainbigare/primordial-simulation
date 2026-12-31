@@ -14,8 +14,13 @@ const NO_PART: u8 = u8::MAX;
 
 /// One part of a cell's ground where liquid stands at one level: its samples of one pond (`pond`), or all its samples
 /// where it holds no pond's (`NONE`): each sample's departure from the cell's mean surface, lowest first, m, with its
-/// area, m²; and of the floors under each, their area, m², and the sums of area × departure, m³, and of area ×
-/// departure², m⁴ (one more than the floors: all of them last).
+/// area, m²; and of the floors under each, their area, m², and the sums of area × height, m³, and of area × height², m⁴,
+/// each floor's height taken over the lowest floor (one more than the floors: all of them last).
+///
+/// What stands on it is measured from its lowest floor, by the depth `y` over it: `v` m³ reach y = (v + Σa·h) / Σa, and
+/// their first moment about the mean surface is v × lowest + (y² Σa - Σa·h²) / 2, m⁴. With floors under it, `v` is at least
+/// the lowest floor's area times `y`, so both are well conditioned at every `v`, however far the floors lie from the
+/// mean surface.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Part {
     pub(super) pond: u32,
@@ -29,14 +34,18 @@ impl Part {
         floors.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let mut sums = vec![[0.0; 3]];
         for &(d, a) in &floors {
-            let s = sums[sums.len() - 1];
-            sums.push([s[0] + a, s[1] + a * d, s[2] + a * d * d]);
+            let (s, h) = (sums[sums.len() - 1], d - floors[0].0);
+            sums.push([s[0] + a, s[1] + a * h, s[2] + a * h * h]);
         }
         Part { pond, floors, sums }
     }
     /// Its floors, lowest first: each sample's departure from the cell's mean surface, m, with its area, m².
     pub(super) fn floors(&self) -> &[(f64, f64)] {
         &self.floors
+    }
+    /// Its lowest floor's departure from the cell's mean surface, m.
+    pub(super) fn low(&self) -> f64 {
+        self.floors[0].0
     }
     /// The sums of the floors under the level `x` over the cell's mean surface (`Part::sums`).
     pub(super) fn under_x(&self, x: f64) -> [f64; 3] {
@@ -45,24 +54,35 @@ impl Part {
     /// The volume that stands on it under the level `x` over the cell's mean surface, m³.
     pub(super) fn volume(&self, x: f64) -> f64 {
         let s = self.under_x(x);
-        x * s[0] - s[1]
+        (x - self.low()) * s[0] - s[1]
     }
-    /// The level over the cell's mean surface at which `v` m³ stand on it, m; its lowest sample for none: over the
-    /// floors under which less than `v` stands.
-    pub(super) fn level(&self, v: f64) -> f64 {
+    /// The volume that stands on it `y` m deep over its lowest floor, m³ (none for no depth).
+    fn volume_deep(&self, y: f64) -> f64 {
+        let s = self.sums[self.floors.partition_point(|f| f.0 - self.low() < y)];
+        y * s[0] - s[1]
+    }
+    /// The level over the cell's mean surface at which `v` m³ stand on it, m, and their first moment about the mean
+    /// surface, m⁴; its lowest floor and none for none: over the floors under which less than `v` stands.
+    pub(super) fn stood(&self, v: f64) -> (f64, f64) {
         if v <= 0.0 {
-            return self.floors[0].0;
+            return (self.low(), 0.0);
         }
         let (mut k, mut over) = (1, self.floors.len());
         while k < over {
             let mid = (k + over) / 2;
-            if self.floors[mid].0 * self.sums[mid][0] - self.sums[mid][1] < v {
+            if (self.floors[mid].0 - self.low()) * self.sums[mid][0] - self.sums[mid][1] < v {
                 k = mid + 1;
             } else {
                 over = mid;
             }
         }
-        (v + self.sums[k][1]) / self.sums[k][0]
+        let s = self.sums[k];
+        let y = (v + s[1]) / s[0];
+        (self.low() + y, v * self.low() + (y * y * s[0] - s[2]) / 2.0)
+    }
+    /// The level over the cell's mean surface at which `v` m³ stand on it, m (`stood`).
+    pub(super) fn level(&self, v: f64) -> f64 {
+        self.stood(v).0
     }
     /// Its area under the level `x`, m².
     pub(super) fn under(&self, x: f64) -> f64 {
@@ -83,12 +103,6 @@ impl Part {
         }
         let k = lo + self.floors[lo..(lo + step).min(self.floors.len())].partition_point(|f| f.0 < x);
         (k, self.sums[k])
-    }
-    /// The first moment about the cell's mean surface of what stands on it under the level `x`, m⁴: Σ area × (x² -
-    /// departure²) / 2 over the floors under it.
-    fn moment(&self, x: f64) -> f64 {
-        let s = self.under_x(x);
-        (x * x * s[0] - s[2]) / 2.0
     }
     /// Its area, m².
     pub(super) fn area(&self) -> f64 {
@@ -199,9 +213,11 @@ impl Fill<'_> {
         if all > 0.0 {
             return self.held.iter().map(|h| v * h / all).collect();
         }
-        let mut floors: Vec<(f64, f64)> = parts.iter().flat_map(|p| p.floors.iter().copied()).collect();
-        let x = if v > 0.0 { level_of(&mut floors, v) } else { self.c.low };
-        parts.iter().map(|p| p.volume(x)).collect()
+        // (By the depth over the lowest floor of them all, so that no part's share is lost in a level rounded.)
+        let low = parts.iter().map(Part::low).fold(f64::INFINITY, f64::min);
+        let mut floors: Vec<(f64, f64)> = parts.iter().flat_map(|p| p.floors.iter().map(|&(d, a)| (d - low, a))).collect();
+        let y = if v > 0.0 { level_of(&mut floors, v) } else { 0.0 };
+        parts.iter().map(|p| p.volume_deep(y - (p.low() - low))).collect()
     }
     /// `f` of each part at its level where `v` m³ stand (`levels`), summed.
     fn sum(&self, v: f64, f: impl Fn(&Part, f64) -> f64) -> f64 {
@@ -210,24 +226,9 @@ impl Fill<'_> {
             parts => parts.iter().zip(self.levels(v)).map(|(p, x)| f(p, x)).sum(),
         }
     }
-    /// The level over the cell's mean surface at which `v` m³ stand, m: its lowest sample for none, and of a cell of two
-    /// parts or more their levels' mean by the volume each holds.
+    /// The level over the cell's mean surface at which `v` m³ stand, m (`level_moment`).
     pub(super) fn level(&self, v: f64) -> f64 {
-        match &self.c.parts[..] {
-            _ if v <= 0.0 => self.c.low,
-            [p] => p.level(v),
-            _ => self.mean_level(&self.levels(v)),
-        }
-    }
-    /// The mean of the parts' levels weighted by their actual volumes after rounding.
-    fn mean_level(&self, levels: &[f64]) -> f64 {
-        let (mut weighted, mut volume) = (-0.0, -0.0);
-        for (part, &x) in self.c.parts.iter().zip(levels) {
-            let v = part.volume(x);
-            weighted += v * x;
-            volume += v;
-        }
-        weighted / volume
+        self.level_moment(v).0
     }
     /// The share of the cell's area under the liquid where `v` m³ stand (the ground they cover), 0..1: none for none.
     /// What is not under it is summed, so ground all under it is all of it (no share left by rounding).
@@ -241,21 +242,22 @@ impl Fill<'_> {
     pub(super) fn deep(&self, v: f64, h: f64) -> f64 {
         self.sum(v, |p, x| p.volume(x - h))
     }
-    /// The mean level and first moment at `v`, sharing the parts' level searches.
+    /// The level over the cell's mean surface at which `v` m³ stand, m, and their first moment about that surface, m⁴:
+    /// its lowest sample and none for none, and of a cell of two parts or more their levels' mean by the volume each holds
+    /// and their moments' sum.
     pub(super) fn level_moment(&self, v: f64) -> (f64, f64) {
         if v <= 0.0 {
             return (self.c.low, 0.0);
         }
         match &self.c.parts[..] {
-            [p] => {
-                let x = p.level(v);
-                (x, p.moment(x))
-            }
+            [p] => p.stood(v),
             parts => {
-                let levels = self.levels(v);
-                let level = self.mean_level(&levels);
-                let moment = parts.iter().zip(levels).map(|(p, x)| p.moment(x)).sum();
-                (level, moment)
+                let (mut weighted, mut volume, mut moment) = (0.0, 0.0, 0.0);
+                for (p, u) in parts.iter().zip(self.shares(v)) {
+                    let (x, m) = p.stood(u);
+                    (weighted, volume, moment) = (weighted + u * x, volume + u, moment + m);
+                }
+                (weighted / volume, moment)
             }
         }
     }
@@ -392,28 +394,41 @@ pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples, cells: std::ops:
 mod tests {
     use super::*;
 
+    /// Floors of a wide range far under the mean surface: of any volume, however small, the centroid lies between the
+    /// lowest floor and the level, at the height a sum over the floors gives in depths under the level.
     #[test]
-    fn shared_level_and_moment_match_separate_searches() {
-        let parts = vec![Part::new(0, vec![(-2.0, 3.0), (1.0, 2.0)]), Part::new(1, vec![(-1.0, 4.0), (2.0, 1.0)])];
-        let curve = Curve { parts, area: 10.0, apart: 0.0, low: -2.0, sides: Sides::default(), side: 1.0 };
-        for held in [&[][..], &[2.0, 3.0][..]] {
-            let fill = Fill { c: &curve, held };
-            for v in [0.0, 0.1, 5.0, 100.0] {
+    fn the_centroid_of_any_volume_lies_between_the_lowest_floor_and_the_level() {
+        let floors: Vec<(f64, f64)> = (0..64).map(|k| (-1706.0 + 0.37 * (k * k) as f64, 6e4 + 1e3 * (k % 7) as f64)).collect();
+        let two = vec![Part::new(0, floors[..32].to_vec()), Part::new(1, floors[32..].to_vec())];
+        for parts in [vec![Part::new(0, floors.clone())], two] {
+            let low = parts.iter().map(Part::low).fold(f64::INFINITY, f64::min);
+            let curve = Curve { parts, area: 4e6, apart: 0.0, low, sides: Sides::default(), side: 250.0 };
+            let fill = Fill { c: &curve, held: &[] };
+            let full: f64 = curve.parts.iter().map(|p| p.volume(p.floors[p.floors.len() - 1].0 + 1.0)).sum();
+            for v in [1e-15, 3.9e-14, 1e-9, 1e-3, 1.0, 1e3, 1e6, full] {
                 let (level, moment) = fill.level_moment(v);
-                let separate_level = if v <= 0.0 { curve.low } else { fill.sum(v, |p, x| p.volume(x) * x) / fill.sum(v, Part::volume) };
-                assert_eq!(level.to_bits(), separate_level.to_bits());
-                assert_eq!(level.to_bits(), fill.level(v).to_bits());
-                let separate = if v <= 0.0 { 0.0 } else { fill.sum(v, Part::moment) };
-                assert_eq!(moment.to_bits(), separate.to_bits());
+                let centre = moment / v;
+                let near = 1e-9 * (1.0 + level.abs());
+                assert!(centre >= low - near && centre <= level + near, "{v} m3: centre {centre}, from {low} to {level}");
+                let (mut volume, mut summed) = (0.0, 0.0);
+                for (p, u) in curve.parts.iter().zip(fill.shares(v)) {
+                    // (The depth over the lowest floor, from the floors under it: no level is read back into a volume.)
+                    let (mut area, mut under, mut y) = (0.0, 0.0, 0.0);
+                    for (k, &(d, a)) in p.floors.iter().enumerate() {
+                        (area, under) = (area + a, under + a * (d - p.low()));
+                        y = (u + under) / area;
+                        if p.floors.get(k + 1).is_none_or(|next| y <= next.0 - p.low()) {
+                            break;
+                        }
+                    }
+                    for &(d, a) in p.floors.iter().filter(|f| u > 0.0 && f.0 - p.low() < y) {
+                        let (h, deep) = (d - p.low(), y - (d - p.low()));
+                        (volume, summed) = (volume + a * deep, summed + a * deep * (p.low() + h + deep / 2.0));
+                    }
+                }
+                assert!((volume - v).abs() <= 1e-9 * v, "{v} m3 summed to {volume}");
+                assert!((moment - summed).abs() <= 1e-9 * summed.abs(), "{v} m3: moment {moment}, summed {summed}");
             }
-        }
-        let curve = Curve { parts: vec![curve.parts[0].clone()], ..curve };
-        let fill = Fill { c: &curve, held: &[] };
-        for v in [0.0, 0.1, 5.0, 100.0] {
-            let (level, moment) = fill.level_moment(v);
-            assert_eq!(level.to_bits(), fill.level(v).to_bits());
-            let separate = if v <= 0.0 { 0.0 } else { fill.sum(v, Part::moment) };
-            assert_eq!(moment.to_bits(), separate.to_bits());
         }
     }
 }

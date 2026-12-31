@@ -31,7 +31,8 @@ pub(super) enum Level {
 }
 
 /// What the floors of parts under a level sum to (`level_with`): the level, m; of each part, how many of its floors lie
-/// under it; over all parts, their area, m², their Σ area × height, m³, and what `extra` takes, m³.
+/// under it; over all parts, their area, m², their Σ area × height over the lowest floor of them all, m³, and what
+/// `extra` takes, m³.
 struct Under {
     at: f64,
     count: Vec<usize>,
@@ -60,11 +61,13 @@ pub(super) fn level_with(parts: &[(&Part, f64)], vol: f64, near: Option<f64>, ex
         for (q, &(p, z)) in parts.iter().enumerate() {
             let (k, s) = from.map_or_else(|| p.below(x - z), |f| p.below_from(x - z, f.count[q]));
             u.count.push(k);
-            (u.area, u.moment, u.extra) = (u.area + s[0], u.moment + s[1] + z * s[0], u.extra + extra(q, s[0]));
+            // (The part's heights are over its own lowest floor.)
+            let over = z + p.low() - low;
+            (u.area, u.moment, u.extra) = (u.area + s[0], u.moment + s[1] + over * s[0], u.extra + extra(q, s[0]));
         }
         u
     };
-    let takes = |u: &Under, x: f64| x * u.area - u.moment + u.extra;
+    let takes = |u: &Under, x: f64| (x - low) * u.area - u.moment + u.extra;
     // (Each turn takes a floor in or halves the span: it ends over finite numbers, and over no others.)
     assert!(vol.is_finite() && parts.iter().all(|&(_, z)| z.is_finite()), "a level over a volume of {vol} m3 or a surface not finite");
     if vol <= 0.0 || parts.is_empty() {
@@ -91,7 +94,7 @@ pub(super) fn level_with(parts: &[(&Part, f64)], vol: f64, near: Option<f64>, ex
             .filter_map(|(&(p, z), &k)| p.floors().get(k).map(|f| entry(z, f.0)))
             .fold(f64::INFINITY, f64::min);
         if at_lo.area > 0.0 {
-            let x = (vol - at_lo.extra + at_lo.moment) / at_lo.area;
+            let x = low + (vol - at_lo.extra + at_lo.moment) / at_lo.area;
             if x < next {
                 return Level::At(x.max(lo));
             }

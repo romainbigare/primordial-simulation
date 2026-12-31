@@ -203,9 +203,10 @@ fn group_walls(c: &Cover, mm: &[f64; cover::NP], ph: &pcore::Physics, x: usize) 
 }
 
 /// Through a year of a tree stand that seeds itself, every slot of the world keeps its groups whole at each month's
-/// end: the held groups first, each of real plants, the smallest plants first, their shares of the built cover summing
-/// to 1 (to the 32-bit rounding of the shares), its groups holding all its walls, none more than all of its plant, also
-/// where it has shed nearly all its living cover; and the books are kept.
+/// end: the held groups first, each of real plants, the smallest plants first (to the rounding of a mass found again
+/// from its group's shares), their shares of the built cover summing to 1 (to the 32-bit rounding of the shares), its
+/// groups holding all its walls, none more than all of its plant, also where it has shed nearly all its living cover;
+/// and the books are kept.
 #[test]
 fn a_slot_keeps_its_groups_whole() {
     let (mut w, _) = grown(TREE_ROW, 5.0, cover::SLOTS);
@@ -221,7 +222,7 @@ fn a_slot_keeps_its_groups_whole() {
                 let stems: f64 = c.stem_share[x].iter().sum();
                 most = most.max(s.held);
                 assert!(s.held > 0 && c.plants[x][s.held..].iter().all(|&n| n == 0.0), "{:?}", c.plants[x]);
-                assert!(s.mass[..s.held].windows(2).all(|m| m[0] <= m[1]), "the groups are out of order: {s:?}");
+                assert!(s.mass[..s.held].windows(2).all(|m| m[0] <= m[1] * (1.0 + 1e-12)), "the groups are out of order: {s:?}");
                 assert!((other - 1.0).abs() < 1e-12, "non-stem shares sum to {other}");
                 assert!((stems - 1.0).abs() < 1e-12, "stem shares sum to {stems}");
                 let mut shed = c.clone();
