@@ -4,7 +4,7 @@
 
 use super::outing::{self, Outing};
 use super::tables::{Tables, There, Top};
-use crate::fauna::{self, Body, Gut, Use};
+use crate::fauna::{self, Body, Use};
 use crate::life::Parts;
 use crate::units::DAY;
 use crate::World;
@@ -72,7 +72,7 @@ impl Found<'_> {
         let body = *body;
         let days = self.who.adults * self.who.days / PARTS as f64;
         let left = eaten(w, c, (self.used.get(&c).map(|u| &u.left[..]), &take), days);
-        let gets = fauna::lone(w, c as usize, &Gut::of(&w.chem, self.p, &w.cfg.phys), &body, &left);
+        let gets = fauna::lone(w, c as usize, &self.tables.gut, &body, &left);
         self.used.insert(c, Used { left, gets });
     }
 }
@@ -99,14 +99,17 @@ fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use)) {
 pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, ways: &[(u32, f64)], who: Goers) -> (Vec<Visit>, f64) {
     let mut found = Found { w, p, tables, who, used: BTreeMap::new() };
     let (mut visits, mut matter) = (Vec::new(), 0.0);
-    for _ in 0..PARTS {
+    for part in 0..PARTS {
         let top = found.tops();
-        let Some(day) = outing::day(ways, |c| found.gets(c), (who.usable, who.hours), top) else { break };
+        let Some(day) = outing::day((ways, ways), |c| found.gets(c), (who.usable, who.hours), top) else { break };
         let outings = || day.outings.iter().flatten();
         let walks: f64 = outings().map(|o| o.walk).sum();
         let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
         for (o, usable) in day.sets_out(who.usable) {
-            found.work(o);
+            // (What is left is weighed only for a part that follows.)
+            if part + 1 < PARTS {
+                found.work(o);
+            }
             matter += o.matter / PARTS as f64;
             add(&mut visits, o, (who.hours - walks - (at_work - o.time[0] - o.time[1]), usable));
         }
@@ -114,7 +117,7 @@ pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, ways: &[(u32, f64)], 
     for v in &mut visits {
         (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
     }
-    (visits, matter / Gut::of(&w.chem, p, &w.cfg.phys).matter().max(1e-300))
+    (visits, matter / tables.gut.matter().max(1e-300))
 }
 
 /// The share of each layer of cell `c` left after `time` s of work by one that takes `take` kg of it a second, from the

@@ -3,6 +3,7 @@
 //! alone leaves body matter lacking, part of the day to a place for the diet by body matter, the two times solved as one
 //! day (`Use::day`).
 
+use super::second::second;
 use super::tables::Top;
 use crate::fauna::{self, against, Body, Diet, Use};
 use std::cmp::Ordering;
@@ -61,19 +62,19 @@ impl Day {
 
 /// A day weighed: what of the needs it fills, what that brings an hour away, J a second, and the day.
 #[derive(Clone, Copy)]
-struct Weighed {
-    got: Use,
-    value: f64,
-    day: Day,
+pub(super) struct Weighed {
+    pub(super) got: Use,
+    pub(super) value: f64,
+    pub(super) day: Day,
 }
 
 impl Weighed {
     /// A day is better that fills more of the energy need, then more of the body matter need, then brings more an hour.
-    fn against(&self, (energy, matter, value): (f64, f64, f64)) -> Ordering {
+    pub(super) fn against(&self, (energy, matter, value): (f64, f64, f64)) -> Ordering {
         against(self.got.energy, energy).then_with(|| against(self.got.matter, matter)).then_with(|| self.value.total_cmp(&value))
     }
 
-    fn marks(&self) -> (f64, f64, f64) {
+    pub(super) fn marks(&self) -> (f64, f64, f64) {
         (self.got.energy, self.got.matter, self.value)
     }
 }
@@ -125,17 +126,21 @@ pub(super) fn best<'a>(
     found
 }
 
+/// Cells with their ways, m, the nearest first.
+type Ways<'a> = &'a [(u32, f64)];
+
 /// The diet of what a second of work brings.
-fn diet(got: &fauna::Got) -> Diet {
+pub(super) fn diet(got: &fauna::Got) -> Diet {
     (got.fuel, got.matter)
 }
 
-/// The day of one who can use `usable` with `hours` s of working time, what is in a cell as `gets` finds it, the most of
+/// The day of one who can use `usable` with `hours` s of working time, from a cell of ways `ways` whose second places
+/// are among `places` (the same cells, or those that can ever be one), what is in a cell as `gets` finds it, the most of
 /// it `top`. The first outing goes to the best trip on the diet by all the energy, until that diet fills what it can
 /// (`Use::filled_in`) or the day is over. Where that leaves body matter lacking, every cell is weighed for the diet by
-/// body matter beside it (`split`).
+/// body matter beside it (`second`).
 pub(super) fn day<'a>(
-    ways: &[(u32, f64)],
+    (ways, places): (Ways, Ways),
     gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
     (usable, hours): (Use, f64),
     top: Top,
@@ -154,92 +159,7 @@ pub(super) fn day<'a>(
         return Some(alone);
     }
     let alone = Weighed { got, value: trip.value, day: alone };
-    Some(second(ways, gets, (usable, hours), (&first, x), (alone, top)))
-}
-
-/// The best day with a second place beside the first outing `first` (its diet `x`): the cell of the first, then the
-/// others from the nearest, where one can still be better than the best found (`beyond`); of days as good, the lower cell.
-fn second<'a>(
-    ways: &[(u32, f64)],
-    gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
-    (usable, hours): (Use, f64),
-    (first, x): (&Outing, Diet),
-    (alone, top): (Weighed, Top),
-) -> Day {
-    let mut best = (alone, first.cell);
-    let mut weigh = |cell: u32, metres: f64| {
-        let (b, got) = gets(cell);
-        let Some(new) = split(b, (usable, hours), (first, x), (cell, metres, diet(&got.matter))) else { return best.0.marks() };
-        let order = new.against(best.0.marks());
-        if order.is_gt() || (order.is_eq() && cell < best.1) {
-            best = (new, cell);
-        }
-        best.0.marks()
-    };
-    let mut found = weigh(first.cell, first.metres);
-    let per_m = gets(first.cell).0.per_m;
-    for &(cell, metres) in ways {
-        if beyond(metres, (usable, hours), x, (per_m, top), found) {
-            break;
-        }
-        if cell != first.cell {
-            found = weigh(cell, metres);
-        }
-    }
-    best.0.day
-}
-
-/// Whether no second place `metres` off or farther can make a better day than `found` (`Weighed::marks`): its walk fills
-/// the day or costs more than a gut takes up, or the most its day could fill and bring an hour away is less.
-fn beyond(metres: f64, (usable, hours): (Use, f64), x: Diet, (per_m, top): (f64, Top), found: (f64, f64, f64)) -> bool {
-    let walk = 2.0 * metres / top.speed;
-    if walk >= hours || 2.0 * metres * per_m >= usable.most {
-        return true;
-    }
-    let digests = (x.0 + x.1).max(top.matter_all) * (1.0 + 1e-12);
-    let energy = (digests * (hours - walk)).min(usable.energy);
-    let matter = (x.1.max(top.matter) * (hours - walk)).min(usable.matter);
-    let value = (energy + matter) / (walk + (energy + matter) / digests).max(f64::MIN_POSITIVE);
-    against(energy, found.0).then_with(|| against(matter, found.1)).then_with(|| value.total_cmp(&found.2)).is_lt()
-}
-
-/// The day of body `b` that splits between the first outing `first` (its diet `x`) and the diet by body matter `y` of
-/// cell `cell`, `metres` off: the walks take from the day, and the times on the two are solved as one day (`Use::day`). Of
-/// the first outing's own cell it is one outing with both diets; where no time is left for the first, the day is the second
-/// outing alone. None where the second is not worth its walk.
-fn split(b: &Body, (usable, hours): (Use, f64), (first, x): (&Outing, Diet), (cell, metres, y): (u32, f64, Diet)) -> Option<Weighed> {
-    let same = cell == first.cell;
-    let walk = if same { 0.0 } else { 2.0 * metres / b.speed };
-    let (mut x, mut walks) = (x, [first.walk, walk]);
-    if hours - walks[0] - walks[1] <= 0.0 {
-        return None;
-    }
-    let mut t = usable.day([x, y], hours - walks[0] - walks[1]);
-    if t[0] <= 0.0 && !same {
-        (x, walks) = ((0.0, 0.0), [0.0, walk]);
-        t = [0.0, usable.day([x, y], hours - walk)[1]];
-    }
-    let brings = (y.0 + y.1) * t[1];
-    let work = |metres: f64| 2.0 * metres * b.per_m;
-    if t[1] <= 0.0 || (!same && brings <= work(metres)) {
-        return None;
-    }
-    let got = usable.got([x, y], t);
-    let way = if walks[0] > 0.0 { work(first.metres) } else { 0.0 } + if same { 0.0 } else { work(metres) };
-    let net = got.total() - way;
-    if net <= 0.0 {
-        return None;
-    }
-    let by_first = usable.got([x, y], [t[0], 0.0]);
-    let rest = Use { energy: got.energy - by_first.energy, matter: got.matter - by_first.matter, most: brings };
-    let outings = if same {
-        [Some(Outing { time: t, usable: got, matter: x.1 * t[0] + y.1 * t[1], ..*first }), None]
-    } else {
-        let start = (t[0] > 0.0).then(|| Outing { time: [t[0], 0.0], usable: by_first, matter: x.1 * t[0], ..*first });
-        [start, Some(Outing { cell, metres, walk, time: [0.0, t[1]], usable: rest, matter: y.1 * t[1] })]
-    };
-    let value = net / (walks[0] + walks[1] + t[0] + t[1]);
-    Some(Weighed { got, value, day: Day { outings, net } })
+    Some(second(places, gets, (usable, hours), (&first, x), (alone, top)))
 }
 
 #[cfg(test)]
@@ -302,8 +222,8 @@ mod tests {
             let gets = |c: u32| (&b, &cells[c as usize]);
             let top = tops(&cells);
             let open = Top { all: 1e30, matter: 1e30, matter_all: 1e30, speed: 1e30 };
-            let cut = day(&ways, gets, (usable, 20000.0), top);
-            assert_eq!(cut, day(&ways, gets, (usable, 20000.0), open));
+            let cut = day((&ways, &ways), gets, (usable, 20000.0), top);
+            assert_eq!(cut, day((&ways, &ways), gets, (usable, 20000.0), open));
             let outings = cut.map_or([None, None], |d| d.outings);
             split_days += usize::from(outings[1].is_some());
             let eaten: f64 = outings.iter().flatten().map(|o| o.usable.most).sum();
@@ -320,7 +240,7 @@ mod tests {
         let cells = [lone((1000.0, 1.0), (1000.0, 1.0)), lone((50.0, 400.0), (50.0, 400.0))];
         let gets = |c: u32| (&b, &cells[c as usize]);
         let usable = Use { energy: 8e6, matter: 2e6, most: f64::INFINITY };
-        let found = day(&[(0, 0.0), (1, 100.0)], gets, (usable, 40000.0), tops(&cells)).expect("a day");
+        let found = day((&[(0, 0.0), (1, 100.0)], &[(1, 100.0)]), gets, (usable, 40000.0), tops(&cells)).expect("a day");
         let [Some(first), Some(second)] = found.outings else { panic!("two outings: {found:?}") };
         assert_eq!((first.cell, second.cell), (0, 1));
         let eaten = first.usable.most + second.usable.most;

@@ -137,25 +137,29 @@ pub fn open_liquid(w: &World, i: usize) -> f64 {
 }
 
 /// The cells within `most` m of cell `from` by the shortest way over the cells that hold land, from centre to centre, with
-/// that way, in the order of the cells; `from` itself at 0, where it holds land or not.
+/// that way, the nearest first and the lower cell of two as near (the order the search settles them in); `from` itself at
+/// 0, where it holds land or not.
 pub fn ways_within(w: &World, from: usize, most: f64) -> Vec<(u32, f64)> {
     let cells = w.mesh.cells();
-    let mut way = std::collections::BTreeMap::from([(from, 0.0)]);
+    let mut way = vec![f64::INFINITY; cells.n()];
+    way[from] = 0.0;
     let mut next = std::collections::BinaryHeap::from([std::cmp::Reverse((Far(0.0), from))]);
+    let mut within = Vec::new();
     while let Some(std::cmp::Reverse((Far(d), i))) = next.pop() {
-        if d > way[&i] {
+        if d > way[i] {
             continue;
         }
+        within.push((i as u32, d));
         let (links, around) = cells.around(i);
         for (&l, &j) in links.iter().zip(around) {
             let (j, there) = (j as usize, d + cells.dist()[l as usize]);
-            if there < most && way.get(&j).is_none_or(|&before| there < before) && super::land(w, j) > 0.0 {
-                way.insert(j, there);
+            if there < most && there < way[j] && super::land(w, j) > 0.0 {
+                way[j] = there;
                 next.push(std::cmp::Reverse((Far(there), j)));
             }
         }
     }
-    way.into_iter().map(|(c, d)| (c as u32, d)).collect()
+    within
 }
 
 /// The shortest way of each cell over the cells that hold `land` to the nearest of `sources`, m (infinite where none is
@@ -184,7 +188,7 @@ fn shortest(w: &World, land: &[bool], sources: impl Iterator<Item = usize>) -> V
     way
 }
 
-/// A length, ordered as `f64::total_cmp` orders it (for the heap of `ways_to_liquid`).
+/// A length, ordered as `f64::total_cmp` orders it (for the heaps of the ways over the cells).
 #[derive(Clone, Copy, PartialEq)]
 struct Far(f64);
 

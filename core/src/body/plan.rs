@@ -5,11 +5,11 @@
 //! is saved.
 
 use super::month::{needs, Given, Intake};
-use super::tables::{grown, Tables};
+use super::tables::Tables;
 use super::trips::{trips, Goers, Visit};
 use super::walk::moved;
 use crate::contract;
-use crate::fauna::{self, Body, Gut, Thirst, Use, Visitor, NF};
+use crate::fauna::{self, Body, Thirst, Use, Visitor, COAT};
 use crate::life::{Gather, Parts, Situated, MATTER, WET_TISSUE};
 use crate::units::DAY;
 use crate::World;
@@ -43,10 +43,12 @@ pub(super) fn day_walk(b: &Body) -> f64 {
 pub fn reach(w: &World) -> Reach {
     let records = records(w);
     let Some(p) = Parts::of(&w.chem).filter(|_| !records.is_empty()) else { return Reach { tables: None, seen: Vec::new() } };
-    let walk_of = |k: usize| day_walk(&grown(w, &p, (&records[k].1.genes, records[k].1.root), records[k].0));
+    let mut tables = Tables::new(w, &p, records.iter().map(|x| x.1));
+    let walk_of = |k: usize| day_walk(&tables.grown(w, &p, (&records[k].1.genes, records[k].1.root), records[k].0));
     let limit = (0..records.len()).map(walk_of).fold(0.0, f64::max);
-    let tables = Tables::new(w, limit, records.iter().map(|x| x.1));
-    let mut walks: Vec<usize> = records.iter().flat_map(|&(own, g)| fauna::within(w, own, &g.genes)).collect();
+    tables.walk_at_most(limit);
+    let walk_cells = |&(own, g): &(usize, &Situated)| tables.walks(w, tables.kind(g), own).iter().copied();
+    let mut walks: Vec<usize> = records.iter().flat_map(walk_cells).collect();
     walks.sort_unstable();
     walks.dedup();
     let ways = crate::par::map_n(walks.len(), crate::par::UNCOUNTED, |k| tables.ways(w, walks[k]));
@@ -77,9 +79,16 @@ fn records(w: &World) -> Vec<(usize, &Situated)> {
 }
 
 /// An adult of record `g` on the ground of cell `c`, its `n` the adults.
-fn adult(w: &World, p: &Parts, g: &Situated, c: usize) -> Body {
-    let (mm, gut): ([f64; NF], Gut) = (fauna::mm(&w.chem, p), Gut::of(&w.chem, p, &w.cfg.phys));
-    fauna::body(w, p, &g.kind(&w.cfg.phys), (&g.adults, &mm), contract::place(w, c).t, (gut.per_wall(), 0.0, 0.0))
+fn adult(w: &World, p: &Parts, tables: &Tables, g: &Situated, c: usize) -> Body {
+    let (kind, held) = (g.kind(&w.cfg.phys), (&g.adults, &tables.mm));
+    fauna::body(w, p, &kind, held, contract::place(w, c).t, (tables.gut.per_wall(), 0.0, 0.0))
+}
+
+/// The adult `known` of record `g` on the ground of cell `c` (`adult`), found anew only where its body's temperature
+/// or pace differ there.
+pub(super) fn adult_in(w: &World, p: &Parts, tables: &Tables, g: &Situated, known: &Body, c: usize) -> Body {
+    let t = contract::place(w, c).t;
+    known.on_ground(&w.cfg.phys, g.genes[COAT], t).unwrap_or_else(|| adult(w, p, tables, g, c))
 }
 
 /// What a record's adults can use a day each, and the share of its month's burning that is theirs.
@@ -101,19 +110,20 @@ fn one(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> (
     let (usable, theirs) = usable(w, g, contract::place(w, own).t);
     let kind = tables.kind(g);
     let body = tables.there(w, p, kind, own).body;
-    (plan.walked, plan.to) = moved(w, p, tables, (own, g), (usable, theirs));
+    let adults = adult(w, p, tables, g, own);
+    (plan.walked, plan.to) = moved(w, p, tables, (own, g), &adults, (usable, theirs));
     let hours = (body.busy - plan.walked / body.speed / days).max(0.0);
     let who = Goers { kind, adults: g.adults.n, usable, hours, days };
     let ways = tables.ways(w, own);
     let (mut visits, matter) = trips(w, p, tables, ways, who);
-    plan.work = liquid(w, p, (g, own), matter, theirs).0;
+    plan.work = liquid(w, (g, own), p, &adults, matter, theirs).0;
     if plan.work < 1.0 {
         visits = trips(w, p, tables, ways, Goers { hours: hours * plan.work, ..who }).0;
     }
     let coming = visits
         .iter()
         .map(|v| {
-            let there = adult(w, p, g, v.cell as usize);
+            let there = adult_in(w, p, tables, g, &adults, v.cell as usize);
             let body = Body { n: g.adults.n * v.share, busy: v.left, ..there };
             Visitor { id: g.id, body, usable: v.usable, share: v.share }
         })
@@ -122,17 +132,16 @@ fn one(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> (
     (plan, coming)
 }
 
-/// The share of their working time the liquid they can have allows the adults of record `g` in cell `own`, each eating
-/// `matter` mol of body matter a day: their need at full work against their share of the open liquid of their cell as the
-/// month found it, the liquid of what they eat (their share, `theirs`, of the take) and what they can fetch
-/// (`fauna::way::fetch`); and the work of that way an adult a day, J.
-pub(super) fn liquid(w: &World, p: &Parts, (g, own): (&Situated, usize), matter: f64, theirs: f64) -> (f64, f64) {
+/// The share of their working time the liquid they can have allows the adults of record `g` in cell `own` (`adults`,
+/// their body there), each eating `matter` mol of body matter a day: their need at full work against their share of the
+/// open liquid of their cell as the month found it, the liquid of what they eat (their share, `theirs`, of the take) and
+/// what they can fetch (`fauna::way::fetch`); and the work of that way an adult a day, J.
+pub(super) fn liquid(w: &World, (g, own): (&Situated, usize), p: &Parts, adults: &Body, matter: f64, theirs: f64) -> (f64, f64) {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);
-    let adults = adult(w, p, g, own);
     let eaten = matter * chem.subs[p.sub[MATTER]].molar_mass * WET_TISSUE / (1.0 - WET_TISSUE) / liquid_mm;
     let walk = adults.walking * adults.busy / DAY;
-    let thirst = Thirst::of(&adults, walk, (dt, lv), eaten * g.adults.n * days * theirs);
+    let thirst = Thirst::of(adults, walk, (dt, lv), eaten * g.adults.n * days * theirs);
     let asks = thirst.asks();
     let mut given = asks * fauna::share(asks, contract::open_liquid(w, own));
     let short = (asks - given - thirst.eaten).max(0.0);
@@ -140,5 +149,5 @@ pub(super) fn liquid(w: &World, p: &Parts, (g, own): (&Situated, usize), matter:
     let body = (adults.n, adults.m, adults.speed, adults.per_m);
     let got = fauna::way::fetch(body, (short, liquid_mm, days), way, w.cfg.phys.dry_most);
     given += got.mol;
-    (fauna::work_one(&adults, &thirst, (walk, given), (dt, lv)).0, got.work / (g.adults.n * days))
+    (fauna::work_one(adults, &thirst, (walk, given), (dt, lv)).0, got.work / (g.adults.n * days))
 }

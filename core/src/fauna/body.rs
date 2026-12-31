@@ -122,15 +122,14 @@ pub(crate) fn body(
     let warm = keep > t;
     let work = work(rx, tb);
     let speed = walk_speed(w, m) * work;
-    let (area, busy) = (ph.meeh * m.powf(2.0 / 3.0), ph.busy * DAY);
+    let busy = ph.busy * DAY;
     let walking = day_range(ph, m) / busy * work;
     // The prenatal matter it carries, over its mass: a mother walks and works with that much more.
     let load = 1.0 + crate::life::living_kg(members.mol[PRENATAL], mm[PRENATAL]) / (n * m).max(1e-300);
     let field = load * (tissue * field_activity(ph, m, (pace, work), rates.field) - walking * ph.busy * move_work(ph, m)).max(0.0);
     let intake = rates.intake * ph.c_intake * m.powf(ph.intake_exp) * tissue * work;
-    let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
-    let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
+    let (open, shelled) = if warm { coat_loss(ph, g[COAT], (m, lying), keep - t) } else { (0.0, 0.0) };
     let searched = ph.c_hunt * m.powf(ph.hunt_exp) * work;
     let (reach, wide) = (dec(g[REACH]), 10f64.powf(BAND));
     let band = (reach / wide, (reach * wide).min(ph.reach_len * len));
@@ -170,7 +169,24 @@ pub(crate) fn body(
     }
 }
 
+/// The heat a member of living mass `m` kg with the coat gene `coat` loses to ground `rise` K colder than its body, W: in
+/// the open, and at rest in its shell of the `lying` kg of what lies there (`shell`).
+fn coat_loss(ph: &crate::Physics, coat: f32, (m, lying): (f64, f64), rise: f64) -> (f64, f64) {
+    let area = ph.meeh * m.powf(2.0 / 3.0);
+    let coat = area / (ph.r_air + coat as f64 * ph.r_coat);
+    (coat * rise, shell(ph, area, coat, lying) * rise)
+}
+
 impl Body {
+    /// The same member, of coat gene `coat`, on other ground at `t` K with nothing lying on it: where it keeps its body
+    /// above both grounds only the heat its coat loses differs (`coat_loss`); none otherwise, where it must be found
+    /// anew (`body`).
+    pub(crate) fn on_ground(&self, ph: &crate::Physics, coat: f32, t: f64) -> Option<Body> {
+        (self.warm && t < self.tb).then(|| {
+            let (open, shelled) = coat_loss(ph, coat, (self.m, 0.0), self.tb - t);
+            Body { open, shelled, ..*self }
+        })
+    }
     /// What its members digest heats each by `feeding_heat` of the energy of it (the heat increment of feeding): the heat
     /// of the digesting, W a member, is set (`fed`) from what they `took` (mol of life's parts) and what of it lies inside
     /// cells with walls, `walled`.

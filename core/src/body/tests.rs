@@ -3,7 +3,7 @@
 
 use super::{month, needs, prepare, share_heat, Given, Intake, Lived};
 use crate::fauna::group_tests::{count, world};
-use crate::fauna::{adult, mm, sub, Gut, Members, BODY, CHILD, ENZYME, KEEP, MASS, NF, NG, REACH, REPAIR, STORE, STRENGTH};
+use crate::fauna::{adult, mm, sub, Gut, Members, BODY, CHILD, COAT, ENZYME, KEEP, MASS, NF, NG, REACH, REPAIR, STORE, STRENGTH};
 use crate::life::{Books, Parts, Situated, Young, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
 use crate::mols::Mols;
 use crate::units::DAY;
@@ -259,4 +259,18 @@ fn a_record_read_back_goes_on_the_same() {
     live(&mut w, &mut run, 10, 6);
     live(&mut at, &mut again, 10, 6);
     assert_eq!(again.records, run.records);
+}
+
+#[test]
+fn a_body_put_on_other_ground_is_the_body_found_there() {
+    let w = world();
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let (g, mm) = (record(&w, 1, 2.0), mm(&w.chem, &p));
+    let found = |t: f64| crate::fauna::body(&w, &p, &g.kind(&w.cfg.phys), (&g.adults, &mm), t, (1e5, 0.0, 0.0));
+    let known = found(GROUND);
+    for t in [200.0, 273.15, GROUND, 305.0, g.genes[KEEP] as f64, 330.0] {
+        let put = known.on_ground(&w.cfg.phys, g.genes[COAT], t);
+        assert_eq!(put.is_some(), t < g.genes[KEEP] as f64, "{t}");
+        assert!(put.is_none_or(|b| format!("{b:?}") == format!("{:?}", found(t))), "{t}");
+    }
 }

@@ -10,6 +10,7 @@ mod outing;
 mod place;
 mod plan;
 mod pot;
+mod second;
 mod tables;
 #[cfg(test)]
 mod tests;

@@ -41,6 +41,14 @@ Notes on these two tables:
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
+**Records** (`body`), on one thread, `fast` profile, measured with records that live: 20 of one kind placed once at year
+20 in 4 cells of a 32 × 32 world and left to year 80, then the snapshot timed 24 months with them and without (turn about,
+`pcore::step` alone, the median month). With about 140 to 210 records in 10 to 25 cells a month takes about 50 to 55 %
+longer (35 to 40 ms; 180 to 280 µs a record and month). The most of it is the walk of each record's plan, above all
+the solving of a second place's day (`Use::day`): records that live are short of body matter. Next come the ways within a
+day's walk (`contract::ways_within`), the days' outings and the records as eaters in their cells. Records just placed,
+well fed, cost about half as much.
+
 **Adaptive cells** (`--adaptive`) and **coarse ground** (`--coarse-ground`), against a standard island:
 `ew run --seed 1 --band 20,65 --roster --fauna-year 4 --years 12`, `fast` profile, the four run turn about with a load of
 1 to 5, the lowest of 3 each (of 6 at size 32). The time is the sum of `ms_flow`, `ms_change`, `ms_cover` and
