@@ -1,12 +1,14 @@
-//! A record's plan of its month (laws.md 3b), made at its start from the cells as the month finds them, the records in
-//! the order of the cells and their numbers, each on its own. It first walks once as a whole (`walk`), which takes of
-//! its working time, then its adults' days go out to the cells within a day's walk, one part of the month at a time
-//! (`trips`). Liquid it cannot have cuts its working time, by the takers' law of thirst (`fauna::work_one`). Nothing of it
-//! is saved.
+//! A record's plan of its month (laws.md 3b), made at its start from the cells as the month finds them. Its adults'
+//! days go out from the cell it lives in to the cells within a day's walk, one part of the month at a time (`trips`);
+//! liquid it cannot have cuts its working time, by the takers' law of thirst (`fauna::work_one`). Every record first
+//! plans them from where it stands. Then each decides whether to walk as a whole (`walk`), all on one picture: what the
+//! others leave of the cells by those first plans (`others`). One that walks plans its days again, with what the walk
+//! leaves of its working time. Nothing of it is saved.
 
 use super::month::{needs, Given, Intake};
+use super::others::Others;
 use super::tables::Tables;
-use super::trips::{trips, Goers, Visit};
+use super::trips::{trips, Goers, Takes, Visit};
 use super::walk::moved;
 use crate::contract;
 use crate::fauna::{self, Body, Thirst, Use, Visitor, COAT};
@@ -16,13 +18,13 @@ use crate::World;
 
 /// What the plans of a month start from: the tables they share, and every cell that any of them may look at (`sense`).
 pub struct Reach {
-    tables: Option<Tables>,
+    pub(super) tables: Option<Tables>,
     pub seen: Vec<u32>,
 }
 
-/// A record's plan: its number, the cell it stands in, the share of its working time that the liquid it can have allows,
-/// the cells its days go to, how far it walked as a whole, m, and the place on the map its walk ends at, if it left its
-/// own.
+/// A record's plan: its number, the cell it stands in, the share of its working time that the liquid it can have
+/// allows, the cells its days go to, how far it walked as a whole, m, and the place on the map its walk ends at, if it
+/// left its own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     pub id: u64,
@@ -38,8 +40,8 @@ pub(super) fn day_walk(b: &Body) -> f64 {
     b.speed * b.busy / 2.0
 }
 
-/// What the plans start from: the tables, empty, and the cells within a day's walk of the cells a walk of any record may
-/// look at. Nothing where no record lives.
+/// What the plans start from: the tables, empty, and the cells within a day's walk of the cells a walk of any record
+/// may look at. Nothing where no record lives.
 pub fn reach(w: &World) -> Reach {
     let records = records(w);
     let Some(p) = Parts::of(&w.chem).filter(|_| !records.is_empty()) else { return Reach { tables: None, seen: Vec::new() } };
@@ -58,12 +60,51 @@ pub fn reach(w: &World) -> Reach {
     Reach { tables: Some(tables), seen }
 }
 
+/// A record that decides and plans: the cell it stands in, itself, what one of its adults can use a day and the share
+/// of its burning that is theirs (`usable`).
+#[derive(Clone, Copy)]
+struct One<'a> {
+    own: usize,
+    g: &'a Situated,
+    usable: Use,
+    theirs: f64,
+}
+
+/// The days of a record from its cell: the share of its working time the liquid allows, the visits, what they take, and
+/// an adult's body there.
+struct Days {
+    work: f64,
+    visits: Vec<Visit>,
+    takes: Takes,
+    adults: Body,
+}
+
 /// The plans of the records, from `reach`, into `Life`: what each does and who comes to each cell.
 pub fn plan(w: &mut World, reach: Reach) {
     let (Some(p), Some(mut tables)) = (Parts::of(&w.chem), reach.tables) else { return };
     tables.bound(w, &p, &reach.seen);
     let records = records(w);
-    let planned: Vec<(Plan, Vec<Visitor>)> = crate::par::map_n(records.len(), crate::par::UNCOUNTED, |k| one(w, &p, &tables, records[k]));
+    let one = |&(own, g): &(usize, _)| {
+        let (usable, theirs) = usable(w, g, contract::place(w, own).t);
+        One { own, g, usable, theirs }
+    };
+    let all: Vec<One> = records.iter().map(one).collect();
+    let first = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| days(w, &p, &tables, &all[k], 0.0));
+    let others = Others::new(w, &p, &tables, first.iter().map(|d| &d.takes));
+    let walks = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
+        let (one, days) = (&all[k], &first[k]);
+        if one.g.adults.n <= 0.0 {
+            return (0.0, None);
+        }
+        let sight = others.sight(w, &p, &tables, tables.kind(one.g), &days.takes);
+        moved(w, &p, &tables, &sight, (one.own, one.g), &days.adults, (one.usable, one.theirs))
+    });
+    let planned: Vec<(Plan, Vec<Visitor>)> = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
+        let (one, (walked, to)) = (&all[k], walks[k]);
+        // (One that walks still gathers from where it stands, with the hours its walk leaves.)
+        let again = to.map(|_| days(w, &p, &tables, one, walked));
+        planned(w, &p, &tables, one, again.as_ref().unwrap_or(&first[k]), (walked, to))
+    });
     let mut visitors = vec![Vec::new(); w.mesh.cells().n()];
     let mut plans = Vec::with_capacity(planned.len());
     for (plan, coming) in planned {
@@ -100,42 +141,46 @@ pub(super) fn usable(w: &World, g: &Situated, t: f64) -> (Use, f64) {
     (need.usable.scaled(1.0 / (g.adults.n * days)), if need.burn > 0.0 { need.adults / need.burn } else { 0.0 })
 }
 
-/// The plan of record `g` in cell `own`, and who comes to each cell of it.
-fn one(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> (Plan, Vec<Visitor>) {
-    let mut plan = Plan { id: g.id, own, work: 1.0, visits: Vec::new(), walked: 0.0, to: None };
+/// The days of `one` from its cell after a walk of `walked` m in the month.
+fn days(w: &World, p: &Parts, tables: &Tables, one: &One, walked: f64) -> Days {
+    let (g, own) = (one.g, one.own);
     if g.adults.n <= 0.0 {
-        return (plan, Vec::new());
+        return Days { work: 1.0, visits: Vec::new(), takes: Vec::new(), adults: Body::default() };
     }
     let days = w.cfg.calendar().month as f64 / DAY;
-    let (usable, theirs) = usable(w, g, contract::place(w, own).t);
     let kind = tables.kind(g);
     let body = tables.there(w, p, kind, own).body;
     let adults = adult(w, p, tables, g, own);
-    (plan.walked, plan.to) = moved(w, p, tables, (own, g), &adults, (usable, theirs));
-    let hours = (body.busy - plan.walked / body.speed / days).max(0.0);
-    let who = Goers { kind, adults: g.adults.n, usable, hours, days };
+    let hours = (body.busy - walked / body.speed / days).max(0.0);
+    let who = Goers { kind, adults: g.adults.n, usable: one.usable, hours, days };
     let ways = tables.ways(w, own);
-    let (mut visits, matter) = trips(w, p, tables, ways, who);
-    plan.work = liquid(w, (g, own), p, &adults, matter, theirs).0;
-    if plan.work < 1.0 {
-        visits = trips(w, p, tables, ways, Goers { hours: hours * plan.work, ..who }).0;
+    let mut found = trips(w, p, tables, ways, who);
+    let work = liquid(w, (g, own), p, &adults, found.matter, one.theirs).0;
+    if work < 1.0 {
+        found = trips(w, p, tables, ways, Goers { hours: hours * work, ..who });
     }
-    let coming = visits
+    Days { work, visits: found.visits, takes: found.takes, adults }
+}
+
+/// The plan of `one` with its days `days` and its walk, and who comes to each cell of it.
+fn planned(w: &World, p: &Parts, tables: &Tables, one: &One, days: &Days, (walked, to): (f64, Option<[f64; 2]>)) -> (Plan, Vec<Visitor>) {
+    let g = one.g;
+    let coming = days
+        .visits
         .iter()
         .map(|v| {
-            let there = adult_in(w, p, tables, g, &adults, v.cell as usize);
+            let there = adult_in(w, p, tables, g, &days.adults, v.cell as usize);
             let body = Body { n: g.adults.n * v.share, busy: v.left, ..there };
             Visitor { id: g.id, body, usable: v.usable, share: v.share }
         })
         .collect();
-    plan.visits = visits;
-    (plan, coming)
+    (Plan { id: g.id, own: one.own, work: days.work, visits: days.visits.clone(), walked, to }, coming)
 }
 
 /// The share of their working time the liquid they can have allows the adults of record `g` in cell `own` (`adults`,
 /// their body there), each eating `matter` mol of body matter a day: their need at full work against their share of the
-/// open liquid of their cell as the month found it, the liquid of what they eat (their share, `theirs`, of the take) and
-/// what they can fetch (`fauna::way::fetch`); and the work of that way an adult a day, J.
+/// open liquid of their cell as the month found it, the liquid of what they eat (their share, `theirs`, of the take)
+/// and what they can fetch (`fauna::way::fetch`); and the work of that way an adult a day, J.
 pub(super) fn liquid(w: &World, (g, own): (&Situated, usize), p: &Parts, adults: &Body, matter: f64, theirs: f64) -> (f64, f64) {
     let (chem, dt) = (&w.chem, w.cfg.calendar().month as f64);
     let (lv, liquid_mm, days) = (chem.subs[p.liquid].lv, chem.subs[p.liquid].molar_mass, dt / DAY);

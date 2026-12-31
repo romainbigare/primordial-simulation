@@ -9,11 +9,11 @@ use crate::fauna::{self, against, Body, Diet, Use};
 /// to be told from it: more than the share the solve of a day allows itself (`against`).
 const MARGIN: f64 = 1e-8;
 
-/// The best day with a second place beside the first outing `first` (its diet `x`): the cell of the first, then those of
-/// `places` (their ways, m, the nearest first), where one can still be better than the best found (`beyond`); of days as
-/// good, the lower cell.
+/// The best day with a second place beside the first outing `first` (its diet `x`): the cell of the first, then those
+/// of `ways` (m, the nearest first), where one can still be better than the best found (`beyond`); of days as good, the
+/// lower cell.
 pub(super) fn second<'a>(
-    places: &[(u32, f64)],
+    ways: &[(u32, f64)],
     gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
     (usable, hours): (Use, f64),
     (first, x): (&Outing, Diet),
@@ -35,7 +35,7 @@ pub(super) fn second<'a>(
     };
     let mut found = weigh(first.cell, first.metres);
     let per_m = gets(first.cell).0.per_m;
-    for &(cell, metres) in places {
+    for &(cell, metres) in ways {
         if beyond(metres, (usable, hours), x, (per_m, top), found) {
             break;
         }
@@ -46,9 +46,9 @@ pub(super) fn second<'a>(
     best.0.day
 }
 
-/// Whether no second place `metres` off or farther can make a better day than `found` (`Weighed::marks`): its walk fills
-/// the day or costs more than a gut takes up or than what is left of the day could bring, or the most its day could fill
-/// and bring an hour away is less.
+/// Whether no second place `metres` off or farther can make a better day than `found` (`Weighed::marks`): its walk
+/// fills the day or costs more than a gut takes up or than what is left of the day could bring, or the most its day
+/// could fill and bring an hour away is less.
 fn beyond(metres: f64, (usable, hours): (Use, f64), x: Diet, (per_m, top): (f64, Top), found: (f64, f64, f64)) -> bool {
     let walk = 2.0 * metres / top.speed;
     if walk >= hours || 2.0 * metres * per_m >= usable.most {
@@ -71,8 +71,8 @@ pub(super) fn unpaid(b: &Body, metres: f64, y: Diet, time: f64) -> bool {
 }
 
 /// Whether the second place `cell`, `metres` off with diet `y`, cannot make a better day than `found`, without solving
-/// its day: the time it leaves at work, in which it brings no more than the richer of the two diets and no more than a gut
-/// takes up, does not pay its walk, or cannot fill as much of the needs.
+/// its day: the time it leaves at work, in which it brings no more than the richer of the two diets and no more than a
+/// gut takes up, does not pay its walk, or cannot fill as much of the needs.
 fn no_better(
     b: &Body,
     (usable, hours): (Use, f64),
@@ -95,9 +95,9 @@ fn no_better(
 }
 
 /// The day of body `b` that splits between the first outing `first` (its diet `x`) and the diet by body matter `y` of
-/// cell `cell`, `metres` off: the walks take from the day, and the times on the two are solved as one day (`Use::day`). Of
-/// the first outing's own cell it is one outing with both diets; where no time is left for the first, the day is the second
-/// outing alone. None where the second is not worth its walk.
+/// cell `cell`, `metres` off: the walks take from the day, and the times on the two are solved as one day (`Use::day`).
+/// Of the first outing's own cell it is one outing with both diets; where no time is left for the first, the day is the
+/// second outing alone. None where the second is not worth its walk.
 fn split(b: &Body, (usable, hours): (Use, f64), (first, x): (&Outing, Diet), (cell, metres, y): (u32, f64, Diet)) -> Option<Weighed> {
     let same = cell == first.cell;
     let walk = if same { 0.0 } else { 2.0 * metres / b.speed };
@@ -137,8 +137,8 @@ fn split(b: &Body, (usable, hours): (Use, f64), (first, x): (&Outing, Diet), (ce
 mod tests {
     use super::*;
 
-    /// Whatever the diets, the needs, the gut, the time and the ways: a second place passed over unsolved has no day, or
-    /// one that does not come up to the best it was weighed against (that of another place).
+    /// Whatever the diets, the needs, the gut, the time and the ways: a second place passed over unsolved has no day,
+    /// or one that does not come up to the best it was weighed against (that of another place).
     #[test]
     fn a_second_place_passed_over_makes_no_better_day() {
         let b = Body { speed: 1.25, per_m: 100.0, ..Body::default() };

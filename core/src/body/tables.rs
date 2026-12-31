@@ -3,8 +3,6 @@
 //! cell, the cells a walk from there may look at and what a grown body of that kind gets there of the stocks as the month
 //! finds them. A record judges a place for a grown body of its kind, whatever its own members weigh.
 
-use super::outing::diet;
-use super::second::unpaid;
 use crate::contract;
 use crate::fauna::{self, Body, Gut, Members, NF, NG};
 use crate::life::{Parts, Situated};
@@ -22,7 +20,6 @@ struct Kind {
     root: u32,
     found: Vec<OnceLock<There>>,
     walks: Vec<OnceLock<Vec<usize>>>,
-    places: Vec<OnceLock<Vec<(u32, f64)>>>,
     top: Top,
 }
 
@@ -66,8 +63,7 @@ impl Tables {
         for g in records {
             if !kinds.iter().any(|k| k.genes == g.genes && k.root == g.root) {
                 let (found, walks) = ((0..n).map(|_| OnceLock::new()).collect(), (0..n).map(|_| OnceLock::new()).collect());
-                let places = (0..n).map(|_| OnceLock::new()).collect();
-                kinds.push(Kind { genes: g.genes, root: g.root, found, walks, places, top: Top::default() });
+                kinds.push(Kind { genes: g.genes, root: g.root, found, walks, top: Top::default() });
             }
         }
         let (gut, mm) = (Gut::of(&w.chem, p, &w.cfg.phys), fauna::mm(&w.chem, p));
@@ -94,16 +90,9 @@ impl Tables {
         self.kinds[k].walks[i].get_or_init(|| fauna::within(w, i, &self.kinds[k].genes))
     }
 
-    /// Of the cells within a day's walk of cell `i` (`ways`), those that can ever be a second place of a day from there for
-    /// one of kind `k`: where a whole working day of the diet by body matter pays the walk (`second::unpaid`).
-    pub(super) fn places(&self, w: &World, p: &Parts, k: usize, i: usize) -> &[(u32, f64)] {
-        self.kinds[k].places[i].get_or_init(|| {
-            let pays = |&&(c, metres): &&(u32, f64)| {
-                let there = self.there(w, p, k, c as usize);
-                !unpaid(&there.body, metres, diet(&there.gets.matter), there.body.busy)
-            };
-            self.ways(w, i).iter().filter(pays).copied().collect()
-        })
+    /// How many kinds there are.
+    pub(super) fn kinds(&self) -> usize {
+        self.kinds.len()
     }
 
     /// The most (`Top`) of each kind over the cells `seen`.

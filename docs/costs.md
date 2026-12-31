@@ -41,13 +41,14 @@ Notes on these two tables:
 - Takers at 32 and 64 are averaged over the years after the start year plus 1 (7 and 3 years), so the takers are still
   young and growing.
 
-**Records** (`body`), on one thread, `fast` profile, measured with records that live: 20 of one kind placed once at year
-20 in 4 cells of a 32 × 32 world and left to year 80, then the snapshot timed 24 months with them and without (turn about,
-`pcore::step` alone, the median month). With about 140 to 210 records in 10 to 25 cells a month takes about 50 to 55 %
-longer (35 to 40 ms; 180 to 280 µs a record and month). The most of it is the walk of each record's plan, above all
-the solving of a second place's day (`Use::day`): records that live are short of body matter. Next come the ways within a
-day's walk (`contract::ways_within`), the days' outings and the records as eaters in their cells. Records just placed,
-well fed, cost about half as much.
+**Records** (`body`), `fast` profile, measured with records that live: 20 of one kind placed once at year 20 in 4 cells
+of a 32 × 32 world and left to year 80, then the snapshot timed 24 months with them and without (turn about,
+`pcore::step` alone, the median month). With about 140 to 210 records in 15 to 21 cells a month takes about 45 to 70 %
+longer on 1 thread (35 to 55 ms; 200 to 370 µs a record and month) and about 25 to 40 % longer on 4 (11 to 19 ms);
+with 35 records about 10 to 15 % longer. The walk is the most of it: each record weighs every cell its walk may look at,
+on what the others leave (laws.md 3b), and records that live are short of body matter, so each day weighed solves second
+places (`Use::day`). The records' first plans, the plans of those that walk, and their part as eaters in their cells
+are the rest. The walks and plans run on the pool.
 
 **Adaptive cells** (`--adaptive`) and **coarse ground** (`--coarse-ground`), against a standard island:
 `ew run --seed 1 --band 20,65 --roster --fauna-year 4 --years 12`, `fast` profile, the four run turn about with a load of

@@ -126,21 +126,17 @@ pub(super) fn best<'a>(
     found
 }
 
-/// Cells with their ways, m, the nearest first.
-type Ways<'a> = &'a [(u32, f64)];
-
 /// The diet of what a second of work brings.
 pub(super) fn diet(got: &fauna::Got) -> Diet {
     (got.fuel, got.matter)
 }
 
-/// The day of one who can use `usable` with `hours` s of working time, from a cell of ways `ways` whose second places
-/// are among `places` (the same cells, or those that can ever be one), what is in a cell as `gets` finds it, the most of
-/// it `top`. The first outing goes to the best trip on the diet by all the energy, until that diet fills what it can
-/// (`Use::filled_in`) or the day is over. Where that leaves body matter lacking, every cell is weighed for the diet by
-/// body matter beside it (`second`).
+/// The day of one who can use `usable` with `hours` s of working time, from a cell of ways `ways` (the nearest first), what
+/// is in a cell as `gets` finds it, the most of it `top`. The first outing goes to the best trip on the diet by all the
+/// energy, until that diet fills what it can (`Use::filled_in`) or the day is over. Where that leaves body matter lacking,
+/// every cell is weighed for the diet by body matter beside it (`second`).
 pub(super) fn day<'a>(
-    (ways, places): (Ways, Ways),
+    ways: &[(u32, f64)],
     gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
     (usable, hours): (Use, f64),
     top: Top,
@@ -159,7 +155,7 @@ pub(super) fn day<'a>(
         return Some(alone);
     }
     let alone = Weighed { got, value: trip.value, day: alone };
-    Some(second(places, gets, (usable, hours), (&first, x), (alone, top)))
+    Some(second(ways, gets, (usable, hours), (&first, x), (alone, top)))
 }
 
 #[cfg(test)]
@@ -222,8 +218,8 @@ mod tests {
             let gets = |c: u32| (&b, &cells[c as usize]);
             let top = tops(&cells);
             let open = Top { all: 1e30, matter: 1e30, matter_all: 1e30, speed: 1e30 };
-            let cut = day((&ways, &ways), gets, (usable, 20000.0), top);
-            assert_eq!(cut, day((&ways, &ways), gets, (usable, 20000.0), open));
+            let cut = day(&ways, gets, (usable, 20000.0), top);
+            assert_eq!(cut, day(&ways, gets, (usable, 20000.0), open));
             let outings = cut.map_or([None, None], |d| d.outings);
             split_days += usize::from(outings[1].is_some());
             let eaten: f64 = outings.iter().flatten().map(|o| o.usable.most).sum();
@@ -240,7 +236,7 @@ mod tests {
         let cells = [lone((1000.0, 1.0), (1000.0, 1.0)), lone((50.0, 400.0), (50.0, 400.0))];
         let gets = |c: u32| (&b, &cells[c as usize]);
         let usable = Use { energy: 8e6, matter: 2e6, most: f64::INFINITY };
-        let found = day((&[(0, 0.0), (1, 100.0)], &[(1, 100.0)]), gets, (usable, 40000.0), tops(&cells)).expect("a day");
+        let found = day(&[(0, 0.0), (1, 100.0)], gets, (usable, 40000.0), tops(&cells)).expect("a day");
         let [Some(first), Some(second)] = found.outings else { panic!("two outings: {found:?}") };
         assert_eq!((first.cell, second.cell), (0, 1));
         let eaten = first.usable.most + second.usable.most;

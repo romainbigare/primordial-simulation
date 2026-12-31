@@ -33,7 +33,7 @@ fn grown(w: &World, n: f64) -> Members {
 }
 
 /// A record of `adults` grown bodies, the first of its line, at its warmth.
-fn record(w: &World, id: u64, adults: f64) -> Situated {
+pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
     let p = Parts::of(&w.chem).expect("life's parts");
     let mut g = Situated {
         id: 0,
