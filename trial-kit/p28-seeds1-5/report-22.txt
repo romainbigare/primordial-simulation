@@ -1,0 +1,331 @@
+seed 1 without people, at the end: plant-eaters over 3 kg 17284.8; kinds 1.166e+07, 0, 1.113e+04, 6156, 0, 0, 293
+seed 2 without people, at the end: plant-eaters over 3 kg 64834.4; kinds 1.249e+07, 0, 6.418e+04, 653.1, 2.432e+04, 0, 387
+seed 3 without people, at the end: plant-eaters over 3 kg 28951.8; kinds 4.571e+07, 0, 2.17e+04, 7252, 0, 0, 0
+seed 4 without people, at the end: plant-eaters over 3 kg 11561.7; kinds 2.783e+06, 0, 8929, 2633, 2.524e+05, 0, 201
+seed 5 without people, at the end: plant-eaters over 3 kg 16887.9; kinds 7.788e+07, 0, 6637, 1.025e+04, 0, 630, 64
+seed 1, families
+  year 10: 139 members (53 adults, 86 young), 27 records in 15 cells
+    plants 1.706e+04 kg, prey 2.442e+05 kg, digested / due 1.502
+    born 59, of the born 0 grew up and 4 died young
+    adult deaths: spent 1.9963, age 10.0037
+    young deaths: age 8
+    plant-eaters over 3 kg 27470.6; kinds 1.446e+07, 2.114e+04, 2.219e+04, 5281, 6, 0, 834
+  year 20: 199 members (96 adults, 103 young), 44 records in 16 cells
+    plants 1.195e+05 kg, prey 2.783e+05 kg, digested / due 1.376
+    born 101, of the born 35 grew up and 19 died young
+    adult deaths: spent 7.99239, age 12.0076
+    young deaths: age 21
+    plant-eaters over 3 kg 15018.9; kinds 7.698e+06, 0, 7797, 7222, 0, 0, 271
+  year 30: 283 members (133 adults, 150 young), 59 records in 14 cells
+    plants 3.083e+05 kg, prey 2.331e+05 kg, digested / due 1.250
+    born 124, of the born 60 grew up and 16 died young
+    adult deaths: spent 3.99407, age 20.0059
+    young deaths: spent 2.99838, age 13.0016
+    plant-eaters over 3 kg 19843.5; kinds 6.044e+07, 0, 9671, 1.017e+04, 0, 0, 229
+  year 40: 364 members (191 adults, 173 young), 79 records in 13 cells
+    plants 4.454e+05 kg, prey 2.989e+05 kg, digested / due 1.269
+    born 145, of the born 92 grew up and 30 died young
+    adult deaths: spent 11.9724, age 22.0276
+    young deaths: spent 5.9637, age 24.0363
+    plant-eaters over 3 kg 12413.4; kinds 1.548e+07, 0, 1164, 1.125e+04, 0, 0, 18
+  year 50: 483 members (241 adults, 242 young), 107 records in 10 cells
+    plants 7.617e+05 kg, prey 1.887e+05 kg, digested / due 1.212
+    born 204, of the born 87 grew up and 48 died young
+    adult deaths: spent 12.9196, age 24.0804
+    young deaths: spent 13.9141, age 34.0859
+    plant-eaters over 3 kg 9539.69; kinds 1.433e+07, 0, 11, 9529, 0, 0, 3
+  year 60: 560 members (294 adults, 266 young), 151 records in 24 cells
+    plants 1.088e+06 kg, prey 1.43e+05 kg, digested / due 1.148
+    born 232, of the born 134 grew up and 74 died young
+    adult deaths: spent 46.6907, age 34.3093
+    young deaths: spent 35.616, age 38.384
+    plant-eaters over 3 kg 10389.8; kinds 8.372e+06, 0, 3, 1.039e+04, 0, 0, 0
+  year 70: 637 members (321 adults, 316 young), 157 records in 21 cells
+    plants 1.218e+06 kg, prey 2.482e+05 kg, digested / due 1.229
+    born 197, of the born 95 grew up and 52 died young
+    adult deaths: spent 20.8944, age 47.1056
+    young deaths: spent 4.96238, age 47.0376
+    plant-eaters over 3 kg 2257.46; kinds 2.794e+07, 0, 0, 2257, 0, 0, 0
+  year 80: 711 members (377 adults, 334 young), 194 records in 26 cells
+    plants 1.527e+06 kg, prey 1.316e+05 kg, digested / due 1.119
+    born 199, of the born 110 grew up and 71 died young
+    adult deaths: spent 18.725, age 35.275
+    young deaths: spent 19.3597, age 51.6403
+    plant-eaters over 3 kg 2938.18; kinds 7.369e+06, 0, 0, 2938, 0, 0, 0
+  year 90: 831 members (424 adults, 407 young), 205 records in 13 cells
+    plants 1.638e+06 kg, prey 1.64e+05 kg, digested / due 1.115
+    born 324, of the born 140 grew up and 111 died young
+    adult deaths: spent 36.8099, age 56.1901
+    young deaths: spent 43.7059, age 67.2941
+    plant-eaters over 3 kg 3954.83; kinds 2.601e+06, 0, 0, 3955, 0, 0, 0
+  year 100: 703 members (359 adults, 344 young), 176 records in 18 cells
+    plants 1.269e+06 kg, prey 3.947e+05 kg, digested / due 1.202
+    born 203, of the born 118 grew up and 148 died young
+    adult deaths: spent 127.079, age 55.9209
+    young deaths: lack 3.98758, spent 94.2235, age 49.7889
+    plant-eaters over 3 kg 5519.67; kinds 3.253e+06, 0, 0, 5520, 0, 0, 0
+  all years: placed 100, born 1788, grown up 871 (49% of the born)
+  books: 100 + 1788 born - 1185 dead = 703, live 703
+  members after 100 years 703; mean of years 91 to 100 over 61 to 70 737.717 / 609.792; plant-eaters over 3 kg 5519.67
+  passes
+seed 2, families
+  year 10: 138 members (59 adults, 79 young), 34 records in 5 cells
+    plants 4373 kg, prey 2.642e+05 kg, digested / due 1.475
+    born 61, of the born 0 grew up and 8 died young
+    adult deaths: age 5
+    young deaths: age 18
+    plant-eaters over 3 kg 12288; kinds 3.056e+06, 0, 1.088e+04, 1404, 392.4, 4, 413
+  year 20: 205 members (92 adults, 113 young), 51 records in 8 cells
+    plants 1.674e+05 kg, prey 2.236e+05 kg, digested / due 1.316
+    born 96, of the born 25 grew up and 12 died young
+    adult deaths: spent 6.96454, age 7.03546
+    young deaths: spent 0.997527, age 14.0025
+    plant-eaters over 3 kg 4600.52; kinds 2.175e+07, 0, 3749, 851.3, 139, 0, 85
+  year 30: 297 members (138 adults, 159 young), 75 records in 6 cells
+    plants 4.559e+05 kg, prey 1.096e+05 kg, digested / due 1.155
+    born 126, of the born 62 grew up and 17 died young
+    adult deaths: spent 2.99888, age 14.0011
+    young deaths: spent 0.999571, age 16.0004
+    plant-eaters over 3 kg 1621.7; kinds 1.019e+07, 0, 5, 1617, 841.4, 0, 12
+  year 40: 354 members (179 adults, 175 young), 85 records in 8 cells
+    plants 6.382e+05 kg, prey 1.07e+05 kg, digested / due 1.173
+    born 156, of the born 86 grew up and 54 died young
+    adult deaths: spent 20.9436, age 24.0564
+    young deaths: spent 17.8974, age 36.1026
+    plant-eaters over 3 kg 1046.74; kinds 1.771e+07, 0, 5, 1042, 507.4, 0, 0
+  year 50: 485 members (257 adults, 228 young), 126 records in 10 cells
+    plants 8.911e+05 kg, prey 5.559e+04 kg, digested / due 1.093
+    born 198, of the born 111 grew up and 34 died young
+    adult deaths: spent 2.99296, age 30.007
+    young deaths: spent 1.99524, age 32.0048
+    plant-eaters over 3 kg 1183.72; kinds 3.683e+06, 0, 4, 1180, 2593, 0, 0
+  year 60: 502 members (239 adults, 263 young), 112 records in 13 cells
+    plants 7.479e+05 kg, prey 3.564e+05 kg, digested / due 1.338
+    born 251, of the born 100 grew up and 116 died young
+    adult deaths: spent 74.7703, age 43.2297
+    young deaths: spent 79.7985, age 36.2015
+    plant-eaters over 3 kg 693.138; kinds 4.197e+06, 0, 2, 691.1, 480.6, 0, 0
+  year 70: 565 members (256 adults, 309 young), 123 records in 18 cells
+    plants 8.84e+05 kg, prey 2.258e+05 kg, digested / due 1.273
+    born 242, of the born 100 grew up and 96 died young
+    adult deaths: spent 51.9461, age 31.0539
+    young deaths: spent 52.952, age 43.048
+    plant-eaters over 3 kg 804.176; kinds 7.048e+06, 0, 1, 803.2, 2153, 0, 0
+  year 80: 646 members (306 adults, 340 young), 143 records in 10 cells
+    plants 9.893e+05 kg, prey 3.433e+05 kg, digested / due 1.251
+    born 286, of the born 141 grew up and 114 died young
+    adult deaths: spent 50.8212, age 40.1788
+    young deaths: spent 69.8323, age 44.1677
+    plant-eaters over 3 kg 76; kinds 1.518e+07, 0, 0, 76, 2142, 0, 0
+  year 90: 754 members (366 adults, 388 young), 173 records in 19 cells
+    plants 1.257e+06 kg, prey 3.547e+05 kg, digested / due 1.267
+    born 291, of the born 146 grew up and 97 died young
+    adult deaths: spent 28.9073, age 57.0927
+    young deaths: spent 28.8864, age 68.1136
+    plant-eaters over 3 kg 276; kinds 7.178e+06, 0, 0, 276, 1e+04, 0, 0
+  year 100: 337 members (155 adults, 182 young), 98 records in 5 cells
+    plants 1.366e+06 kg, prey 3.137e+05 kg, digested / due 1.240
+    born 373, of the born 168 grew up and 411 died young
+    adult deaths: spent 312.123, age 66.8766
+    young deaths: spent 348.94, age 62.06
+    plant-eaters over 3 kg 1006.37; kinds 1.361e+07, 0, 0, 1006, 6.698e+04, 0, 0
+  all years: placed 100, born 2080, grown up 939 (45% of the born)
+  books: 100 + 2080 born - 1843 dead = 337, live 337
+  members after 100 years 337; mean of years 91 to 100 over 61 to 70 736.208 / 492.942; plant-eaters over 3 kg 1006.37
+  passes
+seed 3, families
+  year 10: 139 members (57 adults, 82 young), 29 records in 11 cells
+    plants 3.81e+04 kg, prey 2.341e+05 kg, digested / due 1.525
+    born 61, of the born 0 grew up and 4 died young
+    adult deaths: spent 6.98601, age 5.01399
+    young deaths: age 10
+    plant-eaters over 3 kg 8602.43; kinds 6.208e+07, 22, 4910, 3670, 17, 0, 194
+  year 20: 188 members (86 adults, 102 young), 44 records in 11 cells
+    plants 2.28e+05 kg, prey 1.529e+05 kg, digested / due 1.263
+    born 81, of the born 24 grew up and 15 died young
+    adult deaths: spent 9.98041, age 7.01959
+    young deaths: spent 0.994144, age 14.0059
+    plant-eaters over 3 kg 9480.07; kinds 6.877e+06, 0, 5560, 3920, 12, 0, 215.8
+  year 30: 227 members (112 adults, 115 young), 49 records in 20 cells
+    plants 3.125e+05 kg, prey 1.623e+05 kg, digested / due 1.239
+    born 93, of the born 55 grew up and 22 died young
+    adult deaths: spent 17.9614, age 14.0386
+    young deaths: spent 1, age 21
+    plant-eaters over 3 kg 2264.32; kinds 2.349e+07, 0, 8, 2256, 25, 0, 0
+  year 40: 306 members (154 adults, 152 young), 69 records in 11 cells
+    plants 4.821e+05 kg, prey 1.345e+05 kg, digested / due 1.246
+    born 108, of the born 55 grew up and 16 died young
+    adult deaths: spent 4.95396, age 8.04604
+    young deaths: spent 1.98332, age 14.0167
+    plant-eaters over 3 kg 3256.3; kinds 3.181e+06, 0, 0, 3256, 9, 0, 0
+  year 50: 415 members (199 adults, 216 young), 96 records in 12 cells
+    plants 4.728e+05 kg, prey 3.204e+05 kg, digested / due 1.415
+    born 183, of the born 85 grew up and 34 died young
+    adult deaths: spent 7.82885, age 32.1711
+    young deaths: spent 0.975519, age 33.0245
+    plant-eaters over 3 kg 3375.09; kinds 1.57e+07, 0, 0, 3375, 7, 0, 0
+  year 60: 541 members (266 adults, 275 young), 128 records in 11 cells
+    plants 1.002e+06 kg, prey 1.109e+05 kg, digested / due 1.136
+    born 206, of the born 106 grew up and 41 died young
+    adult deaths: spent 5.96559, age 33.0344
+    young deaths: age 41
+    plant-eaters over 3 kg 4542.34; kinds 1.614e+07, 0, 0, 4542, 29, 0, 0
+  year 70: 649 members (336 adults, 313 young), 172 records in 10 cells
+    plants 1.293e+06 kg, prey 1.482e+05 kg, digested / due 1.151
+    born 189, of the born 108 grew up and 43 died young
+    adult deaths: spent 1.98766, age 36.0123
+    young deaths: age 43
+    plant-eaters over 3 kg 3429.18; kinds 2.896e+06, 0, 0, 3429, 51, 0, 0
+  year 80: 688 members (341 adults, 347 young), 151 records in 9 cells
+    plants 9.513e+05 kg, prey 4.333e+05 kg, digested / due 1.263
+    born 265, of the born 138 grew up and 93 died young
+    adult deaths: spent 90.3624, age 42.6376
+    young deaths: spent 39.4955, age 53.5045
+    plant-eaters over 3 kg 6032.05; kinds 1.587e+07, 0, 0, 6032, 39, 0, 0
+  year 90: 679 members (302 adults, 377 young), 106 records in 14 cells
+    plants 1.103e+06 kg, prey 4.602e+05 kg, digested / due 1.256
+    born 311, of the born 146 grew up and 135 died young
+    adult deaths: lack 1.97301, spent 124.559, age 58.4675
+    young deaths: spent 71.3345, age 63.6655
+    plant-eaters over 3 kg 14504.1; kinds 1.811e+06, 0, 0, 1.45e+04, 57, 0, 0
+  year 100: 753 members (378 adults, 375 young), 163 records in 17 cells
+    plants 1.354e+06 kg, prey 2.319e+05 kg, digested / due 1.180
+    born 244, of the born 149 grew up and 97 died young
+    adult deaths: spent 25.8795, age 47.1205
+    young deaths: spent 27.7602, age 69.2398
+    plant-eaters over 3 kg 11549.8; kinds 2.926e+07, 0, 0, 1.155e+04, 300.2, 0, 0
+  all years: placed 100, born 1741, grown up 866 (50% of the born)
+  books: 100 + 1741 born - 1088 dead = 753, live 753
+  members after 100 years 753; mean of years 91 to 100 over 61 to 70 691.325 / 615.733; plant-eaters over 3 kg 11549.8
+  passes
+seed 4, families
+  year 10: 121 members (53 adults, 68 young), 32 records in 7 cells
+    plants 5.386e+04 kg, prey 2.043e+05 kg, digested / due 1.516
+    born 46, of the born 0 grew up and 5 died young
+    adult deaths: age 15
+    young deaths: age 10
+    plant-eaters over 3 kg 8516.92; kinds 4.944e+06, 0, 4140, 4377, 56, 0, 184
+  year 20: 163 members (80 adults, 83 young), 38 records in 9 cells
+    plants 2.423e+05 kg, prey 9.61e+04 kg, digested / due 1.243
+    born 77, of the born 18 grew up and 17 died young
+    adult deaths: spent 5.99342, age 11.0066
+    young deaths: spent 4.99301, age 13.007
+    plant-eaters over 3 kg 8658.35; kinds 4.328e+06, 0, 5157, 3502, 186, 0, 7
+  year 30: 207 members (102 adults, 105 young), 48 records in 7 cells
+    plants 4.001e+05 kg, prey 4.644e+04 kg, digested / due 1.124
+    born 77, of the born 39 grew up and 16 died young
+    adult deaths: spent 6.98321, age 10.0168
+    young deaths: spent 2.99073, age 13.0093
+    plant-eaters over 3 kg 14983.9; kinds 1.885e+05, 0, 1.265e+04, 2333, 577.1, 0, 0
+  year 40: 256 members (130 adults, 126 young), 69 records in 16 cells
+    plants 3.676e+05 kg, prey 1.82e+05 kg, digested / due 1.268
+    born 104, of the born 56 grew up and 27 died young
+    adult deaths: spent 14.9739, age 13.0261
+    young deaths: spent 10.9744, age 16.0256
+    plant-eaters over 3 kg 26292.9; kinds 1.143e+07, 0, 2.45e+04, 1791, 3019, 0, 0
+  year 50: 368 members (172 adults, 196 young), 88 records in 19 cells
+    plants 3.055e+05 kg, prey 4.096e+05 kg, digested / due 1.281
+    born 182, of the born 81 grew up and 31 died young
+    adult deaths: spent 9.97809, age 29.0219
+    young deaths: spent 5.98903, age 25.011
+    plant-eaters over 3 kg 10658.6; kinds 6.977e+06, 0, 9045, 1614, 1613, 0, 0
+  year 60: 407 members (170 adults, 237 young), 73 records in 22 cells
+    plants 5.657e+05 kg, prey 4.191e+05 kg, digested / due 1.208
+    born 168, of the born 81 grew up and 46 died young
+    adult deaths: spent 50.8091, age 32.1909
+    young deaths: spent 15.9495, age 30.0505
+    plant-eaters over 3 kg 2884.66; kinds 1.921e+06, 0, 24, 2861, 2820, 0, 0
+  year 70: 438 members (223 adults, 215 young), 101 records in 22 cells
+    plants 9.895e+05 kg, prey 5.318e+04 kg, digested / due 1.118
+    born 119, of the born 95 grew up and 46 died young
+    adult deaths: spent 16.9457, age 25.0543
+    young deaths: spent 3, age 43
+    plant-eaters over 3 kg 4379.21; kinds 7.895e+06, 0, 15, 4364, 1194, 0, 0
+  year 80: 451 members (245 adults, 206 young), 105 records in 18 cells
+    plants 1.039e+06 kg, prey 4.613e+04 kg, digested / due 1.092
+    born 127, of the born 92 grew up and 44 died young
+    adult deaths: spent 21.9653, age 48.0347
+    young deaths: spent 15.9276, age 28.0724
+    plant-eaters over 3 kg 2220.18; kinds 4.762e+06, 0, 4, 2216, 608.5, 0, 0
+  year 90: 406 members (240 adults, 166 young), 107 records in 14 cells
+    plants 9.158e+05 kg, prey 6.113e+04 kg, digested / due 1.101
+    born 138, of the born 98 grew up and 80 died young
+    adult deaths: spent 55.9224, age 47.0776
+    young deaths: spent 44.9694, age 35.0306
+    plant-eaters over 3 kg 2872.15; kinds 4.149e+06, 0, 4, 2868, 542.9, 0, 0
+  year 100: 493 members (256 adults, 237 young), 119 records in 17 cells
+    plants 9.92e+05 kg, prey 6.154e+04 kg, digested / due 1.113
+    born 184, of the born 69 grew up and 44 died young
+    adult deaths: lack 1.98421e-17, spent 16.9539, age 36.0461
+    young deaths: spent 8.91705, age 35.0829
+    plant-eaters over 3 kg 2177.42; kinds 2.558e+06, 0, 2, 2175, 981.8, 0, 0
+  all years: placed 100, born 1222, grown up 629 (51% of the born)
+  books: 100 + 1222 born - 829 dead = 493, live 493
+  members after 100 years 493; mean of years 91 to 100 over 61 to 70 445.017 / 416.825; plant-eaters over 3 kg 2177.42
+  passes
+seed 5, families
+  year 10: 133 members (58 adults, 75 young), 31 records in 11 cells
+    plants 1.267e+04 kg, prey 2.45e+05 kg, digested / due 1.486
+    born 60, of the born 0 grew up and 6 died young
+    adult deaths: spent 0.999503, age 5.0005
+    young deaths: age 21
+    plant-eaters over 3 kg 32702.2; kinds 2.029e+07, 2324, 3.119e+04, 1516, 374.1, 45, 1421
+  year 20: 202 members (87 adults, 115 young), 40 records in 12 cells
+    plants 2.73e+04 kg, prey 3.484e+05 kg, digested / due 1.485
+    born 108, of the born 30 grew up and 17 died young
+    adult deaths: spent 11.9867, age 9.01328
+    young deaths: spent 4.98769, age 13.0123
+    plant-eaters over 3 kg 18147.4; kinds 3.595e+07, 0, 1.428e+04, 3871, 31, 3, 1267
+  year 30: 294 members (126 adults, 168 young), 51 records in 10 cells
+    plants 7.509e+04 kg, prey 4.762e+05 kg, digested / due 1.413
+    born 161, of the born 72 grew up and 36 died young
+    adult deaths: spent 12.9197, age 20.0803
+    young deaths: spent 6.99775, age 29.0022
+    plant-eaters over 3 kg 11537.1; kinds 8.36e+06, 0, 8160, 3377, 0, 0, 357
+  year 40: 418 members (198 adults, 220 young), 91 records in 7 cells
+    plants 5.481e+05 kg, prey 2.469e+05 kg, digested / due 1.176
+    born 199, of the born 106 grew up and 41 died young
+    adult deaths: spent 7.98543, age 26.0146
+    young deaths: spent 1, age 40
+    plant-eaters over 3 kg 3936.82; kinds 7.593e+06, 0, 977.9, 2959, 0, 0, 48
+  year 50: 604 members (298 adults, 306 young), 146 records in 8 cells
+    plants 1.089e+06 kg, prey 3.048e+04 kg, digested / due 1.065
+    born 268, of the born 141 grew up and 41 died young
+    adult deaths: spent 7.98856, age 33.0114
+    young deaths: age 41
+    plant-eaters over 3 kg 9424.89; kinds 1.331e+07, 0, 0, 9425, 0, 0, 1
+  year 60: 834 members (420 adults, 414 young), 229 records in 9 cells
+    plants 1.529e+06 kg, prey 8.363e+04 kg, digested / due 1.103
+    born 343, of the born 174 grew up and 61 died young
+    adult deaths: spent 3.97016, age 48.0298
+    young deaths: spent 2.98375, age 58.0162
+    plant-eaters over 3 kg 12256.4; kinds 8.1e+07, 0, 0, 1.226e+04, 0, 0, 0
+  year 70: 990 members (538 adults, 452 young), 292 records in 20 cells
+    plants 1.901e+06 kg, prey 2.047e+05 kg, digested / due 1.151
+    born 359, of the born 217 grew up and 104 died young
+    adult deaths: spent 18.9127, age 80.0873
+    young deaths: spent 22.7161, age 81.2839
+    plant-eaters over 3 kg 12948.4; kinds 2.573e+07, 0, 0, 1.295e+04, 0, 0, 0
+  year 80: 1178 members (650 adults, 528 young), 353 records in 21 cells
+    plants 2.121e+06 kg, prey 4.063e+05 kg, digested / due 1.219
+    born 396, of the born 225 grew up and 95 died young
+    adult deaths: spent 25.865, age 87.135
+    young deaths: spent 9.94037, age 85.0596
+    plant-eaters over 3 kg 14611.9; kinds 2.399e+06, 0, 0, 1.461e+04, 0, 0, 0
+  year 90: 1170 members (630 adults, 540 young), 350 records in 11 cells
+    plants 2.452e+06 kg, prey 2.886e+05 kg, digested / due 1.164
+    born 371, of the born 204 grew up and 155 died young
+    adult deaths: spent 127.293, age 96.7071
+    young deaths: spent 64.7262, age 90.2738
+    plant-eaters over 3 kg 7808.65; kinds 4.006e+07, 0, 0, 7809, 0, 0, 0
+  year 100: 1282 members (674 adults, 608 young), 377 records in 23 cells
+    plants 2.523e+06 kg, prey 2.974e+05 kg, digested / due 1.169
+    born 455, of the born 233 grew up and 154 died young
+    adult deaths: spent 83.7558, age 105.244
+    young deaths: spent 61.8555, age 92.1445
+    plant-eaters over 3 kg 13651.6; kinds 1.23e+08, 0, 0, 1.365e+04, 0, 0, 0
+  all years: placed 100, born 2720, grown up 1402 (52% of the born)
+  books: 100 + 2720 born - 1538 dead = 1282, live 1282
+  members after 100 years 1282; mean of years 91 to 100 over 61 to 70 1199.17 / 912.892; plant-eaters over 3 kg 13651.6
+  passes
+families: 5 of 5 seeds pass: a look, not a judgement

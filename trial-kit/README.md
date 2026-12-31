@@ -18,3 +18,7 @@ The programs behind the long runs with records (people) on seeds 1 to 5. Not par
 Seeds 11 to 20 are for the final test: never run them here.
 
 - `speed/`: the timing of a month with living records (`zzfree.rs`: placed once, let live, timed with and without).
+
+`judged-p28/`: trial P2.8 on seeds 11 to 20, run once from the commit in `commit`; `judged.txt` is the reader's report. In
+`12.csv` the control `none` stopped at year 102 (the books drifted); `12f.csv` is the same program with `families` alone.
+`p28-seeds1-5/`: the same trial on seeds 1 to 5, people placed at year 20, 21 and 22.
