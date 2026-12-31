@@ -13,3 +13,5 @@ The programs behind the long runs with records (people) on seeds 1 to 5. Not par
 - `pkg-branches.bundle`: the helpers' step-by-step branches (`git clone` or `git fetch` from it).
 
 Seeds 11 to 20 are for the final test: never run them here.
+
+- `speed/`: the timing of a month with living records (`zzfree.rs`: placed once, let live, timed with and without).
