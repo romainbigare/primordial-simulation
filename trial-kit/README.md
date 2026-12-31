@@ -1,0 +1,14 @@
+# Trial kit
+
+The programs behind the long runs with records (people) on seeds 1 to 5. Not part of the game.
+
+- `patches/*.patch`: probes and runners to put on commit 675d96fe4 of `claude/awesome-bohr-idp5up` (`patch -p1 < file`).
+  - `PL2`: runner `cli/examples/zzc.rs`: `A new SEED` (animals only), `B new SEED YEAR` (records placed that year).
+  - `PHL2`: runner `cli/examples/zzh.rs`: clean herds.
+  - `T2`: runner `cli/examples/zzt.rs`: the time of a month.
+- `scripts/n2.sh` runs all the jobs; `scripts/judge.sh DIR` gives the table and the rule. Paths point to the scratch
+  folder of the session that made them: change them first. The start worlds are made again by the runners in `tools/`.
+- `result-*.txt`: `r6` food by energy only; `n1` two needs; `n2` two needs with the gut's limit; `nb` two needs without it.
+- `pkg-branches.bundle`: the helpers' step-by-step branches (`git clone` or `git fetch` from it).
+
+Seeds 11 to 20 are for the final test: never run them here.

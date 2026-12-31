@@ -1,0 +1,207 @@
+diff -ruN -x target base/core/src/params/physics.rs T2/core/src/params/physics.rs
+--- base/core/src/params/physics.rs	2026-12-31 10:16:09.000000000 +0000
++++ T2/core/src/params/physics.rs	2026-12-31 09:47:49.500832350 +0000
+@@ -186,9 +186,12 @@
+     /// The share of the field line (`c_field`) a situated body burns
+     pub situated_field: f64,
+     /// The most a gut takes up, J digested per kg^`intake_exp` per day at `WORK_T`, and that power of living mass, kg
++    #[serde(skip, default = "d_c_intake")]
+     pub c_intake: f64,
++    #[serde(skip, default = "d_intake_exp")]
+     pub intake_exp: f64,
+     /// The share of the intake line (`c_intake`) a situated gut takes up
++    #[serde(skip, default = "d_situated_intake")]
+     pub situated_intake: f64,
+     /// Most fuel a situated body stores, kg per kg of its living mass
+     pub situated_store: f64,
+@@ -338,3 +341,15 @@
+         }
+     }
+ }
++
++fn d_c_intake() -> f64 {
++    1.713e6
++}
++
++fn d_intake_exp() -> f64 {
++    0.72
++}
++
++fn d_situated_intake() -> f64 {
++    0.48
++}
+diff -ruN -x target base/core/tests/fauna/walking.rs T2/core/tests/fauna/walking.rs
+--- base/core/tests/fauna/walking.rs	2026-12-31 10:16:09.000000000 +0000
++++ T2/core/tests/fauna/walking.rs	2026-12-31 00:54:52.000000000 +0000
+@@ -145,8 +145,7 @@
+ /// The most a kind's members increase a year, e-folds, from few on rich ground: about M^-0.26 a year for a body of M kg
+ /// (Fenchel 1974; Hennemann 1983; the line's coefficient from memory). A mother's young cost her the growth of each from
+ /// nothing to the mass it feeds itself at (laws.md 3b), so her yearly young are limited by her rest, and the kinds grow
+-/// within a factor of three of the line, not by tens a year. The line is that of members of all ages: the founders are all
+-/// adults, so the first year, in which they bear their first young, is let pass and the second is measured.
++/// within a factor of three of the line, not by tens a year.
+ #[test]
+ fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
+     for row in [1usize, 2, 3] {
+@@ -157,14 +156,13 @@
+         let m = fauna::adult(&TAKER_KINDS[row].genes);
+         testkit::takers(&mut w, i, row, (200.0, 0.1 * m));
+         let members = |w: &World| fauna::sums(w)[row][0];
+-        let mut year = || {
+-            (0..12).for_each(|_| pcore::step(&mut w));
+-            members(&w)
+-        };
+-        let (before, after) = (year(), year());
+-        let grew = (after / before).ln();
++        let before = members(&w);
++        for _ in 0..12 {
++            pcore::step(&mut w);
++        }
++        let grew = (members(&w) / before).ln();
+         let line = m.powf(-0.26);
+-        println!("a kind of {m:.1} kg: {before:.0} members -> {after:.0} in a year, {grew:.2} a year, the line {line:.2}");
++        println!("a kind of {m:.1} kg: {} members -> {:.0} in a year, {grew:.2} a year, the line {line:.2}", before, members(&w));
+         assert!(grew > line / 3.0 && grew < 3.0 * line, "a kind of {m:.1} kg grew {grew:.2} a year, the line is {line:.2}");
+     }
+ }
+diff -ruN -x target base/cli/examples/zzp.rs T2/cli/examples/zzp.rs
+--- base/cli/examples/zzp.rs	1970-01-01 00:00:00.000000000 +0000
++++ T2/cli/examples/zzp.rs	2026-12-31 09:49:52.954974475 +0000
+@@ -0,0 +1,61 @@
++//! zzt <seed>: the time of a month from a year-3 state: 12 months of animals only, then 12 with 200 records.
++use pcore::body::{self, Each, Newcomers};
++use pcore::fauna::{self, ENZYME, REACH, REPAIR, ROAM, STRENGTH};
++use pcore::World;
++use std::time::Instant;
++use tape::Kept;
++use worldgen::life::TAKER_KINDS;
++use worldgen::schedule::Schedule;
++
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++
++fn record(w: &mut World, i: usize) {
++    let [a, b, c, d] = w.map.bounds(i);
++    let mut g = TAKER_KINDS[6].genes;
++    (g[ENZYME], g[REACH], g[STRENGTH], g[REPAIR], g[ROAM]) = (-8.0, 0.0, 1.0, 0.5, 3.9);
++    let kg = fauna::adult(&g);
++    let each = |kg: f64| Each { kg, store: 0.5 * w.cfg.phys.situated_store * kg };
++    let (now, per) = (w.month(), w.cfg.months_per_year as u64);
++    let young: Vec<_> = [(0.27, 4), (0.43, 8), (0.67, 12)].iter().map(|&(s, y)| (each(s * kg), now.saturating_sub(y * per))).collect();
++    let who = Newcomers { at: [(a + c) / 2.0, (b + d) / 2.0], genes: g, root: 7, adults: (2, each(kg)), young: &young };
++    body::introduce(w, &who).expect("a record");
++}
++
++#[inline(never)]
++fn months(w: &mut World, plan: &Schedule) -> f64 {
++    let mut t: Vec<f64> = (0..std::env::var("MONTHS").map_or(3, |x| x.parse().unwrap()))
++        .map(|_| {
++            for _ in plan.place(w) {}
++            let at = Instant::now();
++            pcore::step(w);
++            at.elapsed().as_secs_f64() * 1e3
++        })
++        .collect();
++    t.sort_by(f64::total_cmp);
++    t[t.len() / 2]
++}
++
++fn main() {
++    let seed: u64 = std::env::args().nth(1).unwrap().parse().unwrap();
++    assert!((1..=5).contains(&seed));
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    w.cfg.phys.catch = 0.21;
++    w.cfg.phys.store_most = 0.73;
++    for _ in plan.place(&mut w) {}
++    pcore::step(&mut w);
++    let animals = 0.0;
++    let mut at: Vec<usize> = worldgen::testkit::dry_lands(&w);
++    at.sort_by(|&a, &b| {
++        let takers = |i: usize| w.life.cell_at(i).fauna.groups.iter().map(|m| m.n).sum::<f64>();
++        takers(b).total_cmp(&takers(a)).then(a.cmp(&b))
++    });
++    for &i in at.iter().take(10) {
++        for _ in 0..20 {
++            record(&mut w, i);
++        }
++    }
++    let with = months(&mut w, &plan);
++    let records: usize = (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).situated.len()).sum();
++    println!("seed {seed} animals {animals:.1} records {with:.1} ms, records at end {records}");
++}
+diff -ruN -x target base/cli/examples/zzt.rs T2/cli/examples/zzt.rs
+--- base/cli/examples/zzt.rs	1970-01-01 00:00:00.000000000 +0000
++++ T2/cli/examples/zzt.rs	2026-12-31 01:20:02.523974613 +0000
+@@ -0,0 +1,60 @@
++//! zzt <seed>: the time of a month from a year-3 state: 12 months of animals only, then 12 with 200 records.
++use pcore::body::{self, Each, Newcomers};
++use pcore::fauna::{self, ENZYME, REACH, REPAIR, ROAM, STRENGTH};
++use pcore::World;
++use std::time::Instant;
++use tape::Kept;
++use worldgen::life::TAKER_KINDS;
++use worldgen::schedule::Schedule;
++
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++
++fn record(w: &mut World, i: usize) {
++    let [a, b, c, d] = w.map.bounds(i);
++    let mut g = TAKER_KINDS[6].genes;
++    (g[ENZYME], g[REACH], g[STRENGTH], g[REPAIR], g[ROAM]) = (-8.0, 0.0, 1.0, 0.5, 3.9);
++    let kg = fauna::adult(&g);
++    let each = |kg: f64| Each { kg, store: 0.5 * w.cfg.phys.situated_store * kg };
++    let (now, per) = (w.month(), w.cfg.months_per_year as u64);
++    let young: Vec<_> = [(0.27, 4), (0.43, 8), (0.67, 12)].iter().map(|&(s, y)| (each(s * kg), now.saturating_sub(y * per))).collect();
++    let who = Newcomers { at: [(a + c) / 2.0, (b + d) / 2.0], genes: g, root: 7, adults: (2, each(kg)), young: &young };
++    body::introduce(w, &who).expect("a record");
++}
++
++fn months(w: &mut World, plan: &Schedule) -> f64 {
++    let mut t: Vec<f64> = (0..12)
++        .map(|_| {
++            for _ in plan.place(w) {}
++            let at = Instant::now();
++            pcore::step(w);
++            at.elapsed().as_secs_f64() * 1e3
++        })
++        .collect();
++    t.sort_by(f64::total_cmp);
++    0.5 * (t[5] + t[6])
++}
++
++fn main() {
++    let seed: u64 = std::env::args().nth(1).unwrap().parse().unwrap();
++    assert!((1..=5).contains(&seed));
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    w.cfg.phys.catch = 0.21;
++    w.cfg.phys.store_most = 0.73;
++    for _ in plan.place(&mut w) {}
++    pcore::step(&mut w);
++    let animals = months(&mut w, &plan);
++    let mut at: Vec<usize> = worldgen::testkit::dry_lands(&w);
++    at.sort_by(|&a, &b| {
++        let takers = |i: usize| w.life.cell_at(i).fauna.groups.iter().map(|m| m.n).sum::<f64>();
++        takers(b).total_cmp(&takers(a)).then(a.cmp(&b))
++    });
++    for &i in at.iter().take(10) {
++        for _ in 0..20 {
++            record(&mut w, i);
++        }
++    }
++    let with = months(&mut w, &plan);
++    let records: usize = (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).situated.len()).sum();
++    println!("seed {seed} animals {animals:.1} records {with:.1} ms, records at end {records}");
++}
+diff -ruN -x target base/tape/src/snapshot.rs T2/tape/src/snapshot.rs
+--- base/tape/src/snapshot.rs	2026-12-31 10:16:09.000000000 +0000
++++ T2/tape/src/snapshot.rs	2026-12-31 09:47:49.500934804 +0000
+@@ -11,7 +11,7 @@
+ const SNAPSHOT_TAG: [u8; 4] = *b"EWSN";
+ /// Raise this when the serialized layout changes or the seed reconstructs different
+ /// ground under saved per-sample state. The terrain samples themselves are omitted.
+-const SNAPSHOT_VERSION: u32 = 248;
++const SNAPSHOT_VERSION: u32 = 247;
+ /// Buffer between bincode and the decompressor, bytes: bincode reads 8 bytes at a time, and each call into the
+ /// decompressor is slow.
+ const BUFFER: usize = 1 << 20;

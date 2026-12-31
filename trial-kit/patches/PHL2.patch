@@ -1,0 +1,2026 @@
+diff -ruN -x target base/core/src/fauna/deliver.rs PHL2/core/src/fauna/deliver.rs
+--- base/core/src/fauna/deliver.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/deliver.rs	2026-12-31 00:33:56.765696154 +0000
+@@ -79,7 +79,7 @@
+ /// The young of slot `x` of `f` in cell `i` that mature this month, the members `matured`, just joined to its adults:
+ /// those that leave (`leave_lots`), each lot from a point of its own (`leave_to`), leave the adults for the outbox; the
+ /// rest stay. All draws are from `r`.
+-pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), matured: &Members, r: &mut Rng) {
++pub(super) fn disperse(w: &World, (f, x, i): (&mut Fauna, usize, usize), body: &super::body::Body, matured: &Members, r: &mut Rng) {
+     let Members { n, mol: moved } = *matured;
+     if n <= 0.0 {
+         return;
+@@ -90,9 +90,22 @@
+         if r.f64() >= chance {
+             continue;
+         }
+-        let Some(j) = leave_to(w, i, f.genes[x][super::ROAM], r).filter(|&j| j != i) else { continue };
++        let mut to = leave_to(w, i, f.genes[x][super::ROAM], r);
++        if crate::tmp::flag(crate::tmp::LOOK) {
++            for _ in 0..8 {
++                if to.is_some_and(|j| super::hop::feeds_one(w, j, body)) {
++                    break;
++                }
++                to = leave_to(w, i, f.genes[x][super::ROAM], r);
++            }
++            to = to.filter(|&j| super::hop::feeds_one(w, j, body));
++        }
++        let Some(j) = to.filter(|&j| j != i) else { continue };
+         let mol: [f64; NF] = std::array::from_fn(|q| moved[q] * share);
+         f.groups[x].leave(&Members { n: each, mol });
++        if f.root[x] == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::DISPERSED, each);
++        }
+         f.out.lots.push(Lot { to: j as u32, slot: x as u32, root: f.root[x], genes: f.genes[x], young: false, n: each, mol, heat: 0.0 });
+     }
+ }
+@@ -101,7 +114,7 @@
+ /// of each and the chance it goes. Under `N_WHOLE` each young draws for itself; else the share `leave_share` of them goes
+ /// for sure, in `LOTS` lots.
+ pub fn leave_lots(leave_share: f64, n: f64) -> (usize, f64, f64) {
+-    if n < N_WHOLE {
++    if n < N_WHOLE && !crate::tmp::flag(crate::tmp::FRACTION) {
+         let lots = n.ceil();
+         (lots as usize, n / lots, leave_share)
+     } else {
+@@ -139,15 +152,16 @@
+         let young = g >= FS;
+         let born = if young { grown.newborns.n } else { 0.0 };
+         let n = f.groups[g].n - born;
+-        if n <= 0.0 || hops.to.is_empty() {
++        if n <= 0.0 || hops.to.is_empty() || (crate::tmp::flag(crate::tmp::NO_WALK) && f.root[x] == crate::tmp::root()) {
+             continue;
+         }
+         let ready = |q: usize, mol: f64| if young { mol - grown.newborns.mol[q] } else { mol };
+         let base: [f64; NF] = std::array::from_fn(|q| ready(q, f.groups[g].mol[q]).max(0.0));
+-        let counted = f.groups[g].n < N_WHOLE;
++        let fraction = crate::tmp::flag(crate::tmp::FRACTION);
++        let counted = f.groups[g].n < N_WHOLE && !fraction;
+         let members: Vec<f64> = if counted { whole_draws(n, hops, r) } else { hops.to.iter().map(|&(_, s)| n * s).collect() };
+         for (&(to, _), m) in hops.to.iter().zip(members) {
+-            if m <= 0.0 || (!counted && m < LOT_LEAST) {
++            if m <= 0.0 || (!counted && !fraction && m < LOT_LEAST) {
+                 continue;
+             }
+             let mol: [f64; NF] = std::array::from_fn(|q| base[q] * m / n);
+@@ -288,7 +302,12 @@
+                         members: a.lot.n,
+                     })),
+                     Ok(None) => {}
+-                    Err(dead) => events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)]),
++                    Err(dead) => {
++                        if a.lot.root == crate::tmp::root() {
++                            crate::tmp::add(crate::tmp::LAND_DIED, dead);
++                        }
++                        events.extend([Event::Died(dead), Event::Buried(to, a.lot.mol, a.lot.heat)])
++                    }
+                 }
+                 done.push((a.seq, events));
+             }
+diff -ruN -x target base/core/src/fauna/grow.rs PHL2/core/src/fauna/grow.rs
+--- base/core/src/fauna/grow.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/grow.rs	2026-12-31 01:59:26.094550354 +0000
+@@ -193,7 +193,12 @@
+         }
+         let u = (m_child / m_adult).powf(0.25);
+         let upto = cap(self.w, b, (self.cost, self.kind.rates.build)) * bearing(m_child / m_adult) * adults.n * holding * dt;
++        let before = adults.mol[PRENATAL];
+         self.build(adults, (PRENATAL, upto, work_per_kg(ph) + (unborn(u) - 1.0) * self.cost), pot, books);
++        if self.kind.root == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::UNBORN_BUILT, adults.mol[PRENATAL] - before);
++            crate::tmp::add(crate::tmp::UNBORN_CAP, upto / self.kg_of);
++        }
+         let birth_mol = m_child / self.kg_of;
+         let born = viable_births(adults.mol[PRENATAL], birth_mol);
+         let born_body = born * birth_mol;
+@@ -268,7 +273,7 @@
+         let matured = growth.mature(young, before, r);
+         adults.add(&matured);
+         out.matured = matured.n;
+-        disperse(w, (f, x, i), &matured, r);
++        disperse(w, (f, x, i), if bodies.0.n > 0.0 { bodies.0 } else { bodies.1 }, &matured, r);
+     }
+     let (adults, young) = f.slot_mut(x);
+     out.newborns = growth.bear(adults, (bodies.0, surplus.holding), &mut pot, b);
+@@ -284,6 +289,9 @@
+ 
+ /// Only complete newborn bodies leave the paid reservoir.
+ fn viable_births(reservoir: f64, birth_mol: f64) -> f64 {
++    if crate::tmp::flag(crate::tmp::FRACTION) {
++        return reservoir / birth_mol;
++    }
+     (reservoir / birth_mol).floor()
+ }
+ 
+diff -ruN -x target base/core/src/fauna/grow.rs.orig PHL2/core/src/fauna/grow.rs.orig
+--- base/core/src/fauna/grow.rs.orig	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/core/src/fauna/grow.rs.orig	2026-12-31 00:34:52.107259435 +0000
+@@ -0,0 +1,369 @@
++//! Surplus builds young and paid prenatal matter. Whole newborn bodies leave the prenatal reservoir, and young
++//! mature as they approach adult mass. Building consumes fuel and matter; unused surplus returns to stores or remains.
++
++use super::body::Body;
++use super::deliver::disperse;
++use super::gut::{burn, Gut};
++use super::{adult, sub as parts_sub, Fauna, Kind, Members, Rates, BODY, CHILD, NF, PRENATAL, STORE, YOUNG};
++use crate::life::{Books, Parts, MATTER, NP, WET_TISSUE};
++use crate::math::dec;
++use crate::rng::Rng;
++use crate::units::DAY;
++use crate::World;
++
++/// What slot `x` has for growth in a month: per group (its adults, its young) the fuel its store gained, mol; and the
++/// body matter its groups took and did not burn, mol.
++pub(super) struct Surplus {
++    pub(super) gained: [f64; 2],
++    pub(super) matter: f64,
++    /// The share of its adults that hold a range and so bear young (`range`): the floaters bear none
++    pub(super) holding: f64,
++}
++
++/// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
++const MOTHERS: f64 = 0.5;
++
++/// What a slot's month of growth did: the young that matured, and its newborns with the body matter they hold and the
++/// store they carry.
++#[derive(Default)]
++pub(super) struct Grown {
++    pub(super) matured: f64,
++    pub(super) newborns: Members,
++}
++
++/// The most living mass a member like `b` builds a s, kg: the power its body's network delivers, Kleiber's rest
++/// (`c_basal` + `c_muscle`) × m^`upkeep_exp` at the pace of its body's temperature, over the energy a kg of living
++/// tissue holds and costs to build (`Parts::living_cost`): the cap of West, Brown and Enquist 2001 (dm/dt at most
++/// B0 m^(3/4) / E_m, E_m the energy content of tissue, 7e6 J a kg; Gillooly et al. 2002 for the temperature). A body
++/// builds at its share `share` of it (`Rates::build`).
++fn cap(w: &World, b: &Body, (cost, share): (f64, f64)) -> f64 {
++    let ph = &w.cfg.phys;
++    if b.n <= 0.0 {
++        0.0
++    } else {
++        (ph.c_basal + ph.c_muscle) * b.m.powf(ph.upkeep_exp) * b.pace / DAY / cost * share
++    }
++}
++
++/// The energy of the work of building a kg of living mass, J (`Physics::c_copy` a kg of body matter built).
++fn work_per_kg(ph: &crate::Physics) -> f64 {
++    ph.c_copy * (1.0 - WET_TISSUE)
++}
++
++/// The most living mass a young member like `b` builds a s, kg, of an adult of mass `adult` kg: its cap (`cap`) over the
++/// share of it its body holds back as it nears its adult size, 1 − (m / M)^(1/4): the law every body grows by
++/// (dm/dt = a m^(3/4) (1 − (m / M)^(1/4)), West, Brown and Enquist 2001).
++fn growing(w: &World, b: &Body, (cost, adult, share): (f64, f64, f64)) -> f64 {
++    cap(w, b, (cost, share)) * (1.0 - (b.m / adult).powf(0.25)).max(0.0)
++}
++
++/// The most energy a member like `b` puts into building a s, W: of a young member the tissue it grows (`growing`), each
++/// kg at the work of building (`work_per_kg`) and `cost` J; of an adult, of the newborns of mass `child` of its own that
++/// it bears and their unborn, the share `bearing` of its cap (at its share `share` of it), each kg at the work and
++/// `unborn` times `cost`.
++pub(super) fn builds(w: &World, b: &Body, (cost, adult, share): (f64, f64, f64), child: Option<f64>) -> f64 {
++    let work = work_per_kg(&w.cfg.phys);
++    match child {
++        None => growing(w, b, (cost, adult, share)) * (work + cost),
++        Some(c) => cap(w, b, (cost, share)) * bearing(c) * (work + unborn(c.powf(0.25)) * cost),
++    }
++}
++
++/// What a month's growth pays from, mol: the fuel and the body matter put aside for building, and the body matter kept
++/// from it.
++pub(crate) struct Pot {
++    fuel: f64,
++    matter: f64,
++    kept: f64,
++}
++
++/// The stages of the growth of members of one kind, who pay from one `Pot`: each puts aside of its surplus (`put_aside`),
++/// its young grow, each by the same part of what it could where the pot is short (`wants`, `raise`), and those grown
++/// leave them (`mature`), its adults build their unborn and bear (`bear`), and what is left goes back to their stores or
++/// to the ground (`put_back`).
++pub(crate) struct Growth<'a> {
++    w: &'a World,
++    p: &'a Parts,
++    gut: &'a Gut,
++    kind: Kind,
++    sub: [usize; NF],
++    mm: [f64; NF],
++    /// The energy a kg of living tissue holds and costs to build, J (`Parts::living_cost`)
++    cost: f64,
++    /// The living mass a mol of body matter makes, kg
++    kg_of: f64,
++}
++
++impl<'a> Growth<'a> {
++    /// The growth of members of kind `kind`.
++    pub(crate) fn of(w: &'a World, (p, gut): (&'a Parts, &'a Gut), kind: Kind) -> Growth<'a> {
++        let mm = super::mm(&w.chem, p);
++        let (cost, kg_of) = (p.living_cost(&w.chem, &w.cfg.phys), crate::life::living_kg(1.0, mm[BODY]));
++        Growth { w, p, gut, kind, sub: parts_sub(p), mm, cost, kg_of }
++    }
++
++    /// The share of a month's surplus put into young (`YOUNG` gene).
++    fn young_share(&self) -> f64 {
++        self.kind.genes[YOUNG].clamp(0.0, 1.0) as f64
++    }
++
++    /// A pot of no fuel yet, with the share for young of the body matter `spared` mol its members took and did not burn.
++    pub(crate) fn pot(&self, spared: f64) -> Pot {
++        let share = self.young_share();
++        Pot { fuel: 0.0, matter: share * spared, kept: (1.0 - share) * spared }
++    }
++
++    /// The members `m`, whose store gained `gained` mol, put into the pot the share for young of it, and what their store
++    /// holds over its most.
++    pub(crate) fn put_aside(&self, m: &mut Members, gained: f64, pot: &mut Pot) {
++        let to_young = (self.young_share() * gained).min(m.mol[STORE].max(0.0));
++        let over = (m.mol[STORE] - to_young - m.most_stored(self.kind.rates.store_most, &self.mm)).max(0.0);
++        m.mol[STORE] -= to_young + over;
++        pot.fuel += to_young + over;
++    }
++
++    /// Builds at most `upto` kg of living mass into the part `part` of `m` at `per_kg` J a kg: the pot's fuel pays the work
++    /// first, then body matter burnt (`Gut::burn_matter`, as the gut burns it for upkeep); the body is made of the matter
++    /// that is left. Returns the kg.
++    fn build(&self, m: &mut Members, (part, upto, per_kg): (usize, f64, f64), pot: &mut Pot, b: &mut Books<0>) -> f64 {
++        let (chem, gut, kg_of, per_matter) = (&self.w.chem, self.gut, self.kg_of, self.gut.matter());
++        let (by_fuel, by_matter) = (pot.fuel * gut.fuel(), pot.matter * kg_of);
++        // The most the fuel and the matter allow: a kg takes 1 / `kg_of` mol of matter, and, beyond what the fuel pays, `per_kg` J of its burning.
++        let most = if per_matter <= 0.0 {
++            by_matter.min(by_fuel / per_kg)
++        } else if by_matter < by_fuel / per_kg {
++            by_matter
++        } else {
++            (pot.matter + by_fuel / per_matter) / (1.0 / kg_of + per_kg / per_matter)
++        };
++        let kg = upto.min(most).max(0.0);
++        let mut fuel = [0.0; NF];
++        fuel[STORE] = pot.fuel;
++        let short = burn(chem, gut, (&self.sub, &mut fuel), kg * per_kg, b);
++        let mut parts = [0.0; NP];
++        parts[MATTER] = pot.matter;
++        let unpaid = gut.burn_matter(chem, (&self.p.sub, &mut parts), short, b);
++        let kg = kg * if kg > 0.0 { 1.0 - unpaid / (kg * per_kg) } else { 0.0 };
++        pot.fuel = fuel[STORE];
++        pot.matter = parts[MATTER] - kg / kg_of;
++        m.mol[part] += kg / kg_of;
++        kg
++    }
++
++    /// The living mass the `young`, each a body `b`, could build in the month, kg (`growing`).
++    pub(crate) fn wants(&self, young: &Members, b: &Body) -> f64 {
++        let dt = self.w.cfg.calendar().month as f64;
++        growing(self.w, b, (self.cost, adult(&self.kind.genes), self.kind.rates.build)) * young.n * dt
++    }
++
++    /// The `young`, each a body `b`, grow by what they `wants`, paid from their part of the pot: their share of `wanted`,
++    /// the kg that they and the young after them want, which loses theirs. So where the pot is short each of the young
++    /// builds the same part of what it could. Returns the living mass of a member before it grew, kg; none where there are
++    /// no young.
++    pub(crate) fn raise(&self, young: &mut Members, b: &Body, wanted: &mut f64, pot: &mut Pot, books: &mut Books<0>) -> Option<f64> {
++        if young.n <= 0.0 {
++            return None;
++        }
++        let before = young.living(&self.mm);
++        let upto = self.wants(young, b);
++        let part = if *wanted > 0.0 { (upto / *wanted).min(1.0) } else { 1.0 };
++        *wanted -= upto;
++        let mut theirs = Pot { fuel: pot.fuel * part, matter: pot.matter * part, kept: 0.0 };
++        (pot.fuel, pot.matter) = (pot.fuel - theirs.fuel, pot.matter - theirs.matter);
++        self.build(young, (BODY, upto, work_per_kg(&self.w.cfg.phys)), &mut theirs, books);
++        (pot.fuel, pot.matter) = (pot.fuel + theirs.fuel, pot.matter + theirs.matter);
++        Some(before / young.n)
++    }
++
++    /// The young that mature, of those of `young` that `raise` grew from `before` kg a member: by their mass
++    /// (`maturity_share`), a binomial draw from `r` under `Rates::whole` of them. Returns them; they are young no more.
++    pub(crate) fn mature(&self, young: &mut Members, before: f64, r: &mut Rng) -> Members {
++        let m = young.living(&self.mm) / young.n;
++        let share = maturity_share(before, m, adult(&self.kind.genes), self.w.cfg.phys.maturity);
++        let n = young.n;
++        let matured = if n < self.kind.rates.whole { r.binomial(n as u32, share) as f64 } else { n * share };
++        young.take(matured)
++    }
++
++    /// The `adults`, each a body `b`, of which the share `holding` bear, build their prenatal matter, each at the share
++    /// `bearing` of its cap, paying its building and its burning before birth (`unborn`); the whole newborn bodies it holds
++    /// leave them with their share of the store. Returns the newborns.
++    pub(crate) fn bear(&self, adults: &mut Members, (b, holding): (&Body, f64), pot: &mut Pot, books: &mut Books<0>) -> Members {
++        let (ph, dt, genes) = (&self.w.cfg.phys, self.w.cfg.calendar().month as f64, &self.kind.genes);
++        let (m_adult, m_child) = (adult(genes), adult(genes) * dec(genes[CHILD]));
++        if adults.n <= 0.0 || m_child <= 0.0 {
++            return Members::default();
++        }
++        let u = (m_child / m_adult).powf(0.25);
++        let upto = cap(self.w, b, (self.cost, self.kind.rates.build)) * bearing(m_child / m_adult) * adults.n * holding * dt;
++        let before = adults.mol[PRENATAL];
++        self.build(adults, (PRENATAL, upto, work_per_kg(ph) + (unborn(u) - 1.0) * self.cost), pot, books);
++        if self.kind.root == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::UNBORN_BUILT, adults.mol[PRENATAL] - before);
++            crate::tmp::add(crate::tmp::UNBORN_CAP, upto / self.kg_of);
++        }
++        let birth_mol = m_child / self.kg_of;
++        let born = viable_births(adults.mol[PRENATAL], birth_mol);
++        let born_body = born * birth_mol;
++        adults.mol[PRENATAL] -= born_body;
++        let stored = (adults.mol[STORE] * (born * m_child) / adults.living(&self.mm).max(1e-300))
++            .clamp(0.0, adults.mol[STORE].max(0.0))
++            .min(self.kind.rates.store_most * born * m_child / self.mm[STORE]);
++        adults.mol[STORE] -= stored;
++        let mut mol = [0.0; NF];
++        (mol[STORE], mol[BODY]) = (stored, born_body);
++        Members { n: born, mol }
++    }
++
++    /// What is left of the pot goes back. Each member of `ranks` becomes whole (a draw from `r`). Then the ranks are served
++    /// in turn, the members of a rank each by the same part of the room of its store: first with the fuel, then with the
++    /// matter left and kept, stored as fuel (`Gut::store_matter`, with the `liquid` mol the ground holds). The rest goes to
++    /// the remains.
++    pub(crate) fn put_back(&self, ranks: &mut [&mut [&mut Members]], pot: Pot, liquid: &mut f64, r: &mut Rng, b: &mut Books<0>) {
++        let (chem, ph) = (&self.w.chem, &self.w.cfg.phys);
++        ranks.iter_mut().for_each(|rank| rank.iter_mut().for_each(|m| m.make_whole(r)));
++        let mut fuel = pot.fuel;
++        for rank in ranks.iter_mut() {
++            self.by_room(rank, &mut fuel, |m, offered, room| {
++                let back = offered.min(room);
++                m.mol[STORE] += back;
++                back
++            });
++        }
++        let mut spare = pot.matter + pot.kept;
++        for rank in ranks.iter_mut() {
++            self.by_room(rank, &mut spare, |m, offered, room| {
++                self.gut.store_matter(chem, ph.c_copy, (&self.sub, &mut m.mol[STORE]), (room, offered, liquid), b)
++            });
++        }
++        b.dead[self.sub[STORE]] += fuel;
++        b.dead[self.sub[BODY]] += spare;
++    }
++
++    /// The members of `rank` are offered `left` in turn, each the part of what is left that its store's room is of the
++    /// room of those not yet served, and `serve` says how much of it they take; `left` loses that.
++    fn by_room(&self, rank: &mut [&mut Members], left: &mut f64, mut serve: impl FnMut(&mut Members, f64, f64) -> f64) {
++        let room = |m: &Members| (m.most_stored(self.kind.rates.store_most, &self.mm) - m.mol[STORE]).max(0.0);
++        let mut rooms: f64 = rank.iter().map(|m| room(m)).sum();
++        for m in rank.iter_mut() {
++            let own = room(m);
++            let part = if rooms > 0.0 { (own / rooms).min(1.0) } else { 0.0 };
++            rooms -= own;
++            *left -= serve(m, *left * part, own);
++        }
++    }
++}
++
++/// The month's growth of slot `x` of `f` in cell `i`, of rates `rates`, its adults and young the bodies `bodies`: the
++/// stages of `Growth` on its two groups, from one pot, the adults' stores filled first. Its young that mature join its
++/// adults, and some of them leave (`disperse`); its newborns join its young. Unused fuel returns to stores; unused matter
++/// fills their remaining room or goes to remains.
++pub(super) fn grow(
++    w: &World,
++    (p, gut): (&Parts, &Gut),
++    (f, x, i, rates, bodies): (&mut Fauna, usize, usize, Rates, (&Body, &Body)),
++    surplus: &Surplus,
++    (r, b, liquid): (&mut Rng, &mut Books<0>, &mut f64),
++) -> Grown {
++    let growth = Growth::of(w, (p, gut), Kind { genes: f.genes[x], root: f.root[x], rates });
++    let mut pot = growth.pot(surplus.matter);
++    let mut out = Grown::default();
++    let (adults, young) = f.slot_mut(x);
++    growth.put_aside(adults, surplus.gained[0], &mut pot);
++    growth.put_aside(young, surplus.gained[1], &mut pot);
++    let mut wanted = growth.wants(young, bodies.1);
++    if let Some(before) = growth.raise(young, bodies.1, &mut wanted, &mut pot, b) {
++        let matured = growth.mature(young, before, r);
++        adults.add(&matured);
++        out.matured = matured.n;
++        disperse(w, (f, x, i), if bodies.0.n > 0.0 { bodies.0 } else { bodies.1 }, &matured, r);
++    }
++    let (adults, young) = f.slot_mut(x);
++    out.newborns = growth.bear(adults, (bodies.0, surplus.holding), &mut pot, b);
++    young.add(&out.newborns);
++    growth.put_back(&mut [&mut [adults], &mut [young]], pot, liquid, r, b);
++    // The newborns' share of the young's store is as their share of the young's body matter.
++    let young = &f.groups[super::FS + x];
++    if out.newborns.n > 0.0 {
++        out.newborns.mol[STORE] = (out.newborns.mol[BODY] / young.mol[BODY]).min(1.0) * young.mol[STORE];
++    }
++    out
++}
++
++/// Only complete newborn bodies leave the paid reservoir.
++fn viable_births(reservoir: f64, birth_mol: f64) -> f64 {
++    if crate::tmp::flag(crate::tmp::FRACTION) {
++        return reservoir / birth_mol;
++    }
++    (reservoir / birth_mol).floor()
++}
++
++/// Conditional share of remaining immature members whose maturity threshold the group crosses.
++/// The band ends below the asymptotic adult mass so even a lone feeding member can finish growing.
++fn maturity_share(before: f64, after: f64, adult: f64, [low, high]: [f64; 2]) -> f64 {
++    let full = high * adult;
++    if after >= full {
++        return 1.0;
++    }
++    let start = before.max(low * adult);
++    if after <= start || full <= start {
++        0.0
++    } else {
++        ((after - start) / (full - start)).clamp(0.0, 1.0)
++    }
++}
++
++/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns, young that feed themselves, hold the
++/// share `child` of her mass M (17 to 40%, the mass real young are weaned at): an unborn grows from nothing by the law
++/// every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4), of which the share 1 − u, u = (m / M)^(1/4),
++/// becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother, so it reaches the newborn's u_c =
++/// `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a (about a year for a 60 kg mother and a quarter of her mass); its
++/// burning a E_m M^(3/4) u³ is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³,
++/// of mass u_c M. Litter after litter she bears u_c M each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter
++/// for a small newborn. Of a kind's adults only the share `MOTHERS` bear, so the share of an adult's cap that goes to
++/// newborns, the mean of the adults, is `MOTHERS` of that.
++fn bearing(child: f64) -> f64 {
++    let u = child.clamp(0.0, 1.0).powf(0.25);
++    if u <= 0.0 || u >= 1.0 {
++        return if u >= 1.0 { 0.0 } else { MOTHERS * 0.25 };
++    }
++    MOTHERS * u / (4.0 * -(1.0 - u).ln())
++}
++
++/// What an unborn burns from nothing to the newborn's u_c, over the energy its body holds and cost to build (E_m a kg,
++/// `Parts::living_cost`): its burning over the time of bearing, ∫ a E_m m^(3/4) dt = 4 M E_m ∫₀^u_c u³ / (1 − u) du, over
++/// E_m M u_c⁴; at least 1, the rest its upkeep before birth (1.7 at a CHILD of a sixteenth). Its mother pays the rest
++/// beside the work of building (`c_copy`): its content comes from the body matter she took.
++fn unborn(u: f64) -> f64 {
++    if u <= 0.0 {
++        return 1.0;
++    }
++    let integral = -(1.0 - u).ln() - u - u * u / 2.0 - u.powi(3) / 3.0;
++    4.0 * integral / u.powi(4)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::viable_births;
++
++    #[test]
++    fn paid_birth_mass_is_never_rounded_up() {
++        assert_eq!(viable_births(0.99, 1.0), 0.0);
++        assert_eq!(viable_births(1.01, 1.0), 1.0);
++        assert_eq!(viable_births(101.75, 1.0), 101.0);
++    }
++
++    #[test]
++    fn maturation_tracks_accumulated_mass_for_singletons_and_cohorts() {
++        let maturity_share = |before, after, adult| super::maturity_share(before, after, adult, [0.75, 0.95]);
++        assert_eq!(maturity_share(0.2, 0.7, 1.0), 0.0);
++        assert_eq!(maturity_share(0.7, 0.75, 1.0), 0.0);
++        let mut remaining = 1.0;
++        for (a, b) in [(0.75, 0.80), (0.80, 0.90), (0.90, 0.94)] {
++            remaining *= 1.0 - maturity_share(a, b, 1.0);
++        }
++        assert!((remaining - 0.05).abs() < 1e-12);
++        assert_eq!(maturity_share(0.94, 0.95, 1.0), 1.0);
++        assert!((1000.0 * (1.0 - remaining) - 950.0).abs() < 1e-9);
++    }
++}
+diff -ruN -x target base/core/src/fauna/hop.rs PHL2/core/src/fauna/hop.rs
+--- base/core/src/fauna/hop.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/hop.rs	2026-12-31 00:33:56.765949600 +0000
+@@ -103,11 +103,14 @@
+                 .sum::<f64>()
+                 / land;
+             let g = |k: usize| self.genes[k] as f64;
++            if self.root == crate::tmp::root() {
++                crate::tmp::SEEN.with(|x| x.borrow_mut().push((c, forage)));
++            }
+             g(FORAGE) * (forage + FORAGE_LEAST * sense.fuel_kg()).ln()
+                 + g(CROWD) * (sense.crowd(i) + if c == self.start { 0.0 } else { self.own }).ln()
+                 - g(FEAR) * (1.0 + sense.danger(i, (self.body.m, self.body.kin)) / DANGER_REF).ln()
+                 + g(WARM) * t / WARM_STEP
+-                + if c == self.start && !self.floater { g(FAITH) * self.full } else { 0.0 }
++                + if c == self.start && !self.floater && !(crate::tmp::flag(crate::tmp::FED_FAITH) && forage < self.own / self.body.m * (self.body.rest + self.body.field) * w.cfg.calendar().month as f64) { g(FAITH) * self.full } else { 0.0 }
+         });
+         if self.seen.len() <= index {
+             self.seen.resize(index + 1, None);
+@@ -269,7 +272,15 @@
+         next.extend(touched.drain(..).map(|c| (c, sums[c as usize].take().unwrap())));
+         std::mem::swap(at, next);
+     }
+-    let to = at.iter().copied().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
++    let to: Vec<(u32, f64)> = at.iter().copied().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
++    if root == crate::tmp::root() {
++        let seen = crate::tmp::SEEN.with(|x| std::mem::take(&mut *x.borrow_mut()));
++        let own = seen.iter().find(|s| s.0 == i as u32).map_or(0.0, |s| s.1);
++        crate::tmp::add(crate::tmp::FOOD_OWN, own);
++        crate::tmp::add(crate::tmp::FOOD_BEST, seen.iter().map(|s| s.1).fold(own, f64::max));
++        crate::tmp::add(crate::tmp::WALKS, 1.0);
++        crate::tmp::add(crate::tmp::HOP_SHARE, to.iter().map(|x| x.1).sum());
++    }
+     Hops { to, walked }
+ }
+ 
+@@ -316,3 +327,17 @@
+         }
+     }
+ }
++
++/// Whether cell `c` holds within reach of a member `body` the month's need of one member.
++pub(super) fn feeds_one(w: &World, c: usize, body: &Body) -> bool {
++    let sense = &w.life.sense;
++    let got: f64 = sense
++        .fodder(c)
++        .iter()
++        .map(|f: &Fodder| {
++            let kg = f.kg * f.reached(w, body);
++            if kg > 0.0 { kg * f.seen(body) * f.digests(&w.cfg.phys, body, sense.per_wall()) } else { 0.0 }
++        })
++        .sum();
++    got >= 10.0 * (body.rest + body.field) * w.cfg.calendar().month as f64
++}
+diff -ruN -x target base/core/src/fauna/kind.rs PHL2/core/src/fauna/kind.rs
+--- base/core/src/fauna/kind.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/kind.rs	2026-12-31 01:59:52.544718189 +0000
+@@ -34,7 +34,7 @@
+             intake: 1.0,
+             store_most: ph.store_most,
+             build: 1.0,
+-            whole: N_WHOLE,
++            whole: if crate::tmp::flag(crate::tmp::FRACTION) { 0.0 } else { N_WHOLE },
+         }
+     }
+     /// Situated bodies: their strength and their gut are inside their measured resting rate, so they cost no more; their
+diff -ruN -x target base/core/src/fauna/lodge.rs PHL2/core/src/fauna/lodge.rs
+--- base/core/src/fauna/lodge.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/lodge.rs	2026-12-31 00:33:56.766075233 +0000
+@@ -52,6 +52,12 @@
+     let poorest = (0..FS)
+         .filter(|&y| slots.root[y] != NO_ROOT && slots.net[y] < 0.0 && !not.contains(&y))
+         .min_by(|&a, &z| slots.net[a].total_cmp(&slots.net[z]));
++    if poorest.is_none() && root == crate::tmp::root() && crate::tmp::flag(crate::tmp::SEAT) {
++        let other = (0..FS)
++            .filter(|&y| slots.root[y] != root && !not.contains(&y))
++            .min_by(|&a, &z| slots.net[a].total_cmp(&slots.net[z]));
++        return other.map(|y| (y, true));
++    }
+     poorest.map(|y| (y, true))
+ }
+ 
+@@ -64,6 +70,9 @@
+         return (Some((y, founds)), out);
+     }
+     out.n = f.members(y);
++    if f.root[y] == crate::tmp::root() {
++        crate::tmp::add(crate::tmp::EVICTED, out.n);
++    }
+     for g in [y, FS + y] {
+         let gone = std::mem::take(&mut f.groups[g]);
+         (0..NF).for_each(|q| out.mol[q] += gone.mol[q]);
+diff -ruN -x target base/core/src/fauna/members.rs PHL2/core/src/fauna/members.rs
+--- base/core/src/fauna/members.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/members.rs	2026-12-31 00:33:56.766135991 +0000
+@@ -84,7 +84,7 @@
+ /// A count `n` below `N_WHOLE` that is not whole becomes whole by a draw from `r` that keeps its mean: its whole part,
+ /// and one more with the chance of the rest (never rounded up as a rule).
+ pub(crate) fn whole(n: f64, r: &mut Rng) -> f64 {
+-    if n < N_WHOLE && n.fract() != 0.0 {
++    if n < N_WHOLE && n.fract() != 0.0 && !crate::tmp::flag(crate::tmp::FRACTION) {
+         n.floor() + (r.f64() < n.fract()) as u8 as f64
+     } else {
+         n
+diff -ruN -x target base/core/src/fauna/month.rs PHL2/core/src/fauna/month.rs
+--- base/core/src/fauna/month.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/month.rs	2026-12-31 00:56:09.187453038 +0000
+@@ -134,6 +134,11 @@
+     let eaters = take::eaters(&board.all, (&board.reach.share, &board.reach.kill), &board.usable);
+     let forage = board.reach.forage();
+     let mut table = take::Table::new(eaters, &forage, area);
++    for g in 0..GROUPS {
++        if board.bodies[g].n > 0.0 && d.at(i).fauna.root[g % FS] == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::MOST, board.usable[g].total() * days * board.bodies[g].n);
++        }
++    }
+     let at_full = table.solve(days, &vec![1.0; board.all.len()]);
+     let mut plan = thirst::liquids(w, p, (i, &board.bodies), &board.layers, &board.found, &at_full);
+     let (holding, hops) = hops_of(w, (i, d.at(i)), &board.bodies, (&mm, rates), scratch);
+diff -ruN -x target base/core/src/fauna/month.rs.orig PHL2/core/src/fauna/month.rs.orig
+--- base/core/src/fauna/month.rs.orig	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/core/src/fauna/month.rs.orig	2026-12-31 00:33:56.766205333 +0000
+@@ -0,0 +1,309 @@
++//! A month of the takers of each cell of a chunk (laws.md 3b): the slots find what they reach of the cover (`take`),
++//! cut their work to the liquid they have (`thirst`) and choose where they walk (`hop`), take one bite of each layer for
++//! all, shed the heat their coat cannot pass as vapour, digest what they took and pay their upkeep and their walks
++//! (`gut`), and lose the members they could not keep: unpaid, worn out, frozen, and those whose heat stays unshed even at
++//! rest (life's causes `SPENT`, `AGE`, `PHASE`, `LACK`); then each slot grows and bears young (`grow`) and sends its
++//! walkers and its young on their way (`deliver`). Their remains go to the ground; everything they take and give is booked through the contract and the books
++//! of the cell's life (`life::book`), with its heat.
++
++use super::body::{body, Body};
++use super::gut::Gut;
++use super::hop::{self, Hops};
++use super::kill;
++use super::lodge::Packet;
++use super::members::whole;
++use super::range::held_by;
++use super::satiety;
++use super::show;
++use super::slots::{close, live_slot, Ground, Month};
++use super::thirst;
++use super::{mm, sub, take, Fauna, Kind, Members, Rates, Visitor, FS, GROUPS, NF, REPAIR};
++use crate::contract;
++use crate::life::{Books, Cell, Chunk, Outbox, Parts, Take, AGE, LACK, NO_ROOT, NP, PHASE, SPENT};
++use crate::math::one_minus_exp;
++use crate::rng::Rng;
++use crate::World;
++use crate::{mols::Mols, units::DAY};
++
++/// The month of the takers of every cell of chunk `d` that holds any, in the order of its cells.
++pub fn step(w: &World, d: &mut Chunk) {
++    let Some(p) = Parts::of(&w.chem) else { return };
++    let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
++    let mut scratch = hop::WalkScratch::default();
++    for i in d.cells() {
++        if d.at(i).fauna.any() || !w.life.gather.visitors(i).is_empty() {
++            cell(w, d, (&p, &gut), i, &mut scratch);
++        }
++    }
++}
++
++/// The month of the takers of cell `i` of chunk `d`, in its stages: what the cell offers its eaters (`board`), what each
++/// takes at the work its liquid allows (`take_of`), the bite and the kills (`eat`), what the takers shed (`shed`), then
++/// each slot's groups live by what they took (`live_slot`) and the cell is closed (`close`). The records that come to
++/// gather (`visit`) eat of the same scheme after the groups; what they took leaves with them (`Chunk::out`).
++fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &mut hop::WalkScratch) {
++    let (dt, mm, rates) = (w.cfg.calendar().month as f64, mm(&w.chem, p), Rates::animals(&w.cfg.phys));
++    let t = contract::place(w, i).t;
++    contract::open(w, d, i);
++    let mut board = board(w, d, (p, gut), i);
++    let mut work = take_of(w, d, (p, gut), i, &board, scratch);
++    let (bite, alive) = eat(w, d, (p, gut), i, &board, &work);
++    // What is left of their month is that of the members that live.
++    for g in 0..GROUPS {
++        board.bodies[g].n *= alive[g];
++        work.plan.way[g] *= alive[g];
++        work.plan.drink[g].1 *= alive[g];
++        work.hopped[g] *= alive[g];
++    }
++    heat_of_feeding(w, (p, gut), &mut board.bodies, (&bite.took, &bite.walled));
++    let afoot = work.afoot(&board);
++    let (liquid, paid) = shed(w, d, p, (i, dt), (&board, &work, &afoot));
++    let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
++    // What a group killed to the last member took after its kill (the prey it killed in the order of the kills) lies on the ground.
++    for g in (0..GROUPS).filter(|&g| board.bodies[g].n <= 0.0) {
++        bite.took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
++    }
++    let (f, _, counts) = d.fauna_with(i);
++    counts.takers_moved[1] += (0..GROUPS).map(|g| work.hopped[g] * board.bodies[g].m).sum::<f64>();
++    let e = f.heat() + bite.heat[..GROUPS].iter().sum::<f64>() - paid;
++    let (filled, mut packets) = (f.held().collect::<Vec<usize>>(), Vec::new());
++    let mut ground = Ground { liquid, b: &mut b };
++    let mut meals = bite.meals;
++    for x in filled {
++        let month = Month { i, mm: &mm, rates, bodies: &board.bodies, work: &work, bite: &bite, afoot: &afoot };
++        let (grown, r) = live_slot(w, (p, gut), (f, counts, &mut meals), x, &month, &mut ground);
++        if grown.newborns.n > 0.0 {
++            packets.push((Packet { x, newborns: grown.newborns }, r));
++        }
++    }
++    close(w, d, (p, &mm), (i, t), (meals, packets, e), (&work, &mut b));
++}
++
++/// What a cell offers its eaters in a month: the body of a member of each group of its takers, the records that came to
++/// it, its layers and what each eater reaches of them, the most a member of each can use a day, J, and its liquid.
++struct Board<'a> {
++    bodies: [Body; GROUPS],
++    guests: &'a [Visitor],
++    layers: Vec<take::Found>,
++    all: Vec<Body>,
++    reach: take::Reach,
++    most: Vec<f64>,
++    found: contract::Liquid,
++}
++
++fn board<'a>(w: &'a World, d: &Chunk, (p, gut): (&Parts, &Gut), i: usize) -> Board<'a> {
++    let (chem, t, area) = (&w.chem, contract::place(w, i).t, contract::land(w, i));
++    let (mm, rates) = (mm(chem, p), Rates::animals(&w.cfg.phys));
++    // What lies on its ground, kg a m², and each member's share of the cell's: each sits in its own heap.
++    let (remains, members) = (contract::remains(w, d, i), d.at(i).fauna.groups.iter().map(|m| m.n).sum::<f64>());
++    let share = remains * area / members.max(1.0);
++    let bodies = bodies_of(w, p, (&d.at(i).fauna, rates), &mm, t, (gut.per_wall(), remains, share));
++    // A cell with no land offers no ground to search: its takers find nothing there and starve by the law of upkeep.
++    let guests = w.life.gather.visitors(i);
++    let hunting = take::hunts(&d.at(i).fauna) || guests.iter().any(|g| g.body.grip > 0.0);
++    let layers = if area > 0.0 { take::layers(w, i, d.at(i), hunting) } else { Vec::new() };
++    let snow = contract::place(w, i).snow;
++    let fodder: Vec<take::Fodder> = layers.iter().map(|f| f.fodder(gut, snow)).collect();
++    // The eaters of the cell: the groups of its takers, then the records that came to it.
++    let all: Vec<Body> = bodies.iter().copied().chain(guests.iter().map(|g| g.body)).collect();
++    let reach = take::reachable(w, gut, &fodder, &all);
++    let most: Vec<f64> = {
++        let f = &d.at(i).fauna;
++        let own = (0..GROUPS).map(|g| satiety::most(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)));
++        own.chain(guests.iter().map(|g| g.most)).collect()
++    };
++    let found = contract::liquid(w, d, i);
++    Board { bodies, guests, layers, all, reach, most, found }
++}
++
++/// What the eaters do in the month: the kg each takes of each layer, its searching time and its time out eating, the
++/// groups' plan for liquid, the walks of the slots and the members holding a range, and the distance each group hops, m.
++pub(super) struct Work {
++    pub(super) taken: Vec<Vec<f64>>,
++    pub(super) searching: Vec<f64>,
++    pub(super) eating: Vec<f64>,
++    pub(super) plan: thirst::Liquids,
++    pub(super) holding: [f64; FS],
++    pub(super) hops: [[Hops; 2]; FS],
++    pub(super) hopped: [f64; GROUPS],
++}
++
++fn take_of(w: &World, d: &Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, scratch: &mut hop::WalkScratch) -> Work {
++    let (days, area) = (w.cfg.calendar().month as f64 / DAY, contract::land(w, i));
++    let (mm, rates) = (mm(&w.chem, p), Rates::animals(&w.cfg.phys));
++    let eaters = take::eaters(&board.all, (&board.reach.share, &board.reach.kill), &board.most);
++    let forage = board.reach.forage();
++    let mut table = take::Table::new(eaters, &forage, area);
++    for g in 0..GROUPS {
++        if board.bodies[g].n > 0.0 && d.at(i).fauna.root[g % FS] == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::MOST, board.most[g] * days * board.bodies[g].n);
++        }
++    }
++    let at_full = table.solve(days, &vec![1.0; board.all.len()]);
++    let mut plan = thirst::liquids(w, p, (i, &board.bodies), &board.layers, &board.found, &at_full);
++    let (holding, hops) = hops_of(w, (i, d.at(i)), &board.bodies, (&mm, rates), scratch);
++    // Their hops about the cells are paid as the walk to the liquid is: the work of every member over the distance it walks.
++    let hopped: [f64; GROUPS] = std::array::from_fn(|g| board.bodies[g].n * hops[g % FS][g / FS].walked);
++    (0..GROUPS).for_each(|g| plan.way[g] += hopped[g] * board.bodies[g].per_m);
++    // Where no slot's work is cut the take is the one `liquids` found at full work (the same bodies, layers and days).
++    let (taken, searching, eating) = if plan.work == [1.0; GROUPS] {
++        at_full
++    } else {
++        let work: Vec<f64> = plan.work.iter().copied().chain(board.guests.iter().map(|_| 1.0)).collect();
++        table.solve(days, &work)
++    };
++    Work { taken, searching, eating, plan, holding, hops, hopped }
++}
++
++/// What the eaters got by their bites and kills: the mol of each substance, the part of it inside cells with walls, the
++/// heat with it, and the groups' rows of the month.
++pub(super) struct Bite {
++    pub(super) took: Vec<Mols>,
++    pub(super) walled: Vec<[f64; NP]>,
++    pub(super) heat: Vec<f64>,
++    pub(super) meals: [super::Meal; GROUPS],
++}
++
++impl Work {
++    /// The distance each group searches a day, m.
++    fn afoot(&self, board: &Board) -> [f64; GROUPS] {
++        std::array::from_fn(|g| board.bodies[g].walking * self.searching[g] / DAY)
++    }
++}
++
++/// One bite of each layer for all, then the prey killed; the records' takes leave with them. Returns with it the share
++/// of each group that lives.
++fn eat(w: &World, d: &mut Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, work: &Work) -> (Bite, [f64; GROUPS]) {
++    let bodies = &board.bodies;
++    show::days(w, p, d, i, bodies, (&work.plan.work, &work.plan.drink, &work.plan.drunk), &work.eating);
++    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &board.layers, &work.taken);
++    let mut meals = super::meal::options(w, i, bodies, &board.reach, &work.taken, &took);
++    // What each eater took of the cover, kg; and of prey, the kill's to add.
++    let cover: Vec<f64> = took.iter().map(|m| m.iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum()).collect();
++    let mut ate = vec![0.0; board.all.len()];
++    // The prey they killed: its members leave, and what is left of their month is that of the members that live.
++    let alive = {
++        let (f, _, counts) = d.fauna_with(i);
++        kill::kills(w, i, f, (&board.layers, &work.taken), (&mut took, &mut walled, &mut heat), counts, (&mut meals, &mut ate))
++    };
++    let took_of = |e: usize| (std::array::from_fn(|q| took[e][p.sub[q]]), walled[e], heat[e], cover[e], ate[e]);
++    send_away(&mut d.out, (i, board.guests), &work.searching, took_of);
++    (Bite { took, walled, heat, meals }, alive)
++}
++
++/// The vapour the groups shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join
++/// it there), then the soft solid. Returns the liquid left there for their guts to split walls with, mol, and the heat the
++/// vapour took, J.
++fn shed(w: &World, d: &mut Chunk, p: &Parts, (i, dt): (usize, f64), (board, work, afoot): (&Board, &Work, &[f64; GROUPS])) -> (f64, f64) {
++    let lv = w.chem.subs[p.liquid].lv;
++    let shed: f64 = (0..GROUPS)
++        .map(|g| board.bodies[g].vapour(afoot[g], work.plan.work[g], lv) * board.bodies[g].n * dt * (1.0 - work.plan.lack[g]))
++        .sum();
++    let ground = board.found.open + board.found.pores;
++    let drunk = shed.min(ground);
++    let paid = contract::vapour(w, d, i, [drunk, (shed - drunk).min(board.found.soft)]);
++    (ground - drunk, paid)
++}
++
++/// The body of a member of each group of `f` on ground at `t` K (`body`), of its slot's kind (`Fauna::kind`).
++fn bodies_of(w: &World, p: &Parts, (f, rates): (&Fauna, Rates), mm: &[f64; NF], t: f64, ground: (f64, f64, f64)) -> [Body; GROUPS] {
++    std::array::from_fn(|g| body(w, p, &f.kind(g % FS, rates), (&f.groups[g], mm), t, ground))
++}
++
++/// What each group digests heats its members (`Body::feed`), of what it `took` (mol of each substance) and the share of
++/// it `walled` inside cells with walls.
++fn heat_of_feeding(w: &World, (p, gut): (&Parts, &Gut), bodies: &mut [Body; GROUPS], (took, walled): (&[Mols], &[[f64; NP]])) {
++    for (g, b) in bodies.iter_mut().enumerate().filter(|(_, b)| b.n > 0.0) {
++        let part: [f64; NP] = std::array::from_fn(|q| took[g][p.sub[q]]);
++        b.feed(w, (p, gut), (&part, &walled[g]));
++    }
++}
++
++/// The walks of the slots of cell `i` (its life `cell`): the share of each slot's adults that hold a range (`range`; the
++/// rest, floaters, bear none and walk away first), and per slot the walks of its adults and of its young (`hop::walks`).
++fn hops_of(
++    w: &World,
++    (i, cell): (usize, &Cell),
++    bodies: &[Body; GROUPS],
++    (mm, rates): (&[f64; NF], Rates),
++    scratch: &mut hop::WalkScratch,
++) -> ([f64; FS], [[Hops; 2]; FS]) {
++    let (f, area) = (&cell.fauna, contract::land(w, i));
++    let holding: [f64; FS] =
++        std::array::from_fn(|x| if f.root[x] == NO_ROOT { 1.0 } else { held_by(f, x, w.life.sense.occupied(i, f.root[x])) });
++    let hops = std::array::from_fn(|x| {
++        let body = if bodies[x].n > 0.0 { &bodies[x] } else { &bodies[FS + x] };
++        if f.root[x] == NO_ROOT || body.n <= 0.0 || area <= 0.0 {
++            return [Hops::default(), Hops::default()];
++        }
++        let at = (
++            (&f.genes[x], f.root[x]),
++            (body, f.living(mm, x) / area, satiety::fullness(rates.store_most, mm, &[f.groups[x], f.groups[FS + x]])),
++        );
++        let ranged = hop::walks(w, i, at.0, at.1, false, scratch);
++        let adults = if holding[x] < 1.0 {
++            ranged.with_floaters(&hop::walks(w, i, at.0, at.1, true, scratch), 1.0 - holding[x])
++        } else {
++            ranged.clone()
++        };
++        [adults, ranged]
++    });
++    (holding, hops)
++}
++
++/// What the records that came to cell `i` took leaves with them: of each `guest` its take, what of it lies inside walls,
++/// its heat, its cover and prey (`took_of`, by its place among the eaters) and the time its adults were out searching.
++fn send_away(
++    out: &mut Outbox,
++    (i, guests): (usize, &[Visitor]),
++    searching: &[f64],
++    took_of: impl Fn(usize) -> ([f64; NP], [f64; NP], f64, f64, f64),
++) {
++    for (k, g) in guests.iter().enumerate() {
++        let e = GROUPS + k;
++        let (took, walled, heat, cover_kg, prey_kg) = took_of(e);
++        out.takes.push(Take { id: g.id, cell: i, took, walled, heat, searching: g.share * searching[e], cover_kg, prey_kg });
++    }
++}
++
++/// The members lost to unpaid upkeep, wear, frost and thirst of `members`, of kind `kind`, each as `b`, drawn from `r`.
++pub(crate) fn settle(
++    w: &World,
++    p: &Parts,
++    kind: &Kind,
++    (members, b): (&mut Members, &Body),
++    (unpaid, lack): (f64, f64),
++    (r, books): (&mut Rng, &mut Books<0>),
++) -> [f64; crate::life::DEATHS] {
++    let (chem, ph, dt) = (&w.chem, &w.cfg.phys, w.cfg.calendar().month as f64);
++    let sub = sub(p);
++    let frozen = ph.frozen((chem.subs[p.liquid].melt, ph.harden), b.tb, b.pace.min(1.0));
++    let worn = one_minus_exp(b.wear(ph, kind.genes[REPAIR], dt));
++    let causes = [(unpaid, SPENT), (worn, AGE), (frozen, PHASE), (lack, LACK)];
++    let dead = die(members, (&sub, kind.rates.whole), causes.map(|c| c.0), r, books);
++    // The dead shared by the causes as they combine, each on what the one before left.
++    let (mut left, mut by) = (1.0, [0.0; crate::life::DEATHS]);
++    let all = 1.0 - causes.iter().map(|c| 1.0 - c.0.clamp(0.0, 1.0)).product::<f64>();
++    for (share, cause) in causes {
++        by[cause as usize] = if all > 0.0 { dead * share.clamp(0.0, 1.0) * left / all } else { 0.0 };
++        left *= 1.0 - share.clamp(0.0, 1.0);
++    }
++    by
++}
++
++/// The `members` (their parts the substances `sub`) die by the shares `causes`, each on what the one before left (as the
++/// cover's causes combine); their share of the body matter and store goes to the cell's remains (`Books::dead`). Below
++/// `limit` members (`Rates::whole`) the count is whole: the dead are a binomial draw from `r`, and a count that falls below
++/// `N_WHOLE` becomes whole by a draw that keeps its mean (it is never rounded up as a rule). Returns the dead.
++fn die(members: &mut Members, (sub, limit): (&[usize; NF], f64), causes: [f64; 4], r: &mut Rng, b: &mut Books<0>) -> f64 {
++    let n = members.n;
++    let left: f64 = causes.iter().map(|c| 1.0 - c.clamp(0.0, 1.0)).product();
++    let dead = if n < limit { r.binomial(n as u32, 1.0 - left) as f64 } else { n * (1.0 - left) };
++    let after = whole(n - dead, r);
++    let gone = members.take(dead);
++    for (m, &k) in gone.mol.iter().zip(sub) {
++        b.dead[k] += m;
++    }
++    members.n = after;
++    dead
++}
+diff -ruN -x target base/core/src/fauna/sense.rs PHL2/core/src/fauna/sense.rs
+--- base/core/src/fauna/sense.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/sense.rs	2026-12-31 00:33:56.766299675 +0000
+@@ -89,7 +89,7 @@
+     let Some(p) = Parts::of(&w.chem) else { return };
+     let (n, mm) = (w.mesh.cells().n(), mm(&w.chem, &p));
+     let gut = Gut::of(&w.chem, &p, &w.cfg.phys);
+-    let mut reach = reached(w);
++    let mut reach = if crate::tmp::flag(crate::tmp::LOOK) { vec![true; n] } else { reached(w) };
+     records.iter().for_each(|&c| reach[c as usize] = true);
+     let strong = |c: &crate::life::Cell| c.situated.iter().any(|g| g.genes[super::STRENGTH] > 0.0);
+     let hunting = w.life.cells.iter().any(|c| take::hunts(&c.fauna) || strong(c));
+diff -ruN -x target base/core/src/fauna/slots.rs PHL2/core/src/fauna/slots.rs
+--- base/core/src/fauna/slots.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/slots.rs	2026-12-31 00:33:56.766369232 +0000
+@@ -70,8 +70,33 @@
+         let Some(result) = result else { continue };
+         let g = x + c * FS;
+         let kind = f.kind(x, rates);
+-        let died = settle(w, p, &kind, (&mut f.groups[g], &bodies[g]), (result.unpaid, work.plan.lack[g]), (&mut r, ground.b));
++        let unborn = f.groups[g].mol[super::PRENATAL];
++        let (here, n_before) = (f.members(x), f.groups[g].n);
++        let most0 = f.groups[g].most_stored(w.cfg.phys.store_most, month.mm);
++        let died = settle(w, p, &kind, (&mut f.groups[g], &bodies[g]), (if crate::tmp::flag(crate::tmp::NO_STARVE) && f.root[x] == crate::tmp::root() { 0.0 } else { result.unpaid }, work.plan.lack[g]), (&mut r, ground.b));
+         meals[g].unpaid = result.unpaid * meals[g].due;
++        if f.root[x] == crate::tmp::root() {
++            let class = if here <= 2.0 { 0 } else if here <= 16.0 { 1 } else if here <= 64.0 { 2 } else { 3 };
++            crate::tmp::add(crate::tmp::EXPOSED + class, n_before);
++            crate::tmp::add(crate::tmp::STARVED + class, died[crate::life::SPENT as usize]);
++            if n_before < 64.0 && n_before.fract() != 0.0 {
++                crate::tmp::add(crate::tmp::FRACTIONAL, 1.0);
++            }
++        }
++        if f.root[x] == crate::tmp::root() && result.unpaid > 0.0 {
++            let u = meals[g].unpaid;
++            let most = most0;
++            let left = f.groups[g].mol[STORE] / most.max(1e-300);
++            crate::tmp::add(crate::tmp::UNPAID_YOUNG, if g >= FS { u } else { 0.0 });
++            crate::tmp::add(crate::tmp::UNPAID_ALL, u);
++            crate::tmp::add(crate::tmp::UNPAID_STORED, if left > 1e-6 { u } else { 0.0 });
++            crate::tmp::add(crate::tmp::STORE_BEFORE, u * meals[g].reserve / (most * gut.fuel()).max(1e-300));
++            crate::tmp::add(crate::tmp::FED, u * meals[g].digested / meals[g].due.max(1e-300));
++            crate::tmp::add(crate::tmp::WALKED, u * work.plan.way[g] / meals[g].due.max(1e-300));
++        }
++        if f.root[x] == crate::tmp::root() {
++            crate::tmp::add(crate::tmp::UNBORN_LOST, unborn - f.groups[g].mol[super::PRENATAL]);
++        }
+         meals[g].deaths.iter_mut().zip(died).for_each(|(a, d)| *a += d);
+         counts.takers_died.iter_mut().zip(died).for_each(|(a, d)| *a += d);
+         (surplus.gained[c], surplus.matter, balance) = (result.gained, surplus.matter + result.matter, balance + result.balance);
+@@ -79,7 +104,17 @@
+     let pair = (&bodies[x], &bodies[FS + x]);
+     let grown = grow(w, (p, gut), (f, x, i, rates, pair), &surplus, (&mut r, ground.b, &mut ground.liquid));
+     (meals[x].births, meals[x].matured) = (grown.newborns.n, grown.matured);
+-    counts.takers_moved[0] += send(f, x, &work.hops[x], &grown, &mut r);
++    if f.root[x] == crate::tmp::root() {
++        let n = f.members(x);
++        let class = if n <= 2.0 { 0 } else if n <= 16.0 { 1 } else if n <= 64.0 { 2 } else { 3 };
++        crate::tmp::add(crate::tmp::BORN_BY + class, grown.newborns.n);
++        crate::tmp::add(crate::tmp::ADULTS_BY + class, f.groups[x].n);
++    }
++    let sent = send(f, x, &work.hops[x], &grown, &mut r);
++    if f.root[x] == crate::tmp::root() {
++        crate::tmp::add(crate::tmp::SENT, sent);
++    }
++    counts.takers_moved[0] += sent;
+     f.tidy(x, |q, m| ground.b.dead[sub(p)[q]] += m);
+     [x, FS + x].into_iter().for_each(|g| f.groups[g].rounded(&mut counts.rounded[0]));
+     if f.root[x] != NO_ROOT {
+diff -ruN -x target base/core/src/fauna/take/mod.rs PHL2/core/src/fauna/take/mod.rs
+--- base/core/src/fauna/take/mod.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/fauna/take/mod.rs	2026-12-31 00:55:57.710582748 +0000
+@@ -23,18 +23,18 @@
+ /// the slot (the kin of its members, which a kind does not take) and the capture area of the cover per m³ over the height
+ /// of a member, m²/m³ (`contract::leafage` over its length, what hides it from a hunter's sight, `visible`).
+ #[derive(Clone, Copy, Debug)]
+-pub(super) struct Prey {
+-    pub(super) group: usize,
+-    pub(super) mass: f64,
+-    pub(super) kin: u32,
+-    pub(super) screen: f64,
++pub(crate) struct Prey {
++    pub(crate) group: usize,
++    pub(crate) mass: f64,
++    pub(crate) kin: u32,
++    pub(crate) screen: f64,
+ }
+ 
+ /// The share of the ground a hunter that sees `sight` m clear searches that it finds prey on, where the cover's capture
+ /// area per m³ about the prey is `screen`: a line of sight of length x stays clear with the chance e^(−screen x) (Beer's
+ /// law, as the cover's light law), so the width it detects at is the integral of that over its sight, (1 − e^(−screen
+ /// sight)) / screen, of `sight` where nothing hides the prey.
+-pub(super) fn visible(screen: f64, sight: f64) -> f64 {
++pub(crate) fn visible(screen: f64, sight: f64) -> f64 {
+     crate::math::mean_decay(screen * sight)
+ }
+ 
+@@ -48,23 +48,23 @@
+ 
+ /// What a layer is: a layer of the cover, or prey.
+ #[derive(Clone, Copy, Debug)]
+-pub(super) enum Source {
++pub(crate) enum Source {
+     Cover(Layer),
+     Prey(Prey),
+ }
+ 
+ /// A layer of a cell as the takers find it: what it is, what it shows above the snow (of prey, the body matter and store
+ /// of its members, kg), and the span of heights it stands over, m (`contract::forage`; none for prey).
+-pub(super) struct Found {
+-    pub(super) source: Source,
+-    pub(super) shown: Shown,
+-    pub(super) span: (f64, f64),
++pub(crate) struct Found {
++    pub(crate) source: Source,
++    pub(crate) shown: Shown,
++    pub(crate) span: (f64, f64),
+ }
+ 
+ impl Found {
+     /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for a gut
+     /// `gut`, under `snow` m of soft solid: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
+-    pub(super) fn fodder(&self, gut: &Gut, snow: f64) -> Fodder {
++    pub(crate) fn fodder(&self, gut: &Gut, snow: f64) -> Fodder {
+         let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
+         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
+         let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
+@@ -80,16 +80,16 @@
+ /// shows, kg, the width of a frame's main stem, m, the span of heights it stands over, m, the soft solid on its ground, m, and the share of the span over that. It is all a
+ /// cell's takers need to find the forage it offers (`Fodder::reached`), so a table of cells keeps no more of a layer.
+ #[derive(Clone, Copy, Debug)]
+-pub(super) struct Fodder {
++pub(crate) struct Fodder {
+     frame: bool,
+     prey: Option<Prey>,
+     /// The energy a kg of it holds besides its walls (fuel and body matter, burnt), J, and the walls in a kg, mol
+-    pub(super) energy: f64,
+-    pub(super) walls: f64,
++    pub(crate) energy: f64,
++    pub(crate) walls: f64,
+     /// The body matter in a kg, mol, and the energy to break a kg, J
+-    pub(super) matter: f64,
+-    pub(super) breaking: f64,
+-    pub(super) kg: f64,
++    pub(crate) matter: f64,
++    pub(crate) breaking: f64,
++    pub(crate) kg: f64,
+     width: f64,
+     span: (f64, f64),
+     snow: f64,
+@@ -101,7 +101,7 @@
+     /// floor above that solid (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`, `Body::widest`).
+     /// Of prey it reaches all, where a member of it is no heavier than the member subdues (`Body::grip`) and is not of its
+     /// own starting kind, else none.
+-    pub(super) fn reached(&self, w: &World, b: &Body) -> f64 {
++    pub(crate) fn reached(&self, w: &World, b: &Body) -> f64 {
+         if let Some(p) = self.prey {
+             return (b.n > 0.0 && p.kin != b.kin && p.mass <= b.grip) as u8 as f64;
+         }
+@@ -120,19 +120,19 @@
+     /// The energy a member `b` digests of a kg of the layer, J (`gut::digested_per_kg`, its gut's share of the layer's walls `gut::split_share` over the
+     /// energy its body needs, `Body::rest` and `Body::field`), for a gut whose walls make `per_wall` J a mol: what it would eat the
+     /// layer for, as the diet reads it (`scheme`).
+-    pub(super) fn digests(&self, ph: &crate::Physics, b: &Body, per_wall: f64) -> f64 {
++    pub(crate) fn digests(&self, ph: &crate::Physics, b: &Body, per_wall: f64) -> f64 {
+         let d = split_share(b.gut, b.rest + b.field, (self.energy, self.walls), per_wall);
+         digested_per_kg((self.energy, self.walls), per_wall, (ph.chewed, ph.split_open), d)
+     }
+     /// The share of what a member `b` reaches of the layer that it sees, through the cover that hides it (`visible`): all of
+     /// a layer of the cover.
+-    pub(super) fn seen(&self, b: &Body) -> f64 {
++    pub(crate) fn seen(&self, b: &Body) -> f64 {
+         self.prey.map_or(1.0, |p| visible(p.screen, b.sight))
+     }
+ }
+ 
+ /// Whether any slot of `f` is strong enough to take prey (`STRENGTH` over 0).
+-pub(super) fn hunts(f: &Fauna) -> bool {
++pub(crate) fn hunts(f: &Fauna) -> bool {
+     f.held().any(|x| f.genes[x][STRENGTH] > 0.0)
+ }
+ 
+@@ -140,7 +140,7 @@
+ /// where `hunting` (some takers take prey), each group of its takers that holds members (`Source::Prey`): the stock is
+ /// the members' body matter and store, kg, the energy to break it that of the body matter as living tissue
+ /// (`life::breaking`), so the handling time of prey is breaking over chewing power, as for any layer.
+-pub(super) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
++pub(crate) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
+     let (stock, crowns) = contract::forage(w, i, cell);
+     let cover = stock.into_iter().map(|(layer, span, shown)| Found { source: Source::Cover(layer), shown, span });
+     cover.chain(if hunting { prey(w, (i, cell), &crowns) } else { Vec::new() }).collect()
+@@ -176,24 +176,24 @@
+ /// reaches of what it shows above the snow), the energy to break a kg of it, J, the energy a kg of it holds besides its
+ /// walls, J (the fuel and body matter, as burning them frees it), of that the body matter, J, the walls in a kg, mol, the
+ /// energy a mol of walls split frees, J (`Gut::per_wall`), and each slot's share of each layer's reachable stock.
+-pub(super) struct Reach {
+-    pub(super) stock: Vec<f64>,
+-    pub(super) breaking: Vec<f64>,
+-    pub(super) energy: Vec<f64>,
+-    pub(super) matter: Vec<f64>,
+-    pub(super) walls: Vec<f64>,
+-    pub(super) prey: Vec<Option<usize>>,
+-    pub(super) screen: Vec<f64>,
+-    pub(super) per_wall: f64,
+-    pub(super) chewed: f64,
+-    pub(super) opened: f64,
+-    pub(super) share: Vec<Vec<f64>>,
+-    pub(super) kill: Vec<Vec<f64>>,
++pub(crate) struct Reach {
++    pub(crate) stock: Vec<f64>,
++    pub(crate) breaking: Vec<f64>,
++    pub(crate) energy: Vec<f64>,
++    pub(crate) matter: Vec<f64>,
++    pub(crate) walls: Vec<f64>,
++    pub(crate) prey: Vec<Option<usize>>,
++    pub(crate) screen: Vec<f64>,
++    pub(crate) per_wall: f64,
++    pub(crate) chewed: f64,
++    pub(crate) opened: f64,
++    pub(crate) share: Vec<Vec<f64>>,
++    pub(crate) kill: Vec<Vec<f64>>,
+ }
+ 
+ impl Reach {
+     /// The layers as the scheme takes them.
+-    pub(super) fn forage(&self) -> Forage<'_> {
++    pub(crate) fn forage(&self) -> Forage<'_> {
+         Forage {
+             prey: &self.prey,
+             screen: &self.screen,
+@@ -212,7 +212,7 @@
+ /// What the eaters `bodies` of a cell can reach of its layers as `fodder` holds them (`Reach`, `Fodder::reached`), for a
+ /// gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into fuel (`Reach`;
+ /// how many of them it can, `scheme`).
+-pub(super) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]) -> Reach {
++pub(crate) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]) -> Reach {
+     let reach: Vec<Vec<f64>> =
+         bodies.iter().map(|b| if b.n > 0.0 { fodder.iter().map(|f| f.reached(w, b)).collect() } else { Vec::new() }).collect();
+     let widest: Vec<f64> = (0..fodder.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
+@@ -254,7 +254,7 @@
+ }
+ 
+ /// The eaters `bodies` of the scheme, each with what it can use in a day, `usable`.
+-pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), usable: &[Use]) -> Vec<EaterRef<'a>> {
++pub(crate) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), usable: &[Use]) -> Vec<EaterRef<'a>> {
+     bodies
+         .iter()
+         .enumerate()
+@@ -277,7 +277,7 @@
+ /// `taken` kg of each layer per eater, shared by the eaters' parts of it (prey are taken by `kill`). Returns the mol of each
+ /// substance each eater took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
+ /// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
+-pub(super) fn bite(
++pub(crate) fn bite(
+     w: &World,
+     d: &mut Chunk,
+     (i, p): (usize, &Parts),
+diff -ruN -x target base/core/src/fauna/take/mod.rs.orig PHL2/core/src/fauna/take/mod.rs.orig
+--- base/core/src/fauna/take/mod.rs.orig	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/core/src/fauna/take/mod.rs.orig	2026-12-31 00:33:56.766459114 +0000
+@@ -0,0 +1,295 @@
++//! What the slots of takers of a cell take of its cover in a month (laws.md 3b): Holling's disk law over many layers
++//! and many slots (Holling 1959), in `SUBSTEPS` steps, each in the exponential form, so the slots share a layer by
++//! their rates, switch to the next as one runs out, and never overdraw it in any order. Each eater takes the layers
++//! of the diet that pays (`diet`): the prey model's zero-one rule (MacArthur and Pianka 1966; Charnov 1976), the walls of
++//! a layer counting as far as its gut can split them. A layer is a layer of the cover or the members of one group of
++//! takers (`Source`): prey are met and broken as a plant is, and a kill takes whole members (`kill`).
++
++use super::body::Body;
++use super::gut::{digested_per_kg, split_share, Gut};
++use super::{mm, sub, Fauna, BODY, FS, GROUPS, STRENGTH};
++use crate::contract::{self, Layer, Shown};
++use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
++use crate::mols::Mols;
++use crate::World;
++
++mod diet;
++mod scheme;
++use scheme::EaterRef;
++pub(super) use scheme::Table;
++pub use scheme::{scheme, Eater, Forage, Solved, SUBSTEPS};
++
++/// The members of one group of takers as prey: the group (`GROUPS`), the living mass of a member, kg, the starting kind of
++/// the slot (the kin of its members, which a kind does not take) and the capture area of the cover per m³ over the height
++/// of a member, m²/m³ (`contract::leafage` over its length, what hides it from a hunter's sight, `visible`).
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct Prey {
++    pub(crate) group: usize,
++    pub(crate) mass: f64,
++    pub(crate) kin: u32,
++    pub(crate) screen: f64,
++}
++
++/// The share of the ground a hunter that sees `sight` m clear searches that it finds prey on, where the cover's capture
++/// area per m³ about the prey is `screen`: a line of sight of length x stays clear with the chance e^(−screen x) (Beer's
++/// law, as the cover's light law), so the width it detects at is the integral of that over its sight, (1 − e^(−screen
++/// sight)) / screen, of `sight` where nothing hides the prey.
++pub(crate) fn visible(screen: f64, sight: f64) -> f64 {
++    crate::math::mean_decay(screen * sight)
++}
++
++/// The time a taker of living mass `m_taker` kg takes to chase, subdue and eat one prey member of living mass `m_prey` kg,
++/// s: the handling time of a consumer on a resource, h0 M_taker^b_t M_prey^b_p (the allometry of handling time over
++/// functional responses: Rall et al. 2012; Pawar, Dell and Savage 2012), so a large taker handles any member faster and a
++/// small member takes less time. It is added to the time to break a kg of prey (`diet`, `scheme`) per member, h / `m_prey` a kg.
++pub fn kill_time(ph: &crate::Physics, m_taker: f64, m_prey: f64) -> f64 {
++    ph.c_kill * m_taker.powf(ph.kill_exp_taker) * m_prey.powf(ph.kill_exp_prey)
++}
++
++/// What a layer is: a layer of the cover, or prey.
++#[derive(Clone, Copy, Debug)]
++pub(crate) enum Source {
++    Cover(Layer),
++    Prey(Prey),
++}
++
++/// A layer of a cell as the takers find it: what it is, what it shows above the snow (of prey, the body matter and store
++/// of its members, kg), and the span of heights it stands over, m (`contract::forage`; none for prey).
++pub(crate) struct Found {
++    pub(crate) source: Source,
++    pub(crate) shown: Shown,
++    pub(crate) span: (f64, f64),
++}
++
++impl Found {
++    /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for a gut
++    /// `gut`, under `snow` m of soft solid: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
++    pub(crate) fn fodder(&self, gut: &Gut, snow: f64) -> Fodder {
++        let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
++        let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
++        let per_kg = |q: usize| self.shown.parts[q].max(0.0) / self.shown.kg;
++        let energy = per_kg(FUEL) * gut.fuel() + per_kg(MATTER) * gut.matter();
++        let (walls, matter, over) = (per_kg(WALL), per_kg(MATTER), contract::above(snow, self.span));
++        let breaking = self.shown.breaking / self.shown.kg;
++        Fodder { frame, prey, energy, walls, matter, breaking, kg: self.shown.kg, width: self.shown.width, span: self.span, snow, over }
++    }
++}
++
++/// A layer as far as what a mouth of a given band, floor, jaw and grip reaches of it: whether it is a frame, whether it is
++/// prey, the energy a kg holds besides its walls, the walls and the body matter in it and the energy to break it, what it
++/// shows, kg, the width of a frame's main stem, m, the span of heights it stands over, m, the soft solid on its ground, m, and the share of the span over that. It is all a
++/// cell's takers need to find the forage it offers (`Fodder::reached`), so a table of cells keeps no more of a layer.
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct Fodder {
++    frame: bool,
++    prey: Option<Prey>,
++    /// The energy a kg of it holds besides its walls (fuel and body matter, burnt), J, and the walls in a kg, mol
++    pub(crate) energy: f64,
++    pub(crate) walls: f64,
++    /// The body matter in a kg, mol, and the energy to break a kg, J
++    pub(crate) matter: f64,
++    pub(crate) breaking: f64,
++    pub(crate) kg: f64,
++    width: f64,
++    span: (f64, f64),
++    snow: f64,
++    over: f64,
++}
++
++impl Fodder {
++    /// The share of what the layer shows above the soft solid that a member `b` reaches: its band, over its bite's
++    /// floor above that solid (`contract::reached`), and of a frame only the stems its jaw can cut (`contract::cut`, `Body::widest`).
++    /// Of prey it reaches all, where a member of it is no heavier than the member subdues (`Body::grip`) and is not of its
++    /// own starting kind, else none.
++    pub(crate) fn reached(&self, w: &World, b: &Body) -> f64 {
++        if let Some(p) = self.prey {
++            return (b.n > 0.0 && p.kin != b.kin && p.mass <= b.grip) as u8 as f64;
++        }
++        let reach = if b.n <= 0.0 || self.over <= 0.0 {
++            0.0
++        } else {
++            (contract::reached(b.band, b.floor + self.snow, self.span) / self.over).min(1.0)
++        };
++        // (The share a jaw cuts is a power: worked out only of a frame it reaches.)
++        if self.frame && reach > 0.0 {
++            reach * contract::cut(w, self.width, b.widest)
++        } else {
++            reach
++        }
++    }
++    /// The energy a member `b` digests of a kg of the layer, J (`gut::digested_per_kg`, its gut's share of the layer's walls `gut::split_share` over the
++    /// energy its body needs, `Body::rest` and `Body::field`), for a gut whose walls make `per_wall` J a mol: what it would eat the
++    /// layer for, as the diet reads it (`scheme`).
++    pub(crate) fn digests(&self, ph: &crate::Physics, b: &Body, per_wall: f64) -> f64 {
++        let d = split_share(b.gut, b.rest + b.field, (self.energy, self.walls), per_wall);
++        digested_per_kg((self.energy, self.walls), per_wall, (ph.chewed, ph.split_open), d)
++    }
++    /// The share of what a member `b` reaches of the layer that it sees, through the cover that hides it (`visible`): all of
++    /// a layer of the cover.
++    pub(crate) fn seen(&self, b: &Body) -> f64 {
++        self.prey.map_or(1.0, |p| visible(p.screen, b.sight))
++    }
++}
++
++/// Whether any slot of `f` is strong enough to take prey (`STRENGTH` over 0).
++pub(crate) fn hunts(f: &Fauna) -> bool {
++    f.held().any(|x| f.genes[x][STRENGTH] > 0.0)
++}
++
++/// The layers of `cell` (cell `i`) that show anything: each size group of its cover by height, then the seeds lying, then,
++/// where `hunting` (some takers take prey), each group of its takers that holds members (`Source::Prey`): the stock is
++/// the members' body matter and store, kg, the energy to break it that of the body matter as living tissue
++/// (`life::breaking`), so the handling time of prey is breaking over chewing power, as for any layer.
++pub(crate) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
++    let (stock, crowns) = contract::forage(w, i, cell);
++    let cover = stock.into_iter().map(|(layer, span, shown)| Found { source: Source::Cover(layer), shown, span });
++    cover.chain(if hunting { prey(w, (i, cell), &crowns) } else { Vec::new() }).collect()
++}
++
++/// The groups of takers of `cell` (cell `i`) as prey layers (`layers`), each with the cover about its members' height: its
++/// length (m / `rho_body`)^(1/3) over the snow (`contract::leafage`).
++fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> Vec<Found> {
++    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
++    let (sub, mm, f) = (sub(&p), mm(&w.chem, &p), &cell.fauna);
++    let snow = contract::place(w, i).snow;
++    let screen = |mass: f64| {
++        let height = super::length(&w.cfg.phys, mass);
++        contract::leafage(crowns, (0.0, snow + height), snow) / height
++    };
++    (0..GROUPS)
++        .filter(|&g| f.groups[g].n > 0.0 && f.groups[g].mol[BODY] > 0.0)
++        .map(|g| {
++            let mut mol = Mols::zero(w.chem.ns());
++            (0..super::NF).for_each(|q| mol[sub[q]] += f.groups[g].mol[q]);
++            let kg = (0..super::NF).map(|q| f.groups[g].mol[q] * mm[q]).sum();
++            let mass = f.groups[g].living(&mm) / f.groups[g].n;
++            let source = Source::Prey(Prey { group: g, mass, kin: f.root[g % FS], screen: screen(mass) });
++            let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
++            let mut parts = [0.0; NP];
++            (parts[FUEL], parts[MATTER]) = (mol[p.sub[FUEL]], mol[p.sub[MATTER]]);
++            Found { source, shown: Shown { kg, parts, breaking, width: 0.0 }, span: (0.0, 0.0) }
++        })
++        .collect()
++}
++
++/// What the slots of a cell can reach of its layers: the reachable stock of each layer, kg (the widest share any slot
++/// reaches of what it shows above the snow), the energy to break a kg of it, J, the energy a kg of it holds besides its
++/// walls, J (the fuel and body matter, as burning them frees it), the walls in a kg, mol, the energy a mol of walls split
++/// frees, J (`Gut::per_wall`), and each slot's share of each layer's reachable stock.
++pub(crate) struct Reach {
++    pub(crate) stock: Vec<f64>,
++    pub(crate) breaking: Vec<f64>,
++    pub(crate) energy: Vec<f64>,
++    pub(crate) walls: Vec<f64>,
++    pub(crate) prey: Vec<Option<usize>>,
++    pub(crate) screen: Vec<f64>,
++    pub(crate) per_wall: f64,
++    pub(crate) chewed: f64,
++    pub(crate) opened: f64,
++    pub(crate) share: Vec<Vec<f64>>,
++    pub(crate) kill: Vec<Vec<f64>>,
++}
++
++impl Reach {
++    /// The layers as the scheme takes them.
++    pub(crate) fn forage(&self) -> Forage<'_> {
++        Forage {
++            prey: &self.prey,
++            screen: &self.screen,
++            stock: &self.stock,
++            breaking: &self.breaking,
++            energy: &self.energy,
++            walls: &self.walls,
++            per_wall: self.per_wall,
++            chewed: self.chewed,
++            opened: self.opened,
++        }
++    }
++}
++
++/// What the eaters `bodies` of a cell can reach of its layers as `fodder` holds them (`Reach`, `Fodder::reached`), for a
++/// gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into fuel (`Reach`;
++/// how many of them it can, `scheme`).
++pub(crate) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]) -> Reach {
++    let reach: Vec<Vec<f64>> =
++        bodies.iter().map(|b| if b.n > 0.0 { fodder.iter().map(|f| f.reached(w, b)).collect() } else { Vec::new() }).collect();
++    let widest: Vec<f64> = (0..fodder.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
++    let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
++    let breaking = fodder.iter().map(|f| f.breaking).collect();
++    let energy = fodder.iter().map(|f| f.energy).collect();
++    let walls = fodder.iter().map(|f| f.walls).collect();
++    let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
++    let prey = fodder.iter().map(|f| f.prey.map(|p| p.group)).collect();
++    let screen = fodder.iter().map(|f| f.prey.map_or(0.0, |p| p.screen)).collect();
++    let kill = bodies
++        .iter()
++        .map(|b| {
++            if b.busy <= 0.0 {
++                return Vec::new();
++            }
++            let time = |f: &Fodder| match f.prey {
++                Some(p) if b.m > 0.0 => kill_time(&w.cfg.phys, b.m, p.mass) / p.mass,
++                _ => 0.0,
++            };
++            fodder.iter().map(time).collect()
++        })
++        .collect();
++    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
++}
++
++/// The eaters `bodies` of the scheme, each digesting at most its `most` J a day.
++pub(crate) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), most: &[f64]) -> Vec<EaterRef<'a>> {
++    bodies
++        .iter()
++        .enumerate()
++        .map(|(x, b)| EaterRef {
++            n: b.n,
++            search: b.search,
++            hunt: b.hunt,
++            sight: b.sight,
++            busy: b.busy,
++            chew: b.chew,
++            gut: b.gut,
++            most: most[x],
++            reach: &share[x],
++            kill: &kill[x],
++        })
++        .collect()
++}
++
++/// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` (its life's parts `p`) for all the slots (`contract::take`),
++/// `taken` kg of each layer per eater, shared by the eaters' parts of it (prey are taken by `kill`). Returns the mol of each
++/// substance each eater took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
++/// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
++pub(crate) fn bite(
++    w: &World,
++    d: &mut Chunk,
++    (i, p): (usize, &Parts),
++    layers: &[Found],
++    taken: &[Vec<f64>],
++) -> (Vec<Mols>, Vec<[f64; NP]>, Vec<f64>) {
++    let n = taken.len();
++    let (mut mol, mut walled, mut heat) = (vec![Mols::zero(w.chem.ns()); n], vec![[0.0; NP]; n], vec![0.0; n]);
++    let wants: Vec<_> = layers
++        .iter()
++        .enumerate()
++        .filter_map(|(l, f)| {
++            let Source::Cover(layer) = f.source else { return None };
++            let want: f64 = taken.iter().map(|t| t[l]).sum();
++            (want > 0.0).then_some((l, layer, &f.shown, want))
++        })
++        .collect();
++    let bites = contract::take_forage(w, d, i, wants.iter().map(|&(_, layer, shown, want)| (layer, shown, want)));
++    for ((l, _, _, want), got) in wants.into_iter().zip(bites) {
++        let behind_walls = got.mol[p.sub[WALL]] > 0.0;
++        for x in 0..n {
++            let share = taken[x][l] / want;
++            mol[x].iter_mut().zip(&got.mol).for_each(|(a, b)| *a += b * share);
++            if behind_walls {
++                [FUEL, MATTER].iter().for_each(|&q| walled[x][q] += got.mol[p.sub[q]] * share);
++            }
++            heat[x] += got.heat * share;
++        }
++    }
++    (mol, walled, heat)
++}
+diff -ruN -x target base/core/src/lib.rs PHL2/core/src/lib.rs
+--- base/core/src/lib.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/lib.rs	2026-12-31 00:33:56.766543612 +0000
+@@ -36,3 +36,5 @@
+     day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Part, Pass, AIR_STEP_DAYS,
+ };
+ pub use world::{Counters, Taken, World, AIR};
++
++pub mod tmp;
+diff -ruN -x target base/core/src/params/physics.rs PHL2/core/src/params/physics.rs
+--- base/core/src/params/physics.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/src/params/physics.rs	2026-12-31 02:00:38.298423315 +0000
+@@ -186,9 +186,12 @@
+     /// The share of the field line (`c_field`) a situated body burns
+     pub situated_field: f64,
+     /// The most a gut takes up, J digested per kg^`intake_exp` per day at `WORK_T`, and that power of living mass, kg
++    #[serde(skip, default = "crate::tmp::c_intake")]
+     pub c_intake: f64,
++    #[serde(skip, default = "crate::tmp::intake_exp")]
+     pub intake_exp: f64,
+     /// The share of the intake line (`c_intake`) a situated gut takes up
++    #[serde(skip, default = "crate::tmp::situated_intake")]
+     pub situated_intake: f64,
+     /// Most fuel a situated body stores, kg per kg of its living mass
+     pub situated_store: f64,
+diff -ruN -x target base/core/src/tmp.rs PHL2/core/src/tmp.rs
+--- base/core/src/tmp.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/core/src/tmp.rs	2026-12-31 02:00:38.298423315 +0000
+@@ -0,0 +1,251 @@
++//! Probe: a clean experiment on one kind of takers.
++use crate::fauna::{self, Members, FS, NG, STRENGTH};
++use crate::life::{Parts, DEATHS, NO_ROOT};
++use crate::World;
++use std::cell::RefCell;
++use std::sync::atomic::{AtomicU32, Ordering};
++use std::sync::Mutex;
++pub const LAND_DIED: usize = 0;
++pub const EVICTED: usize = 1;
++pub const SENT: usize = 2;
++pub const DISPERSED: usize = 3;
++pub const UNBORN_LOST: usize = 4;
++pub const UNBORN_BUILT: usize = 5;
++pub const UNBORN_CAP: usize = 6;
++pub const FOOD_OWN: usize = 7;
++pub const FOOD_BEST: usize = 8;
++pub const WALKS: usize = 9;
++pub const HOP_SHARE: usize = 10;
++pub const UNPAID_ALL: usize = 11;
++pub const UNPAID_YOUNG: usize = 12;
++pub const UNPAID_STORED: usize = 13;
++pub const STORE_BEFORE: usize = 14;
++pub const FED: usize = 15;
++pub const WALKED: usize = 16;
++pub const FRACTIONAL: usize = 17;
++pub const EXPOSED: usize = 18;
++pub const STARVED: usize = 22;
++pub const BORN_BY: usize = 26;
++pub const ADULTS_BY: usize = 30;
++pub const FRACTION: u32 = 2;
++pub const NO_WALK: u32 = 4;
++pub const NO_STARVE: u32 = 8;
++pub const MOST: usize = 34;
++const N: usize = 35;
++pub const SEAT: u32 = 1;
++static ROOT: AtomicU32 = AtomicU32::new(u32::MAX);
++static FLAGS: AtomicU32 = AtomicU32::new(0);
++static ACC: Mutex<[f64; N]> = Mutex::new([0.0; N]);
++thread_local!(pub static SEEN: RefCell<Vec<(u32, f64)>> = const { RefCell::new(Vec::new()) });
++pub fn root() -> u32 {
++    ROOT.load(Ordering::Relaxed)
++}
++pub fn flag(f: u32) -> bool {
++    FLAGS.load(Ordering::Relaxed) & f != 0
++}
++pub fn set(root: u32, flags: u32) {
++    ROOT.store(root, Ordering::Relaxed);
++    FLAGS.store(flags, Ordering::Relaxed);
++}
++pub fn add(k: usize, v: f64) {
++    ACC.lock().unwrap()[k] += v;
++}
++pub fn taken() -> [f64; N] {
++    std::mem::replace(&mut *ACC.lock().unwrap(), [0.0; N])
++}
++
++fn clear(w: &mut World, i: usize, x: usize) {
++    let f = &mut w.life.cells[i].fauna;
++    (f.groups[x], f.groups[FS + x]) = (Members::default(), Members::default());
++    (f.e[x], f.root[x], f.net[x]) = (0.0, NO_ROOT, 0.0);
++}
++
++/// Takes out every slot that takes prey, and with `big` every slot of adult mass over 3 kg, with `small` the others.
++pub fn remove(w: &mut World, big: bool, small: bool) {
++    for i in 0..w.mesh.cells().n() {
++        for x in 0..FS {
++            let f = &w.life.cells[i].fauna;
++            if f.root[x] == NO_ROOT {
++                continue;
++            }
++            let hunter = f.genes[x][STRENGTH] > 0.0;
++            let large = fauna::adult(&f.genes[x]) > 3.0;
++            if hunter || (big && large) || (small && !large) {
++                clear(w, i, x);
++            }
++        }
++    }
++}
++
++/// Living kg of each cell: of the plant-eaters of starting kind `root`, and of all plant-eaters over 3 kg.
++pub fn mass(w: &World, root: u32) -> Vec<(f64, f64)> {
++    let p = Parts::of(&w.chem).unwrap();
++    let mm = fauna::mm(&w.chem, &p);
++    w.life
++        .cells
++        .iter()
++        .map(|c| {
++            let f = &c.fauna;
++            let (mut own, mut all) = (0.0, 0.0);
++            for x in f.held().filter(|&x| f.genes[x][STRENGTH] <= 0.0) {
++                own += if f.root[x] == root { f.living(&mm, x) } else { 0.0 };
++                all += if fauna::adult(&f.genes[x]) > 3.0 { f.living(&mm, x) } else { 0.0 };
++            }
++            (own, all)
++        })
++        .collect()
++}
++
++/// `n0` members, half adults and half young (of half the adult mass), of the kind `genes`, `root` in cell `i`. Where all
++/// slots are held the slot of least living mass is cleared. Returns false where the cell has no land.
++pub fn place(w: &mut World, i: usize, (genes, root): ([f32; NG], u32), n0: f64) -> bool {
++    if crate::contract::land(w, i) <= 0.0 {
++        return false;
++    }
++    let p = Parts::of(&w.chem).unwrap();
++    let mm = fauna::mm(&w.chem, &p);
++    if w.life.cells[i].fauna.root.iter().all(|&r| r != NO_ROOT) {
++        let f = &w.life.cells[i].fauna;
++        let x = (0..FS).min_by(|&a, &b| f.living(&mm, a).total_cmp(&f.living(&mm, b))).unwrap();
++        clear(w, i, x);
++    }
++    let x = w.life.cells[i].fauna.root.iter().position(|&r| r == NO_ROOT).unwrap();
++    let m = fauna::adult(&genes);
++    if !fauna::introduce(w, i, (genes, root), (n0 / 2.0, 0.1 * m)) {
++        return false;
++    }
++    let young = Members::made(n0 / 2.0, (0.5 * m, 0.05 * m), &mm);
++    let t = crate::contract::place(w, i).t;
++    let sub = fauna::sub(&p);
++    let heat = w.chem.heat_cap(&sub, &young.mol) * (genes[fauna::KEEP] as f64).max(t);
++    let f = &mut w.life.cells[i].fauna;
++    f.groups[FS + x] = young;
++    f.e[x] += heat;
++    true
++}
++
++/// Of the focal kind, island-wide: adults, young, living kg of young, store held and most stored (kg of fuel mol), cells
++/// that hold any, members in cells with at most two, members in all.
++pub fn state(w: &World) -> [f64; 8] {
++    let p = Parts::of(&w.chem).unwrap();
++    let mm = fauna::mm(&w.chem, &p);
++    let mut out = [0.0; 8];
++    for c in &w.life.cells {
++        let f = &c.fauna;
++        let mut here = 0.0;
++        for x in f.held().filter(|&x| f.root[x] == root()) {
++            let (a, y) = (&f.groups[x], &f.groups[FS + x]);
++            out[0] += a.n;
++            out[1] += y.n;
++            out[2] += y.living(&mm);
++            out[3] += a.mol[fauna::STORE] + y.mol[fauna::STORE];
++            out[4] += a.most_stored(w.cfg.phys.store_most, &mm) + y.most_stored(w.cfg.phys.store_most, &mm);
++            here += a.n + y.n;
++        }
++        if here > 0.0 {
++            out[5] += 1.0;
++            out[6] += if here <= 2.0 { here } else { 0.0 };
++            out[7] += here;
++        }
++    }
++    out
++}
++
++pub const CAUSES: usize = DEATHS;
++
++/// Living kg of plant-eaters of members of at most `kg` in each cell.
++pub fn prey(w: &World, kg: f64) -> Vec<f64> {
++    let p = Parts::of(&w.chem).unwrap();
++    let mm = fauna::mm(&w.chem, &p);
++    w.life
++        .cells
++        .iter()
++        .map(|c| {
++            let f = &c.fauna;
++            f.held().filter(|&x| f.genes[x][STRENGTH] <= 0.0 && fauna::adult(&f.genes[x]) <= kg).map(|x| f.living(&mm, x)).sum()
++        })
++        .collect()
++}
++
++/// The layers of cell `i`: (what, base, top, kg, fuel mol, matter mol, wall mol), and the reached share by a 60 kg row-2 body.
++pub fn dump(w: &World, i: usize) -> Vec<String> {
++    let (stock, _) = crate::contract::forage(w, i, w.life.cell_at(i));
++    let land = crate::contract::land(w, i);
++    stock
++        .into_iter()
++        .filter(|x| x.2.kg / land > 1e-4)
++        .map(|(l, span, s)| {
++            let b = crate::contract::reached((0.5, 2.0), 0.05, span);
++            format!("{l:?} span {:.2}-{:.2} kg/m2 {:.4} fuel {:.3} matter {:.3} wall {:.3} width {:.4} r~{b:.2}", span.0, span.1, s.kg / land, s.parts[0] / land, s.parts[1] / land, s.parts[2] / land, s.width)
++        })
++        .collect()
++}
++
++/// Faith only where the cell feeds the slot for the month.
++pub const FED_FAITH: u32 = 16;
++/// The departing young look where they land: a cell that does not feed them is drawn again.
++pub const LOOK: u32 = 32;
++
++/// Of slot kinds `root` in cell `i`: soft and frame+seed kg per m² below its band, in it, above it, buried in snow; and the
++/// month's needs of one member that the best cells within one hop, a month's walk and 4 months' rings hold in reach.
++pub fn why(w: &World, i: usize, genes: &[f32; NG], root: u32) -> Vec<f64> {
++    let p = Parts::of(&w.chem).unwrap();
++    let mm = fauna::mm(&w.chem, &p);
++    let gut = fauna::Gut::of(&w.chem, &p, &w.cfg.phys);
++    let m = fauna::adult(genes);
++    let mem = Members::made(1.0, (m, 0.1 * m), &mm);
++    let kind = fauna::Kind { genes: *genes, root, rates: fauna::Rates::animals(&w.cfg.phys) };
++    let t = crate::contract::place(w, i).t;
++    let b = fauna::body(w, &p, &kind, (&mem, &mm), t, (gut.per_wall(), 0.0, 0.0));
++    let (snow, land) = (crate::contract::place(w, i).snow, crate::contract::land(w, i));
++    let mut out = vec![0.0; 4];
++    for f in fauna::take::layers(w, i, w.life.cell_at(i), false) {
++        let d = f.fodder(&gut, snow);
++        let j = d.digests(&w.cfg.phys, &b, gut.per_wall()) * d.kg / land / 3.7e7;
++        let frame = matches!(f.source, fauna::take::Source::Cover(crate::contract::Layer::Frame(..)));
++        if frame { continue; }
++        let r = |lo: f64, hi: f64| crate::contract::reached((lo, hi), snow, f.span) / crate::contract::above(snow, f.span).max(1e-9);
++        let low = b.band.0.max(b.floor + snow);
++        out[0] += j * r(0.0, low);
++        out[1] += j * d.reached(w, &b);
++        out[2] += j * r(b.band.1.max(low), 1e9);
++        out[3] += j * (1.0 - crate::contract::above(snow, f.span)) ;
++    }
++    let need = (b.rest + b.field) * w.cfg.calendar().month as f64;
++    let food = |c: usize| {
++        if crate::contract::land(w, c) <= 0.0 { return 0.0; }
++        let snow = crate::contract::place(w, c).snow;
++        fauna::take::layers(w, c, w.life.cell_at(c), false).iter().map(|f| { let d = f.fodder(&gut, snow); d.kg * d.reached(w, &b) * d.digests(&w.cfg.phys, &b, gut.per_wall()) }).sum::<f64>() / need
++    };
++    // Rings: cells sharing an edge, out to 6 steps.
++    let mut all = std::collections::BTreeSet::from([i]);
++    let mut at = vec![i];
++    for ring in 0..6 {
++        let mut next = Vec::new();
++        for &a in &at {
++            w.mesh.cells().spread(a, 1.0e5, |c, _, s| if s > 0.0 && all.insert(c as usize) { next.push(c as usize) });
++        }
++        if ring != 2 && ring != 4 { out.push(next.iter().map(|&c| food(c)).fold(out.last().copied().filter(|_| ring > 0).unwrap_or(0.0), f64::max)); }
++        else { let k = out.len() - 1; out[k] = next.iter().map(|&c| food(c)).fold(out[k], f64::max); }
++        at = next;
++    }
++    out
++}
++pub fn fuel_says(w: &World) -> String {
++    let p = Parts::of(&w.chem).unwrap();
++    let gut = fauna::Gut::of(&w.chem, &p, &w.cfg.phys);
++    let mm = fauna::mm(&w.chem, &p);
++    let s: Vec<String> = w.chem.subs.iter().enumerate().map(|(i, s)| format!("{i}:{:.4}", s.molar_mass)).collect();
++    format!("store sub {} molar {} J/mol {:.4e} MJ/kg {:.2} matter MJ/kg {:.2}\n{}", p.sub[crate::life::FUEL], mm[0], gut.fuel(), gut.fuel() / mm[0] / 1e6, gut.matter() / mm[1] / 1e6, s.join(" "))
++}
++
++
++pub fn c_intake() -> f64 {
++    if std::env::var("NOLIMIT").is_ok() { 1e30 } else { 1.713e6 }
++}
++pub fn intake_exp() -> f64 {
++    0.72
++}
++pub fn situated_intake() -> f64 {
++    0.48
++}
+diff -ruN -x target base/core/tests/fauna/walking.rs PHL2/core/tests/fauna/walking.rs
+--- base/core/tests/fauna/walking.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/core/tests/fauna/walking.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -145,8 +145,7 @@
+ /// The most a kind's members increase a year, e-folds, from few on rich ground: about M^-0.26 a year for a body of M kg
+ /// (Fenchel 1974; Hennemann 1983; the line's coefficient from memory). A mother's young cost her the growth of each from
+ /// nothing to the mass it feeds itself at (laws.md 3b), so her yearly young are limited by her rest, and the kinds grow
+-/// within a factor of three of the line, not by tens a year. The line is that of members of all ages: the founders are all
+-/// adults, so the first year, in which they bear their first young, is let pass and the second is measured.
++/// within a factor of three of the line, not by tens a year.
+ #[test]
+ fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
+     for row in [1usize, 2, 3] {
+@@ -157,14 +156,13 @@
+         let m = fauna::adult(&TAKER_KINDS[row].genes);
+         testkit::takers(&mut w, i, row, (200.0, 0.1 * m));
+         let members = |w: &World| fauna::sums(w)[row][0];
+-        let mut year = || {
+-            (0..12).for_each(|_| pcore::step(&mut w));
+-            members(&w)
+-        };
+-        let (before, after) = (year(), year());
+-        let grew = (after / before).ln();
++        let before = members(&w);
++        for _ in 0..12 {
++            pcore::step(&mut w);
++        }
++        let grew = (members(&w) / before).ln();
+         let line = m.powf(-0.26);
+-        println!("a kind of {m:.1} kg: {before:.0} members -> {after:.0} in a year, {grew:.2} a year, the line {line:.2}");
++        println!("a kind of {m:.1} kg: {} members -> {:.0} in a year, {grew:.2} a year, the line {line:.2}", before, members(&w));
+         assert!(grew > line / 3.0 && grew < 3.0 * line, "a kind of {m:.1} kg grew {grew:.2} a year, the line is {line:.2}");
+     }
+ }
+diff -ruN -x target base/cli/examples/zzd.rs PHL2/cli/examples/zzd.rs
+--- base/cli/examples/zzd.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/cli/examples/zzd.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -0,0 +1,22 @@
++use pcore::World;
++use tape::Kept;
++use worldgen::schedule::Schedule;
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++fn main() {
++    let a: Vec<usize> = std::env::args().skip(1).map(|x| x.parse().unwrap()).collect();
++    let (seed, to) = (a[0], a[1]);
++    assert!((1..=5).contains(&seed));
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    while (w.month() as usize) < to + 3 {
++        for _ in plan.place(&mut w) {}
++        pcore::step(&mut w);
++        if w.month() as usize + 6 >= to {
++            for &c in &a[2..] {
++                let p = pcore::contract::place(&w, c);
++                println!("== month {} cell {c} T {:.1} snow {:.2}", w.month(), p.t, p.snow);
++                pcore::tmp::dump(&w, c).iter().for_each(|l| println!("   {l}"));
++            }
++        }
++    }
++}
+diff -ruN -x target base/cli/examples/zzf.rs PHL2/cli/examples/zzf.rs
+--- base/cli/examples/zzf.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/cli/examples/zzf.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -0,0 +1,2 @@
++use pcore::World; use tape::Kept; use worldgen::schedule::Schedule;
++fn main(){ let (w,_):(World,(Schedule,Kept))=tape::load_snapshot("/tmp/claude-0/s/811559854198/scratchpad/m/y3-1/snap_00003.bin.gz").expect("s"); println!("{}",pcore::tmp::fuel_says(&w)); }
+diff -ruN -x target base/cli/examples/zzh.rs PHL2/cli/examples/zzh.rs
+--- base/cli/examples/zzh.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/cli/examples/zzh.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -0,0 +1,96 @@
++//! zzh <seed> <out> <variants...>: variant = kind:n0:arm:flags, kind 2, 3 or 6 (row of TAKER_KINDS), arm a (small stay),
++//! b (small out), h (hunter on a normal herd).
++use pcore::tmp;
++use pcore::World;
++use std::io::Write;
++use tape::Kept;
++use worldgen::life::TAKER_KINDS;
++use worldgen::schedule::Schedule;
++use worldgen::testkit::copy;
++
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++
++fn main() {
++    let args: Vec<String> = std::env::args().skip(1).collect();
++    let seed: u64 = args[0].parse().unwrap();
++    assert!((1..=5).contains(&seed));
++    let out = &args[1];
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    let leave: Option<f64> = std::env::var("LEAVE").ok().map(|x| x.parse().unwrap());
++    let per = w.cfg.months_per_year as u64;
++    while w.month() < 20 * per {
++        for _ in plan.place(&mut w) {}
++        pcore::step(&mut w);
++    }
++    for v in &args[2..] {
++        let part: Vec<&str> = v.split(':').collect();
++        let (row, n0, arm, flags): (usize, f64, &str, u32) =
++            (part[0].parse().unwrap(), part[1].parse().unwrap(), part[2], part[3].parse().unwrap());
++        let mut w = copy(&w);
++        if let Some(l) = leave { w.cfg.phys.leave_share = l; }
++        if let Ok(x) = std::env::var("STORE") { w.cfg.phys.store_most = x.parse().unwrap(); }
++        let root = row as u32;
++        let hunter = arm == "h";
++        let mass = tmp::mass(&w, root);
++        let mut order: Vec<usize> = (0..mass.len()).collect();
++        // Good ground: where the kind itself lives heaviest (of a kind not there, where big plant-eaters do); of a
++        // hunter, where the prey it can take do.
++        let own: f64 = mass.iter().map(|m| m.0).sum();
++        let small = tmp::prey(&w, 90.0);
++        let key = |i: usize| if hunter { small[i] } else if own <= 0.0 { mass[i].1 } else { mass[i].0 };
++        order.sort_by(|&a, &b| key(b).total_cmp(&key(a)).then(a.cmp(&b)));
++        tmp::remove(&mut w, !hunter, arm == "b");
++        let (cells, each) = if n0 > 256.0 { ((n0 / 256.0) as usize, 256.0) } else { (1, n0) };
++        tmp::set(root, flags);
++        let mut placed = 0;
++        for &i in &order {
++            if placed == cells {
++                break;
++            }
++            if tmp::place(&mut w, i, (TAKER_KINDS[row].genes, root), each) {
++                placed += 1;
++            }
++        }
++        assert_eq!(placed, cells);
++        tmp::taken();
++        let mut log = std::io::BufWriter::new(std::fs::File::create(format!("{out}/{seed}-{row}-{n0}-{arm}-{flags}")).unwrap());
++        writeln!(log, "# own natural kg {own:.3e}").unwrap();
++        let start = tmp::state(&w);
++        writeln!(log, "0 {}", start.map(|x| format!("{x:.6e}")).join(" ")).unwrap();
++        for m in 1..=240 {
++            w.counts.taker_meals.clear();
++            w.counts.takers_died = Default::default();
++            for _ in plan.place(&mut w) {}
++            pcore::step(&mut w);
++            if !hunter {
++                // (A hunter that evolves from a small kind is taken out.)
++                tmp::remove(&mut w, false, false);
++            }
++            let s = tmp::state(&w);
++            // births, matured, deaths by cause, digested, due, unpaid, shut, work by members, members of the rows
++            let mut meals = [0.0f64; 7];
++            let mut diet = [0.0f64; 4];
++            let mut died = [0.0f64; tmp::CAUSES];
++            for row in w.counts.taker_meals.iter().filter(|x| x.root == root) {
++                meals[0] += row.births;
++                meals[1] += row.matured;
++                meals[2] += row.digested;
++                meals[3] += row.due;
++                meals[4] += row.unpaid;
++                meals[5] += row.shut;
++                meals[6] += row.work * row.members;
++                diet[0] += row.reachable_plants;
++                diet[1] += row.feeding * row.members;
++                diet[2] += row.sought;
++                diet[3] += row.plants + row.prey;
++                died.iter_mut().zip(row.deaths).for_each(|(a, b)| *a += b);
++            }
++            let acc = tmp::taken();
++            write!(log, "{m} {}", s.map(|x| format!("{x:.6e}")).join(" ")).unwrap();
++            meals.iter().chain(&died).chain(&acc).chain(&diet).for_each(|x| write!(log, " {x:.6e}").unwrap());
++            writeln!(log).unwrap();
++        }
++        println!("{v} done");
++    }
++}
+diff -ruN -x target base/cli/examples/zzi.rs PHL2/cli/examples/zzi.rs
+--- base/cli/examples/zzi.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/cli/examples/zzi.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -0,0 +1,56 @@
++//! zzi <seed> <out> <years>: natural world from year 20, one line per group row of large plant-eaters (roots 1,2,3).
++use pcore::World;
++use std::io::Write;
++use tape::Kept;
++use worldgen::schedule::Schedule;
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let seed: u64 = a[0].parse().unwrap();
++    assert!((1..=5).contains(&seed));
++    let years: u64 = a[2].parse().unwrap();
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    let per = w.cfg.months_per_year as u64;
++    if let Some(l) = a.get(3) { w.cfg.phys.leave_share = l.parse().unwrap(); }
++    let flags = a.get(4).map_or(0, |x| x.parse().unwrap());
++    pcore::tmp::set(u32::MAX, flags);
++    if let Ok(x) = std::env::var("STORE") { w.cfg.phys.store_most = x.parse().unwrap(); }
++    let brief = a.get(5).is_some();
++    let mut fl = std::io::BufWriter::new(std::fs::File::create(format!("{}.flow", a[1])).unwrap());
++    let mut o = std::io::BufWriter::new(std::fs::File::create(&a[1]).unwrap());
++    while w.month() < (20 + years) * per {
++        for _ in plan.place(&mut w) {}
++        w.counts.taker_meals.clear();
++        pcore::step(&mut w);
++        if w.month() <= 20 * per { continue; }
++        for q in &w.counts.taker_flows {
++            let root = w.life.cell_at(q.to as usize).fauna.root[q.to_slot as usize];
++            if (1..=3).contains(&root) {
++                writeln!(fl, "{} {} {} {} {:.3e}", w.month(), q.from, q.to, root, q.members).unwrap();
++            }
++        }
++        if brief {
++            let mut t = [[0.0f64; 5]; 7];
++            for r in w.counts.taker_meals.iter().filter(|r| (r.root as usize) < 7) {
++                let q = &mut t[r.root as usize];
++                q[0] += r.members;
++                q[1] += r.births;
++                q[2] += r.deaths[pcore::life::SPENT as usize];
++                q[3] += r.deaths[pcore::life::TAKEN as usize];
++                q[4] += r.deaths.iter().sum::<f64>();
++            }
++            write!(o, "{}", w.month()).unwrap();
++            t.iter().flatten().for_each(|x| write!(o, " {x:.5e}").unwrap());
++            writeln!(o).unwrap();
++            continue;
++        }
++        for r in w.counts.taker_meals.iter().filter(|r| (1..=3).contains(&r.root) && r.members > 0.0) {
++            let i = r.cell as usize;
++            let pl = pcore::contract::place(&w, i);
++            writeln!(o, "{} {} {} {} {:.4e} {:.3} {:.3} {:.3} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.2} {:.3}",
++                w.month(), r.cell, r.root, r.young as u8, r.members, r.work, r.feeding, r.shut / r.due.max(1.0), r.reachable_plants, r.plants, r.digested, r.due, r.unpaid, r.reserve,
++                r.deaths[pcore::life::SPENT as usize], r.births, r.matured, pcore::contract::land(&w, i), pl.t, pl.snow).unwrap();
++        }
++    }
++}
+diff -ruN -x target base/cli/examples/zzw.rs PHL2/cli/examples/zzw.rs
+--- base/cli/examples/zzw.rs	1970-01-01 00:00:00.000000000 +0000
++++ PHL2/cli/examples/zzw.rs	2026-12-31 00:33:56.760333573 +0000
+@@ -0,0 +1,29 @@
++use pcore::World;
++use std::io::Write;
++use tape::Kept;
++use worldgen::life::TAKER_KINDS;
++use worldgen::schedule::Schedule;
++const M: &str = "/tmp/claude-0/s/811559854198/scratchpad/m";
++fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let seed: u64 = a[0].parse().unwrap();
++    assert!((1..=5).contains(&seed));
++    let flags: u32 = a[2].parse().unwrap();
++    let (mut w, (plan, _)): (World, (Schedule, Kept)) = tape::load_snapshot(format!("{M}/y3-{seed}/snap_00003.bin.gz")).expect("snapshot");
++    pcore::flow::state(&mut w, true);
++    pcore::tmp::set(u32::MAX, flags);
++    let mut o = std::io::BufWriter::new(std::fs::File::create(&a[1]).unwrap());
++    while w.month() < 24 * 12 {
++        for _ in plan.place(&mut w) {}
++        w.counts.taker_meals.clear();
++        pcore::step(&mut w);
++        if w.month() <= 240 { continue; }
++        for r in w.counts.taker_meals.iter().filter(|r| (2..=3).contains(&r.root) && r.members > 0.0 && (r.deaths[2] > 0.0 || (r.cell as u64 * 31 + w.month()) % 37 == 0)) {
++            let q = pcore::tmp::why(&w, r.cell as usize, &TAKER_KINDS[r.root as usize].genes, r.root);
++            let p = pcore::contract::place(&w, r.cell as usize);
++            write!(o, "{} {} {} {} {:.4e} {:.4e} {:.4e} {:.4e} {:.4e} {:.3} {:.1}", w.month(), r.cell, r.root, r.young as u8, r.members, r.deaths[2], r.digested, r.due, r.reserve, p.snow, p.t).unwrap();
++            q.iter().for_each(|x| write!(o, " {x:.4e}").unwrap());
++            writeln!(o).unwrap();
++        }
++    }
++}
+diff -ruN -x target base/tape/src/snapshot.rs PHL2/tape/src/snapshot.rs
+--- base/tape/src/snapshot.rs	2026-12-31 10:16:09.000000000 +0000
++++ PHL2/tape/src/snapshot.rs	2026-12-31 02:00:38.298578834 +0000
+@@ -11,7 +11,7 @@
+ const SNAPSHOT_TAG: [u8; 4] = *b"EWSN";
+ /// Raise this when the serialized layout changes or the seed reconstructs different
+ /// ground under saved per-sample state. The terrain samples themselves are omitted.
+-const SNAPSHOT_VERSION: u32 = 248;
++const SNAPSHOT_VERSION: u32 = 247;
+ /// Buffer between bincode and the decompressor, bytes: bincode reads 8 bytes at a time, and each call into the
+ /// decompressor is slow.
+ const BUFFER: usize = 1 << 20;
