@@ -1,0 +1,5 @@
+diff -r /tmp/claude-0/s/811559854198/scratchpad/m/PL4/core/src/body/plan.rs /tmp/claude-0/s/811559854198/scratchpad/m/PL4s/core/src/body/plan.rs
+135c135
+<             others.moves(w, p, tables, &days_first.takes, &days(w, p, tables, one, x, 0.0).takes);
+---
+>             let _ = x;
