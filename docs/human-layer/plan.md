@@ -309,6 +309,7 @@ The owner said yes to each of these. A change of one goes back to the owner.
 | When do we know if the land feeds them? | After the group, its pot and its walks are built, before memory and choice (P2.8). A no stops the work | An animal's body cannot answer it: its young feed themselves |
 | What does a passed test leave alive? | At least 100 plant-eaters over 3 kg on an island, beside the people | One last animal is not a herd |
 | What if all die? | The world goes on without them, and the page says it. The player can place new people (3E) | One timeline; no rescue in secret |
+| What if people hunt a kind of animal out? | It stays gone. No rule saves it. The player can place animals again (3E) | People live on plants too, so they do not starve when prey runs low, as a hunter does. It also happened on real islands |
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | What may be written, and what must come by itself? | The body and the feelings all people share are given. What differs from people to people must come by itself (5.10) | Evolution takes thousands of generations. 1,000 years of our world are about 40 |
 | How much time may people cost? | Up to three tenths more time a month; see [Cost](#cost) | A wish, not a gate. Measure first |
@@ -707,7 +708,7 @@ the page and sent to the core. **People are not**: the core finds them with `pla
 | 3B | The moment of the stroke goes from the page to the core and into the record | `web/src/stroke.ts`, `wasm/src/edit/` | The person under the finger is the one that is hit |
 | 3C | A way that is shut wakes people; they look for another | `core/src/choose/` | P3.3 on seeds 1 to 5 |
 | 3D | The scene: people run, fall, wait, come back; the result card | `web/src/{source-people,events,event-result}.ts` | P3.4; pictures |
-| 3E | The player places a band of new people, at any time, also when all have died. An edit from outside, booked and recorded as the first people are, never by itself | `worldgen/src/life/founders.rs`, `core/src/edit/`, `web/src/god-tools.ts` | The books close; the run repeats; Undo takes them away |
+| 3E | The player places a band of new people, or a herd of one of the starting kinds of animals, at any time, also when all of them have died. One tool and one edit from outside, booked and recorded as the first ones are, never by itself | `worldgen/src/life/{founders,takers}.rs`, `core/src/edit/`, `web/src/god-tools.ts` | The books close; the run repeats; Undo takes them away |
 
 A person who carries a load runs slower. If running with it would kill them, they may drop it. That is a choice with a
 cost, not a rule.
