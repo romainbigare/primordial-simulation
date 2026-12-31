@@ -136,7 +136,8 @@ pub(super) fn hunts(f: &Fauna) -> bool {
     f.held().any(|x| f.genes[x][STRENGTH] > 0.0)
 }
 
-/// The layers of `cell` (cell `i`) that show anything: each size group of its cover by height, then the seeds lying, then,
+/// The layers of `cell` (cell `i`) that show anything: each size group of its cover by height, then the seeds and the
+/// holdings lying, then,
 /// where `hunting` (some takers take prey), each group of its takers that holds members (`Source::Prey`): the stock is
 /// the members' body matter and store, kg, the energy to break it that of the body matter as living tissue
 /// (`life::breaking`), so the handling time of prey is breaking over chewing power, as for any layer.
@@ -273,17 +274,11 @@ pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [V
         .collect()
 }
 
-/// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` (its life's parts `p`) for all the slots (`contract::take`),
+/// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` for all the slots (`contract::take`),
 /// `taken` kg of each layer per eater, shared by the eaters' parts of it (prey are taken by `kill`). Returns the mol of each
 /// substance each eater took, the fuel and body matter of it that sat inside cells with walls (mol of life's parts, `FUEL`
-/// and `MATTER`: a layer that holds walls), and the heat that came with it, J.
-pub(super) fn bite(
-    w: &World,
-    d: &mut Chunk,
-    (i, p): (usize, &Parts),
-    layers: &[Found],
-    taken: &[Vec<f64>],
-) -> (Vec<Mols>, Vec<[f64; NP]>, Vec<f64>) {
+/// and `MATTER`: `contract::Bite::walled`), and the heat that came with it, J.
+pub(super) fn bite(w: &World, d: &mut Chunk, i: usize, layers: &[Found], taken: &[Vec<f64>]) -> (Vec<Mols>, Vec<[f64; NP]>, Vec<f64>) {
     let n = taken.len();
     let (mut mol, mut walled, mut heat) = (vec![Mols::zero(w.chem.ns()); n], vec![[0.0; NP]; n], vec![0.0; n]);
     let wants: Vec<_> = layers
@@ -297,13 +292,10 @@ pub(super) fn bite(
         .collect();
     let bites = contract::take_forage(w, d, i, wants.iter().map(|&(_, layer, shown, want)| (layer, shown, want)));
     for ((l, _, _, want), got) in wants.into_iter().zip(bites) {
-        let behind_walls = got.mol[p.sub[WALL]] > 0.0;
         for x in 0..n {
             let share = taken[x][l] / want;
             mol[x].iter_mut().zip(&got.mol).for_each(|(a, b)| *a += b * share);
-            if behind_walls {
-                [FUEL, MATTER].iter().for_each(|&q| walled[x][q] += got.mol[p.sub[q]] * share);
-            }
+            [FUEL, MATTER].iter().for_each(|&q| walled[x][q] += got.walled[q] * share);
             heat[x] += got.heat * share;
         }
     }

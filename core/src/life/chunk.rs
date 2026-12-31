@@ -5,7 +5,7 @@
 //! and its counters. When it ends the world takes them, chunk by chunk, so every sum runs in the order of the cells
 //! (`World::take_chunks`).
 
-use super::{Cell, Outbox, Situated};
+use super::{Cell, Holding, Outbox, Situated};
 use crate::store::{book_by_array, Class, Moves, Node};
 use crate::{Counters, World};
 
@@ -56,6 +56,19 @@ impl<'a> Chunk<'a> {
     pub(crate) fn records(&mut self, i: usize) -> &mut Vec<Situated> {
         &mut self.cells[i - self.first].situated
     }
+    /// The holdings on its cell `i`.
+    pub(crate) fn holdings(&mut self, i: usize) -> &mut Vec<Holding> {
+        &mut self.cells[i - self.first].holdings
+    }
+    /// The holdings on its cell `i` and its view, each apart (`holding::step`).
+    pub(crate) fn holdings_with(&mut self, i: usize) -> (&mut Vec<Holding>, &mut Moves) {
+        (&mut self.cells[i - self.first].holdings, &mut self.moves)
+    }
+    /// The cover and the holdings of its cell `i`, each apart (`contract::take_forage`).
+    pub(crate) fn cover_holdings(&mut self, i: usize) -> (&mut crate::cover::Cover, &mut Vec<Holding>) {
+        let cell = &mut self.cells[i - self.first];
+        (&mut cell.cover, &mut cell.holdings)
+    }
     /// The cover of its cell `i`, its view and its counters, each apart (`cover::step`).
     pub(crate) fn cover_with(&mut self, i: usize) -> (&mut crate::cover::Cover, &mut Moves, &mut Counters) {
         (&mut self.cells[i - self.first].cover, &mut self.moves, &mut self.counts)
@@ -63,18 +76,18 @@ impl<'a> Chunk<'a> {
 }
 
 /// What a cell costs the cover's month, in the unit of a bare cell: a bare cell is read once, a slot of cover or of
-/// takers is a month of its laws.
+/// takers, a record or a holding is a month of its laws.
 const LOAD_BARE: usize = 1;
 const LOAD_SLOT: usize = 4;
 
 /// What cell `c` costs the month (`LOAD_BARE`, `LOAD_SLOT`).
 fn load_of(c: &Cell) -> usize {
-    LOAD_BARE + LOAD_SLOT * (c.cover.held().count() + c.fauna.held().count() + c.situated.len())
+    LOAD_BARE + LOAD_SLOT * (c.cover.held().count() + c.fauna.held().count() + c.situated.len() + c.holdings.len())
 }
 
 /// Whether cell `c` holds life that opens its view of the store.
 fn holds_life(c: &Cell) -> bool {
-    c.cover.any() || c.holds_bodies()
+    c.cover.any() || c.holds_bodies() || !c.holdings.is_empty()
 }
 
 /// The first cell of each chunk of the world (`Config::chunks` runs of its cells of about equal load, `load_of`, none

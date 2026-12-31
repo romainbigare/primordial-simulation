@@ -214,7 +214,7 @@ impl Life {
         crate::par::map_n(w.mesh.cells().n(), crate::par::UNCOUNTED, |i| self.kg(w, sp, i))
     }
     /// The mass of the life of cell `i`, kg: its cover, the seeds lying on its ground, the seeds it sends out until
-    /// they land (`cover::land`), its takers and the records that stand on it.
+    /// they land (`cover::land`), its takers, the records that stand on it and the holdings that lie on it.
     pub(super) fn kg(&self, w: &World, sp: &[Sp], i: usize) -> f64 {
         let c = w.life.cover(i);
         let mut kg = 0.0;
@@ -225,7 +225,7 @@ impl Life {
                 .flat_map(|m| m.iter().zip(p.sub))
                 .map(|(&a, k)| a * sp[k].mm)
                 .sum::<f64>();
-            kg += w.life.cell_at(i).bodies_kg(p, |k| sp[k].mm);
+            kg += w.life.cell_at(i).loose_kg(p, |k| sp[k].mm);
         }
         kg
     }

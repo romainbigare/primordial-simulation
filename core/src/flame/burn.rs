@@ -1,6 +1,7 @@
 //! The third stage of the flames' month (laws.md 3c): each cell burns its own share on each patch of its cover whose
 //! remains carry a flame, the remains on that patch and what of its cover stands in the flame, and scorches what stands
-//! under the height its plume kills at, and catches the takers that cannot outrun its front (`catch`); the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
+//! under the height its plume kills at, and catches the takers that cannot outrun its front (`catch`); the holdings that lie
+//! on the burnt land burn with them; the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
 //! view as the cover's books are (`life::book`), the heat freed to its air.
 
 use super::{Bed, CURED, FLAME_EXP, FLAME_K, KILLED, LIVING, REMAINS, SCORCHED, SCORCH_EXP, SCORCH_K, SMOULDERED, W_PER_KW};
@@ -8,8 +9,8 @@ use crate::chem::{Chemistry, Phase};
 use crate::cover::{
     hit, open_event, per_input, point, settle, Books, Cover, Hit, Parts, BUDGET, BURNT, GROUPS, MATTER, ROUNDED, SLOTS, WALL,
 };
-use crate::life::{Chunk, FLAME};
-use crate::rng::Purpose;
+use crate::life::{Chunk, Holding, FLAME, NP};
+use crate::rng::{Purpose, Rng};
 use crate::store::{Class, Node};
 use crate::{World, AIR};
 
@@ -44,6 +45,32 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
     let x = (mol.max(0.0) / n).min(b.room(sub, rx));
     b.run(chem, sub, m, rx, x);
     x * n
+}
+
+/// The holdings among `held` that lie on burnt land leave it: each does with the chance `share` of the land burnt, one
+/// draw a holding of seed `seed` in month `month`, keyed by its number.
+fn on_burnt(held: &mut Vec<Holding>, (seed, month, share): (u64, u64, f64)) -> Vec<Holding> {
+    let burnt = |h: &Holding| Rng::new(seed, month, h.id, Purpose::Holding).f64() < share;
+    let (on, off) = std::mem::take(held).into_iter().partition(burnt);
+    *held = off;
+    on
+}
+
+/// What the holdings `lit` (parts' substances `sub`) hold burns as the cured leaves standing do (`burn_up`), as far as
+/// the air allows, and what is left of it lies dead. Returns their heat, J.
+fn burn_held(chem: &Chemistry, b: &mut Books, sub: &[usize; NP], lit: Vec<Holding>) -> f64 {
+    let mut heat = 0.0;
+    for mut h in lit {
+        for (q, &k) in sub.iter().enumerate() {
+            let mol = h.mol[q];
+            burn_up(chem, b, (sub, &mut h.mol), k, mol);
+        }
+        for (q, &k) in sub.iter().enumerate() {
+            b.dead[k] += h.mol[q].max(0.0);
+        }
+        heat += h.heat;
+    }
+    heat
 }
 
 /// What the burning gave of each mineral (`Chemistry::minerals`) breaks down in the flame as the chemistry breaks it
@@ -166,7 +193,8 @@ fn burnt_slots(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burnin
 /// leaves where they flame; each cohort loses the tissue of its own crown in the flame or plume. A cohort below the
 /// scorch height loses its above-ground plants (a young plant must
 /// outgrow the flame between flames; Bond and Midgley 2001; a slot left with no built cover is emptied in the cover's
-/// next month); its seeds lying survive (they lie in the top of the ground, which a passing flame barely warms). Gases
+/// next month); its seeds lying survive (they lie in the top of the ground, which a passing flame barely warms). Each
+/// holding on the burnt land burns (`on_burnt`, `burn_held`). Gases
 /// go to its air, what is not a gas to its ground (`life::book`), and the heat the burning frees to its air node.
 pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning]) {
     let (chem, mm, e) = (&w.chem, p.mm(&w.chem), p.content(&w.chem));
@@ -177,6 +205,9 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let air = crate::contract::air(w, d, i);
     let t = w.thaw_last(i).0;
     let caught = super::catch::caught(w, d, p, i, (burnings, t));
+    // The share of the cell's land burnt, and the holdings that lie on it.
+    let share: f64 = burnings.iter().map(Burning::share).sum();
+    let lit = on_burnt(d.holdings(i), (w.seed, w.month(), share));
     let (c, moves, counts) = d.cover_with(i);
     moves.open(w, i, Node::new(Class::Life, i));
     let mut b = Books::new(air, [0.0; BUDGET.len()]);
@@ -220,6 +251,7 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
         burnt[x] = true;
         (held, lost) = (held + f * before, lost + before - soft_kg(c, x));
     }
+    let held_heat = burn_held(chem, &mut b, &p.sub, lit);
     events.into_iter().for_each(|x| c.fell[x] = 0.0);
     if joined {
         settle(c, (&w.cfg.phys, &mm), w.cfg.variety);
@@ -248,9 +280,7 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     let given = |k: usize| (-b.ext[k]).max(0.0) * chem.subs[k].molar_mass / crate::contract::land(w, i).max(f64::MIN_POSITIVE);
     let air: f64 = (0..chem.ns()).filter(|&k| chem.phase(k, t) == Phase::Gas).map(given).sum();
     let ash: f64 = (0..chem.ns()).filter(|&k| k != p.liquid && chem.phase(k, t) != Phase::Gas).map(given).sum();
-    // The share of the cell's land burnt, the flames' mean length over it, and the share of the soft tissue standing on
-    // it they burnt or killed.
-    let share: f64 = burnings.iter().map(Burning::share).sum();
+    // The flames' mean length over the land burnt, and the share of the soft tissue standing on it they burnt or killed.
     let length = burnings.iter().map(|x| x.share() * reach(&w.cfg.phys, &x.bed).flame).sum::<f64>() / share.max(f64::MIN_POSITIVE);
     let crown = if held > 0.0 { (lost / held).clamp(0.0, 1.0) } else { 0.0 };
     counts.flamed.push((
@@ -260,6 +290,6 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     // The heat the burning frees goes to the air over the cell (its plume); the rest closes with the ground as the
     // cover's books close (`life::book`).
     let freed = std::mem::take(&mut b.heat);
-    c.e = crate::life::book(w, moves, (i, t), (c.e + caught.heat, 0.0), c.cap(chem, p) * t, &b);
+    c.e = crate::life::book(w, moves, (i, t), (c.e + caught.heat + held_heat, 0.0), c.cap(chem, p) * t, &b);
     moves.give(w, Node::air(w.mesh.up(i, 0, AIR)), 0, 0.0, freed);
 }

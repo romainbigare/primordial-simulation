@@ -171,7 +171,7 @@ impl Work {
 fn eat(w: &World, d: &mut Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, work: &Work) -> (Bite, [f64; GROUPS]) {
     let bodies = &board.bodies;
     show::days(w, p, d, i, bodies, (&work.plan.work, &work.plan.drink, &work.plan.drunk), &work.eating);
-    let (mut took, mut walled, mut heat) = take::bite(w, d, (i, p), &board.layers, &work.taken);
+    let (mut took, mut walled, mut heat) = take::bite(w, d, i, &board.layers, &work.taken);
     let mut meals = super::meal::options(w, i, bodies, &board.reach, &work.taken, &took);
     // What each eater took of the cover, kg; and of prey, the kill's to add.
     let cover: Vec<f64> = took.iter().map(|m| m.iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum()).collect();

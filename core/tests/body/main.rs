@@ -1,6 +1,8 @@
 //! The records of situated bodies in their places (laws.md 3b): fed from outside, as what they take from the cells will, with
-//! takers beside them, over a cut of the cells, under a blast, and young left alone.
+//! takers beside them, over a cut of the cells, under a blast, and young left alone. The holdings lie beside them
+//! (`holdings`).
 
+mod holdings;
 mod site;
 mod walking;
 
@@ -131,6 +133,7 @@ fn three_years(threads: usize, break_off: bool) -> World {
             if m % 6 == 0 {
                 places.iter().for_each(|&at| {
                     place_as(&mut w, roaming, at, 2, 1);
+                    holdings::pile(&mut w, at);
                 });
             }
             pcore::step(&mut w);
@@ -143,6 +146,7 @@ fn three_years(threads: usize, break_off: bool) -> World {
         }
         books.assert_kept(&w, 1e-9);
         assert!(eaten > 0.0 && moves > 0, "{eaten} kg eaten, {moves} moves");
+        assert!(!holdings::all(&w).is_empty(), "no holding lies");
         w
     })
 }
@@ -216,14 +220,16 @@ fn the_worlds_month_runs_the_records() {
     assert!(records(&w)[0].amounts() != before[0].amounts(), "a record that did not live its month");
 }
 
-/// Ground raised in the open low ground cuts its cells: each record stands on the new cell under its place, and nothing
-/// of any is lost.
+/// Ground raised in the open low ground cuts its cells: each record stands and each holding lies on the new cell under
+/// its place, and nothing of any is lost.
 #[test]
 fn a_cut_keeps_each_record_on_the_cell_under_its_place() {
     let mut w = living_on(Rule::OpenLow, false, 16, 12);
     for at in [[1.2, 1.2], [1.8, 2.6], [2.9, 1.4], [8.3, 8.7]] {
         place(&mut w, at, 2, 1);
+        holdings::pile(&mut w, at);
     }
+    let piles = holdings::all(&w);
     let (books, before, cells) = (Books::now(&w), records(&w), w.mesh.cells().n());
     for stroke in 1..=2 {
         let make = w.draw_make(stroke);
@@ -234,7 +240,8 @@ fn a_cut_keeps_each_record_on_the_cell_under_its_place() {
     assert!(w.mesh.cells().n() > cells, "no cell was cut");
     books.assert_kept(&w, 1e-9);
     assert_eq!(records(&w), before);
-    assert_eq!(pcore::check::broken(&w), None, "a record off its cell");
+    assert_eq!(holdings::all(&w), piles);
+    assert_eq!(pcore::check::broken(&w), None, "a record or a holding off its cell");
 }
 
 /// A crater on one cell, or a heat that lights it, kills whole members of the records there, the books close, and records

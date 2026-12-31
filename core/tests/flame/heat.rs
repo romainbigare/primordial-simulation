@@ -3,6 +3,7 @@
 use crate::support::{bed_of, liquid_to, start, HEAT_OVER, REMAINS_KG};
 use pcore::cover::{Parts, MATTER, WALL};
 use pcore::flame::{self};
+use pcore::store::Node;
 use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit::{self, dry_lands, small_world, Books};
 
@@ -96,4 +97,60 @@ fn heat_after_a_flood_burns_less_land() {
     assert!(before > 0.5 && after < before, "{after} of the flooded cell burnt, {before} of the dry one");
     assert!(half > 0.0 && half <= 0.5, "{half} of a cell half under a sheet burnt");
     assert_eq!(whole, 0.0, "a cell under a sheet burnt");
+}
+
+/// Holdings laid across the test's cell.
+const HOLDINGS: usize = 200;
+
+/// A flame burns each holding of its cell with the chance of the share of the land it burns: all of them where it burns
+/// the whole cell, with their elements and energy kept. With no gas in the air to burn them, what they held goes to the
+/// ground.
+#[test]
+fn a_flame_burns_the_holdings_on_the_land_it_burns() {
+    use pcore::life::{holding, NP};
+    let (mut w, i) = start();
+    liquid_to(&mut w, i, 0.0);
+    let p = Parts::of(&w.chem).unwrap();
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let mut mol = [0.0; NP];
+    (mol[MATTER], mol[WALL]) = (1e3, 2e3);
+    for k in 0..HOLDINGS {
+        let at = [x0 + (k as f64 + 0.5) / HOLDINGS as f64 * (x1 - x0), (y0 + y1) / 2.0];
+        holding::lay(&mut w, at, mol, [0.0; NP]).expect("a holding");
+    }
+    let found = bed_of(&w, i);
+    for cover in [1.0, 0.7] {
+        let mut w = testkit::copy(&w);
+        let mut bed = found;
+        bed.cover = cover;
+        let on = flame::burnings(&w, i, &[Some(bed)], &[], false);
+        let share = bed.share * cover;
+        assert!(on.len() == 1 && (share - cover).abs() < 1e-12, "a flame over {share} of the land");
+        let books = Books::now(&w);
+        w.in_cell(i, |w, d| flame::burn(w, d, &p, i, &on));
+        books.assert_kept(&w, 1e-9);
+        let left = w.life.cell_at(i).holdings.len() as f64 / HOLDINGS as f64;
+        // (Five times the spread of a binomial share of this many draws.)
+        let spread = 5.0 * (share * (1.0 - share) / HOLDINGS as f64).sqrt();
+        assert!((left - (1.0 - share)).abs() <= spread, "{left} of them left where {share} of the land burnt");
+        assert_eq!(pcore::check::broken(&w), None);
+    }
+
+    let mut w = testkit::copy(&w);
+    let burning = &w.chem.reactions[w.chem.burner(p.sub[WALL]).expect("walls burn")];
+    let oxidiser = burning.inputs.iter().map(|x| x.0 as usize).find(|&k| k != p.sub[WALL]).expect("a gas");
+    let air = Node::air(w.mesh.up(i, 0, pcore::AIR));
+    testkit::set_amount(&mut w, air, oxidiser, 0.0);
+    let on = flame::burnings(&w, i, &[Some(found)], &[], false);
+    let (books, ground) = (Books::now(&w), w.g(p.sub[WALL], i));
+    let held: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol[WALL]).sum();
+    w.in_cell(i, |w, d| flame::burn(w, d, &p, i, &on));
+    books.assert_kept(&w, 1e-9);
+    let left: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol[WALL]).sum();
+    let gained = w.g(p.sub[WALL], i) - ground;
+    assert!(
+        held > left && gained > 0.99 * (held - left),
+        "{} mol of walls left the holdings, {gained} mol came to the ground",
+        held - left
+    );
 }

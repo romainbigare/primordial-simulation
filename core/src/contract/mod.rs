@@ -5,7 +5,7 @@
 //! (`worldgen::testkit::Taker`).
 //!
 //! - **What a cell shows**: its cover as a whole and by size group by the height its plants stand at (`shown`,
-//!   `slots`), with the energy to break it, the seeds lying on its ground, and its place (`place`).
+//!   `slots`), with the energy to break it, the seeds and the holdings lying on its ground, and its place (`place`).
 //! - **Take** (`take`, a bite of all a layer's parts in their proportions), **give** (`give`) and **press** (`press`):
 //!   each booked on both sides, never more than is there.
 //! - **The key liquid** of a cell (`liquid`: open, in the pores, frozen) and a taker's **vapour** (`vapour`).
@@ -46,6 +46,8 @@ pub enum Layer {
     Frame(usize, usize),
     /// The seeds lying on the ground, each lot giving in proportion to what it holds
     Seeds,
+    /// The holdings lying on the ground, each giving in proportion to what it holds
+    Holdings,
 }
 
 /// What lies on the ground (the seeds lying, height 0) stands this high to a mouth, m: a mouth whose floor is under it

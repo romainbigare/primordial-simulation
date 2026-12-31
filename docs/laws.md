@@ -232,8 +232,8 @@ each for the whole month:
    its own time in the month and each followed by the sink into the bed's store; the liquid; heat sideways and creep
    every 12 months (`CREEP_MONTHS`); the recheck of slow ground every 3 months (`flow::refresh`, `REFRESH_MONTHS`).
 4. The month of life (`life::month`): where the soil's liquid saturates each cell's land (`contract::wet_grounds`);
-   the ways to liquid where takers live (`contract::ways_to_liquid`); each cell's cover, then its takers, on the chunks;
-   the flames (`flame::month`, 3c); the seeds and what takers sent land.
+   the ways to liquid where takers live (`contract::ways_to_liquid`); each cell's cover, then its holdings' rot, then its
+   takers, on the chunks; the flames (`flame::month`, 3c); the seeds and what takers sent land.
 5. Change (`change::step`).
 
 In debug builds each pass is followed by `check::broken`.
@@ -592,9 +592,9 @@ module of a taker (`cli/tests/sides.rs`). It is plain data and functions over th
 
 | What | Function | Rule |
 |---|---|---|
-| What a cell shows | `shown`, `slots`, `Layer::Seeds` | the cover whole, each slot by its height, the seeds lying; mass, amounts, energy to break it (`life::breaking`) |
+| What a cell shows | `shown`, `slots`, `Layer::Seeds`, `Layer::Holdings` | the cover whole, each slot by its height, the seeds lying, the holdings lying; mass, amounts, energy to break it (`life::breaking`) |
 | Its place | `place` | ground temperature, standing liquid's depth, height, soft solid on its land (`Scratch::soft_land`) |
-| Snow hides | `above` | matter spreads evenly up a plant: snow d deep on a slot h high hides d / h; any snow hides the seeds |
+| Snow hides | `above` | matter spreads evenly up a plant: snow d deep on a slot h high hides d / h; any snow hides the seeds and the holdings |
 | Take | `take` | a bite of all a layer's parts in their proportions, with heat, never more than is there (`Cover::take`) |
 | Give | `give` | matter and heat back to the ground through the cell's view |
 | Cut | `cut` | the share of a frame (`Layer::Frame`) a jaw of a force cuts (3b) |
@@ -1355,7 +1355,7 @@ light reaction takes it up as fast as rot and burning give it back.
 ## 3. Life: the cover, light-eaters as a field
 `core/src/cover/`. A cell's cover is a node of the store (`Class::Life`), kept with its takers in `life::Cell`; the
 chunk of the cell is its one writer and its law books its own side. **Life's month** (`life::month`) runs after Flow's
-air and liquid steps and before Change: per chunk the cover's month (`cover::step`) then the takers' (3b); then the
+air and liquid steps and before Change: per chunk the cover's month (`cover::step`), then the holdings' rot and the takers' (3b); then the
 flames (3c); then seeds land (`cover::landed`) and young takers land (`fauna::deliver`). All moves go through the cell's
 view (`store::Moves`) and `life::book`, with their heat; at the month's end the cover's heat comes to its ground's
 temperature.
@@ -1746,8 +1746,8 @@ counted (`Counters::rounded`); more fails a debug assertion. For the tape only, 
 `cover_lost`, `grown_last`, `ran_month` (`cover::Ran`).
 
 **To the rest** (the contract, 0): it takes liquid and minerals from its ground and gases from the air, gives gases
-to its aside node and its dead to its ground, each with its heat. Takers take a size group's soft part or frame or the seeds
-lying (`contract::take`, `contract::Layer`), each part in proportion. They use the stocks shown at the start of their take and each size group keeps its remaining tissue; work pressed on a cell breaks it
+to its aside node and its dead to its ground, each with its heat. Takers take a size group's soft part or frame, the seeds
+lying or the holdings (3b) (`contract::take`, `contract::Layer`), each part in proportion. They use the stocks shown at the start of their take and each size group keeps its remaining tissue; work pressed on a cell breaks it
 (`contract::press`). What stands on its cell (`Cover::stand`, `contract::Stand`: mass, capture area, absorbed and kept
 light) shades (1.4) and holds the ground (1.3).
 
@@ -1807,9 +1807,9 @@ its own mass):
   digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
   as any burning does.
 - **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each size group of cover as its soft part (its soft tissue,
-  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in the crown fitted by the light law (`cover::canopy`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
+  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in the crown fitted by the light law (`cover::canopy`), and the seeds and the holdings lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow
-  (`contract::reached`); seeds only where its floor and band reach under `contract::GROUND_M`.
+  (`contract::reached`); seeds and holdings only where its floor and band reach under `contract::GROUND_M`.
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
   (`Substance::shear`) over `stem_solid` π d² / 4. A stand holds (d / D)^`thin_exp` of its frame in stems thinner than d
   (Shinozaki and others 1964; West, Brown and Enquist 1999), D its size group's main stem (`Sizes::stem`).
@@ -2177,6 +2177,25 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
 - **Heat.** The month of one record moves no heat: the pass books what it takes and gives with the ground, so that it holds
   the heat of its bodies at their temperature.
 
+**Holdings** (`life::Holding`, `life/holding.rs`; only an edit or a test lays any, `life::holding::lay`). Matter that is not
+ground, plant or body, lying at a place on the map: mol of each of life's parts, how much of that lies inside cells with
+walls, and its heat. The cell under its place holds it, as it holds its takers, so a cut of the cells and a save reach
+it. No one owns it and no record says who carries it; it covers and shades nothing, and its mass counts in the potential
+energy of the cell's life. Two at one place are one.
+
+- **Rot** (`holding::step`, in life's month after the cover and before the takers). Each reaction that
+  takes one of its parts and otherwise only gases of the air runs on it at its ground's temperature, by the rate and extent of 2.1 (`change::rate`, `change::gone`), each on what the one before left, no more
+  than the cell's air offers. A holding lies in the open on its ground, which wets it as it wets the remains beside it:
+  it is as moist and as aired to its decomposers as that ground (`change::decomposers`; 2.1, 2.3), so the same matter
+  rots at one rate as remains or as a holding. It lies on the land out of any standing liquid, with no film over it.
+  Gases go to the air, the rest and the heat of reaction to the ground (`life::book`); what lies inside cells with walls
+  falls as its part does, and the holding ends at the ground's temperature. Under `EMPTY_KG` it goes to the ground
+  whole.
+- **Eaten**: all the holdings of a cell are one layer lying on its ground (`contract::Layer::Holdings`), found as seeds
+  are, each giving in proportion to what it holds, with what of it is walled. A diet ranks the layer by its walls, as any
+  layer. One eaten whole is gone.
+- **Burnt** by a flame (3c).
+
 ## 3c. Flames in the remains on the ground
 `core/src/flame/`. Once a month after life's month and before the seeds land (`flame::month`), the remains on a land
 cell (its ground's body matter and walls, `contract::remains`) may burn. What burns into what and its heat come from
@@ -2270,6 +2289,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   (as its walk, 3b), and dies where that is under the speed of the head of the front through that bed (`flame::head_speed`, the one speed the flames' runs use too, `join::run`: R (1 + φ_w) along the wind's own way, Rothermel 1972, and where the crowns burn with it the faster crown flame, `crown_speed`).
   Where heat lit the whole bed at once (`Burning::heated`) no front runs and every member on that share dies. The
   month's own fires catch them the same way.
+- **Holdings** (3b): each holding of a cell that burns lies on burnt land with the chance of the share of the land its
+  flames burn, one draw a holding (`rng::Purpose::Holding`, keyed by its number). One that does burns as the cured leaves
+  standing do, as far as the air allows, and what is left of it goes to the ground.
 - **Minerals** (`burn::break_down`): each mineral the burning gives breaks down by the reaction that takes it alone over
   1 − e^(−k τ), k at `t_burn`: 12 by reaction 11, its nitrogen to the air (Raison 1979); 11 by reaction 9, to lime.
 - Gases to the aside node, the rest to the ground as ash, through `life::book` within `Books::room`; the burning's heat to

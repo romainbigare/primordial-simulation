@@ -4,6 +4,7 @@
 mod books;
 mod chunk;
 mod disperse;
+pub mod holding;
 pub mod kin;
 mod outbox;
 mod parts;
@@ -16,6 +17,7 @@ pub use chunk::Chunk;
 pub(crate) use chunk::{bounds, run, run_on};
 pub use disperse::lot;
 pub(crate) use disperse::moved_to;
+pub use holding::Holding;
 pub use kin::NO_ROOT;
 pub use outbox::{Gather, Outbox, Take};
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
@@ -27,13 +29,14 @@ use crate::fauna::{Fauna, DELIVER_TIME, SENSE_TIME, STEP_TIME};
 use crate::space::Mesh;
 use crate::World;
 
-/// The life of one ground cell: its cover, its takers, and the records of situated bodies that stand on it (the cell
-/// under their `at`), in the order of their numbers.
+/// The life of one ground cell: its cover, its takers, and the records of situated bodies and the holdings that stand
+/// or lie on it (the cell under their `at`), each in the order of their numbers.
 #[derive(Clone, Debug, Default)]
 pub struct Cell {
     pub cover: Cover,
     pub fauna: Fauna,
     pub situated: Vec<Situated>,
+    pub holdings: Vec<Holding>,
 }
 
 /// Solar energy the air’s steps book into the crowns, reachable ground, and aside reserve, J.
@@ -52,7 +55,7 @@ impl CoverLight {
 
 #[derive(Debug, Default)]
 pub struct Life {
-    /// The last number given to a record (`Situated::id`, `number`); saved
+    /// The last number given to a record or a holding (`Situated::id`, `Holding::id`, `number`); saved
     pub(crate) numbered: u64,
     /// The life of each ground cell (taken out of the world while the cover's month runs on it, `chunk::run`)
     pub(crate) cells: Vec<Cell>,
@@ -144,7 +147,8 @@ impl Clone for Life {
 pub fn month(w: &mut World) {
     crate::contract::wet_grounds(w);
     look(w);
-    let load = w.life.cells.iter().enumerate().filter(|(i, c)| c.cover.any() || c.fauna.any() || !w.life.gather.visitors(*i).is_empty());
+    let held = |c: &Cell| c.cover.any() || c.fauna.any() || !c.holdings.is_empty();
+    let load = w.life.cells.iter().enumerate().filter(|(i, c)| held(c) || !w.life.gather.visitors(*i).is_empty());
     let load = load.count();
     w.counts.taker_kills.clear();
     w.counts.taker_meals.clear();
@@ -154,6 +158,7 @@ pub fn month(w: &mut World) {
     w.counts.record_slain.clear();
     run(w, load, |w, d| {
         crate::cover::step(w, d);
+        holding::step(w, d);
         let t = w.now_ns();
         crate::fauna::step(w, d);
         d.counts.taker_ns[STEP_TIME] += w.now_ns() - t;
@@ -187,18 +192,21 @@ fn look(w: &mut World) {
 
 impl Cell {
     /// What its life holds of each substance, mol, for its books: its cover's slots and seeds lying (by `p`'s parts),
-    /// then its takers'.
+    /// then its bodies', then its holdings'.
     pub fn amounts<'a>(&'a self, p: &'a Parts) -> impl Iterator<Item = (usize, f64)> + 'a {
         let cover = self.cover.all_mol().flat_map(move |m| m.iter().zip(p.sub).map(|(&a, k)| (k, a)));
         let s = crate::fauna::sub(p);
         let bodies = self.fauna.all_mol().copied().chain(self.situated.iter().map(Situated::amounts));
-        cover.chain(bodies.flat_map(move |m| m.into_iter().zip(s).map(|(a, k)| (k, a))))
+        let held = self.holdings.iter().flat_map(move |h| h.mol.into_iter().zip(p.sub).map(|(a, k)| (k, a)));
+        cover.chain(bodies.flat_map(move |m| m.into_iter().zip(s).map(|(a, k)| (k, a)))).chain(held)
     }
-    /// The mass of its takers and of the records on it, kg (the substances of `p`'s parts at molar masses `mm`).
-    pub fn bodies_kg(&self, p: &Parts, mm: impl Fn(usize) -> f64) -> f64 {
+    /// The mass of what stands or lies on it beside its cover: its takers, the records and the holdings, kg (the
+    /// substances of `p`'s parts at molar masses `mm`).
+    pub fn loose_kg(&self, p: &Parts, mm: impl Fn(usize) -> f64) -> f64 {
         let s = crate::fauna::sub(p);
         let bodies = self.fauna.all_mol().copied().chain(self.situated.iter().map(Situated::amounts));
-        bodies.flat_map(|m| m.into_iter().zip(s)).map(|(a, k)| a * mm(k)).sum()
+        let held = self.holdings.iter().flat_map(|h| h.mol.into_iter().zip(p.sub));
+        bodies.flat_map(|m| m.into_iter().zip(s)).chain(held).map(|(a, k)| a * mm(k)).sum()
     }
     /// Whether it holds bodies: takers or records.
     pub fn holds_bodies(&self) -> bool {

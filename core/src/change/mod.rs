@@ -11,7 +11,8 @@ mod rows;
 
 pub use balance::reversible;
 pub use kernel::Reactor;
-pub(crate) use rate::open_catalyst;
+pub(crate) use rate::{breathing, gone, open_catalyst, rate};
+pub(crate) use rows::decomposers;
 
 use crate::{store::Class, World, AIR};
 use rows::Rows;

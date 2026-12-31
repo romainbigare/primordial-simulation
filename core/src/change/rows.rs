@@ -173,6 +173,15 @@ impl Step<'_> {
     }
 }
 
+/// What the ground of cell `i` is to the decomposers on it, by Flow's last step `nodes`: the time the liquid standing
+/// over it takes to renew its gas through its film, s, depth / `dissolve` (the air's side is 100 times faster or more,
+/// left out); how moist it is (`FlowView::moist`); and the share of it that the oxidising gas reaches (`inside::aired`).
+pub(crate) fn decomposers(w: &World, nodes: &FlowView, i: usize) -> (f64, f64, f64) {
+    let film = nodes.standing(i).0 / w.cfg.dissolve;
+    let filled = crate::inside::land_filled(w, i).unwrap_or_else(|| nodes.filled(i));
+    (film, nodes.moist(i, &w.cfg.phys), crate::inside::aired(w, i, film, filled))
+}
+
 /// React ground node `i`, its amounts `h.start` and its heat `heat`, J, for `time` s with the gas over it, noting in
 /// its row what it changes (laws.md 2.2). The reactor sees sensible heat: the fusion enthalpy stays apart
 /// (`FlowView::fused`). A node gives no more heat than it holds: each gas it gives is cut by the same share.
@@ -181,11 +190,7 @@ fn react_ground(w: &World, rc: &mut Reactor, h: &mut Held, nodes: &FlowView, (i,
     let (chem, na) = (&w.chem, w.mesh.level(AIR).n());
     let (j, air_share) = (w.mesh.up(i, 0, AIR), w.mesh.share(i, AIR));
     h.pool.iter_mut().enumerate().for_each(|(k, p)| *p = w.store.amounts(Class::Air)[k * na + j] * air_share);
-    // The time the liquid standing over it takes to renew its gas through its film, s: depth / `dissolve` (the air's
-    // side is 100 times faster or more, left out).
-    (rc.film, rc.moist) = (nodes.standing(i).0 / w.cfg.dissolve, nodes.moist(i, &w.cfg.phys));
-    // Its decomposers breathe in the share of it that the oxidising gas reaches (`inside::aired`).
-    rc.aired = crate::inside::aired(w, i, rc.film, crate::inside::land_filled(w, i).unwrap_or_else(|| nodes.filled(i)));
+    (rc.film, rc.moist, rc.aired) = decomposers(w, nodes, i);
     rc.shelter = w.soil[i].texture.shelters();
     let cap = |amt: &[f64]| ground_cap(nodes.skin[i], 0..chem.ns(), |k| amt[k], |k| chem.subs[k].cp);
     let fused = nodes.fused(i, heat, cap(&h.amt), |k| h.amt[k] * chem.subs[k].lf);

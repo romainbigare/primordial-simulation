@@ -74,6 +74,17 @@ pub(crate) fn open_catalyst(f: f64, a: f64) -> f64 {
     1.0 + (f - 1.0) * a
 }
 
+/// The share of the rate of reaction `rx` that runs where the oxidising gas reaches the share `aired` of the matter: the
+/// decomposers of the open world that take a gas (`gas` says which substance is one) breathe (laws.md 2.3).
+#[inline]
+pub(crate) fn breathing(rx: &Reaction, gas: impl Fn(usize) -> bool, aired: f64) -> f64 {
+    if rx.open > 1.0 && rx.inputs.iter().any(|p| gas(p.0 as usize)) {
+        aired
+    } else {
+        1.0
+    }
+}
+
 /// The rate of reaction `rx` per unit of its scarcest input `lim`, 1/s, at `t` K in a node as moist as `moist`: the
 /// open world's catalyst (`open_catalyst`) · k · exp(−Ea/T) · `pace` of the amounts `a` in their phases `whole`, slowed
 /// by what inhibits it at `per_kg` mol per kg of the node's matter (`Reaction::inhibited`) (laws.md 2.1). The one rate
@@ -108,7 +119,7 @@ pub(crate) fn frac(z: f64) -> f64 {
 /// Share of the scarcest input used when the rate per unit goes with x^p: 1 - (1 + p z)^(-1/p), exact for
 /// dx/dt = -k x^(1 + p); `frac` where p is 0.
 #[inline]
-pub(super) fn gone(z: f64, p: f64) -> f64 {
+pub(crate) fn gone(z: f64, p: f64) -> f64 {
     if p <= 0.0 || z < SERIES_BELOW {
         frac(z)
     } else {

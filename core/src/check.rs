@@ -72,6 +72,7 @@ pub fn totals(w: &World) -> Totals {
             thermal.add(x.cover.e);
             thermal.add(x.fauna.heat());
             x.situated.iter().for_each(|g| thermal.add(g.heat));
+            x.holdings.iter().for_each(|h| thermal.add(h.heat));
         }
     }
     let mut elems = vec![0.0; chem.n_elements];
@@ -167,27 +168,44 @@ pub fn broken(w: &World) -> Option<String> {
         let mol = first_bad("mol", mols.as_flattened(), at_least_0).or_else(|| first_bad("members", &ns, at_least_0));
         mol.or_else(|| first_bad("e", &f.e, at_least_0)).map(|x| format!("the takers of cell {i}: {x}"))
     });
-    found.or(cover).or(takers).or_else(|| records(w))
+    found.or(cover).or(takers).or_else(|| placed(w))
 }
 
-/// The first record that is not sound: nothing below zero or NaN, whole members, at least one, its place in its cell, its
-/// number given once, no later than the last given, and the records of a cell in the order of their numbers.
-fn records(w: &World) -> Option<String> {
+/// The first record or holding that is not sound: nothing below zero or NaN; a record's members whole, at least one; a
+/// holding's walled amounts no more than its amounts; its place in its cell; its number given once among them all, no
+/// later than the last given; and those of a kind in a cell in the order of their numbers.
+fn placed(w: &World) -> Option<String> {
     let mut seen = std::collections::BTreeSet::new();
     w.life.cells.iter().enumerate().find_map(|(i, x)| {
+        let mut numbered = |before: &mut u64, id: u64| {
+            let ok = id > *before && id <= w.life.numbered && seen.insert(id);
+            *before = id;
+            ok
+        };
+        let here = |at: [f64; 2]| w.cell_under(at) == i && at.iter().all(|v| v.is_finite());
         let mut before = 0;
-        x.situated.iter().find_map(|g| {
+        let record = x.situated.iter().find_map(|g| {
             let held = std::iter::once(&g.adults).chain(g.young.iter().map(|y| &y.held));
             let sound = held.clone().all(|m| m.n >= 0.0 && m.n.fract() == 0.0 && m.mol.iter().all(|&a| a.is_finite() && a >= 0.0))
                 && g.young.iter().all(|y| y.held.n == 1.0)
                 && g.members() >= 1.0
                 && g.heat.is_finite()
                 && g.heat >= 0.0;
-            let placed = w.cell_under(g.at) == i && g.at.iter().all(|v| v.is_finite());
-            let numbered = g.id > before && g.id <= w.life.numbered && seen.insert(g.id);
-            before = g.id;
+            let (placed, numbered) = (here(g.at), numbered(&mut before, g.id));
             (!(sound && placed && numbered))
                 .then(|| format!("the record {} of cell {i}: sound {sound}, placed {placed}, numbered {numbered}", g.id))
+        });
+        let mut before = 0;
+        record.or_else(|| {
+            x.holdings.iter().find_map(|h| {
+                let walled = |(&a, &inside): (&f64, &f64)| {
+                    a.is_finite() && a >= 0.0 && inside >= 0.0 && inside <= a * (1.0 + crate::store::ROUNDING)
+                };
+                let sound = h.mol.iter().zip(&h.walled).all(walled) && h.heat.is_finite() && h.heat >= 0.0;
+                let (placed, numbered) = (here(h.at), numbered(&mut before, h.id));
+                (!(sound && placed && numbered))
+                    .then(|| format!("the holding {} of cell {i}: sound {sound}, placed {placed}, numbered {numbered}", h.id))
+            })
         })
     })
 }

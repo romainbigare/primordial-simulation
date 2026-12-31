@@ -1,6 +1,6 @@
 //! The reactor of Law 2: `Reactor`, which reacts the amounts of one node, body or part.
 
-use super::rate::{frozen_below, gone, open_catalyst, rate, scarce, terms};
+use super::rate::{breathing, frozen_below, gone, open_catalyst, rate, scarce, terms};
 use crate::{
     bits::Bits,
     chem::{Chemistry, Phase, Reaction},
@@ -273,9 +273,9 @@ impl Reactor {
             }
             let (lim, q) = scarce(&rx.inputs, |k| self.av[k]);
             if lim > 0.0 {
-                let breathes = rx.open > 1.0 && rx.inputs.iter().any(|p| self.ph[p.0 as usize] == Phase::Gas);
+                let air = breathing(rx, |k| self.ph[k] == Phase::Gas, self.aired);
                 let held = if self.held_on[r] { 1.0 - self.shelter } else { 1.0 };
-                self.kap[r] = self.rate(rx, lim, tot, t) * if breathes { self.aired } else { 1.0 } * held;
+                self.kap[r] = self.rate(rx, lim, tot, t) * air * held;
                 self.lim[r] = lim;
                 self.on.push(r);
                 // In a liquid or a gas the power is its order less 1, as far as it is not most of its phase.

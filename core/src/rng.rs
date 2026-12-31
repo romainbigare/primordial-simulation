@@ -42,6 +42,8 @@ pub enum Purpose {
     Drift,
     /// Which part of a cut cell each of its takers goes to (`recell`)
     Cut,
+    /// Whether a holding lies on the land its cell's flames burn (`flame::burn`)
+    Holding,
 }
 
 /// The number of values of a 16-bit uniform.
