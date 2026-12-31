@@ -1,0 +1,203 @@
+diff -ru core/src/body/tables.rs b/core/src/body/tables.rs
+--- a/core/src/body/tables.rs	2026-12-31 16:24:17.476371375 +0000
++++ b/core/src/body/tables.rs	2026-12-31 22:34:43.541792960 +0000
+@@ -87,7 +87,9 @@
+ 
+     /// The cells a walk of a month from cell `i` of one of kind `k` may look at (`fauna::within`).
+     pub(super) fn walks(&self, w: &World, k: usize, i: usize) -> &[usize] {
+-        self.kinds[k].walks[i].get_or_init(|| fauna::within(w, i, &self.kinds[k].genes))
++        self.kinds[k].walks[i].get_or_init(|| if crate::PROBE_FAR.load(std::sync::atomic::Ordering::Relaxed) {
++            let mut all: Vec<usize> = self.ways(w, i).iter().map(|x| x.0 as usize).collect(); all.sort_unstable(); all
++        } else { fauna::within(w, i, &self.kinds[k].genes) })
+     }
+ 
+     /// How many kinds there are.
+diff -ru core/src/fauna/month.rs b/core/src/fauna/month.rs
+--- a/core/src/fauna/month.rs	2026-12-31 10:16:09.717582873 +0000
++++ b/core/src/fauna/month.rs	2026-12-31 22:24:59.025733146 +0000
+@@ -181,6 +181,15 @@
+         let (f, _, counts) = d.fauna_with(i);
+         kill::kills(w, i, f, (&board.layers, &work.taken), (&mut took, &mut walled, &mut heat), counts, (&mut meals, &mut ate))
+     };
++    if !board.guests.is_empty() {
++        let mut ate_by = crate::PROBE_ATE.lock().unwrap();
++        for e in GROUPS..board.all.len() {
++            for (l, f) in board.layers.iter().enumerate() {
++                let k = match f.source { take::Source::Cover(contract::Layer::Soft(..)) => 0, take::Source::Cover(contract::Layer::Frame(..)) => 1, take::Source::Cover(_) => 2, take::Source::Prey(_) => 3 };
++                ate_by[k] += work.taken[e][l];
++            }
++        }
++    }
+     let took_of = |e: usize| (std::array::from_fn(|q| took[e][p.sub[q]]), walled[e], heat[e], cover[e], ate[e]);
+     send_away(&mut d.out, (i, board.guests), &work.searching, took_of);
+     (Bite { took, walled, heat, meals }, alive)
+diff -ru core/src/fauna/sense.rs b/core/src/fauna/sense.rs
+--- a/core/src/fauna/sense.rs	2026-12-30 17:23:49.206764030 +0000
++++ b/core/src/fauna/sense.rs	2026-12-31 21:14:04.669902969 +0000
+@@ -164,7 +164,8 @@
+ fn threats(cell: &crate::life::Cell, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
+     let f = &cell.fauna;
+     let takers = f.held().flat_map(|x| [(x, x), (x, super::FS + x)]).map(|(x, g)| (&f.genes[x], f.root[x], &f.groups[g]));
+-    let situated = cell.situated.iter().map(|g| (&g.genes, g.root, &g.adults));
++    let hide = std::env::var("PROBE_NOFEAR").is_ok();
++    let situated = cell.situated.iter().filter(|_| !hide).map(|g| (&g.genes, g.root, &g.adults));
+     takers
+         .chain(situated)
+         .filter(|(genes, _, members)| genes[super::STRENGTH] > 0.0 && members.n > 0.0)
+diff -ru core/src/fauna/take/diet.rs b/core/src/fauna/take/diet.rs
+--- a/core/src/fauna/take/diet.rs	2026-12-31 10:16:09.717582873 +0000
++++ b/core/src/fauna/take/diet.rs	2026-12-31 21:23:45.275003252 +0000
+@@ -138,16 +138,19 @@
+         };
+         on.clear();
+         on.resize(items.len(), false);
+-        let (mut gain, mut time) = (0.0, 1.0);
+-        for &k in order {
+-            let gives = of(value[k]);
+-            if gives <= 0.0 {
+-                continue;
++        let modes: &[Option<bool>] = if crate::PROBE_MODES.load(std::sync::atomic::Ordering::Relaxed) { &[Some(false), Some(true)] } else { &[None] };
++        let mut best_rate = 0.0;
++        for mode in modes {
++            let mut mine = vec![false; items.len()];
++            let (mut gain, mut time) = (0.0, 1.0);
++            for &k in order {
++                if mode.is_some_and(|m| m != items[k].prey.is_some()) { continue; }
++                let gives = of(value[k]);
++                if gives <= 0.0 { continue; }
++                if profit(gives, items[k].handle) <= gain / time { break; }
++                (mine[k], gain, time) = (true, gain + meet[k] * gives, time + meet[k] * items[k].handle);
+             }
+-            if profit(gives, items[k].handle) <= gain / time {
+-                break;
+-            }
+-            (on[k], gain, time) = (true, gain + meet[k] * gives, time + meet[k] * items[k].handle);
++            if mode.is_none() || gain / time > best_rate { best_rate = gain / time; on.copy_from_slice(&mine); }
+         }
+     }
+ }
+diff -ru core/src/lib.rs b/core/src/lib.rs
+--- a/core/src/lib.rs	2026-12-30 11:05:06.204016255 +0000
++++ b/core/src/lib.rs	2026-12-31 22:34:43.541475532 +0000
+@@ -36,3 +36,11 @@
+     day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Part, Pass, AIR_STEP_DAYS,
+ };
+ pub use world::{Counters, Taken, World, AIR};
++
++pub static PROBE_MODES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// probe: kg the records took by source (soft, frame, seeds, prey) in the month
++pub static PROBE_ATE: std::sync::Mutex<[f64; 4]> = std::sync::Mutex::new([0.0; 4]);
++
++/// probe: the walk of a home looks at every cell within a day's walk
++pub static PROBE_FAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+diff -ru cli/examples/people_trials/founders.rs b/cli/examples/people_trials/founders.rs
+--- a/cli/examples/people_trials/founders.rs	2026-12-31 17:20:03.217195003 +0000
++++ b/cli/examples/people_trials/founders.rs	2026-12-31 22:34:43.542135691 +0000
+@@ -8,7 +8,7 @@
+ 
+ /// The year, counted from the world's start, the first people are placed at.
+ const PLACE_YEAR: u64 = 20;
+-const VARIANTS: [&str; 2] = ["none", "families"];
++const VARIANTS: [&str; 8] = ["far", "store", "none", "families", "nofear", "noprey", "modes", "modesnone"];
+ 
+ pub fn trial(seeds: &str, years: &str, variants: &str) {
+     let seeds: Vec<u64> = list(seeds);
+@@ -28,7 +28,13 @@
+     }
+     for variant in variants {
+         let mut branch = worldgen::testkit::copy(&w);
+-        let founders = (variant == "families").then_some(PLACE_YEAR);
++        for v in ["NOFEAR", "NOPREY"] { std::env::remove_var(format!("PROBE_{v}")); }
++        if variant == "nofear" { std::env::set_var("PROBE_NOFEAR", "1"); }
++        if variant == "noprey" { std::env::set_var("PROBE_NOPREY", "1"); }
++        pcore::PROBE_MODES.store(variant.starts_with("modes"), std::sync::atomic::Ordering::Relaxed);
++        pcore::PROBE_FAR.store(variant == "far", std::sync::atomic::Ordering::Relaxed);
++        if variant == "store" { branch.cfg.phys.situated_store *= 3.0; }
++        let founders = (variant != "none" && variant != "modesnone").then_some(PLACE_YEAR);
+         let plan = Schedule { founders, ..plan.clone() };
+         // Placing reads each cell as a month's start finds it; the control is prepared the same way.
+         if founders.is_none() {
+@@ -45,10 +51,47 @@
+ /// One year of a variant, with what the people did in each of its months.
+ fn lived(w: &mut World, plan: &Schedule, variant: &str) -> Year {
+     let mut year = Year::new(PLACE_YEAR * w.cfg.months_per_year as u64);
++    let mut b = Balance::default();
+     for _ in 0..w.cfg.months_per_year {
++        let roots: Vec<[u32; pcore::fauna::FS]> = (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).fauna.root).collect();
+         month(w, plan, variant);
+         year.month(w);
++        {
++            {
++                // probe: per record that lost members to SPENT: members, adults and young after, digested/due now
++                let of: std::collections::HashMap<u64, (f64, usize, f64)> = (0..w.mesh.cells().n()).flat_map(|i| w.life.cell_at(i).situated.iter().map(|g| (g.id, (g.adults.n, g.young.len(), g.adults.mol[pcore::fauna::STORE] / g.adults.n.max(1.0)))).collect::<Vec<_>>()).collect();
++                let mut hist = [[0.0f64; 2]; 8];
++                for m in &w.counts.record_meals {
++                    let r = m.digested / m.due.max(1.0);
++                    let k = ((r * 4.0) as usize).min(7);
++                    hist[k][0] += m.members; hist[k][1] += m.died[2];
++                    if m.died[2] > 0.5 {
++                        let ydied: f64 = m.young_died.iter().map(|y| y.1[2]).sum();
++                        let ages: Vec<u64> = m.young_died.iter().filter(|y| y.1[2] > 0.5).map(|y| (w.month() - y.0) / 12).collect();
++                        eprintln!("SP,{variant},{},{:.2},{},{},{ydied},{:.2},{:.1},{:?},{:?}", w.seed, w.year(), m.members, m.died[2], r, m.hours / 3600.0, of.get(&m.id), ages);
++                    }
++                }
++                eprintln!("HI,{variant},{},{:.2},{:?}", w.seed, w.year(), hist);
++            }
++            let ate = std::mem::take(&mut *pcore::PROBE_ATE.lock().unwrap());
++            let p = pcore::life::Parts::of(&w.chem).unwrap();
++            let mm = p.mm(&w.chem);
++            let (mut seeds, mut t, mut n, mut snow, mut store, mut room) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
++            for i in 0..w.mesh.cells().n() { for g in &w.life.cell_at(i).situated {
++                let m = g.members(); n += m;
++                let land = pcore::contract::land(w, i).max(1.0);
++                seeds += m * w.life.cover(i).lying.kg(&mm) / land;
++                let pl = pcore::contract::place(w, i); t += m * pl.t; snow += m * pl.snow;
++                store += g.adults.mol[pcore::fauna::STORE]; room += g.adults.n;
++            } }
++            let (mut dig, mut due, mut hours, mut died, mut born, mut met) = (0.0, 0.0, 0.0, [0.0; 9], 0, 0.0);
++            for m in &w.counts.record_meals { dig += m.digested; due += m.due; hours += m.hours * m.members; met += m.metres * m.members; born += m.born; (0..9).for_each(|c| died[c] += m.died[c]); }
++            eprintln!("ATE,{},{variant},{},{},{n},{:.3e},{:.3e},{:.3e},{:.3e},{:.4e},{:.1},{:.3},{:.3},{:.2},{:.1},{:.3},{born},{:?}", w.seed, w.year(), w.month() % 12,
++                ate[0], ate[1], ate[2], ate[3], seeds / n, t / n, snow / n, dig / due, hours / n / 3600.0, met / n / 1000.0, store / room, died.map(|d| d.round() as i64));
++        }
++        b.month(w, &roots);
+     }
++    b.say(w, variant);
+     year
+ }
+ 
+@@ -58,3 +101,34 @@
+         println!("P2.8.{measure},{},{variant},{},{value},{unit},{hash}", w.seed, w.year());
+     }
+ }
++
++/// Per kind: births, matured, deaths [young, adult] by cause, taken by [kind5, kind6, people], member-months, member-months in cells people took prey of it, unpaid and due.
++#[derive(Default)]
++struct Balance { k: [[f64; 32]; 7] }
++impl Balance {
++    fn month(&mut self, w: &World, roots: &[[u32; pcore::fauna::FS]]) {
++        use std::collections::HashMap;
++        let fs = pcore::fauna::FS;
++        let mut by: HashMap<(u32, usize), f64> = HashMap::new();
++        for m in &w.counts.taker_kills {
++            let r = roots[m.cell as usize];
++            let (prey, eater) = (r[m.prey_group as usize % fs] as usize, r[m.eater_group as usize % fs] as usize);
++            if prey < 7 { *by.entry((m.cell, prey)).or_default() += m.members; if eater == 5 { self.k[prey][20] += m.members } else { self.k[prey][21] += m.members } }
++        }
++        let mut taken: HashMap<(u32, usize), [f64; 2]> = HashMap::new();
++        for m in &w.counts.taker_meals {
++            let r = m.root as usize; if r >= 7 { continue }
++            let q = &mut self.k[r];
++            q[0] += m.births; q[1] += m.matured;
++            for c in 0..9 { q[2 + c + if m.young { 0 } else { 9 }] += m.deaths[c]; }
++            q[23] += m.members; q[25] += m.unpaid * m.members.signum(); q[26] += m.due; q[27] += m.digested; if m.young { q[28] += m.members }
++            q[29] += m.feeding * m.members; 
++            let t = taken.entry((m.cell, r)).or_default(); t[0] += m.deaths[3]; t[1] += m.members;
++        }
++        for ((c, r), [t, n]) in taken { let people = t - by.get(&(c, r)).copied().unwrap_or(0.0); if people > 1e-6 { self.k[r][22] += people; self.k[r][24] += n; } }
++    }
++    fn say(&self, w: &World, variant: &str) {
++        let sums = pcore::fauna::sums(w);
++        for (k, q) in self.k.iter().enumerate() { eprintln!("BAL,{},{variant},{},{k},{},{}", w.seed, w.year(), sums.get(k).map_or(0.0, |s| s[0]), q.iter().map(|v| format!("{v:.4e}")).collect::<Vec<_>>().join(",")); }
++    }
++}
