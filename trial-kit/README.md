@@ -7,7 +7,8 @@ The programs behind the long runs with records (people) on seeds 1 to 5. Not par
   - `PHL2`: runner `cli/examples/zzh.rs`: clean herds.
   - `T2`: runner `cli/examples/zzt.rs`: the time of a month.
 - `scripts/n2.sh` runs all the jobs; `scripts/judge.sh DIR` gives the table and the rule. Paths point to the scratch
-  folder of the session that made them: change them first. The start worlds are made again by the runners in `tools/`.
+  folder of the session that made them: change them first. The start worlds (seeds 1 to 5 at year 3) are in `start/`, in an
+  old saved form that only these patched trees read.
 - `result-*.txt`: `r6` food by energy only; `n1` two needs; `n2` two needs with the gut's limit; `nb` two needs without it.
 - `pkg-branches.bundle`: the helpers' step-by-step branches (`git clone` or `git fetch` from it).
 
