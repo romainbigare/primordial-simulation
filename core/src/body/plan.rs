@@ -9,7 +9,7 @@ use super::tables::{grown, Tables};
 use super::trips::{trips, Goers, Visit};
 use super::walk::moved;
 use crate::contract;
-use crate::fauna::{self, Body, Gut, Thirst, Visitor, NF};
+use crate::fauna::{self, Body, Gut, Thirst, Use, Visitor, NF};
 use crate::life::{Gather, Parts, Situated, MATTER, WET_TISSUE};
 use crate::units::DAY;
 use crate::World;
@@ -82,13 +82,13 @@ fn adult(w: &World, p: &Parts, g: &Situated, c: usize) -> Body {
     fauna::body(w, p, &g.kind(&w.cfg.phys), (&g.adults, &mm), contract::place(w, c).t, (gut.per_wall(), 0.0, 0.0))
 }
 
-/// What a record's adults can use a day each, J, and the share of its month's burning that is theirs.
-pub(super) fn usable(w: &World, g: &Situated, t: f64) -> (f64, f64) {
+/// What a record's adults can use a day each, and the share of its month's burning that is theirs.
+pub(super) fn usable(w: &World, g: &Situated, t: f64) -> (Use, f64) {
     let intake = Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() };
     let given = Given { intake, cell: 0, t, remains: 0.0, lying: 0.0 };
     let need = needs(w, g, &given);
     let days = w.cfg.calendar().month as f64 / DAY;
-    (need.most / g.adults.n / days, if need.burn > 0.0 { need.adults / need.burn } else { 0.0 })
+    (need.usable.scaled(1.0 / (g.adults.n * days)), if need.burn > 0.0 { need.adults / need.burn } else { 0.0 })
 }
 
 /// The plan of record `g` in cell `own`, and who comes to each cell of it.
@@ -98,12 +98,12 @@ fn one(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> (
         return (plan, Vec::new());
     }
     let days = w.cfg.calendar().month as f64 / DAY;
-    let (most, theirs) = usable(w, g, contract::place(w, own).t);
+    let (usable, theirs) = usable(w, g, contract::place(w, own).t);
     let kind = tables.kind(g);
     let body = tables.there(w, p, kind, own).body;
-    (plan.walked, plan.to) = moved(w, p, tables, (own, g), (most, theirs));
+    (plan.walked, plan.to) = moved(w, p, tables, (own, g), (usable, theirs));
     let hours = (body.busy - plan.walked / body.speed / days).max(0.0);
-    let who = Goers { kind, adults: g.adults.n, most, hours, days };
+    let who = Goers { kind, adults: g.adults.n, usable, hours, days };
     let ways = tables.ways(w, own);
     let (mut visits, matter) = trips(w, p, tables, ways, who);
     plan.work = liquid(w, p, (g, own), matter, theirs).0;
@@ -115,7 +115,7 @@ fn one(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> (
         .map(|v| {
             let there = adult(w, p, g, v.cell as usize);
             let body = Body { n: g.adults.n * v.share, busy: v.left, ..there };
-            Visitor { id: g.id, body, most, share: v.share }
+            Visitor { id: g.id, body, usable: v.usable, share: v.share }
         })
         .collect();
     plan.visits = visits;

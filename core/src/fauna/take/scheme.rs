@@ -2,6 +2,7 @@
 //! steps, each layer shared by the rates of the eaters and never overdrawn.
 
 use super::diet::{Menu, Rate, Rooms};
+use crate::fauna::Use;
 
 /// The steps of the month the take is found in: each short enough for the slots to switch to the next layer within days
 /// of one running out (a rule of the model).
@@ -9,7 +10,7 @@ pub const SUBSTEPS: usize = 6;
 
 /// A slot as a taker of the scheme (`scheme`): its members, the ground it searches a s per member, m²/s, and the ground
 /// it searches for prey, m²/s (`Body::hunt`), how far it sees prey in the open, m (`Body::sight`), its working time, s a day, its chewing power, W, the walls its gut splits a
-/// s per member, mol (`Body::gut`), the most energy a member digests a day, J (`satiety::most`), and the share of each
+/// s per member, mol (`Body::gut`), what a member can use in a day (`satiety::usable`), and the share of each
 /// layer's reachable stock it reaches, and the time a kg of each layer costs it to chase and subdue besides breaking it, s (`kill_time`; none for cover).
 #[derive(Clone, Copy)]
 pub struct Eater<R = Vec<f64>> {
@@ -20,7 +21,7 @@ pub struct Eater<R = Vec<f64>> {
     pub busy: f64,
     pub chew: f64,
     pub gut: f64,
-    pub most: f64,
+    pub usable: Use,
     pub reach: R,
     pub kill: R,
 }
@@ -38,7 +39,7 @@ impl Eater {
             busy: self.busy,
             chew: self.chew,
             gut: self.gut,
-            most: self.most,
+            usable: self.usable,
             reach: &self.reach,
             kill: &self.kill,
         }
@@ -46,7 +47,8 @@ impl Eater {
 }
 
 /// The layers of a cell as the scheme takes them: the stock within reach, kg, the energy to break a kg, J, the energy a kg
-/// holds to digest besides its walls (fuel and body matter), J, the walls in a kg, mol, and the energy a mol of walls
+/// holds to digest besides its walls (fuel and body matter), J, and of that its body matter, J, the walls in a kg, mol, and
+/// the energy a mol of walls
 /// split frees, J, and of each layer that is prey the eater its members are (searched at `Eater::hunt`, within
 /// `Eater::sight` as far as the cover's capture area per m³ about it, `screen`, hides it: `visible`, and only while its
 /// members are out: `Rate::out`). The fuel and body matter of a layer with walls count by the share of its cells that
@@ -57,6 +59,7 @@ pub struct Forage<'a> {
     pub stock: &'a [f64],
     pub breaking: &'a [f64],
     pub energy: &'a [f64],
+    pub matter: &'a [f64],
     pub walls: &'a [f64],
     pub per_wall: f64,
     pub chewed: f64,
@@ -76,9 +79,10 @@ pub type Solved = (Vec<Vec<f64>>, Vec<f64>, Vec<f64>);
 /// of the diet is met and chewed by no one, so as the layers that pay run low the diet widens within the month. A gut
 /// splits walls at most as fast as its capacity: the walls of a layer count for an eater by the share
 /// d = min(1, capacity / the walls a s its members would take of a diet that counts them in full), so a layer rich in
-/// walls does not rank high for a gut that cannot split them. An eater that would digest more than it can use (its
-/// `most` a member) eats and searches only the share of its day that digests its most, so a layer is taken only as far as
-/// it is eaten, and what an eater leaves is for the others. Over a step of Δ days each layer falls by S (1 − e^(−k Δ)),
+/// walls does not rank high for a gut that cannot split them. A day has up to two diets (`Menu::rate`): by all the energy,
+/// and by body matter where the first alone leaves it lacking (`Use::day`). An eater that is filled
+/// sooner eats and searches only that share of its day, so a layer is taken only as far as it is eaten, and what an eater
+/// leaves is for the others. Over a step of Δ days each layer falls by S (1 − e^(−k Δ)),
 /// k = Σ n I_l / S (so it is never overdrawn), shared by the parts of k, the last eater taking what the others leave.
 /// The denominators are those of the stocks at the step's middle, found by a half step at the start's rates (the
 /// midpoint rule), so a layer that runs low within a step speeds its takers' handling of the rest as it does in time.
@@ -93,12 +97,13 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
 }
 
 impl Table<'_, '_> {
-    /// What the eater of the first seat does a day at the stocks as they are, the prey out as `out` says: the energy a
-    /// member digests, J, and the share of each layer's stock its members take. None where no eater is at work.
-    pub(in crate::fauna) fn day(&mut self, out: &[f64]) -> Option<(f64, Vec<f64>)> {
+    /// What the eater of the first seat does a day at the stocks as they are if it could use `usable`, the prey out as
+    /// `out` says. None where no eater is at work.
+    pub(in crate::fauna) fn day(&mut self, usable: Use, out: &[f64]) -> Option<Rate> {
+        self.eaters[self.seats.first()?.eater].usable = usable;
         let mut rates = Vec::new();
         self.rates(self.layers.stock, out, &mut rates);
-        rates.pop().map(|r| (r.digested, r.fall))
+        rates.into_iter().next()
     }
 
     pub(in crate::fauna) fn solve(&mut self, days: f64, work: &[f64]) -> Solved {
@@ -215,7 +220,7 @@ mod tests {
                 busy: 20.0,
                 chew: 2.0,
                 gut: 0.1,
-                most: 1e6,
+                usable: Use { energy: 1e6, matter: 0.0, most: f64::INFINITY },
                 reach: vec![1.0, 0.0],
                 kill: vec![0.0, 0.0],
             },
@@ -227,7 +232,7 @@ mod tests {
                 busy: 20.0,
                 chew: 2.0,
                 gut: 0.1,
-                most: 1e6,
+                usable: Use { energy: 1e6, matter: 0.0, most: f64::INFINITY },
                 reach: vec![0.0, 1.0],
                 kill: vec![0.0, 1.0],
             },
@@ -238,6 +243,7 @@ mod tests {
             stock: &[10.0, 5.0],
             breaking: &[2.0, 2.0],
             energy: &[20.0, 20.0],
+            matter: &[0.0, 0.0],
             walls: &[1.0, 0.0],
             per_wall: 2.0,
             chewed: 1.0,

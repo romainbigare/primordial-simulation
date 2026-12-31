@@ -1,7 +1,7 @@
 //! Hunters their kills and the records of them.
 
 use crate::support::{
-    a_hunt, eater, hunt, neighbour, of, scheme, twin_neighbours, ENERGY, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW,
+    a_hunt, could, eater, hunt, neighbour, of, scheme, twin_neighbours, ENERGY, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW,
 };
 use pcore::body;
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, FS, ROAM, WARM};
@@ -185,7 +185,7 @@ fn an_eater_takes_no_more_than_it_can_use() {
     let (area, days, a, busy, chew, n) = (4e6, 30.0, 0.5, 43_200.0, 30.0, 20.0);
     let plenty = (0.2 * area, 3e3);
     let greedy = scheme(&[eater(n, (a, busy, chew), 1)], &[plenty], area, days).0[0][0];
-    let full = || take::Eater { most: 0.1 * greedy * ENERGY / (n * days), ..eater(n, (a, busy, chew), 1) };
+    let full = || take::Eater { usable: could(0.1 * greedy * ENERGY / (n * days)), ..eater(n, (a, busy, chew), 1) };
     let kept = scheme(&[full()], &[plenty], area, days).0[0][0];
     println!("greedy {greedy:.4e} kg; a tenth of it {:.4e} kg; the eater that can use that took {kept:.4e} kg", 0.1 * greedy);
     assert!((kept - 0.1 * greedy).abs() <= 0.01 * greedy, "an eater that can use {} kg took {kept} kg", 0.1 * greedy);

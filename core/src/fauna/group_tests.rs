@@ -63,8 +63,9 @@ fn adults_and_single_young_live_a_month_from_one_pot_and_the_books_close() {
     for (k, m) in std::iter::once(&mut adults).chain(young.iter_mut()).enumerate() {
         let t = w.cfg.phys.t_cat;
         let each: Body = body(&w, &p, &kind, (m, &mm), t, (gut.per_wall(), 0.0, 0.0));
-        let most = satiety::most(&w, (&p, &gut), &kind, (m, &each, k > 0));
-        let want = most * each.n * dt / crate::units::DAY;
+        let usable = satiety::usable(&w, (&p, &gut), &kind, (m, &each, k > 0));
+        assert!(usable.energy > 0.0 && usable.matter > 0.0, "{usable:?}");
+        let want = usable.total() * each.n * dt / crate::units::DAY;
         assert!(want > 0.0);
         let mut took = [0.0; NP];
         (took[FUEL], took[MATTER]) = (2.0 * want / gut.fuel(), want / gut.matter());
@@ -141,7 +142,7 @@ fn twice_the_catch_takes_twice_the_thin_prey_and_sees_as_far() {
             busy: b.busy,
             chew: b.chew,
             gut: f64::INFINITY,
-            most: f64::INFINITY,
+            usable: super::Use { energy: f64::INFINITY, matter: 0.0, most: f64::INFINITY },
             reach: vec![1.0],
             kill: vec![0.0],
         };
@@ -151,6 +152,7 @@ fn twice_the_catch_takes_twice_the_thin_prey_and_sees_as_far() {
             stock: &[10.0],
             breaking: &[1e3],
             energy: &[1e7],
+            matter: &[0.0],
             walls: &[0.0],
             per_wall: 0.0,
             chewed: 1.0,

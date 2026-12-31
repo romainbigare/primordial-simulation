@@ -1,9 +1,10 @@
-//! Where the days of a record go (laws.md 3b), by one quantity, what a trip brings an hour away (central place foraging:
-//! Orians and Pearson 1979, from memory), taken one part of the month at a time, the best first: the zero-one rule of the
-//! diet (Charnov 1976) on places. It does not depend on how finely the cells are cut.
+//! Where the days of a record go (laws.md 3b), taken one part of the month at a time, each to the best day there is
+//! (`outing::day`): the zero-one rule of the diet (Charnov 1976) on places. It does not depend on how finely the cells
+//! are cut.
 
-use super::tables::{Tables, There};
-use crate::fauna::{self, Body, Gut};
+use super::outing::{self, Outing};
+use super::tables::{Tables, There, Top};
+use crate::fauna::{self, Body, Gut, Use};
 use crate::life::Parts;
 use crate::units::DAY;
 use crate::World;
@@ -12,78 +13,26 @@ use std::collections::BTreeMap;
 /// The parts the month's days are given out in, one at a time, as the take is found (`fauna::take::SUBSTEPS`).
 const PARTS: usize = fauna::take::SUBSTEPS;
 
-/// A day a record spends in a cell: the share of the month's days that go there, the way there, m, and the working time a
-/// day left after the walk, s.
+/// The outings of a part of the month's days to a cell: the share of the month's days that go there, the way there, m,
+/// the working time a day for it, s, and what a member sets out to get there a day (`Outing::usable`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visit {
     pub cell: u32,
     pub share: f64,
     pub metres: f64,
     pub left: f64,
+    pub usable: Use,
 }
 
-/// Who goes: the kind (`Tables::kind`), its adults, the most one can use a day, J, its working time a day, s, and the
-/// days of the month.
+/// Who goes: the kind (`Tables::kind`), its adults, what one can use in a day, its working time a day, s, and the days of
+/// the month.
 #[derive(Clone, Copy)]
 pub(super) struct Goers {
     pub(super) kind: usize,
     pub(super) adults: f64,
-    pub(super) most: f64,
+    pub(super) usable: Use,
     pub(super) hours: f64,
     pub(super) days: f64,
-}
-
-/// A trip worth making: what it brings an hour away, as J a second, and the walk and the time at work of its day, s.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Trip {
-    pub(super) value: f64,
-    pub(super) walk: f64,
-    pub(super) eat: f64,
-}
-
-/// The trip to a cell `metres` off where a second of work brings `e` J to body `b`, of `hours` s of working time a day, by
-/// one that can use `most` J a day: V = (e t_e − the walk's work) / (t_w + t_e), the walk t_w there and back and the time
-/// at work t_e what is left of the day or what brings the most, the less. None where the walk fills the day or brings
-/// nothing over its work.
-pub(super) fn trip(b: &Body, e: f64, metres: f64, (hours, most): (f64, f64)) -> Option<Trip> {
-    let walk = 2.0 * metres / b.speed;
-    if walk >= hours || e <= 0.0 {
-        return None;
-    }
-    let eat = (hours - walk).min(most / e);
-    let net = e * eat - 2.0 * metres * b.per_m;
-    (net > 0.0).then(|| Trip { value: net / (walk + eat), walk, eat })
-}
-
-/// What no trip to a cell `metres` off or farther can pass, where a second of work brings at most `e` J and none walks
-/// faster than `speed` m/s (a hair above, for rounding): more brought a second, and less walk, never lowers a trip.
-fn most_beyond((e, speed): (f64, f64), metres: f64, (hours, most): (f64, f64)) -> f64 {
-    let walk = 2.0 * metres / speed;
-    let eat = (hours - walk).max(0.0).min(most / e);
-    e * eat / (walk + eat).max(f64::MIN_POSITIVE) * (1.0 + 1e-12)
-}
-
-/// The best trip over the cells `ways`, the nearest first, of the lower cell where two are as good: the cell, the way and
-/// the trip, what is there as `gets` finds it, `top` the most `e` and speed of any of them (`most_beyond`).
-pub(super) fn best<'a>(
-    ways: &[(u32, f64)],
-    gets: impl Fn(u32) -> (&'a Body, f64),
-    day: (f64, f64),
-    top: (f64, f64),
-) -> Option<(u32, f64, Trip)> {
-    let mut found: Option<(u32, f64, Trip)> = None;
-    for &(c, metres) in ways {
-        if found.is_some_and(|f| most_beyond(top, metres, day) < f.2.value) {
-            break;
-        }
-        let (b, e) = gets(c);
-        if let Some(t) = trip(b, e, metres, day) {
-            if found.is_none_or(|f| t.value > f.2.value || (t.value == f.2.value && c < f.0)) {
-                found = Some((c, metres, t));
-            }
-        }
-    }
-    found
 }
 
 /// A cell the record has worked in this month: the share of each layer it left, and what is found there of what is left.
@@ -92,34 +41,80 @@ struct Used {
     gets: fauna::Lone,
 }
 
-/// The days of the goers `who` from the cell whose ways are `ways`: the month in `PARTS`, each to the best trip given what
-/// they themselves took in the parts before, found again only of the cell just used. Returns the visits and the body
-/// matter an adult eats a day in the mean, mol.
+/// What a record finds in the cells in a part of the month: the cells as the month finds them, and of those it has worked
+/// in what it left there.
+struct Found<'a> {
+    w: &'a World,
+    p: &'a Parts,
+    tables: &'a Tables,
+    who: Goers,
+    used: BTreeMap<u32, Used>,
+}
+
+impl Found<'_> {
+    /// Its body in cell `c` and what a second of work there gets it.
+    fn gets(&self, c: u32) -> (&Body, &fauna::Lone) {
+        let there: &There = self.tables.there(self.w, self.p, self.who.kind, c as usize);
+        (&there.body, self.used.get(&c).map_or(&there.gets, |u| &u.gets))
+    }
+
+    /// The most a second of work gets in any cell, and the fastest walk (`Top`).
+    fn tops(&self) -> Top {
+        self.used.values().fold(self.tables.top(self.who.kind), |a, u| a.with(&u.gets, a.speed))
+    }
+
+    /// Takes for the part's days what `outing` takes, on each of its two diets.
+    fn work(&mut self, outing: &Outing) {
+        let (w, c) = (self.w, outing.cell);
+        let (body, lone) = self.gets(c);
+        let [all, matter] = outing.time;
+        let take: Vec<f64> = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| x * all + y * matter).collect();
+        let body = *body;
+        let days = self.who.adults * self.who.days / PARTS as f64;
+        let left = eaten(w, c, (self.used.get(&c).map(|u| &u.left[..]), &take), days);
+        let gets = fauna::lone(w, c as usize, &Gut::of(&w.chem, self.p, &w.cfg.phys), &body, &left);
+        self.used.insert(c, Used { left, gets });
+    }
+}
+
+/// Adds the part's days that go on `outing`, with `left` s of working time for it and `usable` to set out for, to `visits` (in the order of their
+/// cells), which hold each the sums over its days of the time and the use.
+fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use)) {
+    let share = 1.0 / PARTS as f64;
+    let (cell, metres, left, usable) = (outing.cell, outing.metres, left.min(DAY) * share, usable.scaled(share));
+    match visits.binary_search_by_key(&cell, |v| v.cell) {
+        Ok(k) => {
+            let v = &mut visits[k];
+            (v.share, v.left) = (v.share + share, v.left + left);
+            v.usable += usable;
+        }
+        Err(k) => visits.insert(k, Visit { cell, share, metres, left, usable }),
+    }
+}
+
+/// The days of the goers `who` from the cell whose ways are `ways`: the month in `PARTS`, each to the best day
+/// (`outing::day`) given what they themselves took before, found again only of the cells just used. Each outing has the
+/// working time the walks and the other leave. Returns the visits and the body matter an adult eats a day in the mean,
+/// mol.
 pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, ways: &[(u32, f64)], who: Goers) -> (Vec<Visit>, f64) {
-    let mut used: BTreeMap<u32, Used> = BTreeMap::new();
-    let (mut visits, mut matter): (Vec<Visit>, f64) = (Vec::new(), 0.0);
+    let mut found = Found { w, p, tables, who, used: BTreeMap::new() };
+    let (mut visits, mut matter) = (Vec::new(), 0.0);
     for _ in 0..PARTS {
-        let gets = |c: u32| {
-            let there = tables.there(w, p, who.kind, c as usize);
-            (&there.body, used.get(&c).map_or(there.gets.e, |u| u.gets.e))
-        };
-        let top = tables.top(who.kind);
-        let top = (used.values().fold(top.0, |a, u| a.max(u.gets.e)), top.1);
-        let Some((c, metres, t)) = best(ways, gets, (who.hours, who.most), top) else { break };
-        let there: &There = tables.there(w, p, who.kind, c as usize);
-        let now = used.get(&c).map_or(&there.gets, |u| &u.gets);
-        matter += now.matter * t.eat / PARTS as f64;
-        let time = t.eat * who.adults * who.days / PARTS as f64;
-        let left = eaten(w, c, (used.get(&c).map(|u| &u.left[..]), &now.take), time);
-        let gets = fauna::lone(w, c as usize, &Gut::of(&w.chem, p, &w.cfg.phys), &there.body, &left);
-        used.insert(c, Used { left, gets });
-        let share = 1.0 / PARTS as f64;
-        match visits.binary_search_by_key(&c, |v| v.cell) {
-            Ok(k) => visits[k].share += share,
-            Err(k) => visits.insert(k, Visit { cell: c, share, metres, left: (who.hours - t.walk).min(DAY) }),
+        let top = found.tops();
+        let Some(day) = outing::day(ways, |c| found.gets(c), (who.usable, who.hours), top) else { break };
+        let outings = || day.outings.iter().flatten();
+        let walks: f64 = outings().map(|o| o.walk).sum();
+        let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
+        for (o, usable) in day.sets_out(who.usable) {
+            found.work(o);
+            matter += o.matter / PARTS as f64;
+            add(&mut visits, o, (who.hours - walks - (at_work - o.time[0] - o.time[1]), usable));
         }
     }
-    (visits, matter)
+    for v in &mut visits {
+        (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
+    }
+    (visits, matter / Gut::of(&w.chem, p, &w.cfg.phys).matter().max(1e-300))
 }
 
 /// The share of each layer of cell `c` left after `time` s of work by one that takes `take` kg of it a second, from the
@@ -137,35 +132,4 @@ fn eaten(w: &World, c: u32, (before, take): (Option<&[f64]>, &[f64]), time: f64)
             }
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// An adult that walks 1.25 m/s at 100 J a metre.
-    fn walker() -> Body {
-        Body { speed: 1.25, per_m: 100.0, ..Body::default() }
-    }
-
-    /// Of 20000 s a day, 100 J a second of work: on its own cell 2 MJ take 20000 s, 100 J/s. 5 km off the walk is 8000 s and
-    /// 1 MJ, the work what is left, 12000 s: (1.2 MJ − 1 MJ) / 20000 s = 10 J/s. Beyond a day's walk nothing.
-    #[test]
-    fn a_trip_brings_less_an_hour_away_by_the_walk() {
-        let b = walker();
-        let at = |metres| trip(&b, 100.0, metres, (20000.0, 2e6));
-        assert_eq!(at(0.0), Some(Trip { value: 100.0, walk: 0.0, eat: 20000.0 }));
-        assert_eq!(at(5000.0), Some(Trip { value: 10.0, walk: 8000.0, eat: 12000.0 }));
-        assert_eq!((at(13000.0), trip(&b, 40.0, 5000.0, (20000.0, 2e6))), (None, None));
-    }
-
-    /// A near cell that fills the need beats a far one that fills it too, and a day filled sooner counts.
-    #[test]
-    fn a_near_place_that_fills_the_need_beats_a_far_one() {
-        let b = walker();
-        let bodies = [b, b];
-        let ways = [(1, 0.0), (0, 5000.0)];
-        let gets = |c: u32| (&bodies[c as usize], if c == 0 { 400.0 } else { 200.0 });
-        assert_eq!(best(&ways, gets, (20000.0, 2e6), (400.0, 1.25)).map(|x| x.0), Some(1));
-    }
 }

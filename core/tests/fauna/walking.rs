@@ -145,7 +145,8 @@ fn a_walker_takes_its_crowd_along() {
 /// The most a kind's members increase a year, e-folds, from few on rich ground: about M^-0.26 a year for a body of M kg
 /// (Fenchel 1974; Hennemann 1983; the line's coefficient from memory). A mother's young cost her the growth of each from
 /// nothing to the mass it feeds itself at (laws.md 3b), so her yearly young are limited by her rest, and the kinds grow
-/// within a factor of three of the line, not by tens a year.
+/// within a factor of three of the line, not by tens a year. The line is that of members of all ages: the founders are all
+/// adults, so the first year, in which they bear their first young, is let pass and the second is measured.
 #[test]
 fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
     for row in [1usize, 2, 3] {
@@ -156,13 +157,14 @@ fn few_members_on_rich_ground_grow_near_the_line_of_the_most() {
         let m = fauna::adult(&TAKER_KINDS[row].genes);
         testkit::takers(&mut w, i, row, (200.0, 0.1 * m));
         let members = |w: &World| fauna::sums(w)[row][0];
-        let before = members(&w);
-        for _ in 0..12 {
-            pcore::step(&mut w);
-        }
-        let grew = (members(&w) / before).ln();
+        let mut year = || {
+            (0..12).for_each(|_| pcore::step(&mut w));
+            members(&w)
+        };
+        let (before, after) = (year(), year());
+        let grew = (after / before).ln();
         let line = m.powf(-0.26);
-        println!("a kind of {m:.1} kg: {} members -> {:.0} in a year, {grew:.2} a year, the line {line:.2}", before, members(&w));
+        println!("a kind of {m:.1} kg: {before:.0} members -> {after:.0} in a year, {grew:.2} a year, the line {line:.2}");
         assert!(grew > line / 3.0 && grew < 3.0 * line, "a kind of {m:.1} kg grew {grew:.2} a year, the line is {line:.2}");
     }
 }

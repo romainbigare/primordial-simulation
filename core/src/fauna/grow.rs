@@ -1,6 +1,7 @@
 //! Surplus builds young and paid prenatal matter. Whole newborn bodies leave the prenatal reservoir, and young
 //! mature as they approach adult mass. Building consumes fuel and matter; unused surplus returns to stores or remains.
 
+use super::bearing::{bearing, unborn};
 use super::body::Body;
 use super::deliver::disperse;
 use super::gut::{burn, Gut};
@@ -19,9 +20,6 @@ pub(super) struct Surplus {
     /// The share of its adults that hold a range and so bear young (`range`): the floaters bear none
     pub(super) holding: f64,
 }
-
-/// The share of a kind's adults that bear young: half, a sex ratio of 1 : 1 (Fisher 1930).
-const MOTHERS: f64 = 0.5;
 
 /// What a slot's month of growth did: the young that matured, and its newborns with the body matter they hold and the
 /// store they carry.
@@ -57,24 +55,23 @@ fn growing(w: &World, b: &Body, (cost, adult, share): (f64, f64, f64)) -> f64 {
     cap(w, b, (cost, share)) * (1.0 - (b.m / adult).powf(0.25)).max(0.0)
 }
 
-/// The most energy a member like `b` puts into building a s, W: of a young member the tissue it grows (`growing`), each
-/// kg at the work of building (`work_per_kg`) and `cost` J; of an adult, of the newborns of mass `child` of its own that
-/// it bears and their unborn, the share `bearing` of its cap (at its share `share` of it), each kg at the work and
-/// `unborn` times `cost`.
-pub(super) fn builds(w: &World, b: &Body, (cost, adult, share): (f64, f64, f64), child: Option<f64>) -> f64 {
+/// The most tissue a member like `b` builds a s, kg of living mass, and the energy a kg of it takes, J: of a young member
+/// the tissue it grows (`growing`), each kg at the work of building (`work_per_kg`) and `cost` J; of an adult, the newborns of
+/// mass `child` of its own that it bears and their unborn, the share `bearing` of its cap (at its share `share` of it),
+/// each kg at the work and `unborn` times `cost`.
+pub(super) fn tissue(w: &World, b: &Body, (cost, adult, share): (f64, f64, f64), child: Option<f64>) -> (f64, f64) {
     let work = work_per_kg(&w.cfg.phys);
     match child {
-        None => growing(w, b, (cost, adult, share)) * (work + cost),
-        Some(c) => cap(w, b, (cost, share)) * bearing(c) * (work + unborn(c.powf(0.25)) * cost),
+        None => (growing(w, b, (cost, adult, share)), work + cost),
+        Some(c) => (cap(w, b, (cost, share)) * bearing(c), work + unborn(c.powf(0.25)) * cost),
     }
 }
 
-/// What a month's growth pays from, mol: the fuel and the body matter put aside for building, and the body matter kept
-/// from it.
+/// What a month's growth pays from, mol: the fuel put aside for building, and the body matter its members took and did not
+/// burn.
 pub(crate) struct Pot {
     fuel: f64,
     matter: f64,
-    kept: f64,
 }
 
 /// The stages of the growth of members of one kind, who pay from one `Pot`: each puts aside of its surplus (`put_aside`),
@@ -102,15 +99,15 @@ impl<'a> Growth<'a> {
         Growth { w, p, gut, kind, sub: parts_sub(p), mm, cost, kg_of }
     }
 
-    /// The share of a month's surplus put into young (`YOUNG` gene).
+    /// The share of the fuel a month's surplus holds that is put into growth (`YOUNG` gene).
     fn young_share(&self) -> f64 {
         self.kind.genes[YOUNG].clamp(0.0, 1.0) as f64
     }
 
-    /// A pot of no fuel yet, with the share for young of the body matter `spared` mol its members took and did not burn.
+    /// A pot of no fuel yet, with the body matter `spared` mol its members took and did not burn: all of it is to build with,
+    /// as body matter is no store (what stays unbuilt goes back, `put_back`).
     pub(crate) fn pot(&self, spared: f64) -> Pot {
-        let share = self.young_share();
-        Pot { fuel: 0.0, matter: share * spared, kept: (1.0 - share) * spared }
+        Pot { fuel: 0.0, matter: spared }
     }
 
     /// The members `m`, whose store gained `gained` mol, put into the pot the share for young of it, and what their store
@@ -168,7 +165,7 @@ impl<'a> Growth<'a> {
         let upto = self.wants(young, b);
         let part = if *wanted > 0.0 { (upto / *wanted).min(1.0) } else { 1.0 };
         *wanted -= upto;
-        let mut theirs = Pot { fuel: pot.fuel * part, matter: pot.matter * part, kept: 0.0 };
+        let mut theirs = Pot { fuel: pot.fuel * part, matter: pot.matter * part };
         (pot.fuel, pot.matter) = (pot.fuel - theirs.fuel, pot.matter - theirs.matter);
         self.build(young, (BODY, upto, work_per_kg(&self.w.cfg.phys)), &mut theirs, books);
         (pot.fuel, pot.matter) = (pot.fuel + theirs.fuel, pot.matter + theirs.matter);
@@ -212,7 +209,7 @@ impl<'a> Growth<'a> {
 
     /// What is left of the pot goes back. Each member of `ranks` becomes whole (a draw from `r`). Then the ranks are served
     /// in turn, the members of a rank each by the same part of the room of its store: first with the fuel, then with the
-    /// matter left and kept, stored as fuel (`Gut::store_matter`, with the `liquid` mol the ground holds). The rest goes to
+    /// matter left, stored as fuel (`Gut::store_matter`, with the `liquid` mol the ground holds). The rest goes to
     /// the remains.
     pub(crate) fn put_back(&self, ranks: &mut [&mut [&mut Members]], pot: Pot, liquid: &mut f64, r: &mut Rng, b: &mut Books<0>) {
         let (chem, ph) = (&self.w.chem, &self.w.cfg.phys);
@@ -225,7 +222,7 @@ impl<'a> Growth<'a> {
                 back
             });
         }
-        let mut spare = pot.matter + pot.kept;
+        let mut spare = pot.matter;
         for rank in ranks.iter_mut() {
             self.by_room(rank, &mut spare, |m, offered, room| {
                 self.gut.store_matter(chem, ph.c_copy, (&self.sub, &mut m.mol[STORE]), (room, offered, liquid), b)
@@ -303,35 +300,6 @@ fn maturity_share(before: f64, after: f64, adult: f64, [low, high]: [f64; 2]) ->
     } else {
         ((after - start) / (full - start)).clamp(0.0, 1.0)
     }
-}
-
-/// The newborn mass a mother bears a s over her cap (`cap`), where her newborns, young that feed themselves, hold the
-/// share `child` of her mass M (17 to 40%, the mass real young are weaned at): an unborn grows from nothing by the law
-/// every body grows by (West, Brown and Enquist 2001: it burns a E_m m^(3/4), of which the share 1 − u, u = (m / M)^(1/4),
-/// becomes body: dm/dt = a m^(3/4) (1 − u)), all of it paid by its mother, so it reaches the newborn's u_c =
-/// `child`^(1/4) after t = 4 M^(1/4) (−ln(1 − u_c)) / a (about a year for a 60 kg mother and a quarter of her mass); its
-/// burning a E_m M^(3/4) u³ is greatest at its birth, and her cap, a E_m M^(3/4), feeds at once a litter of 1 / u_c³,
-/// of mass u_c M. Litter after litter she bears u_c M each t: the share u_c / (4 (−ln(1 − u_c))) of her cap, a quarter
-/// for a small newborn. Of a kind's adults only the share `MOTHERS` bear, so the share of an adult's cap that goes to
-/// newborns, the mean of the adults, is `MOTHERS` of that.
-fn bearing(child: f64) -> f64 {
-    let u = child.clamp(0.0, 1.0).powf(0.25);
-    if u <= 0.0 || u >= 1.0 {
-        return if u >= 1.0 { 0.0 } else { MOTHERS * 0.25 };
-    }
-    MOTHERS * u / (4.0 * -(1.0 - u).ln())
-}
-
-/// What an unborn burns from nothing to the newborn's u_c, over the energy its body holds and cost to build (E_m a kg,
-/// `Parts::living_cost`): its burning over the time of bearing, ∫ a E_m m^(3/4) dt = 4 M E_m ∫₀^u_c u³ / (1 − u) du, over
-/// E_m M u_c⁴; at least 1, the rest its upkeep before birth (1.7 at a CHILD of a sixteenth). Its mother pays the rest
-/// beside the work of building (`c_copy`): its content comes from the body matter she took.
-fn unborn(u: f64) -> f64 {
-    if u <= 0.0 {
-        return 1.0;
-    }
-    let integral = -(1.0 - u).ln() - u - u * u / 2.0 - u.powi(3) / 3.0;
-    4.0 * integral / u.powi(4)
 }
 
 #[cfg(test)]

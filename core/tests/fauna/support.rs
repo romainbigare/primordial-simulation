@@ -107,6 +107,7 @@ pub(crate) fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, d
             stock: &stock,
             breaking: &breaking,
             energy: &energy,
+            matter: &vec![0.0; stock.len()],
             walls: &walls,
             per_wall: 0.0,
             chewed: 0.0,
@@ -115,6 +116,11 @@ pub(crate) fn scheme(eaters: &[take::Eater], layers: &[(f64, f64)], area: f64, d
         area,
         days,
     )
+}
+
+/// A use of `energy` J a day and no body matter, of a gut with no limit.
+pub(crate) fn could(energy: f64) -> fauna::Use {
+    fauna::Use { energy, matter: 0.0, most: f64::INFINITY }
 }
 
 /// Members `n` of one eater of the scheme, searching `search` m²/s for `busy` s a day, chewing at `chew` W, reaching
@@ -128,7 +134,7 @@ pub(crate) fn eater(n: f64, (search, busy, chew): (f64, f64, f64), layers: usize
         busy,
         chew,
         gut: 0.0,
-        most: f64::INFINITY,
+        usable: could(f64::INFINITY),
         reach: vec![1.0; layers],
         kill: vec![0.0; layers],
     }

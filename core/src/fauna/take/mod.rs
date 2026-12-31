@@ -7,7 +7,7 @@
 
 use super::body::Body;
 use super::gut::{digested_per_kg, split_share, Gut};
-use super::{mm, sub, Fauna, BODY, FS, GROUPS, STRENGTH};
+use super::{mm, sub, Fauna, Use, BODY, FS, GROUPS, STRENGTH};
 use crate::contract::{self, Layer, Shown};
 use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
 use crate::mols::Mols;
@@ -174,12 +174,13 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> V
 
 /// What the slots of a cell can reach of its layers: the reachable stock of each layer, kg (the widest share any slot
 /// reaches of what it shows above the snow), the energy to break a kg of it, J, the energy a kg of it holds besides its
-/// walls, J (the fuel and body matter, as burning them frees it), the walls in a kg, mol, the energy a mol of walls split
-/// frees, J (`Gut::per_wall`), and each slot's share of each layer's reachable stock.
+/// walls, J (the fuel and body matter, as burning them frees it), of that the body matter, J, the walls in a kg, mol, the
+/// energy a mol of walls split frees, J (`Gut::per_wall`), and each slot's share of each layer's reachable stock.
 pub(super) struct Reach {
     pub(super) stock: Vec<f64>,
     pub(super) breaking: Vec<f64>,
     pub(super) energy: Vec<f64>,
+    pub(super) matter: Vec<f64>,
     pub(super) walls: Vec<f64>,
     pub(super) prey: Vec<Option<usize>>,
     pub(super) screen: Vec<f64>,
@@ -199,6 +200,7 @@ impl Reach {
             stock: &self.stock,
             breaking: &self.breaking,
             energy: &self.energy,
+            matter: &self.matter,
             walls: &self.walls,
             per_wall: self.per_wall,
             chewed: self.chewed,
@@ -217,6 +219,7 @@ pub(super) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]
     let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
     let breaking = fodder.iter().map(|f| f.breaking).collect();
     let energy = fodder.iter().map(|f| f.energy).collect();
+    let matter = fodder.iter().map(|f| f.matter * gut.matter()).collect();
     let walls = fodder.iter().map(|f| f.walls).collect();
     let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
     let prey = fodder.iter().map(|f| f.prey.map(|p| p.group)).collect();
@@ -234,11 +237,24 @@ pub(super) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]
             fodder.iter().map(time).collect()
         })
         .collect();
-    Reach { stock, breaking, energy, walls, prey, screen, per_wall: gut.per_wall(), chewed: gut.chewed, opened: gut.opened, share, kill }
+    Reach {
+        stock,
+        breaking,
+        energy,
+        matter,
+        walls,
+        prey,
+        screen,
+        per_wall: gut.per_wall(),
+        chewed: gut.chewed,
+        opened: gut.opened,
+        share,
+        kill,
+    }
 }
 
-/// The eaters `bodies` of the scheme, each digesting at most its `most` J a day.
-pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), most: &[f64]) -> Vec<EaterRef<'a>> {
+/// The eaters `bodies` of the scheme, each with what it can use in a day, `usable`.
+pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), usable: &[Use]) -> Vec<EaterRef<'a>> {
     bodies
         .iter()
         .enumerate()
@@ -250,7 +266,7 @@ pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [V
             busy: b.busy,
             chew: b.chew,
             gut: b.gut,
-            most: most[x],
+            usable: usable[x],
             reach: &share[x],
             kill: &kill[x],
         })

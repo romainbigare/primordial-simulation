@@ -185,6 +185,11 @@ pub struct Physics {
     pub c_strength: f64,
     /// The share of the field line (`c_field`) a situated body burns
     pub situated_field: f64,
+    /// The most a gut takes up, J digested per kg^`intake_exp` per day at `WORK_T`, and that power of living mass, kg
+    pub c_intake: f64,
+    pub intake_exp: f64,
+    /// The share of the intake line (`c_intake`) a situated gut takes up
+    pub situated_intake: f64,
     /// Most fuel a situated body stores, kg per kg of its living mass
     pub situated_store: f64,
     /// The share of the building cap a situated body builds at

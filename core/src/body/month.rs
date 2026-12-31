@@ -6,7 +6,7 @@
 use super::grow::{bury, grow};
 use super::pot::shares;
 use crate::contract;
-use crate::fauna::{self, way, Body, Growth, Gut, Kind, Members, Thirst, NF, STORE};
+use crate::fauna::{self, way, Body, Growth, Gut, Kind, Members, Thirst, Use, NF, STORE};
 use crate::life::{Books, Parts, Situated, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
 use crate::rng::{Rng, Stream};
 use crate::units::DAY;
@@ -48,7 +48,7 @@ pub struct Need {
     /// What its bodies must burn, with the heat of digesting it
     pub burn: f64,
     /// The most they could use (`satiety`): burnt, built and stored
-    pub most: f64,
+    pub usable: Use,
     /// What of `burn` is the adults'
     pub adults: f64,
 }
@@ -119,7 +119,7 @@ pub fn needs(w: &World, g: &Situated, given: &Given) -> Need {
     for (one, (m, young)) in bodies(w, &p, &kind, g, given).iter().zip(held) {
         need.burn += one.due(dt) / (1.0 - w.cfg.phys.feeding_heat);
         need.adults += if young { 0.0 } else { one.due(dt) / (1.0 - w.cfg.phys.feeding_heat) };
-        need.most += fauna::most(w, (&p, &gut), &kind, (m, &one.body, young)) * one.body.n * dt / DAY;
+        need.usable += fauna::usable(w, (&p, &gut), &kind, (m, &one.body, young)).scaled(one.body.n * dt / DAY);
     }
     need
 }

@@ -43,7 +43,17 @@ pub(super) fn freed(chewed: f64, opened: f64, split: f64) -> f64 {
 /// share `d` of the walls opens the rest as far as `opened`), and the fuel the walls it splits make (`per_wall` J a mol); of
 /// a layer with none, all of it.
 pub(super) fn digested_per_kg((energy, walls): (f64, f64), per_wall: f64, (chewed, opened): (f64, f64), d: f64) -> f64 {
-    energy * if walls > 0.0 { freed(chewed, opened, d) } else { 1.0 } + d * walls * per_wall
+    energy * open_share(walls, (chewed, opened), d) + d * walls * per_wall
+}
+
+/// The share of the contents of a layer of `walls` mol of walls a kg that a gut frees that splits the share `d` of them:
+/// all of a layer with none, else `freed`.
+pub(super) fn open_share(walls: f64, (chewed, opened): (f64, f64), d: f64) -> f64 {
+    if walls > 0.0 {
+        freed(chewed, opened, d)
+    } else {
+        1.0
+    }
 }
 
 /// The share d of the walls of a layer that a gut of capacity `gut` mol a s splits for a member that digests `need` W of

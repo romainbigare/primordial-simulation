@@ -1,6 +1,6 @@
 //! Upkeep and the books of takers and their counts.
 
-use crate::support::{burnt_a_day, eater, of, per_kg, rest_a_day, scheme, start, COLD_ROW, FEW, MANY};
+use crate::support::{burnt_a_day, could, eater, of, per_kg, rest_a_day, scheme, start, COLD_ROW, FEW, MANY};
 use pcore::fauna::{self, BODY, FS, KEEP, N_WHOLE, REPAIR, STORE};
 use pcore::life::{NO_ROOT, WET_TISSUE};
 use worldgen::life::TAKER_KINDS;
@@ -160,7 +160,7 @@ fn the_time_out_eating_is_search_and_handling() {
     let h = breaking / chew;
     for most in [f64::INFINITY, 1e7] {
         let mut x = eater(FEW, (a, busy, chew), 1);
-        x.most = most;
+        x.usable = could(most);
         let (taken, searching, eating) = scheme(&[x], &[(0.05 * area, breaking)], area, days);
         let handling = taken[0][0] / (FEW * days) * h;
         println!("most {most:e} J a day: out {:.0} s a day, searching {:.0} s and handling {handling:.0} s", eating[0], searching[0]);

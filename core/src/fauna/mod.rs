@@ -7,7 +7,9 @@
 //! adults bear whole newborns (`grow`). A taker reads the land and moves matter only through the
 //! contract (`contract`); its books are the life of the cell's (`life::book`).
 
+mod bearing;
 mod body;
+mod day;
 mod deliver;
 #[cfg(test)]
 pub(crate) mod group_tests;
@@ -45,15 +47,17 @@ pub use members::Members;
 pub use month::step;
 // The laws of a body's month, for the situated bodies (`crate::body`).
 pub(crate) use body::{body, Body};
+pub use day::Use;
+pub(crate) use day::{against, Diet};
 pub(crate) use grow::Growth;
 pub(crate) use gut::{digest, Gut};
 pub(crate) use hop::within;
 pub(crate) use month::settle;
-pub(crate) use satiety::most;
+pub(crate) use satiety::usable;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
 pub(crate) use thirst::{share, work_one, Thirst};
-pub(crate) use visit::{layer_kg, lone, Lone, Visitor};
+pub(crate) use visit::{layer_kg, lone, Got, Lone, Visitor};
 
 use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT};

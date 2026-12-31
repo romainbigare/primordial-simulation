@@ -17,7 +17,7 @@ use super::satiety;
 use super::show;
 use super::slots::{close, live_slot, Ground, Month};
 use super::thirst;
-use super::{mm, sub, take, Fauna, Kind, Members, Rates, Visitor, FS, GROUPS, NF, REPAIR};
+use super::{mm, sub, take, Fauna, Kind, Members, Rates, Use, Visitor, FS, GROUPS, NF, REPAIR};
 use crate::contract;
 use crate::life::{Books, Cell, Chunk, Outbox, Parts, Take, AGE, LACK, NO_ROOT, NP, PHASE, SPENT};
 use crate::math::one_minus_exp;
@@ -80,14 +80,14 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
 }
 
 /// What a cell offers its eaters in a month: the body of a member of each group of its takers, the records that came to
-/// it, its layers and what each eater reaches of them, the most a member of each can use a day, J, and its liquid.
+/// it, its layers and what each eater reaches of them, what a member of each can use in a day, and its liquid.
 struct Board<'a> {
     bodies: [Body; GROUPS],
     guests: &'a [Visitor],
     layers: Vec<take::Found>,
     all: Vec<Body>,
     reach: take::Reach,
-    most: Vec<f64>,
+    usable: Vec<Use>,
     found: contract::Liquid,
 }
 
@@ -107,13 +107,13 @@ fn board<'a>(w: &'a World, d: &Chunk, (p, gut): (&Parts, &Gut), i: usize) -> Boa
     // The eaters of the cell: the groups of its takers, then the records that came to it.
     let all: Vec<Body> = bodies.iter().copied().chain(guests.iter().map(|g| g.body)).collect();
     let reach = take::reachable(w, gut, &fodder, &all);
-    let most: Vec<f64> = {
+    let usable: Vec<Use> = {
         let f = &d.at(i).fauna;
-        let own = (0..GROUPS).map(|g| satiety::most(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)));
-        own.chain(guests.iter().map(|g| g.most)).collect()
+        let own = (0..GROUPS).map(|g| satiety::usable(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)));
+        own.chain(guests.iter().map(|g| g.usable)).collect()
     };
     let found = contract::liquid(w, d, i);
-    Board { bodies, guests, layers, all, reach, most, found }
+    Board { bodies, guests, layers, all, reach, usable, found }
 }
 
 /// What the eaters do in the month: the kg each takes of each layer, its searching time and its time out eating, the
@@ -131,7 +131,7 @@ pub(super) struct Work {
 fn take_of(w: &World, d: &Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board, scratch: &mut hop::WalkScratch) -> Work {
     let (days, area) = (w.cfg.calendar().month as f64 / DAY, contract::land(w, i));
     let (mm, rates) = (mm(&w.chem, p), Rates::animals(&w.cfg.phys));
-    let eaters = take::eaters(&board.all, (&board.reach.share, &board.reach.kill), &board.most);
+    let eaters = take::eaters(&board.all, (&board.reach.share, &board.reach.kill), &board.usable);
     let forage = board.reach.forage();
     let mut table = take::Table::new(eaters, &forage, area);
     let at_full = table.solve(days, &vec![1.0; board.all.len()]);

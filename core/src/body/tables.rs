@@ -19,7 +19,29 @@ struct Kind {
     genes: [f32; NG],
     root: u32,
     found: Vec<OnceLock<There>>,
-    top: (f64, f64),
+    top: Top,
+}
+
+/// The most a second of work gets a kind in any cell, J: in all on the diet by all the energy, and on the diet by body
+/// matter its body matter and in all; and its fastest walk, m/s.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Top {
+    pub(super) all: f64,
+    pub(super) matter: f64,
+    pub(super) matter_all: f64,
+    pub(super) speed: f64,
+}
+
+impl Top {
+    /// The most with what is found where a second of work gets `gets` and one walks at `speed`.
+    pub(super) fn with(self, gets: &fauna::Lone, speed: f64) -> Top {
+        Top {
+            all: self.all.max(gets.all.fuel + gets.all.matter),
+            matter: self.matter.max(gets.matter.matter),
+            matter_all: self.matter_all.max(gets.matter.fuel + gets.matter.matter),
+            speed: self.speed.max(speed),
+        }
+    }
 }
 
 /// The tables of a month: the farthest a day's walk of any record goes, m, and by cell and kind what is found.
@@ -37,7 +59,7 @@ impl Tables {
         for g in records {
             if !kinds.iter().any(|k| k.genes == g.genes && k.root == g.root) {
                 let found = (0..n).map(|_| OnceLock::new()).collect();
-                kinds.push(Kind { genes: g.genes, root: g.root, found, top: (0.0, 0.0) });
+                kinds.push(Kind { genes: g.genes, root: g.root, found, top: Top::default() });
             }
         }
         Tables { limit, ways: (0..n).map(|_| OnceLock::new()).collect(), kinds }
@@ -57,19 +79,25 @@ impl Tables {
         })
     }
 
-    /// The most a second of work gets any kind in any of the cells `seen`, J, and its fastest walk there, m/s.
+    /// The most (`Top`) of each kind over the cells `seen`.
     pub(super) fn bound(&mut self, w: &World, p: &Parts, seen: &[u32]) {
         for k in 0..self.kinds.len() {
             let here = crate::par::map_n(seen.len(), crate::par::UNCOUNTED, |j| {
                 let there = self.there(w, p, k, seen[j] as usize);
-                (there.gets.e, there.body.speed)
+                Top::default().with(&there.gets, there.body.speed)
             });
-            self.kinds[k].top = here.into_iter().fold((0.0, 0.0), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+            let most = |a: Top, b: Top| Top {
+                all: a.all.max(b.all),
+                matter: a.matter.max(b.matter),
+                matter_all: a.matter_all.max(b.matter_all),
+                speed: a.speed.max(b.speed),
+            };
+            self.kinds[k].top = here.into_iter().fold(Top::default(), most);
         }
     }
 
     /// (`bound`) of kind `k`.
-    pub(super) fn top(&self, k: usize) -> (f64, f64) {
+    pub(super) fn top(&self, k: usize) -> Top {
         self.kinds[k].top
     }
 

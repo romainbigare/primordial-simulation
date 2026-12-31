@@ -56,6 +56,8 @@ fn a_free_living_body_burns_the_field_rate_in_its_tissues_share() {
 #[test]
 fn a_cold_body_takes_in_the_proportion_it_burns() {
     let mut w0 = testkit::living(8, 12);
+    // (The pace of work alone: guts that take up without limit, which a cold tissue's would else cut by more.)
+    w0.cfg.phys.c_intake = 1e30;
     let i = testkit::mild_land(&w0);
     testkit::cover(&mut w0, i, FED_KG);
     (w0.life.env[i][1], w0.life.env[i][3]) = (1.0, 0.0);

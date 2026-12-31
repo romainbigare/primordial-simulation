@@ -37,6 +37,8 @@ pub(crate) struct Body {
     pub(crate) shelled: f64,
     /// What a free-living body burns beyond its rest and its digesting, W (`field_activity`)
     pub(crate) field: f64,
+    /// The most its gut takes up, J of what it digests a day
+    pub(crate) intake: f64,
     /// Its walking speed, m/s; the width of ground it searches a s, m²/s; its chewing power, W; its working time, s a day
     pub(crate) speed: f64,
     pub(crate) search: f64,
@@ -86,6 +88,8 @@ pub(crate) struct Body {
 /// - Its chewing power `chew` × m^`upkeep_exp`; its jaw's force `jaw` × m^`jaw_exp` (what frame it can cut,
 ///   `contract::widest`); the band ± `BAND` decades about its `REACH` gene, no higher than `reach_len` lengths; its bite's
 ///   floor `bite_floor` lengths.
+/// - Its gut takes up at most `Rates::intake` of the intake line a day, `c_intake` m^`intake_exp` (Kirkwood 1983), at
+///   its tissue's burning and its work, as its field rate.
 /// - Liquid: `drink_least` × m^`drink_exp` kg a day pass through it, the whole flux of a free-living mammal with its
 ///   vapour in it (Nagy and Peterson 1988).
 /// - Prey: it subdues a member of up to max(`STRENGTH`, 0) × m kg (`grip`), and searches for it `c_hunt` × m^`hunt_exp` m² a s,
@@ -123,6 +127,7 @@ pub(crate) fn body(
     // The prenatal matter it carries, over its mass: a mother walks and works with that much more.
     let load = 1.0 + crate::life::living_kg(members.mol[PRENATAL], mm[PRENATAL]) / (n * m).max(1e-300);
     let field = load * (tissue * field_activity(ph, m, (pace, work), rates.field) - walking * ph.busy * move_work(ph, m)).max(0.0);
+    let intake = rates.intake * ph.c_intake * m.powf(ph.intake_exp) * tissue * work;
     let coat = area / (ph.r_air + g[COAT] as f64 * ph.r_coat);
     let lying = gathered.min(speed * len * busy * remains);
     let (open, shelled) = if warm { (coat * (keep - t), shell(ph, area, coat, lying) * (keep - t)) } else { (0.0, 0.0) };
@@ -145,6 +150,7 @@ pub(crate) fn body(
         open,
         shelled,
         field,
+        intake,
         speed,
         search: bitten,
         walking,

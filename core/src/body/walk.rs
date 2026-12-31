@@ -1,13 +1,13 @@
 //! A record's walk of its month (laws.md 3b), as a whole, to the best of the cells a walk may look at
-//! (`fauna::within`), by one quantity: what the best trip from a cell brings an hour away, over the month's working time
-//! left after the walk there, less the work of that walk and of the way to liquid. It stays unless another is better; of
+//! (`fauna::within`), by one quantity: what the outings of a day from a cell bring that it can use, over their walks' work,
+//! over the month's days, less the work of the walk there and of the way to liquid. It stays unless another is better; of
 //! two others alike it takes the lower cell.
 
+use super::outing;
 use super::plan::liquid;
 use super::tables::Tables;
-use super::trips::best;
 use crate::contract;
-use crate::fauna;
+use crate::fauna::{self, Gut, Use};
 use crate::life::{Parts, Situated};
 use crate::units::DAY;
 use crate::World;
@@ -15,7 +15,7 @@ use crate::World;
 /// Of the dry samples of a cell, the one a record that comes to it stands on: the middle one in their order.
 const STANDS_AT: f64 = 0.5;
 
-/// How far record `g` of cell `own`, whose adults can use `most` J a day and burn the share `theirs` of what the record
+/// How far record `g` of cell `own`, whose adults can use `usable` a day and burn the share `theirs` of what the record
 /// does, walks in the month, m, and the place on the map it ends at: none where it stays in its own cell. It goes only
 /// to a cell with ground that no liquid stands over.
 pub(super) fn moved(
@@ -23,9 +23,9 @@ pub(super) fn moved(
     p: &Parts,
     tables: &Tables,
     (own, g): (usize, &Situated),
-    (most, theirs): (f64, f64),
+    (usable, theirs): (Use, f64),
 ) -> (f64, Option<[f64; 2]>) {
-    let worth = |x: usize, metres: f64| worth(w, p, tables, (x, g), metres, (most, theirs));
+    let worth = |x: usize, metres: f64| worth(w, p, tables, (x, g), metres, (usable, theirs));
     let ways = tables.ways(w, own);
     let (mut found, mut walked, mut place) = (worth(own, 0.0), 0.0, None);
     for c in fauna::within(w, own, &g.genes) {
@@ -44,22 +44,28 @@ pub(super) fn moved(
     (walked, place)
 }
 
-/// What it is worth to record `g` to live the month from cell `x`, `metres` of walk away, J an adult: the best a trip
-/// from there brings an hour away, over the month's working time left after the walk, in the share of it the liquid there
-/// allows, less the walk's work and the work of the way to liquid.
-fn worth(w: &World, p: &Parts, tables: &Tables, (x, g): (usize, &Situated), metres: f64, (most, theirs): (f64, f64)) -> f64 {
+/// What it is worth to record `g` to live the month from cell `x`, `metres` of walk away, J an adult: what the outings of a
+/// day from there bring over their walks (`day`), of the working time left after the walk there in the share of it the
+/// liquid there allows, over the month's days, less the walk's work and the work of the way to liquid.
+fn worth(w: &World, p: &Parts, tables: &Tables, (x, g): (usize, &Situated), metres: f64, (usable, theirs): (Use, f64)) -> f64 {
     let kind = tables.kind(g);
     let body = tables.there(w, p, kind, x).body;
+    let days = w.cfg.calendar().month as f64 / DAY;
+    let hours = (body.busy - metres / body.speed / days).max(0.0);
+    let (net, matter) = day(w, p, tables, (x, kind), (usable, hours));
+    let matter = matter / Gut::of(&w.chem, p, &w.cfg.phys).matter().max(1e-300);
+    let (work, way) = liquid(w, p, (g, x), matter, theirs);
+    let net = if work < 1.0 { day(w, p, tables, (x, kind), (usable, hours * work)).0 } else { net };
+    net * days - metres * body.per_m - way * days
+}
+
+/// The day of `hours` s of working time from cell `x` of one of kind `kind` who can use `usable`, on the cells as the
+/// month finds them (`outing::day`): what it brings over its walks' work, J, and the body matter it eats, J.
+fn day(w: &World, p: &Parts, tables: &Tables, (x, kind): (usize, usize), (usable, hours): (Use, f64)) -> (f64, f64) {
     let gets = |c: u32| {
         let there = tables.there(w, p, kind, c as usize);
-        (&there.body, there.gets.e)
+        (&there.body, &there.gets)
     };
-    let ways = tables.ways(w, x);
-    let first = best(ways, gets, (body.busy, most), tables.top(kind));
-    let matter = first.map_or(0.0, |(c, _, t)| tables.there(w, p, kind, c as usize).gets.matter * t.eat.min(DAY));
-    let (work, way) = liquid(w, p, (g, x), matter, theirs);
-    let found = if work < 1.0 { best(ways, gets, (body.busy * work, most), tables.top(kind)) } else { first };
-    let days = w.cfg.calendar().month as f64 / DAY;
-    let time = (days * body.busy - metres / body.speed).max(0.0) * work;
-    found.map_or(0.0, |f| f.2.value) * time - metres * body.per_m - way * days
+    let found = outing::day(tables.ways(w, x), gets, (usable, hours), tables.top(kind));
+    found.map_or((0.0, 0.0), |d| (d.net, d.outings.iter().flatten().map(|o| o.matter).sum()))
 }

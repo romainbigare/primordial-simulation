@@ -1,6 +1,6 @@
 //! Prey eaters and what they use.
 
-use crate::support::{a_hunt, eater, of, twin_neighbours, ENERGY, FED_KG, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW};
+use crate::support::{a_hunt, could, eater, of, twin_neighbours, ENERGY, FED_KG, HUNTER_ROW, LUSH_KG, MANY, PREY_KG_M2, SMALL_PREY_ROW};
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, ROAM, WARM};
 use pcore::World;
 use worldgen::life::TAKER_KINDS;
@@ -88,6 +88,7 @@ fn cover_hides_small_prey_from_a_hunter() {
             stock: &[stock],
             breaking: &[3e3],
             energy: &[ENERGY],
+            matter: &[0.0],
             walls: &[0.0],
             per_wall: 0.0,
             chewed: 0.0,
@@ -118,12 +119,13 @@ fn prey_are_found_only_while_they_are_out() {
         stock: &stock,
         breaking: &breaking,
         energy: &energy,
+        matter: &[0.0, 0.0],
         walls: &[0.0, 0.0],
         per_wall: 0.0,
         chewed: 0.0,
         opened: 0.5,
     };
-    let feeding = |most: f64| take::Eater { reach: vec![1.0, 0.0], most, ..eater(1.0, (1e-4, 43_200.0, 30.0), 2) };
+    let feeding = |most: f64| take::Eater { reach: vec![1.0, 0.0], usable: could(most), ..eater(1.0, (1e-4, 43_200.0, 30.0), 2) };
     let hunter = || take::Eater { hunt: 0.2, sight: 4.0, reach: vec![0.0, 1.0], ..eater(1.0, (0.0, 43_200.0, 30.0), 2) };
     let all_day = take::scheme(&[hunter(), feeding(f64::INFINITY)], &layers, area, days).0;
     let a_day = all_day[1][0] * ENERGY / days;
@@ -176,6 +178,7 @@ fn a_kill_takes_a_time() {
             stock: &[stock],
             breaking: &[1.0],
             energy: &[ENERGY],
+            matter: &[0.0],
             walls: &[0.0],
             per_wall: 0.0,
             chewed: 0.0,

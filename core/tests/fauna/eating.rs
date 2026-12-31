@@ -44,6 +44,7 @@ fn a_gut_that_cannot_split_walls_does_not_take_a_layer_for_them() {
         stock: &stock,
         breaking: &breaking,
         energy: &energy,
+        matter: &vec![0.0; walls.len()],
         walls: &walls,
         per_wall,
         chewed: 0.0,

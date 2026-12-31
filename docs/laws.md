@@ -1833,6 +1833,18 @@ its own mass):
   leaves are plentiful, and takes it once they are not. In `take::SUBSTEPS` steps each layer falls by S
   (1 − e^(−k Δ)), k = Σ n I / S, at midpoint rates: never overdrawn, shared by rate. Then one bite of each layer for all
   (`take::bite`, `contract::take`).
+- **Two needs** (`fauna::Use`, `take::diet`; animals regulate their intake of each: Raubenheimer and Simpson 1993, from
+  memory): a body needs energy to burn and store, and body matter to build with, both counted in J as burning them frees
+  it, and its gut takes up no more than G J of all it digests in a day, used or not (`Body::intake`; Kirkwood 1983).
+  What it takes counts only as far as it can use it: body matter fills the need for matter first and counts for energy
+  over it; fuel and split walls count for energy alone. A day has up to two diets, the diet above, by all the energy, and
+  a diet ranked by body matter alone (the same zero-one rule, a layer's matter for its energy, a layer with none not
+  taken), and their times are solved as one (`Use::day`). With E the need of energy and B of matter: the first diet alone
+  where it meets both (`Use::filled_in`); else the two times that meet both exactly, nothing wasted, where the working
+  time and G allow them; else the energy need first, then the most matter that time and G allow, past the energy need
+  where the diets are that poor in matter. Where the first diet finds nothing and energy is lacking, the time left goes on
+  it, searching. The fall of the layers, the searching, the walls and the time out are the sums of the two; the share of
+  the walls the gut splits is one for the whole day.
 - **Prey and the kill** (`take::layers`, `take::visible`, `kill::kills`): where a cell holds a taker of `STRENGTH` over 0,
   each group of its takers is one more layer beside the cover's: its stock the members' body matter (their prenatal
   matter with it) and store, its
@@ -1849,7 +1861,7 @@ its own mass):
   that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
   it is not. A walk senses the same cut. Prey are found only while they are out: a layer of prey is met at that rate over the
   share of their working time its members are out, searching and handling (`take::scheme`, `Rate::out`: the share of
-  its day an eater eats, so a member that digests only a part of what it could, its most, is out that part; the one the
+  its day an eater eats, so a member that is filled in a part of its day is out that part; the one the
   step before, all of it at the first), a resting member in its shelter being hard to find and the risk of a prey growing
   with its activity (Lima and Dill 1990; Werner and Anholt 1993); hunters and prey work in the same part of the day. A
   prey that needs little food is hard to find; one that must search the whole of its working time is as open as before.
@@ -1862,15 +1874,19 @@ its own mass):
   The scheme's share f of a group's stock is f of its members: a kill takes whole
   members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
   all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
-- **Satiety** (`satiety::most`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
-  1991): a member digests no more in a day than its body can use: what it burns at full work (`Body::heat`: its rest, its
-  walk over its working time and the heat of its coat, with the heat of digesting it all, `feeding_heat`), what it builds
-  at the most its body can (`grow::builds`: a young member at its cap of growth less the share it holds back near its adult size, an adult at the share of its cap that
-  bears newborns, with their unborn, and the work of building each kg, `c_copy`), and the room left in its store under `store_most`, over the month. An eater whose
-  intake (Σ I_l e_l, e_l the energy a kg of layer l digests for its gut, walls as far as it splits them) would pass
-  that eats and searches only the share of its day that digests it. So the other eaters of a layer find what one leaves,
-  a layer is taken only as far as it is eaten, and prey is killed only for what is eaten: a taker with a full store takes
-  what it burns and builds, not what it meets (Holling 1959's satiation, a predator that stops when full).
+- **Satiety** (`satiety::usable`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
+  1991): a member digests no more in a day than its body can use and its gut takes up (`Use`, over the month). Its need
+  of body matter is what the tissue it can build at the most holds (`grow::tissue`: a young member its cap of growth less
+  the share it holds back near its adult size, an adult the share of its cap that bears newborns). Its need of energy is
+  the rest: what it burns at full work (`Body::heat`: its rest, its walk over its working time and the heat of its coat),
+  what building that tissue costs beyond its matter (the work, `c_copy`, and of an unborn its burning before birth) and
+  the room left in its store under `store_most`. The heat of digesting, `feeding_heat`, is on top of both. The most its
+  gut takes up, G = `Rates::intake` × `c_intake` m^`intake_exp` a day (the most mammals and birds are seen to digest:
+  Kirkwood 1983), runs as its field rate does, at its tissue's burning (`fauna::tissue`) and its pace of work, so a cold
+  body's gut takes up less. An eater filled before its day ends eats and searches only that share of it. So the other
+  eaters of a layer find what one leaves, a layer is taken only as far as it is eaten, and prey is killed only for what is
+  eaten: a taker with a full store takes what it burns and builds, not what it meets (Holling 1959's satiation, a predator
+  that stops when full).
 - **Heat**: held above its ground it loses g (T_b − t), g = `meeh` m^(2/3) / (`r_air` + `COAT` `r_coat`) (Meeh 1879;
   Scholander et al. 1950). It makes its rest and its walk (`c_move` (m / `move_ref`)^`move_exp` J per kg and m; Taylor et
   al. 1982); where that is less than its loss it burns more, where more the excess leaves as vapour. At its ground's
@@ -1915,7 +1931,7 @@ its own mass):
   ground.
 - **Growth and births** (`fauna::grow`). What a slot digests beyond its need builds young whatever its form: the pot's
   fuel is `YOUNG` of the fuel each store gained plus what each store holds over `store_most` of its living mass, and the
-  matter to build is `YOUNG` of the body matter the slot took and did not burn. Building pays
+  matter to build is all the body matter the slot took and did not burn (body matter is no store). Building pays
   `c_copy` a kg of body matter built by burning the pot's fuel first, then body matter (`Gut::burn_matter`, the burning
   the gut runs for upkeep); the body is made of the matter left. A member builds at most Kleiber's rest over
   `Parts::living_cost` (`grow::cap`; West, Brown and Enquist 2001; Gillooly et al. 2002).
@@ -2082,44 +2098,57 @@ over. The core holds no place of a member inside its cell, so its members stand 
 **Situated bodies** (`life::Situated`, `body::month`; only an edit or a test places any, `body::introduce`). A record of
 members that stand at one place: its grown members held as sums, each young its own body and month of birth, one heat and one set of genes for
 all. Their bodies follow the laws above at their own rates (`fauna::Rates::situated`): their strength and gut cost no
-upkeep of their own, they burn the share `situated_field` of the field line, store up to `situated_store` of their living
-mass and build at the share `situated_build` of the cap; their count is whole. In a month:
+upkeep of their own, they burn the share `situated_field` of the field line, their gut takes up the share
+`situated_intake` of the intake line (2.5 times the resting rate: Thurber et al. 2019), they store up to
+`situated_store` of their living mass and build at the share `situated_build` of the cap; their count is whole. In a month:
 
 - **One pot.** What the record took is shared by the energy a gut digests of it, so that each body that gets any is left
   with the same days of life, what it holds and gets over what it must burn; a body with more days than that gets none.
   Each digests its part with its own gut and dies by what it could not pay, by wear and by frost. No body is food for
   another.
-- **Growth.** The share `YOUNG` of each body's surplus is put by; the young grow from it, each by the same part of what
+- **Growth.** The share `YOUNG` of the fuel each body's store gained is put by, with all the body matter the bodies took
+  and did not burn; the young grow from them, each by the same part of what
   it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line; the adults
   build their unborn and bear; what is left fills the stores of all by the same part of their room.
 - **Place.** A record stands at a place on the map (`at`, squares); the cell under it holds it (`life::Cell`), as it holds
   its takers, so a cut of the cells, a save and every harm to a cell reach it. It covers and shades nothing. Its mass
   counts in the potential energy of the cell's life.
-- **What a trip brings** (`body::trips`; central place foraging, Orians and Pearson 1979, from memory). From a cell, a day
-  in another costs the walk there and back, t_w = 2 d / v, d the shortest way over land cells centre to centre (0 for the
-  cell itself); the time at work is t_e = min(the working day − t_w, what one can use a day / e), e what a grown body of
-  the record's kind digests a second there of the stocks as the month finds them, by the takers' own scheme
-  (`fauna::lone`); the trip is worth V = (e t_e − the walk's work) / (t_w + t_e). There is none where the walk fills the
-  day (`busy` of it, as a taker's: the most a body works, since it must sleep;
-  within it a record stops when it has what it can use) or brings nothing over its work. The ways of a cell and what a kind finds in a cell are
-  found when first asked in the month and kept for all records (`body::tables`).
+- **What a trip brings** (`outing::trip`; central place foraging, Orians and Pearson 1979, from memory). From a cell, a
+  trip to another costs the walk there and back, t_w = 2 d / v, d the shortest way over land cells centre to centre (0 for
+  the cell itself); the time at work is t_e = min(the working time there is − t_w, the time that fills what one can use),
+  and the trip is worth V = (e t_e − the walk's work) / (t_w + t_e), e what a second of work there brings a grown body of
+  the record's kind that it can use, of the stocks as the month finds them, by the takers' own scheme (`fauna::lone`, on
+  each of the two diets). There is none where the walk fills the time or brings nothing over its work.
+- **A day's outings** (`outing::day`). A day is one or two trips, each from where the record lives. The first goes to the
+  best trip on the diet by all the energy, e its fuel and body matter, its time to fill that of `Use::filled_in`: it ends
+  when the need of energy is filled, or both are, or the gut is full, or the day is over (`busy` of it, as a taker's: the
+  most a body works, since it must sleep). Where that leaves body matter lacking, each cell, the first's own among them,
+  is weighed for the diet by body matter beside it: the two times are those of `Use::day` with the walks taken from the
+  working time (in its own cell one trip with both diets; where no time is left for the first, one trip to the second
+  alone). A second place is taken only for more than its walk costs. Of two such days the better fills more of the need
+  of energy, then more of the need of matter, then brings more that can be used, over the walks' work, an hour away (of
+  cells alike, the lower). The ways of a cell and what a kind finds in a cell are found when first asked in the month and
+  kept for all records (`body::tables`).
 - **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The month is cut in
-  `fauna::take::SUBSTEPS` parts, and each part goes to the cell with the best trip, given what the record itself took there
-  in the parts before (of two alike, the lower cell): the zero-one rule of the diet (Charnov 1976). The liquid the adults
-  could have (the open liquid of their cell, what is in their take, what they can fetch) cuts their working time by the
-  law of thirst, and then the parts are given out again.
+  `fauna::take::SUBSTEPS` parts, and each part goes to the best day, given what the record itself took there
+  in the parts before (of two cells alike, the lower): the zero-one rule of the diet (Charnov 1976). The
+  liquid the adults could have (the open liquid of their cell, what is in their take, what they can fetch) cuts their
+  working time by the law of thirst, and then the parts are given out again.
 - **Walk** (`body::walk`). Once a month the record may move, whole, to the best of the cells the takers' walk may look at
   from its own (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km
-  off). One quantity says which: the best a trip from the cell brings an hour away, over the month's working time left
-  after the walk there, in the share of it the liquid there allows, less the work of the walk and of the way to liquid. It
-  stays unless another is better, and of two others alike takes the lower cell; it goes only to a cell with dry ground.
-  No draw, no crowd, no room, no fear. It walks in the month it decides in: it still gathers from where it stands, the way
-  is taken from that month's working time and paid in its work (every body walks it), and it stands on the new cell's dry
-  ground as the month lands.
-- **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups:
-  the adults that are there (by the share of the parts), the working time the walk there left them, the record's most a
-  day. They
-  take their bite and their kills as the groups do, and what they took leaves with them. Records are nobody's prey.
+  off). One quantity says which: what a day from the cell brings that can be used, over its walks' work, of
+  the working time left after the walk there in the share of it the liquid there allows, over the month's days, less the
+  work of the walk and of the way to liquid. It stays unless another is better, and of two others alike takes the lower
+  cell; it goes only to a cell with dry ground. No draw, no crowd, no room, no fear. It walks in the month it decides in: it
+  still gathers from where it stands, the way is taken from that month's working time and paid in its work (every body
+  walks it), and it stands on the new cell's dry ground as the month lands.
+- **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one
+  for each record that goes there, its adults by the share of the parts, the working time the plan has for it (what the
+  walks and the day's other outing leave) and, as what a member can use (`Use`), what the plan sets out to get there: all
+  of the needs and of what the gut takes up for a day of one outing; for a day of two, what the plan has each fill, and of
+  what it leaves unfilled each one's share by its time at work (`Day::sets_out`), so that over its cells a member digests
+  no more than its gut takes up. They take their bite and their kills as the groups do, and what they took leaves with
+  them. Records are nobody's prey.
 - **Month** (`body::month_of`, `body::live`: straight after the chunks, before the flames, so that nothing kills a record
   whose take is under way): what each record took is summed over its cells; the matter taken elsewhere is carried to its
   own cell (its potential energy is booked). Then, on the chunks of life, the records of a cell in the order of their

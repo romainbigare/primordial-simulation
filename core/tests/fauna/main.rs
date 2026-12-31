@@ -6,6 +6,7 @@ mod eating;
 mod harm;
 mod hunting;
 mod leaving;
+mod needs;
 mod prey;
 mod support;
 mod upkeep;

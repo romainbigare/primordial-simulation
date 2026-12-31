@@ -6,6 +6,7 @@
 mod grow;
 mod introduce;
 mod month;
+mod outing;
 mod place;
 mod plan;
 mod pot;
