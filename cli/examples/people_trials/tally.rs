@@ -1,117 +1,150 @@
-//! What a year of the trial world holds: what the trial body ate, bore and died of, month by month, and who lives at
-//! its end. A meal row is one age group of one slot before dispersal; births and matured stand on the adults' row alone,
-//! so each is added once.
-use super::food::LABEL;
-use pcore::fauna::{adult, mm, Fauna, FS, STRENGTH};
-use pcore::life::{Parts, DEATHS};
+//! What a year of the trial world holds: what the people ate, bore and died of, month by month, and who lives at its end.
+use pcore::fauna::{adult, STRENGTH};
+use pcore::life::DEATHS;
 use pcore::World;
-use worldgen::life::TAKER_KINDS;
+use worldgen::life::{FOUNDER_ROOT, TAKER_KINDS};
 
 /// The causes of death in the order of the core's constants (`life::LACK` to `life::CRUSHED`).
 const CAUSES: [&str; DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame", "crushed"];
 /// Plant-eaters of an adult over this mass, kg, are the large prey a hunting people could empty the land of.
 const LARGE_KG: f64 = 3.0;
 
-/// The trial body's year: intakes in kg and energies in J of all its members together.
-#[derive(Default)]
-pub struct Tally {
+/// A year of the people: all their records together.
+pub struct Year {
+    /// The month of birth from which a young is born to the people, not one they came with
+    placed: u64,
+    /// Members as each month of the year ended, summed, and as its first month began
     member_months: f64,
+    first: Option<f64>,
     plants: f64,
     prey: f64,
     digested: f64,
     due: f64,
-    unpaid: f64,
-    births: f64,
-    matured: f64,
-    deaths: [f64; DEATHS],
-    no_adult_months: f64,
+    born: f64,
+    /// Of the young born to the people: those that grew up and those that died young
+    born_grown: f64,
+    born_died: f64,
+    adult_deaths: [f64; DEATHS],
+    young_deaths: [f64; DEATHS],
 }
 
-impl Tally {
+impl Year {
+    pub fn new(placed: u64) -> Year {
+        Year {
+            placed,
+            member_months: 0.0,
+            first: None,
+            plants: 0.0,
+            prey: 0.0,
+            digested: 0.0,
+            due: 0.0,
+            born: 0.0,
+            born_grown: 0.0,
+            born_died: 0.0,
+            adult_deaths: [0.0; DEATHS],
+            young_deaths: [0.0; DEATHS],
+        }
+    }
+
     /// Add the month `w` has just run.
     pub fn month(&mut self, w: &World) {
-        for row in w.counts.taker_meals.iter().filter(|row| row.root == LABEL) {
-            self.member_months += row.members;
-            self.plants += row.plants;
-            self.prey += row.prey;
-            self.digested += row.digested;
-            self.due += row.due;
-            self.unpaid += row.unpaid;
-            self.births += row.births;
-            self.matured += row.matured;
-            self.deaths.iter_mut().zip(row.deaths).for_each(|(a, b)| *a += b);
+        let meals = &w.counts.record_meals;
+        self.first.get_or_insert_with(|| meals.iter().map(|m| m.members).sum());
+        for meal in meals {
+            self.plants += meal.cover_kg;
+            self.prey += meal.prey_kg;
+            self.digested += meal.digested;
+            self.due += meal.due;
+            self.born += meal.born as f64;
+            self.born_grown += meal.grown.iter().filter(|&&born| born >= self.placed).count() as f64;
+            let mut young = [0.0; DEATHS];
+            for (born, died) in &meal.young_died {
+                young.iter_mut().zip(died).for_each(|(a, b)| *a += b);
+                if *born >= self.placed {
+                    self.born_died += died.iter().sum::<f64>();
+                }
+            }
+            self.young_deaths.iter_mut().zip(young).for_each(|(a, b)| *a += b);
+            self.adult_deaths.iter_mut().zip(meal.died).zip(young).for_each(|((a, all), young)| *a += all - young);
         }
-        // Harms from outside the takers' month (a flame, a flood) leave no meal row.
-        for dead in w.counts.taker_slain.iter().filter(|dead| dead.root == LABEL) {
-            self.deaths[dead.cause as usize] += dead.members;
+        // Harms from outside the records' month (a flame) leave no meal.
+        for (cause, lost) in &w.counts.record_slain {
+            self.adult_deaths[*cause as usize] += lost.adults as f64;
+            self.young_deaths[*cause as usize] += lost.young.len() as f64;
+            self.born_died += lost.young.iter().filter(|&&born| born >= self.placed).count() as f64;
         }
-        if Living::of(w).adults <= 0.0 {
-            self.no_adult_months += 1.0;
-        }
+        self.member_months += Living::of(w).members();
     }
 
     /// The year's rows (measure, value, unit), with who lives in `w` at its end.
     pub fn rows(&self, w: &World) -> Vec<(String, f64, &'static str)> {
         let living = Living::of(w);
-        let mean_kg = if living.adults > 0.0 { living.adult_kg / living.adults } else { 0.0 };
         let mut rows: Vec<(String, f64, &'static str)> = [
             ("adults", living.adults, "members"),
             ("young", living.young, "members"),
+            ("records", living.records, "records"),
             ("cells", living.cells, "cells"),
-            ("adult_mass", mean_kg, "kg"),
-            ("member_months", self.member_months, "member-months"),
+            ("members_at_start", self.first.unwrap_or(0.0), "members"),
+            ("mean_members", self.member_months / w.cfg.months_per_year as f64, "members"),
             ("plants", self.plants, "kg"),
             ("prey", self.prey, "kg"),
             ("digested", self.digested, "J"),
             ("due", self.due, "J"),
-            ("unpaid", self.unpaid, "J"),
-            ("births", self.births, "members"),
-            ("matured", self.matured, "members"),
-            ("no_adult_months", self.no_adult_months, "months"),
-            ("large_plant_eaters", living.large_plant_eaters, "members"),
+            ("births", self.born, "members"),
+            ("born_grown", self.born_grown, "members"),
+            ("born_died", self.born_died, "members"),
+            ("large_plant_eaters", large_plant_eaters(w), "members"),
         ]
         .map(|(name, value, unit)| (name.to_string(), value, unit))
         .into();
-        rows.extend(CAUSES.iter().zip(self.deaths).map(|(cause, n)| (format!("deaths_{cause}"), n, "members")));
+        for (age, deaths) in [("adult", self.adult_deaths), ("young", self.young_deaths)] {
+            rows.extend(CAUSES.iter().zip(deaths).map(|(cause, n)| (format!("deaths_{age}_{cause}"), n, "members")));
+        }
         let sums = pcore::fauna::sums(w);
         rows.extend((0..TAKER_KINDS.len()).map(|k| (format!("kind{k}"), sums.get(k).map_or(0.0, |s| s[0]), "members")));
         rows
     }
 }
 
-/// Who lives in a world now: the trial body, and the large plant-eaters.
+/// The people living in a world now.
 #[derive(Default)]
 struct Living {
     adults: f64,
     young: f64,
-    adult_kg: f64,
+    records: f64,
     cells: f64,
-    large_plant_eaters: f64,
 }
 
 impl Living {
     fn of(w: &World) -> Living {
         let mut all = Living::default();
-        let Some(p) = Parts::of(&w.chem) else { return all };
-        let mm = mm(&w.chem, &p);
         for i in 0..w.mesh.cells().n() {
-            all.cell(&w.life.cell_at(i).fauna, &mm);
+            let records = w.life.cell_at(i).situated.iter().filter(|g| g.root == FOUNDER_ROOT);
+            let before = all.records;
+            for g in records {
+                all.adults += g.adults.n;
+                all.young += g.young.len() as f64;
+                all.records += 1.0;
+            }
+            all.cells += (all.records > before) as u8 as f64;
         }
         all
     }
 
-    fn cell(&mut self, f: &Fauna, mm: &[f64; pcore::fauna::NF]) {
-        let mut here = false;
+    fn members(&self) -> f64 {
+        self.adults + self.young
+    }
+}
+
+fn large_plant_eaters(w: &World) -> f64 {
+    let mut all = 0.0;
+    for i in 0..w.mesh.cells().n() {
+        let f = &w.life.cell_at(i).fauna;
         for x in f.held() {
-            if f.root[x] == LABEL {
-                here |= f.members(x) > 0.0;
-                self.adults += f.groups[x].n;
-                self.young += f.groups[FS + x].n;
-                self.adult_kg += f.groups[x].living(mm);
-            } else if TAKER_KINDS[f.root[x] as usize].genes[STRENGTH] <= 0.0 && adult(&f.genes[x]) > LARGE_KG {
-                self.large_plant_eaters += f.members(x);
+            if TAKER_KINDS[f.root[x] as usize].genes[STRENGTH] <= 0.0 && adult(&f.genes[x]) > LARGE_KG {
+                all += f.members(x);
             }
         }
-        self.cells += here as u8 as f64;
     }
+    all
 }

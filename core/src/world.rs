@@ -48,6 +48,9 @@ pub struct Counters {
     /// Local intake, upkeep and losses of each group in the last month, before dispersal.
     #[serde(skip)]
     pub taker_meals: Vec<crate::fauna::Meal>,
+    /// Whom harms took from the records in the last month, each with its cause (`life::DEATHS`)
+    #[serde(skip)]
+    pub record_slain: Vec<(u8, crate::fauna::Lost)>,
     /// What each record of situated bodies ate and lived in the last month
     #[serde(skip)]
     pub record_meals: Vec<crate::body::Meal>,
@@ -130,6 +133,7 @@ impl Counters {
             taker_flows,
             taker_kills,
             taker_meals,
+            record_slain,
             record_meals,
             taker_days,
             taker_slain,
@@ -163,6 +167,7 @@ impl Counters {
         self.takers_moved.iter_mut().zip(takers_moved).for_each(|(a, b)| *a += b);
         self.taker_kills.extend(taker_kills);
         self.taker_meals.extend(taker_meals);
+        self.record_slain.extend(record_slain);
         self.record_meals.extend(record_meals);
         self.taker_days.extend(taker_days);
         self.taker_slain.extend(taker_slain);

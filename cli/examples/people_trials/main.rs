@@ -1,13 +1,12 @@
 //! Run phase-zero trials and write one CSV row per measure, world and year.
 //!
 //! `people_trials P0.2 SEEDS YEARS VARIANTS X,Y` (the noise of a harmless change, `noise`)
-//! `people_trials P0.4 SEEDS YEARS_AFTER VARIANTS` (food for a body like a person, `food`)
+//! `people_trials P2.8 SEEDS YEARS_AFTER VARIANTS` (do the first people live on the land, `founders`)
 //!
 //! Lists are comma-separated. A process runs its worlds one after another, each on one thread, so several processes
 //! can run side by side, one seed each.
-mod food;
+mod founders;
 mod noise;
-mod sites;
 mod tally;
 
 use pcore::job::Job;
@@ -28,8 +27,8 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     pcore::par::on_threads(1, || match args[..] {
         ["P0.2", seeds, years, variants, place] => noise::trial(seeds, years, variants, place),
-        ["P0.4", seeds, years, variants] => food::trial(seeds, years, variants),
-        _ => panic!("people_trials P0.2 SEEDS YEARS VARIANTS X,Y | people_trials P0.4 SEEDS YEARS_AFTER VARIANTS"),
+        ["P2.8", seeds, years, variants] => founders::trial(seeds, years, variants),
+        _ => panic!("people_trials P0.2 SEEDS YEARS VARIANTS X,Y | people_trials P2.8 SEEDS YEARS_AFTER VARIANTS"),
     });
 }
 

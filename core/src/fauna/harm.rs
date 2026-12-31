@@ -125,10 +125,12 @@ impl Dead {
     pub fn all(&self) -> f64 {
         self.takers() + self.records.iter().map(|x| x.adults as f64 + x.young.len() as f64).sum::<f64>()
     }
-    /// The takers' dead counted in `counts` by their cause (`Counters::takers_died`), and each group's as a record for the
-    /// page (`Counters::taker_slain`), their bodies lying at `lies` (squares) where they were carried (a flood, a flick).
+    /// The dead counted in `counts`: the takers' by their cause (`Counters::takers_died`), each record's with its cause
+    /// (`Counters::record_slain`), and each takers' group as a record for the page (`Counters::taker_slain`), their bodies
+    /// lying at `lies` (squares) where they were carried (a flood, a flick).
     pub fn count(&self, counts: &mut Counters, lies: Option<[f32; 2]>) {
         counts.takers_died[self.cause as usize] += self.takers();
+        counts.record_slain.extend(self.records.iter().map(|x| (self.cause, x.clone())));
         let slain = (0..GROUPS).filter(|&g| self.members[g] > 0.0).map(|g| TakerSlain {
             cell: self.cell as u32,
             group: g as u32,

@@ -151,6 +151,7 @@ pub fn month(w: &mut World) {
     w.counts.taker_days.clear();
     w.counts.taker_slain.clear();
     w.counts.record_meals.clear();
+    w.counts.record_slain.clear();
     run(w, load, |w, d| {
         crate::cover::step(w, d);
         let t = w.now_ns();

@@ -15,33 +15,36 @@ of each starting kind at year 12. Count a missing kind as zero. The split measur
 
 ## Food trial
 
-The question: what does the land give four bands of 25 bodies like a person, for a century, beside all the ordinary animals?
+The question (P2.8): do four bands of 25 people live on this land for a century, beside all the ordinary animals?
 
-**The body** has the genes of the large hunter with `ENZYME` −8, `REACH` 0 and `STRENGTH` 1: about 60 kg, warm, it eats
-plants and prey and is poor at splitting plant walls. It is not a person. It cannot remember, store or learn.
+**The start.** Plant eaters come at year 4 and hunters at year 14. The people come at year 20, placed by the run's plan
+as `ew run --people-year 20` places them (laws.md 5): their body, their ages and stores, and the places they stand on.
+The control `none` is the same world without them, for what they do to their prey.
 
-**The start.** Plant eaters come at year 4 and hunters at year 14, as always. The bands come at year 20. The laws find
-their places: in each month of year 19 a copy of the world holds one band in every cell with room, and the cell where
-such a band digests most for what it burns is the best. The thirst law cuts the work of a band with no liquid, so a dry
-place scores low by itself.
+**The rule**, fixed before the people take the test. A seed passes when, 100 years after the placing, at least 50
+members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70 (both of
+counts taken each month), and at least 100 plant eaters over 3 kg live: a real herd, not a last animal. The test passes
+when 8 of the 10 seeds pass. By pure luck, with an even chance each, that happens about once in 18 times. Try things on
+seeds 1 to 5. Judge once, on seeds 11 to 20, which nobody has looked at. After a change of the body, the laws or the
+rule, judge on seeds nobody has looked at.
 
-**Its own laws** live on the branch `trial/food-laws` (`core/src/fauna/trial.rs`), never on main, where every kind keeps
-the animals' laws. There the runner can give the trial body: no hunters' ranges; what people are measured to burn; the
-fat they carry; the ground a camp walks over in a month; births and childhoods as slow as people's.
+**Run it** from the repository root, one seed a process, each on one thread; a few processes can run side by side.
 
-**What it can and cannot tell.** It tells what the land gives such a body, what kills it and what it does to its prey.
-It cannot say if people can live there: a slot has no family. Each of its young must find its own food, and a person's
-child cannot. So this trial has no pass. It gives phase 2 its numbers, and **the families of phase 2 take the test**
-([P2.8](../plan.md#p2)).
+```sh
+mkdir -p out
+trial=$(mktemp -d out/people.XXXXXX)
+cargo build --locked --profile fast -p cli --example people_trials
+target/fast/examples/people_trials P2.8 1 100 none,families > "$trial/1.csv" 2> "$trial/1.log"
+python3 cli/examples/people_trials_read.py P2.8 100 1 none,families "$trial"/*.csv
+```
 
-**The rule for the families**, fixed before they take the test. A seed passes when, 100 years after the placing, at least 50
-members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70, and at
-least 100 plant eaters over 3 kg live: a real herd, not a last animal. The test passes when 8 of the 10 seeds pass. By
-pure luck, with an even chance each, that happens about once in 18 times. Try things on seeds 1 to 5. Judge once, on seeds 11 to 20, which nobody has looked at.
-After a change of the body, the laws or the rule, judge on seeds nobody has looked at.
+The log prints the start condition: the kind, and each band's cell and place. The reader takes the years after placing,
+the seeds, the variants and the files. It refuses a missing, double or wrong row.
 
-**Report** for each seed the count each ten years, what they ate (kg of plants and of prey, energy digested against
-energy due), births, how many of the born grow up, and deaths by cause and age. A bad seed is shown like a good one.
+**Read it.** For each seed it gives, by ten years: members (adults and young), records, the cells they live in, kg of
+plants and of prey, energy digested against energy due, births, how many of the born grow up and how many die young,
+deaths by cause of adults and of young, the plant eaters over 3 kg and each starting kind. The verdict names each of the
+three parts of the rule with its number. A bad seed is shown like a good one.
 
 **Prey that lasts** is its own check: the ordinary kinds alone, on seeds 1 through 3, to year 204. It needs a plant eater
 over 3 kg alive at the end of each.

@@ -2,7 +2,7 @@
 """Read phase-zero runs.
 
 Noise (P0.2):  FILE YEARS(comma-separated) SEEDS(comma-separated) TAKER_ROOTS
-Food (P0.4):   P0.4 YEARS_AFTER SEEDS VARIANTS(with none) FILE...
+People (P2.8): P2.8 YEARS_AFTER SEEDS VARIANTS FILE...
 """
 import csv
 import math
@@ -71,39 +71,43 @@ def show(rows, units, year, seeds):
             print(f'  median difference {statistics.median(diffs):+g}; positive {sum(d > 0 for d in diffs)}, negative {sum(d < 0 for d in diffs)}')
 
 
-# Trial P0.4. The world's year the body is placed at, and the ordinary starting kinds.
+# Trial P2.8. The world's year the people are placed at, and the ordinary starting kinds.
 PLACE_YEAR = 20
 KINDS = 7
 CAUSES = ('lack', 'phase', 'spent', 'taken', 'broken', 'age', 'drowned', 'flame', 'crushed')
+AGES = ('adult', 'young')
 # The rule of the verdict, fixed before the runs. A seed passes when, JUDGED_AFTER years after placing, at least
-# PASS_MEMBERS members live, the mean count of LATE_YEARS is at least HELD of that of MID_YEARS (not dying out slowly)
-# and plant-eaters over 3 kg still live. The trial passes when PASS_SEEDS of JUDGE_SEEDS seeds do.
+# PASS_MEMBERS members live, the mean count of LATE_YEARS (counted each month) is at least HELD of that of MID_YEARS
+# (not dying out slowly) and at least PASS_LARGE plant-eaters over 3 kg still live. The trial passes when PASS_SEEDS of
+# JUDGE_SEEDS seeds do.
 JUDGED_AFTER = 100
 PASS_MEMBERS = 50
+PASS_LARGE = 100
 MID_YEARS = range(61, 71)
 LATE_YEARS = range(91, 101)
 HELD = 0.8
 PASS_SEEDS = 8
 JUDGE_SEEDS = 10
-FOOD_UNITS = {f'P0.4.{name}': unit for name, unit in [
-    ('adults', 'members'), ('young', 'members'), ('cells', 'cells'), ('adult_mass', 'kg'),
-    ('member_months', 'member-months'), ('plants', 'kg'), ('prey', 'kg'), ('digested', 'J'), ('due', 'J'),
-    ('unpaid', 'J'), ('births', 'members'), ('matured', 'members'), ('no_adult_months', 'months'),
-    ('large_plant_eaters', 'members'), *[(f'deaths_{c}', 'members') for c in CAUSES],
+UNITS = {f'P2.8.{name}': unit for name, unit in [
+    ('adults', 'members'), ('young', 'members'), ('records', 'records'), ('cells', 'cells'),
+    ('members_at_start', 'members'), ('mean_members', 'members'), ('plants', 'kg'), ('prey', 'kg'), ('digested', 'J'),
+    ('due', 'J'), ('births', 'members'), ('born_grown', 'members'), ('born_died', 'members'),
+    ('large_plant_eaters', 'members'), *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
     *[(f'kind{k}', 'members') for k in range(KINDS)]]}
 
 
-def judge(members, large):
-    """The reasons a seed fails, from its members by the years after placing and its large plant-eaters at the end."""
-    mid = statistics.mean(members[y] for y in MID_YEARS)
-    late = statistics.mean(members[y] for y in LATE_YEARS)
+def judge(members, means, large):
+    """The reasons a seed fails, from its members at the end of the judged year, its mean members by the years after
+    placing and its large plant-eaters at the end of the judged year."""
+    mid = statistics.mean(means[y] for y in MID_YEARS)
+    late = statistics.mean(means[y] for y in LATE_YEARS)
     reasons = []
-    if members[JUDGED_AFTER] < PASS_MEMBERS:
-        reasons.append(f'{members[JUDGED_AFTER]:g} members, under {PASS_MEMBERS}')
+    if members < PASS_MEMBERS:
+        reasons.append(f'{members:g} members, under {PASS_MEMBERS}')
     if late < HELD * mid:
         reasons.append(f'mean of the last years {late:g}, under {HELD} of {mid:g}')
-    if large <= 0:
-        reasons.append('no plant-eaters over 3 kg')
+    if large < PASS_LARGE:
+        reasons.append(f'{large:g} plant-eaters over 3 kg, under {PASS_LARGE}')
     return reasons
 
 
@@ -115,50 +119,64 @@ def verdict(passed, seeds):
 
 
 def show_seed(rows, seed, variant, after):
-    """Print one seed's world with people beside its control; the reasons it fails, or None where not judged."""
+    """Print one seed's world with the people by ten years; the reasons it fails, or None where not judged."""
     def at(name, y, of=variant):
-        return rows[f'P0.4.{name}', seed, of, PLACE_YEAR + y]
+        return rows[f'P2.8.{name}', seed, of, PLACE_YEAR + y]
 
-    def total(name):
-        return sum(at(name, y) for y in range(after + 1))
+    def over(name, years):
+        return sum(at(name, y) for y in years)
 
-    members = {y: at('adults', y) + at('young', y) for y in range(after + 1)}
+    def members(y):
+        return at('adults', y) + at('young', y)
+
+    def dead(age, cause, years):
+        return over(f'deaths_{age}_{cause}', years)
+
     print(f'seed {seed}, {variant}')
-    print(f'  placed: {members[0]:g} members')
-    print('  members after years: ' + ', '.join(f'{y}: {members[y]:g}' for y in sorted({*range(10, after + 1, 10), after})))
-    print(f'  at the end: {at("adults", after):g} adults, {at("young", after):g} young, in {at("cells", after):g} cells,'
-          f' mean adult {at("adult_mass", after):.1f} kg')
-    plants, prey = total('plants'), total('prey')
-    eaten = max(plants + prey, 1e-300)
-    print(f'  eaten: plants {plants:.4g} kg ({plants / eaten:.0%}), prey {prey:.4g} kg ({prey / eaten:.0%})')
-    due = max(total('due'), 1e-300)
-    print(f'  energy: digested / due {total("digested") / due:.3f}, unpaid / due {total("unpaid") / due:.3f}')
-    births = total('births')
-    deaths = {c: total(f'deaths_{c}') for c in CAUSES}
-    dead = sum(deaths.values())
-    print(f'  births {births:g}, matured {total("matured"):g}')
-    print(f'  deaths {dead:.1f}: ' + (', '.join(f'{c} {n:.1f}' for c, n in deaths.items() if n > 0) or 'none'))
-    expected = members[0] + births - dead
-    print(f'  books: {members[0]:g} + {births:g} born - {dead:.1f} dead = {expected:.1f}, live {members[after]:g},'
-          f' gap {members[after] - expected:+.1f}')
-    print(f'  months without adults: {total("no_adult_months"):g} of {12 * after}')
-    large = at('large_plant_eaters', after)
-    print(f'  plant-eaters over 3 kg at the end: with people {large:.6g}, without {at("large_plant_eaters", after, "none"):.6g}')
-    print('  ordinary kinds at the end, with / without: '
-          + ', '.join(f'{k}: {at(f"kind{k}", after):.4g} / {at(f"kind{k}", after, "none"):.4g}' for k in range(KINDS)))
+    ends = sorted({*range(10, after + 1, 10), after})
+    for first, last in zip([0, *ends], ends):
+        years = range(first + 1, last + 1)
+        due = over('due', years)
+        print(f'  year {last}: {members(last):g} members ({at("adults", last):g} adults, {at("young", last):g} young),'
+              f' {at("records", last):g} records in {at("cells", last):g} cells')
+        print(f'    plants {over("plants", years):.4g} kg, prey {over("prey", years):.4g} kg,'
+              f' digested / due {over("digested", years) / max(due, 1e-300):.3f}')
+        print(f'    born {over("births", years):g}, of the born {over("born_grown", years):g} grew up and'
+              f' {over("born_died", years):g} died young')
+        for age in AGES:
+            found = [(c, dead(age, c, years)) for c in CAUSES]
+            print(f'    {age} deaths: ' + (', '.join(f'{c} {n:g}' for c, n in found if n > 0) or 'none'))
+        print(f'    plant-eaters over 3 kg {at("large_plant_eaters", last):.6g}; kinds '
+              + ', '.join(f'{at(f"kind{k}", last):.4g}' for k in range(KINDS)))
+    years = range(1, after + 1)
+    born, grown = over('births', years), over('born_grown', years)
+    lost = sum(dead(a, c, years) for a in AGES for c in CAUSES)
+    placed = at('members_at_start', 1)
+    print(f'  all years: placed {placed:g}, born {born:g}, grown up {grown:g}'
+          + (f' ({grown / born:.0%} of the born)' if born > 0 else ''))
+    print(f'  books: {placed:g} + {born:g} born - {lost:g} dead = {placed + born - lost:g}, live {members(after):g}')
     if after < JUDGED_AFTER:
         print(f'  not judged: the rule needs {JUDGED_AFTER} years')
         return None
-    reasons = judge(members, at('large_plant_eaters', JUDGED_AFTER))
+    means = {y: at('mean_members', y) for y in years}
+    large = at('large_plant_eaters', JUDGED_AFTER)
+    mid, late = (statistics.mean(means[y] for y in span) for span in (MID_YEARS, LATE_YEARS))
+    print(f'  members after {JUDGED_AFTER} years {members(JUDGED_AFTER):g}; mean of years 91 to 100 over 61 to 70'
+          f' {late:g} / {mid:g}; plant-eaters over 3 kg {large:.6g}')
+    reasons = judge(members(JUDGED_AFTER), means, large)
     print('  passes' if not reasons else '  fails: ' + '; '.join(reasons))
     return reasons
 
 
-def food(streams, after, seeds, variants):
-    if 'none' not in variants or len(variants) < 2:
-        raise ValueError('the variants are the control "none" and at least one that places people')
-    years = range(PLACE_YEAR, PLACE_YEAR + after + 1)
-    rows = table(streams, FOOD_UNITS, variants, years, seeds)
+def people(streams, after, seeds, variants):
+    years = range(PLACE_YEAR + 1, PLACE_YEAR + after + 1)
+    rows = table(streams, UNITS, variants, years, seeds)
+    if 'none' in variants:
+        for seed in seeds:
+            end = PLACE_YEAR + after
+            print(f'seed {seed} without people, at the end: plant-eaters over 3 kg'
+                  f' {rows["P2.8.large_plant_eaters", seed, "none", end]:.6g}; kinds '
+                  + ', '.join(f'{rows[f"P2.8.kind{k}", seed, "none", end]:.4g}' for k in range(KINDS)))
     for variant in (v for v in variants if v != 'none'):
         results = [show_seed(rows, seed, variant, after) for seed in seeds]
         if None not in results:
@@ -182,39 +200,39 @@ class ReaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(StringIO(bad), [12], [1], 1)
 
-    def food_table(self, seed, variants=('none', 'bands')):
+    def people_table(self, seed, variants=('none', 'families')):
         return 'trial,seed,variant,year,number,unit,hash\n' + ''.join(
             f'{metric},{seed},{v},{year},1,{unit},{year}\n'
-            for metric, unit in FOOD_UNITS.items() for v in variants for year in (20, 21))
+            for metric, unit in UNITS.items() for v in variants for year in (21, 22))
 
     def check(self, *tables):
-        return table([StringIO(t) for t in tables], FOOD_UNITS, ('none', 'bands'), [20, 21], [1, 2])
+        return table([StringIO(t) for t in tables], UNITS, ('none', 'families'), [21, 22], [1, 2])
 
-    def test_food_joins_files(self):
-        one, two = self.food_table(1), self.food_table(2)
-        self.assertEqual(len(self.check(one, two)), 8 * len(FOOD_UNITS))
+    def test_files_join(self):
+        one, two = self.people_table(1), self.people_table(2)
+        self.assertEqual(len(self.check(one, two)), 8 * len(UNITS))
         lines = two.splitlines(keepends=True)
-        other_hash = two.replace(',J,20\n', ',J,7\n', 1)
+        other_hash = two.replace(',J,21\n', ',J,7\n', 1)
         for bad in ([one], [one, ''.join(lines[:-1])], [one, two + lines[-1]], [one, two, two],
                     [one, two.replace(',kg,', ',J,', 1)], [one, other_hash]):
             with self.assertRaises(ValueError):
                 self.check(*bad)
 
     def test_rounding_below_zero(self):
-        one, two = self.food_table(1), self.food_table(2)
+        one, two = self.people_table(1), self.people_table(2)
         self.check(one, two.replace(',1,J,', ',-1e-7,J,', 1))
         for bad in (two.replace(',1,J,', ',-2,J,', 1), two.replace(',1,members,', ',-1e-7,members,', 1)):
             with self.assertRaises(ValueError):
                 self.check(one, bad)
 
     def test_verdict(self):
-        steady = {y: 100 for y in range(101)}
-        self.assertEqual(judge(steady, 1), [])
+        steady = {y: 100 for y in range(1, 101)}
+        self.assertEqual(judge(100, steady, 100), [])
         edge = {**steady, **{y: 80 for y in LATE_YEARS}}
-        self.assertEqual(judge(edge, 1), [])
-        self.assertEqual(len(judge({**edge, 100: 79}, 1)), 1)
-        self.assertEqual(len(judge({y: 49 for y in range(101)}, 1)), 1)
-        self.assertEqual(len(judge(steady, 0)), 1)
+        self.assertEqual(judge(50, edge, 100), [])
+        self.assertEqual(len(judge(50, {**edge, 100: 79}, 100)), 1)
+        self.assertEqual(len(judge(49, steady, 100)), 1)
+        self.assertEqual(len(judge(100, steady, 99)), 1)
         self.assertTrue(verdict(8, 10).endswith('passes'))
         self.assertTrue(verdict(7, 10).endswith('fails'))
         self.assertTrue(verdict(2, 2).endswith('a look, not a judgement'))
@@ -225,7 +243,7 @@ if __name__ == '__main__':
         unittest.main(argv=[sys.argv[0]])
     else:
         try:
-            if sys.argv[1:2] == ['P0.4']:
+            if sys.argv[1:2] == ['P2.8']:
                 if len(sys.argv) < 6:
                     raise ValueError(__doc__)
                 seeds = [int(x) for x in sys.argv[3].split(',')]
@@ -233,7 +251,7 @@ if __name__ == '__main__':
                 if len(set(seeds)) != len(seeds) or len(set(variants)) != len(variants):
                     raise ValueError('seeds and variants must be unique')
                 streams = [open(path, newline='', encoding='utf-8') for path in sys.argv[5:]]
-                food(streams, int(sys.argv[2]), seeds, variants)
+                people(streams, int(sys.argv[2]), seeds, variants)
                 sys.exit()
             if len(sys.argv) != 5:
                 raise ValueError(__doc__)
