@@ -38,6 +38,7 @@ pub const USAGE: &str = "usage:
     --monthly-years N     a viewer frame every month in the first N years (2)
     --life-year N        the year life starts: soil, then the kinds (2; -1: no life)
     --fauna-year N        the year the starting kinds of takers are placed (-1: none, the default)
+    --people-year N       the year the first people are placed, once, from outside (-1: none, the default)
     --roster              the eight kinds of cover of worldgen::life::ROSTER, each at its year after the first life, not
                           the one
     --cold-roster         the cold-adapted eight-kind founding mix instead of --roster
@@ -280,7 +281,8 @@ impl Args {
             &worldgen::life::ONE
         };
         let life = year("--life-year", 2);
-        Ok(Schedule { takers: year("--fauna-year", -1), edits: self.edits()?, ..Schedule::new(life, rows, self.seeding()) })
+        let (takers, founders) = (year("--fauna-year", -1), year("--people-year", -1));
+        Ok(Schedule { takers, founders, edits: self.edits()?, ..Schedule::new(life, rows, self.seeding()) })
     }
 
     /// The edits of `--clear`, `--split` and `--plant`, each YEAR:X,Y:WHAT, in that order; an error if one does not parse.

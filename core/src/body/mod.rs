@@ -12,6 +12,7 @@ mod place;
 mod plan;
 mod pot;
 mod second;
+mod site;
 mod tables;
 #[cfg(test)]
 pub(super) mod tests;
@@ -22,4 +23,5 @@ pub use introduce::{introduce, Each, Newcomers};
 pub use month::{month, needs, prepare, share_heat, Given, Intake, Lived, Need, Ready};
 pub use place::{live, month_of, Intakes, Meal};
 pub use plan::{plan, reach, Plan, Reach};
+pub use site::best_place;
 pub use trips::Visit;

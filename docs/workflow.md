@@ -62,7 +62,8 @@ slower. Measured on this machine:
 2. Build what you run: `cargo build --profile fast -p cli` (the binary is `target/fast/ew`).
 3. Run only the tests of what you changed: `cargo test --profile fast -p pcore --test flow` (one test file, seconds).
 4. Run a world: `target/fast/ew run --seed 1 --size 32 --band 20,65 --roster --years 20 --out DIR` (about 10 s).
-   Without `--fauna-year` no takers (animals) are placed: runs and tests are without animals for now.
+   Without `--fauna-year` no takers (animals) are placed: runs and tests are without animals for now. With
+   `--people-year N` the first people are placed at year N.
 5. **Layouts** (the places of the words of a record the core hands out, the sizes of a row, tool codes, binding numbers, numbers both the page's TypeScript and its WGSL hold): a record is an enum of its words in `tape/src` (`words!`, `view/src/layout.rs`), a binding number is the one in the WGSL text, and a shared number is a row of `view::layout::numbers` or `PAGE_NUMBERS` in `web/shade/src/layout.rs`. `npm run build` writes `web/src/layout.ts` and `web/shaders/lib/layout.wgsl` from them (`ew-shade layout`); both files are committed, and `cargo test -p ew-shade` fails where they are stale. The page reads `BIND.name`, `TABLE_ROW.land`, `HERD_SLOT.adults`; the shaders read the named constants.
 6. For a change of the page or its shaders: `cd web && npm install` (once: esbuild) and `npm run build`, then pictures (section 6). The mapping from genes to animal and the herds' places have tests, which read the compiled modules: `cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js` (`npm run build` deletes `dist/.js`, so run `tsc` again before the test).
 

@@ -18,6 +18,8 @@ pub struct Schedule {
     pub seeding: Seeding,
     /// The year the starting kinds of takers are placed (`life::place_takers`); none: no takers
     pub takers: Option<u64>,
+    /// The year the first of the people are placed, once (`life::place_founders`); none: never
+    pub founders: Option<u64>,
     /// The edits, each at the start of its year (`Due`)
     pub edits: Vec<Due>,
 }
@@ -48,11 +50,12 @@ impl Schedule {
     /// each at its `Kind::year` after the first life; no takers (a run that wants them sets `takers`).
     pub fn new(life: Option<u64>, rows: &[usize], seeding: Seeding) -> Self {
         let kinds = life.map_or(vec![], |y| rows.iter().map(|&k| (k, y + KINDS[k].year)).collect());
-        Schedule { life, kinds, seeding, takers: None, edits: Vec::new() }
+        Schedule { life, kinds, seeding, takers: None, founders: None, edits: Vec::new() }
     }
 
     /// What is due at the world's time now, as a job (`Founding`): at a year's start, the soil, then the kinds of cover
-    /// due together in schedule order, then the takers, then the edits in their order; nothing at other times.
+    /// due together in schedule order, then the takers, then the founders, then the edits in their order; nothing at
+    /// other times.
     pub fn founding(&self, w: &World) -> Founding {
         let (cal, mut stages) = (w.cfg.calendar(), Vec::new());
         let year = cal.years(w.time);
@@ -65,6 +68,7 @@ impl Schedule {
             if let (Some(_), Some(from)) = (self.life, self.takers) {
                 stages.extend((year >= from && life::takers_due(year - from)).then_some(Found::Takers(year - from)));
             }
+            stages.extend((self.founders == Some(year)).then_some(Found::Founders));
             let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit.clone()).collect();
             stages.extend((!due.is_empty()).then_some(Found::Edits(due)));
         }
@@ -88,6 +92,8 @@ enum Found {
     Kinds(Vec<usize>),
     /// the starting kinds of takers due so many years after the takers' year (`life::place_takers`)
     Takers(u64),
+    /// the first of the people, once (`life::place_founders`)
+    Founders,
     /// the edits due, in their order (`World::edit`)
     Edits(Vec<Edit>),
 }
@@ -110,6 +116,7 @@ impl Job for Founding {
             Found::Soil => "soil placed",
             Found::Kinds(_) => "cover",
             Found::Takers(_) => "takers",
+            Found::Founders => "founders",
             Found::Edits(_) => "edits",
         })
     }
@@ -120,6 +127,7 @@ impl Job for Founding {
             Found::Soil => self.said.push(life::soil(w, &crate::chemistry0().1.soil)),
             Found::Kinds(rows) => self.said.extend(life::seed_together(w, rows, &self.seeding)),
             Found::Takers(after) => self.said.extend(life::place_takers(w, *after)),
+            Found::Founders => self.said.extend(life::place_founders(w)),
             Found::Edits(due) => {
                 let done = w.edit(due);
                 self.said

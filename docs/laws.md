@@ -2381,3 +2381,12 @@ never read a kind.
   carnivore to 10,000 kg of prey, Carbone and Gittleman 2002); whole below `N_WHOLE` by a keyed draw, with `START_STORE`
   of their living mass as fuel, at body temperature, from the outside node
   (`worldgen::life::place_takers`, `fauna::introduce`, `contract::placed`).
+- **Founders**, the first of the people, only with `--people-year` (none by default, none on the page), once, at that
+  year's start, after the takers (`worldgen::life::place_founders`): four bands of five records of 2 adults and 3 young
+  (4, 8 and 12 years; 0.27, 0.43 and 0.67 of an adult's mass), each member with half of the most it can store, of one
+  kind with a starting label after those of the takers: the genes of the 60 kg prey takers with a gut that splits walls
+  poorly (10^−8), a mouth 1 m up, strength 1, repair 0.5 and a walk of 10^3.9 m a month. Each band stands where a month
+  is worth most to one of its records, by the walk's own measure (3b) with no walk to get there, among the cells with dry
+  ground where no record lives, on what the records already there leave (`body::best_place`); liquid counts as it does in
+  the walk. A band that finds no cell worth more than nothing is not placed. Booked from the outside node
+  (`body::introduce`).

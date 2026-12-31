@@ -28,32 +28,28 @@ pub struct Newcomers<'a> {
 /// chemistry has no life, the place is off the map or nobody comes.
 pub fn introduce(w: &mut World, who: &Newcomers) -> Option<u64> {
     let p = Parts::of(&w.chem)?;
-    let (adults, each) = who.adults;
+    let adults = who.adults.0;
     let inside = |v: f64, most: usize| v >= 0.0 && v < most as f64;
     let (across, down) = (w.map.w, w.map.h);
     if adults == 0 && who.young.is_empty() || !inside(who.at[0], across) || !inside(who.at[1], down) {
         return None;
     }
     let (sub, mm) = (fauna::sub(&p), fauna::mm(&w.chem, &p));
-    let made = |n: f64, each: Each| if n > 0.0 { Members::made(n, (each.kg, each.store), &mm) } else { Members::default() };
-    let mut young: Vec<Young> = who.young.iter().map(|&(each, born)| Young { held: made(1.0, each), born }).collect();
-    young.sort_by_key(|y| y.born);
     let (i, id) = (w.cell_under(who.at), w.life.number());
-    let mut g = Situated {
-        id: 0,
-        from: 0,
-        line: 0,
-        root: who.root,
-        genes: who.genes,
-        adults: made(adults as f64, each),
-        young,
-        heat: 0.0,
-        at: who.at,
-    };
+    let mut g = record(who, &mm);
     g.name(id);
     g.heat = g.warmth(&w.chem, &sub, contract::place(w, i).t);
     let (mol, heat) = (g.amounts(), g.heat);
     w.life.cells[i].situated.push(g);
     contract::placed(w, i, (0..NF).map(|q| (sub[q], mol[q])), heat);
     Some(id)
+}
+
+/// The record `who` comes as, with no number and no heat yet, its parts of molar masses `mm`.
+pub(super) fn record(who: &Newcomers, mm: &[f64; NF]) -> Situated {
+    let (adults, each) = who.adults;
+    let made = |n: f64, each: Each| if n > 0.0 { Members::made(n, (each.kg, each.store), mm) } else { Members::default() };
+    let mut young: Vec<Young> = who.young.iter().map(|&(each, born)| Young { held: made(1.0, each), born }).collect();
+    young.sort_by_key(|y| y.born);
+    Situated { id: 0, from: 0, line: 0, root: who.root, genes: who.genes, adults: made(adults as f64, each), young, heat: 0.0, at: who.at }
 }

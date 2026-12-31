@@ -1,12 +1,15 @@
 //! First life: cover and takers placed on land at the start, initial conditions only (laws.md 5); its reactions are
 //! found from the chemistry's numbers (`Chemistry::life_roles`). `kinds`: the table of the cover; `seeding`: placing a
-//! kind of cover; `soil`: the mineral of the land when life starts; `takers`: the takers' table and their placing.
+//! kind of cover; `soil`: the mineral of the land when life starts; `takers`: the takers' table and their placing;
+//! `founders`: the first of the people.
 
+mod founders;
 mod kinds;
 mod seeding;
 mod soil;
 mod takers;
 
+pub use founders::{genes as founder_genes, place_founders, ROOT as FOUNDER_ROOT};
 pub use kinds::{Kind, COLD_ROSTER, KINDS, LIGHT_ROW, ONE, ROSTER};
 pub(crate) use seeding::seed_together;
 pub use seeding::{seed, seed_kind, seed_with, Seeding, FIXERS, FIX_GENE};

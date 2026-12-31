@@ -14,7 +14,7 @@ use crate::units::DAY;
 use crate::World;
 
 /// Of the dry samples of a cell, the one a record that comes to it stands on: the middle one in their order.
-const STANDS_AT: f64 = 0.5;
+pub(super) const STANDS_AT: f64 = 0.5;
 
 /// How far record `g` of cell `own`, whose adults (`adults`, their body there) can use `usable` a day and burn the
 /// share `theirs` of what the record does, walks in the month, m, and the place on the map it ends at, as it sees the
@@ -51,7 +51,7 @@ pub(super) fn moved(
 /// What it is worth to record `g` to live the month from cell `x`, `metres` of walk away, J an adult: what the outings
 /// of a day from there bring over their walks (`day`), of the working time left after the walk there in the share of it
 /// the liquid there allows, over the month's days, less the walk's work and the work of the way to liquid.
-fn worth(
+pub(super) fn worth(
     w: &World,
     p: &Parts,
     tables: &Tables,

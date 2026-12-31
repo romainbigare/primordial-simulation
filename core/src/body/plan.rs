@@ -40,15 +40,22 @@ pub(super) fn day_walk(b: &Body) -> f64 {
     b.speed * b.busy / 2.0
 }
 
+/// The tables of a month, empty, for the kinds of `records`, each with the cell it stands in: the days' walks of the
+/// tables go as far as the farthest of theirs.
+pub(super) fn tables_for<'a>(w: &World, p: &Parts, records: impl Iterator<Item = (usize, &'a Situated)> + Clone) -> Tables {
+    let mut tables = Tables::new(w, p, records.clone().map(|x| x.1));
+    let walk_of = |(own, g): (usize, &Situated)| day_walk(&tables.grown(w, p, (&g.genes, g.root), own));
+    let limit = records.map(walk_of).fold(0.0, f64::max);
+    tables.walk_at_most(limit);
+    tables
+}
+
 /// What the plans start from: the tables, empty, and the cells within a day's walk of the cells a walk of any record
 /// may look at. Nothing where no record lives.
 pub fn reach(w: &World) -> Reach {
     let records = records(w);
     let Some(p) = Parts::of(&w.chem).filter(|_| !records.is_empty()) else { return Reach { tables: None, seen: Vec::new() } };
-    let mut tables = Tables::new(w, &p, records.iter().map(|x| x.1));
-    let walk_of = |k: usize| day_walk(&tables.grown(w, &p, (&records[k].1.genes, records[k].1.root), records[k].0));
-    let limit = (0..records.len()).map(walk_of).fold(0.0, f64::max);
-    tables.walk_at_most(limit);
+    let tables = tables_for(w, &p, records.iter().copied());
     let walk_cells = |&(own, g): &(usize, &Situated)| tables.walks(w, tables.kind(g), own).iter().copied();
     let mut walks: Vec<usize> = records.iter().flat_map(walk_cells).collect();
     walks.sort_unstable();
@@ -70,6 +77,13 @@ struct One<'a> {
     theirs: f64,
 }
 
+impl<'a> One<'a> {
+    fn of(w: &World, (own, g): (usize, &'a Situated)) -> One<'a> {
+        let (usable, theirs) = usable(w, g, contract::place(w, own).t);
+        One { own, g, usable, theirs }
+    }
+}
+
 /// The days of a record from its cell: the share of its working time the liquid allows, the visits, what they take, and
 /// an adult's body there.
 struct Days {
@@ -84,13 +98,8 @@ pub fn plan(w: &mut World, reach: Reach) {
     let (Some(p), Some(mut tables)) = (Parts::of(&w.chem), reach.tables) else { return };
     tables.bound(w, &p, &reach.seen);
     let records = records(w);
-    let one = |&(own, g): &(usize, _)| {
-        let (usable, theirs) = usable(w, g, contract::place(w, own).t);
-        One { own, g, usable, theirs }
-    };
-    let all: Vec<One> = records.iter().map(one).collect();
-    let first = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| days(w, &p, &tables, &all[k], 0.0));
-    let others = Others::new(w, &p, &tables, first.iter().map(|d| &d.takes));
+    let all: Vec<One> = records.iter().map(|&x| One::of(w, x)).collect();
+    let (first, others) = first(w, &p, &tables, &all);
     let walks = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
         let (one, days) = (&all[k], &first[k]);
         if one.g.adults.n <= 0.0 {
@@ -114,13 +123,26 @@ pub fn plan(w: &mut World, reach: Reach) {
     w.life.gather = Gather { plans, visitors };
 }
 
+/// The first plans of the records `all`, each from the cell it stands in, and what they leave of the cells (`others`).
+fn first(w: &World, p: &Parts, tables: &Tables, all: &[One]) -> (Vec<Days>, Others) {
+    let first = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| days(w, p, tables, &all[k], 0.0));
+    let others = Others::new(w, p, tables, first.iter().map(|d| &d.takes));
+    (first, others)
+}
+
+/// What the records `there` leave of the cells by their first plans (`first`).
+pub(super) fn left_by(w: &World, p: &Parts, tables: &Tables, there: &[(usize, &Situated)]) -> Others {
+    let all: Vec<One> = there.iter().map(|&x| One::of(w, x)).collect();
+    first(w, p, tables, &all).1
+}
+
 /// Every record with the cell it stands in, in the order of the cells and their records.
-fn records(w: &World) -> Vec<(usize, &Situated)> {
+pub(super) fn records(w: &World) -> Vec<(usize, &Situated)> {
     w.life.cells.iter().enumerate().flat_map(|(i, c)| c.situated.iter().map(move |g| (i, g))).collect()
 }
 
 /// An adult of record `g` on the ground of cell `c`, its `n` the adults.
-fn adult(w: &World, p: &Parts, tables: &Tables, g: &Situated, c: usize) -> Body {
+pub(super) fn adult(w: &World, p: &Parts, tables: &Tables, g: &Situated, c: usize) -> Body {
     let (kind, held) = (g.kind(&w.cfg.phys), (&g.adults, &tables.mm));
     fauna::body(w, p, &kind, held, contract::place(w, c).t, (tables.gut.per_wall(), 0.0, 0.0))
 }
