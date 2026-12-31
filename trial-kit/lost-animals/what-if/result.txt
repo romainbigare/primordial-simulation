@@ -1,0 +1,50 @@
+seed 1
+  none      60kgP [67413, 31937, 14842, 24340, 19578, 13930, 12920] 60kgH [1179, 951, 327, 394, 494, 326, 355] 400 [1815, 2819, 3317, 5760, 8623, 10837, 13393] ppl [0, 0, 0, 0, 0, 0, 0]
+  families  60kgP [66591, 26783, 5782, 4566, 5314, 2, 0] 60kgH [1190, 852, 88, 49, 4, 0, 0] 400 [1811, 3137, 5442, 7715, 9673, 20099, 20141] ppl [100, 141, 210, 246, 320, 376, 451]
+  nofear    60kgP [66722, 26826, 8620, 2397, 6932, 62, 1538] 60kgH [1184, 673, 235, 130, 111, 0, 0] 400 [1814, 3582, 5780, 9286, 9077, 14858, 22103] ppl [100, 143, 211, 272, 351, 203, 236]
+  noprey    60kgP [67408, 31086, 15662, 14076, 14398, 15143, 13951] 60kgH [1179, 950, 369, 459, 482, 241, 225] 400 [1815, 2807, 3380, 6895, 10469, 11943, 18360] ppl [100, 106, 131, 195, 295, 399, 410]
+seed 2
+  none      60kgP [41282, 20659, 24236, 19029, 4181, 19930, 15444] 60kgH [494, 598, 420, 403, 72, 79, 97] 400 [463, 1152, 622, 1071, 976, 1061, 837] ppl [0, 0, 0, 0, 0, 0, 0]
+  families  60kgP [40537, 16541, 5352, 201, 0, 0, 0] 60kgH [493, 497, 27, 57, 0, 0, 0] 400 [462, 1041, 622, 1940, 289, 311, 298] ppl [100, 144, 219, 298, 377, 511, 613]
+  nofear    60kgP [40588, 11248, 1617, 260, 0, 0, 0] 60kgH [487, 441, 114, 8, 0, 0, 0] 400 [461, 1093, 1725, 1192, 1328, 2793, 522] ppl [100, 139, 188, 245, 270, 313, 372]
+  noprey    60kgP [41293, 19063, 21714, 17070, 10913, 25991, 24024] 60kgH [494, 701, 377, 430, 287, 160, 243] 400 [465, 1126, 849, 2264, 17, 30, 365] ppl [100, 97, 101, 112, 140, 140, 123]
+seed 3
+  none      60kgP [96823, 21061, 14100, 19506, 12309, 4420, 12472] 60kgH [1064, 915, 198, 607, 417, 82, 21] 400 [1795, 2992, 2015, 2234, 2807, 4304, 1565] ppl [0, 0, 0, 0, 0, 0, 0]
+  families  60kgP [96055, 21986, 795, 7, 0, 0, 0] 60kgH [1063, 990, 2, 1, 1, 0, 0] 400 [1794, 3278, 2205, 3002, 3326, 3680, 2878] ppl [98, 149, 220, 289, 405, 487, 664]
+  nofear    60kgP [96112, 16964, 1987, 7, 0, 0, 0] 60kgH [1063, 573, 29, 0, 0, 0, 0] 400 [1794, 2867, 959, 1241, 825, 1084, 1460] ppl [98, 145, 205, 257, 371, 509, 623]
+  noprey    60kgP [96787, 19727, 9059, 14280, 6380, 9027, 5307] 60kgH [1064, 758, 178, 250, 156, 134, 13] 400 [1794, 2996, 1545, 2373, 1488, 1914, 1035] ppl [98, 124, 137, 168, 233, 346, 437]
+seed 4
+  none      60kgP [55569, 11619, 17466, 9955, 18588, 23383, 10894] 60kgH [1473, 404, 393, 190, 125, 219, 212] 400 [1824, 3656, 6941, 5306, 3859, 2416, 2060] ppl [0, 0, 0, 0, 0, 0, 0]
+  families  60kgP [54851, 11636, 3719, 20048, 24197, 18635, 543] 60kgH [1465, 371, 152, 4, 0, 0, 0] 400 [1796, 3692, 6386, 6012, 4641, 2651, 1943] ppl [85, 106, 138, 186, 246, 344, 509]
+  nofear    60kgP [54945, 10715, 6850, 11015, 17998, 15807, 104] 60kgH [1486, 316, 47, 0, 0, 0, 0] 400 [1801, 3668, 5811, 6506, 5249, 4393, 2940] ppl [90, 120, 179, 240, 353, 472, 602]
+  noprey    60kgP [54744, 14000, 10132, 27445, 19962, 6959, 15342] 60kgH [1474, 525, 233, 242, 791, 202, 190] 400 [1803, 4067, 5978, 7493, 3868, 3129, 2206] ppl [100, 90, 107, 126, 142, 159, 181]
+seed 5
+  none      60kgP [43562, 27735, 10287, 6042, 18330, 28141, 11240] 60kgH [723, 1090, 623, 222, 123, 553, 549] 400 [731, 1841, 2958, 3284, 3869, 10902, 10898] ppl [0, 0, 0, 0, 0, 0, 0]
+  families  60kgP [42992, 26757, 6205, 1502, 0, 0, 0] 60kgH [690, 900, 824, 142, 4, 0, 0] 400 [735, 1913, 3134, 5101, 5997, 9617, 11967] ppl [98, 141, 207, 124, 65, 41, 54]
+  nofear    60kgP [43073, 24730, 3338, 25, 0, 0, 0] 60kgH [690, 963, 622, 19, 5, 4, 1] 400 [734, 1943, 2613, 3798, 3337, 6683, 8061] ppl [98, 139, 188, 94, 89, 97, 102]
+  noprey    60kgP [43561, 27531, 13656, 4147, 10235, 29273, 17695] 60kgH [723, 1077, 717, 82, 48, 734, 874] 400 [731, 1889, 4175, 7264, 6260, 12365, 17333] ppl [73, 85, 98, 94, 93, 110, 125]
+per member-year of 60 kg plant eaters, sum of the seeds, by decade
+  none     21: mean n    37263 births 0.324 | eatenH5 0.000 H60 0.224 people 0.000 | spent:0.155 taken:0.224 age:0.048 | dig/due 1.229 feed 0.549 shareInHuntedCells 0.000
+  none     31: mean n    15922 births 0.386 | eatenH5 0.000 H60 0.235 people 0.000 | lack:0.001 spent:0.142 taken:0.235 age:0.048 | dig/due 1.195 feed 0.531 shareInHuntedCells 0.002
+  none     41: mean n    17242 births 0.373 | eatenH5 0.000 H60 0.161 people 0.000 | spent:0.166 taken:0.161 age:0.048 | dig/due 1.196 feed 0.561 shareInHuntedCells 0.000
+  none     51: mean n    11933 births 0.357 | eatenH5 0.000 H60 0.190 people 0.000 | spent:0.129 taken:0.190 age:0.048 | dig/due 1.240 feed 0.519 shareInHuntedCells 0.000
+  none     61: mean n    17118 births 0.352 | eatenH5 0.000 H60 0.142 people 0.000 | spent:0.142 taken:0.142 age:0.048 | dig/due 1.229 feed 0.552 shareInHuntedCells 0.000
+  none     71: mean n    22514 births 0.353 | eatenH5 0.000 H60 0.109 people 0.000 | spent:0.220 taken:0.109 age:0.048 | dig/due 1.169 feed 0.591 shareInHuntedCells 0.000
+  families 21: mean n    35282 births 0.323 | eatenH5 0.000 H60 0.220 people 0.017 | lack:0.001 spent:0.151 taken:0.237 age:0.048 | dig/due 1.230 feed 0.540 shareInHuntedCells 0.076
+  families 31: mean n    11092 births 0.368 | eatenH5 0.000 H60 0.237 people 0.064 | lack:0.001 spent:0.166 taken:0.301 age:0.048 | dig/due 1.194 feed 0.581 shareInHuntedCells 0.275
+  families 41: mean n     4405 births 0.381 | eatenH5 0.000 H60 0.073 people 0.099 | lack:0.001 spent:0.140 taken:0.172 age:0.048 | dig/due 1.134 feed 0.655 shareInHuntedCells 0.331
+  families 51: mean n     3425 births 0.326 | eatenH5 0.000 H60 0.012 people 0.059 | spent:0.190 taken:0.070 age:0.048 | dig/due 1.197 feed 0.438 shareInHuntedCells 0.325
+  families 61: mean n     4652 births 0.248 | eatenH5 0.000 H60 0.000 people 0.063 | spent:0.184 taken:0.064 age:0.048 | dig/due 1.133 feed 0.473 shareInHuntedCells 0.362
+  families 71: mean n     2172 births 0.221 | eatenH5 0.000 H60 0.000 people 0.183 | spent:0.157 taken:0.183 age:0.048 | dig/due 1.134 feed 0.465 shareInHuntedCells 0.535
+  nofear   21: mean n    34771 births 0.318 | eatenH5 0.000 H60 0.216 people 0.018 | spent:0.159 taken:0.234 age:0.048 | dig/due 1.229 feed 0.545 shareInHuntedCells 0.092
+  nofear   31: mean n    10271 births 0.365 | eatenH5 0.000 H60 0.235 people 0.061 | spent:0.167 taken:0.282 age:0.048 | dig/due 1.205 feed 0.574 shareInHuntedCells 0.285
+  nofear   41: mean n     3434 births 0.407 | eatenH5 0.000 H60 0.091 people 0.104 | spent:0.215 taken:0.195 age:0.048 | dig/due 1.163 feed 0.552 shareInHuntedCells 0.404
+  nofear   51: mean n     5359 births 0.354 | eatenH5 0.000 H60 0.022 people 0.014 | spent:0.229 taken:0.036 age:0.048 | dig/due 1.127 feed 0.544 shareInHuntedCells 0.293
+  nofear   61: mean n     4849 births 0.337 | eatenH5 0.000 H60 0.010 people 0.030 | spent:0.287 taken:0.040 age:0.048 | dig/due 1.116 feed 0.582 shareInHuntedCells 0.385
+  nofear   71: mean n     1920 births 0.362 | eatenH5 0.000 H60 0.000 people 0.137 | spent:0.326 taken:0.137 age:0.047 | dig/due 1.121 feed 0.611 shareInHuntedCells 0.303
+  noprey   21: mean n    37133 births 0.324 | eatenH5 0.000 H60 0.225 people 0.000 | spent:0.155 taken:0.225 age:0.048 | dig/due 1.225 feed 0.554 shareInHuntedCells 0.000
+  noprey   31: mean n    15255 births 0.369 | eatenH5 0.000 H60 0.231 people 0.000 | spent:0.143 taken:0.232 age:0.048 | dig/due 1.209 feed 0.574 shareInHuntedCells 0.002
+  noprey   41: mean n    14539 births 0.381 | eatenH5 0.000 H60 0.179 people 0.000 | spent:0.144 taken:0.179 age:0.048 | dig/due 1.207 feed 0.567 shareInHuntedCells 0.000
+  noprey   51: mean n    15527 births 0.320 | eatenH5 0.000 H60 0.158 people 0.000 | spent:0.134 taken:0.158 age:0.048 | dig/due 1.235 feed 0.552 shareInHuntedCells 0.000
+  noprey   61: mean n    13176 births 0.370 | eatenH5 0.000 H60 0.181 people 0.000 | lack:0.002 spent:0.102 taken:0.181 age:0.048 | dig/due 1.216 feed 0.526 shareInHuntedCells 0.000
+  noprey   71: mean n    19694 births 0.387 | eatenH5 0.000 H60 0.126 people 0.000 | lack:0.001 spent:0.223 taken:0.126 age:0.048 | dig/due 1.161 feed 0.583 shareInHuntedCells 0.000

@@ -1,0 +1,148 @@
+diff -ru H/core/src/fauna/sense.rs W/core/src/fauna/sense.rs
+--- H/core/src/fauna/sense.rs	2026-12-31 21:12:11.000000000 +0000
++++ W/core/src/fauna/sense.rs	2026-12-31 21:14:04.669902969 +0000
+@@ -164,7 +164,8 @@
+ fn threats(cell: &crate::life::Cell, mm: &[f64; super::NF], land: f64) -> Vec<Threat> {
+     let f = &cell.fauna;
+     let takers = f.held().flat_map(|x| [(x, x), (x, super::FS + x)]).map(|(x, g)| (&f.genes[x], f.root[x], &f.groups[g]));
+-    let situated = cell.situated.iter().map(|g| (&g.genes, g.root, &g.adults));
++    let hide = std::env::var("PROBE_NOFEAR").is_ok();
++    let situated = cell.situated.iter().filter(|_| !hide).map(|g| (&g.genes, g.root, &g.adults));
+     takers
+         .chain(situated)
+         .filter(|(genes, _, members)| genes[super::STRENGTH] > 0.0 && members.n > 0.0)
+diff -ru H/core/src/fauna/take/diet.rs W/core/src/fauna/take/diet.rs
+--- H/core/src/fauna/take/diet.rs	2026-12-31 21:12:11.000000000 +0000
++++ W/core/src/fauna/take/diet.rs	2026-12-31 21:23:45.275003252 +0000
+@@ -138,16 +138,19 @@
+         };
+         on.clear();
+         on.resize(items.len(), false);
+-        let (mut gain, mut time) = (0.0, 1.0);
+-        for &k in order {
+-            let gives = of(value[k]);
+-            if gives <= 0.0 {
+-                continue;
++        let modes: &[Option<bool>] = if crate::PROBE_MODES.load(std::sync::atomic::Ordering::Relaxed) { &[Some(false), Some(true)] } else { &[None] };
++        let mut best_rate = 0.0;
++        for mode in modes {
++            let mut mine = vec![false; items.len()];
++            let (mut gain, mut time) = (0.0, 1.0);
++            for &k in order {
++                if mode.is_some_and(|m| m != items[k].prey.is_some()) { continue; }
++                let gives = of(value[k]);
++                if gives <= 0.0 { continue; }
++                if profit(gives, items[k].handle) <= gain / time { break; }
++                (mine[k], gain, time) = (true, gain + meet[k] * gives, time + meet[k] * items[k].handle);
+             }
+-            if profit(gives, items[k].handle) <= gain / time {
+-                break;
+-            }
+-            (on[k], gain, time) = (true, gain + meet[k] * gives, time + meet[k] * items[k].handle);
++            if mode.is_none() || gain / time > best_rate { best_rate = gain / time; on.copy_from_slice(&mine); }
+         }
+     }
+ }
+diff -ru H/core/src/lib.rs W/core/src/lib.rs
+--- H/core/src/lib.rs	2026-12-31 21:12:11.000000000 +0000
++++ W/core/src/lib.rs	2026-12-31 21:23:45.275169085 +0000
+@@ -36,3 +36,5 @@
+     day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Part, Pass, AIR_STEP_DAYS,
+ };
+ pub use world::{Counters, Taken, World, AIR};
++
++pub static PROBE_MODES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+Only in H/core/src: tmp.rs
+diff -ru H/worldgen/src/life/founders.rs W/worldgen/src/life/founders.rs
+--- H/worldgen/src/life/founders.rs	2026-12-31 21:12:11.000000000 +0000
++++ W/worldgen/src/life/founders.rs	2026-12-31 21:14:04.670009874 +0000
+@@ -33,6 +33,7 @@
+ pub fn genes() -> [f32; fauna::NG] {
+     let mut genes = TAKER_KINDS[FROM_ROW].genes;
+     OTHER_GENES.iter().for_each(|&(g, v)| genes[g] = v);
++    if std::env::var("PROBE_NOPREY").is_ok() { genes[STRENGTH] = -0.5; }
+     genes
+ }
+ 
+Only in H/cli/examples/people_trials: food.rs
+diff -ru H/cli/examples/people_trials/founders.rs W/cli/examples/people_trials/founders.rs
+--- H/cli/examples/people_trials/founders.rs	2026-12-31 21:12:11.000000000 +0000
++++ W/cli/examples/people_trials/founders.rs	2026-12-31 21:23:45.275337761 +0000
+@@ -8,7 +8,7 @@
+ 
+ /// The year, counted from the world's start, the first people are placed at.
+ const PLACE_YEAR: u64 = 20;
+-const VARIANTS: [&str; 2] = ["none", "families"];
++const VARIANTS: [&str; 6] = ["none", "families", "nofear", "noprey", "modes", "modesnone"];
+ 
+ pub fn trial(seeds: &str, years: &str, variants: &str) {
+     let seeds: Vec<u64> = list(seeds);
+@@ -28,7 +28,11 @@
+     }
+     for variant in variants {
+         let mut branch = worldgen::testkit::copy(&w);
+-        let founders = (variant == "families").then_some(PLACE_YEAR);
++        for v in ["NOFEAR", "NOPREY"] { std::env::remove_var(format!("PROBE_{v}")); }
++        if variant == "nofear" { std::env::set_var("PROBE_NOFEAR", "1"); }
++        if variant == "noprey" { std::env::set_var("PROBE_NOPREY", "1"); }
++        pcore::PROBE_MODES.store(variant.starts_with("modes"), std::sync::atomic::Ordering::Relaxed);
++        let founders = (variant != "none" && variant != "modesnone").then_some(PLACE_YEAR);
+         let plan = Schedule { founders, ..plan.clone() };
+         // Placing reads each cell as a month's start finds it; the control is prepared the same way.
+         if founders.is_none() {
+@@ -45,10 +49,14 @@
+ /// One year of a variant, with what the people did in each of its months.
+ fn lived(w: &mut World, plan: &Schedule, variant: &str) -> Year {
+     let mut year = Year::new(PLACE_YEAR * w.cfg.months_per_year as u64);
++    let mut b = Balance::default();
+     for _ in 0..w.cfg.months_per_year {
++        let roots: Vec<[u32; pcore::fauna::FS]> = (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i).fauna.root).collect();
+         month(w, plan, variant);
+         year.month(w);
++        b.month(w, &roots);
+     }
++    b.say(w, variant);
+     year
+ }
+ 
+@@ -58,3 +66,34 @@
+         println!("P2.8.{measure},{},{variant},{},{value},{unit},{hash}", w.seed, w.year());
+     }
+ }
++
++/// Per kind: births, matured, deaths [young, adult] by cause, taken by [kind5, kind6, people], member-months, member-months in cells people took prey of it, unpaid and due.
++#[derive(Default)]
++struct Balance { k: [[f64; 32]; 7] }
++impl Balance {
++    fn month(&mut self, w: &World, roots: &[[u32; pcore::fauna::FS]]) {
++        use std::collections::HashMap;
++        let fs = pcore::fauna::FS;
++        let mut by: HashMap<(u32, usize), f64> = HashMap::new();
++        for m in &w.counts.taker_kills {
++            let r = roots[m.cell as usize];
++            let (prey, eater) = (r[m.prey_group as usize % fs] as usize, r[m.eater_group as usize % fs] as usize);
++            if prey < 7 { *by.entry((m.cell, prey)).or_default() += m.members; if eater == 5 { self.k[prey][20] += m.members } else { self.k[prey][21] += m.members } }
++        }
++        let mut taken: HashMap<(u32, usize), [f64; 2]> = HashMap::new();
++        for m in &w.counts.taker_meals {
++            let r = m.root as usize; if r >= 7 { continue }
++            let q = &mut self.k[r];
++            q[0] += m.births; q[1] += m.matured;
++            for c in 0..9 { q[2 + c + if m.young { 0 } else { 9 }] += m.deaths[c]; }
++            q[23] += m.members; q[25] += m.unpaid * m.members.signum(); q[26] += m.due; q[27] += m.digested; if m.young { q[28] += m.members }
++            q[29] += m.feeding * m.members; 
++            let t = taken.entry((m.cell, r)).or_default(); t[0] += m.deaths[3]; t[1] += m.members;
++        }
++        for ((c, r), [t, n]) in taken { let people = t - by.get(&(c, r)).copied().unwrap_or(0.0); if people > 1e-6 { self.k[r][22] += people; self.k[r][24] += n; } }
++    }
++    fn say(&self, w: &World, variant: &str) {
++        let sums = pcore::fauna::sums(w);
++        for (k, q) in self.k.iter().enumerate() { eprintln!("BAL,{},{variant},{},{k},{},{}", w.seed, w.year(), sums.get(k).map_or(0.0, |s| s[0]), q.iter().map(|v| format!("{v:.4e}")).collect::<Vec<_>>().join(",")); }
++    }
++}
+Only in H/cli/examples/people_trials: sites.rs
+Only in H/cli/examples: zzd.rs
+Only in H/cli/examples: zzf.rs
+Only in H/cli/examples: zzh.rs
+Only in H/cli/examples: zzi.rs
+Only in H/cli/examples: zzw.rs
