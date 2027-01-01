@@ -54,10 +54,10 @@ fn on_parts(w: &World, f: &CutCells, land: &[f64], on: &Ground) -> OnParts {
         for &k in ks.iter().filter(|&&k| crate::flow::dry_at(&s, &ponds, k)) {
             patch[on.of[k] as usize][q] += s.area(k);
         }
-        for p in 0..PATCHES {
+        for (p, sample) in at[q].iter_mut().enumerate() {
             let made = on.made[f.parent[q]][p];
             let here = ks.iter().position(|&k| k == made).or_else(|| ks.iter().position(|&k| on.of[k] as usize == p));
-            at[q][p] = here.unwrap_or(0) as u32;
+            *sample = here.unwrap_or(0) as u32;
         }
     }
     OnParts { land: land.to_vec(), patch, at, low: [on.low.clone(), lows(w)] }

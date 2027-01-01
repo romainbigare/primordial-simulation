@@ -51,8 +51,8 @@ fn shares(c: &Cover, f: &CutCells, i: usize, (land, patch): (&[f64], [&[f64]; PA
             f.share_of(i, c.lying.mol[l][q], land, |p, v| new[p].lying.mol[l][q] = v);
         }
         f.share_of(i, c.cured[q], land, |p, v| new[p].cured[q] = v);
-        for k in 0..PATCHES {
-            f.share_of(i, c.patches[k].snag[q], patch[k], |p, v| new[p].patches[k].snag[q] = v);
+        for (k, &weights) in patch.iter().enumerate() {
+            f.share_of(i, c.patches[k].snag[q], weights, |p, v| new[p].patches[k].snag[q] = v);
         }
     }
 }

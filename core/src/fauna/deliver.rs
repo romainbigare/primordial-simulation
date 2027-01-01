@@ -365,8 +365,8 @@ mod tests {
                     _ => panic!("unexpected event"),
                 }
             }
-            for q in 0..NF {
-                assert_eq!(f.mol[0][q] + buried[q], lot.mol[q]);
+            for (q, &amount) in buried.iter().enumerate() {
+                assert_eq!(f.mol[0][q] + amount, lot.mol[q]);
             }
             assert_eq!(f.e[0] + heat, lot.heat);
             if landed.is_none() {
