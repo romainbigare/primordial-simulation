@@ -17,6 +17,7 @@ mod place;
 mod plan;
 mod pot;
 mod second;
+mod sight;
 mod site;
 mod tables;
 #[cfg(test)]

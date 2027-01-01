@@ -1,17 +1,19 @@
-//! A record's plan of its month (laws.md 3b), made at its start from the cells as the month finds them. Its adults' days
-//! go out from the cell it lives in to the cells within a day's walk, the days of all records given out together
-//! (`trips`), with the holding at its place as their larder (`pile`, `larder`); liquid it cannot have cuts its working
-//! time, by the takers' law of thirst (`fauna::work_one`). The records first plan them from where they stand, each with
-//! the whole pile; what those plans eat of it is what each asks (`pile::parts`). Then each decides whether to walk as a
-//! whole (`walk`), all on one picture: what the others leave of the cells by those first plans (`others`). Where one
-//! walks or is given less of the pile than it asked, the days of all are found again, one that walks with what the walk
-//! leaves of its working time and with the load it takes along. Nothing of it is saved.
+//! A record's plan of its month (laws.md 3b), made at its start from the cells as the month finds them. Its adults'
+//! days go out from the cell it lives in to the cells within a day's walk, each weighed for its own adults (`sight`),
+//! the days of all records given out together (`trips`), with the holding at its place as their larder (`pile`,
+//! `larder`); liquid it cannot have cuts its working time, by the takers' law of thirst (`fauna::work_one`). The
+//! records first plan them from where they stand, each with the whole pile; what those plans eat of it is what each
+//! asks (`pile::parts`). Then each decides whether to walk as a whole (`walk`), all on one picture: what the others
+//! leave of the cells by those first plans (`others`). Where one walks or is given less of the pile than it asked, the
+//! days of all are found again, one that walks with what the walk leaves of its working time and with the load it takes
+//! along. Nothing of it is saved.
 
 use super::larder::Larder;
 use super::left::Kg;
 use super::month::{needs, Given, Intake};
 use super::others::Others;
 use super::pile::{self, Part};
+use super::sight::Sight;
 use super::tables::Tables;
 use super::trips::{trips, Goers, Trips, Visit};
 use super::walk::moved;
@@ -50,24 +52,24 @@ pub(super) fn day_walk(b: &Body) -> f64 {
     b.speed * b.busy / 2.0
 }
 
-/// The tables of a month, empty, for the kinds of `records`, each with the cell it stands in: the days' walks of the
-/// tables go as far as the farthest of theirs.
-pub(super) fn tables_for<'a>(w: &World, p: &Parts, records: impl Iterator<Item = (usize, &'a Situated)> + Clone) -> Tables {
-    let mut tables = Tables::new(w, p, records.clone().map(|x| x.1));
-    let walk_of = |(own, g): (usize, &Situated)| day_walk(&tables.grown(w, p, (&g.genes, g.root), own));
-    let limit = records.map(walk_of).fold(0.0, f64::max);
+/// The tables of a month for the records `records`, each with the cell it stands in: the days' walks of the tables go as
+/// far as the farthest of their adults'.
+pub(super) fn tables_for<'a>(w: &World, p: &Parts, records: impl Iterator<Item = (usize, &'a Situated)>) -> Tables {
+    let mut tables = Tables::new(w, p);
+    let grown = records.filter(|(_, g)| g.adults.n > 0.0);
+    let limit = grown.map(|(own, g)| day_walk(&adult(w, p, &tables, g, own))).fold(0.0, f64::max);
     tables.walk_at_most(limit);
     tables
 }
 
-/// What the plans start from: the tables, empty, and the cells within a day's walk of the cells a walk of any record
-/// may look at. Nothing where no record lives.
+/// What the plans start from: the tables, and the cells within a day's walk of the cells a walk of any record may look
+/// at. Nothing where no record lives.
 pub fn reach(w: &World) -> Reach {
     let records = records(w);
     let Some(p) = Parts::of(&w.chem).filter(|_| !records.is_empty()) else { return Reach { tables: None, seen: Vec::new() } };
     let tables = tables_for(w, &p, records.iter().copied());
-    let walk_cells = |&(own, g): &(usize, &Situated)| tables.walks(w, tables.kind(g), own).iter().copied();
-    let mut walks: Vec<usize> = records.iter().flat_map(walk_cells).collect();
+    let grown = records.iter().filter(|(_, g)| g.adults.n > 0.0);
+    let mut walks: Vec<usize> = grown.flat_map(|&(own, g)| fauna::within(w, own, &g.genes)).collect();
     walks.sort_unstable();
     walks.dedup();
     let ways = crate::par::map_n(walks.len(), crate::par::UNCOUNTED, |k| tables.ways(w, walks[k]));
@@ -99,23 +101,32 @@ impl Wants {
     }
 }
 
-/// A record that decides and plans: the cell it stands in, itself, an adult's body there and what it wants of the month.
-#[derive(Clone, Copy)]
-struct One<'a> {
+/// A record that decides and plans: the cell it stands in, itself, an adult's body there, what it wants of the month and
+/// what it finds in the cells within a day's walk, as the month found them.
+pub(super) struct One<'a> {
     own: usize,
     g: &'a Situated,
     adults: Body,
-    wants: Wants,
+    pub(super) wants: Wants,
+    sight: Sight,
 }
 
 /// The records `records`, each with the cell it stands in, as they first plan: each with all of the pile at its place.
-fn ones<'a>(w: &World, p: &Parts, tables: &Tables, records: &[(usize, &'a Situated)]) -> Vec<One<'a>> {
-    let one = |&(own, g): &(usize, &'a Situated)| {
-        let adults = if g.adults.n > 0.0 { adult(w, p, tables, g, own) } else { Body::default() };
+pub(super) fn ones<'a>(w: &World, p: &Parts, tables: &Tables, records: &[(usize, &'a Situated)]) -> Vec<One<'a>> {
+    crate::par::map_n(records.len(), crate::par::UNCOUNTED, |k| {
+        let (own, g) = records[k];
+        let (adults, sight) = if g.adults.n > 0.0 {
+            let adults = adult(w, p, tables, g, own);
+            let cells = tables.ways(w, own).iter().map(|x| x.0);
+            let mut cells: Vec<u32> = cells.collect();
+            cells.sort_unstable();
+            (adults, Sight::weigh(w, p, tables, (g, &adults), cells, |_| []))
+        } else {
+            (Body::default(), Sight::default())
+        };
         let pile = pile::larder(w, p, tables, (own, g));
-        One { own, g, adults, wants: Wants { pile, ..usable(w, g, contract::place(w, own).t) } }
-    };
-    records.iter().map(one).collect()
+        One { own, g, adults, wants: Wants { pile, ..usable(w, g, contract::place(w, own).t) }, sight }
+    })
 }
 
 /// The days of a record from its cell: the share of its working time the liquid allows, the visits, what they take and
@@ -130,8 +141,7 @@ struct Days {
 /// The plans of the records, from `reach`, into `Life`: what each does, who comes to each cell and what each is given of
 /// the pile at its place.
 pub fn plan(w: &mut World, reach: Reach) {
-    let (Some(p), Some(mut tables)) = (Parts::of(&w.chem), reach.tables) else { return };
-    tables.bound(w, &p, &reach.seen);
+    let (Some(p), Some(tables)) = (Parts::of(&w.chem), reach.tables) else { return };
     let records = records(w);
     let mut all = ones(w, &p, &tables, &records);
     let (mut days, others) = first(w, &p, &tables, &all);
@@ -142,8 +152,7 @@ pub fn plan(w: &mut World, reach: Reach) {
         if one.g.adults.n <= 0.0 {
             return (0.0, None);
         }
-        let sight = others.sight(w, &p, &tables, tables.kind(one.g), &days[k].takes);
-        moved(w, &p, &tables, &sight, (one.own, one.g), &one.adults, &one.wants)
+        moved(w, &p, &tables, (&others, &days[k].takes), (one.own, one.g), &one.adults, &one.wants)
     });
     // (One that walks still gathers from where it stands, with the hours its walk leaves. The records share the land, so
     // where the time or the larder of one changes, the days of all are found again.)
@@ -169,7 +178,7 @@ pub fn plan(w: &mut World, reach: Reach) {
 /// The first plans of the records `all`, each from the cell it stands in, and what they leave of the cells (`others`).
 fn first(w: &World, p: &Parts, tables: &Tables, all: &[One]) -> (Vec<Days>, Others) {
     let first = pass(w, p, tables, all, |k| (0.0, all[k].wants.pile));
-    let others = Others::new(w, p, tables, first.iter().map(|d| &d.takes));
+    let others = Others::new(w, first.iter().map(|d| &d.takes));
     (first, others)
 }
 
@@ -182,8 +191,8 @@ pub(super) fn left_by(w: &World, p: &Parts, tables: &Tables, there: &[(usize, &S
 /// larder that `with` names for it: with all the working time the walk leaves, and where the liquid some can have cuts
 /// theirs, all again with what is left of it.
 fn pass(w: &World, p: &Parts, tables: &Tables, all: &[One], with: impl Fn(usize) -> (f64, Larder)) -> Vec<Days> {
-    let mut goers: Vec<Goers> = all.iter().enumerate().map(|(k, one)| goer(w, p, tables, one, with(k))).collect();
-    let mut found = trips(w, p, tables, &goers);
+    let mut goers: Vec<Goers> = all.iter().enumerate().map(|(k, one)| goer(w, one, with(k))).collect();
+    let mut found = trips(w, tables, &goers);
     let work = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
         let one = &all[k];
         if one.g.adults.n > 0.0 {
@@ -194,25 +203,18 @@ fn pass(w: &World, p: &Parts, tables: &Tables, all: &[One], with: impl Fn(usize)
     });
     if work.iter().any(|&x| x < 1.0) {
         goers.iter_mut().zip(&work).for_each(|(goer, work)| goer.hours *= work);
-        found = trips(w, p, tables, &goers);
+        found = trips(w, tables, &goers);
     }
     let of = |(t, work): (Trips, f64)| Days { work, visits: t.visits, takes: t.takes, eaten: t.eaten };
     found.into_iter().zip(work).map(of).collect()
 }
 
 /// `one` as it goes from its cell after a walk of `walked` m in the month, with `larder`.
-fn goer(w: &World, p: &Parts, tables: &Tables, one: &One, (walked, larder): (f64, Larder)) -> Goers {
+pub(super) fn goer<'a>(w: &World, one: &'a One, (walked, larder): (f64, Larder)) -> Goers<'a> {
     let days = w.cfg.calendar().month as f64 / DAY;
-    let kind = tables.kind(one.g);
-    let body = tables.there(w, p, kind, one.own).body;
-    let hours = (body.busy - walked / body.speed / days).max(0.0);
-    Goers { kind, own: one.own, adults: one.g.adults.n, usable: one.wants.usable, hours, days, larder }
-}
-
-/// The records `records` as they go with no walk, each with all of the pile at its place.
-#[cfg(test)]
-pub(super) fn goers_of(w: &World, p: &Parts, tables: &Tables, records: &[(usize, &Situated)]) -> Vec<Goers> {
-    ones(w, p, tables, records).iter().map(|one| goer(w, p, tables, one, (0.0, one.wants.pile))).collect()
+    let hours = (one.adults.busy - walked / one.adults.speed / days).max(0.0);
+    let (own, adults, sight) = (one.own, one.g.adults.n, &one.sight);
+    Goers { own, adults, usable: one.wants.usable, hours, days, larder, sight }
 }
 
 /// The plan of `one` with its days `days` and its walk, and who comes to each cell of it.

@@ -2121,21 +2121,23 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
 - **What a trip brings** (`outing::trip`; central place foraging, Orians and Pearson 1979, from memory). From a cell, a
   trip to another costs the walk there and back, t_w = 2 d / v, d the shortest way over land cells centre to centre (0
   for the cell itself); the time at work is t_e = min(the working time there is − t_w, the time that fills what one can
-  use), and the trip is worth V = (e t_e − the walk's work) / (t_w + t_e), e what a second of work there brings a grown
-  body of the record's kind that it can use, of the stocks as the month finds them, by the takers' own scheme
-  (`fauna::lone`, on each of the two diets). The walk weighs the stocks as the others leave them (Walk). There is none
-  where the walk fills the time or brings nothing over its work.
-- **A day's outings** (`outing::day`). A day is one or two trips, each from where the record lives. The first goes to the
-  best trip on the diet by all the energy, e its fuel and body matter, its time to fill that of `Use::filled_in`: it ends
-  when the need of energy is filled, or both are, or the gut is full, or the day is over (`busy` of it, as a taker's: the
-  most a body works, since it must sleep). Where that leaves body matter lacking, each cell, the first's own among them,
-  is weighed for the diet by body matter beside it: the two times are those of `Use::day` with the walks taken from the
-  working time (in its own cell one trip with both diets; where no time is left for the first, one trip to the second
-  alone). Where no first trip pays, the cells are weighed so beside a first trip with no time, and the day is the trip
-  for body matter alone. A second place is taken only for more than its walk costs. Of two such days the better fills
-  more of the need of energy, then more of the need of matter, then brings more that can be used, over the walks' work,
-  an hour away (of cells alike, the lower). The ways of a cell and what a kind finds in a cell are found when first
-  asked in the month and kept for all records (`body::tables`).
+  use), and the trip is worth V = (e t_e − the walk's work) / (t_w + t_e), e what a second of work there brings an adult
+  of the record that it can use (the mean of its adults as they are this month: how high they reach and what they can
+  take go with their mass), of the stocks as the month finds them, by the takers' own scheme (`fauna::lone`, on each of
+  the two diets). The walk weighs the stocks as the others leave them (Walk). There is none where the walk fills the
+  time or brings nothing over its work.
+- **A day's outings** (`outing::day`). A day is one or two trips, each from where the record lives. The first goes to
+  the best trip on the diet by all the energy, e its fuel and body matter, its time to fill that of `Use::filled_in`: it
+  ends when the need of energy is filled, or both are, or the gut is full, or the day is over (`busy` of it, as a
+  taker's: the most a body works, since it must sleep). Where that leaves body matter lacking, each cell, the first's
+  own among them, is weighed for the diet by body matter beside it: the two times are those of `Use::day` with the walks
+  taken from the working time (in its own cell one trip with both diets; where no time is left for the first, one trip
+  to the second alone). Where no first trip pays, the cells are weighed so beside a first trip with no time, and the day
+  is the trip for body matter alone. A second place is taken only for more than its walk costs. Of two such days the
+  better fills more of the need of energy, then more of the need of matter, then brings more that can be used, over the
+  walks' work, an hour away (of cells alike, the lower). The ways of a cell are found when first asked in the month and
+  kept for all records (`body::tables`); what is found in a cell is weighed for each record by itself, for its own
+  adults and the cells it can reach (`body::sight`).
 - **A day with a larder** (`larder::fed`). The holding at a record's place, and the load it takes along on a walk, are
   its larder: of each sort (Holdings) the kg it may eat, what an adult's gut digests of a kg (its gut splits the walls as
   far as in the diet of a layer) and the time an adult chews a kg (the energy to break it over its chewing power). A sort
@@ -2148,7 +2150,8 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
 - **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The days of all
   records are given out together, in steps (`body::trips`). In each step every record with days left finds its best day
   with its part of the larder on what is left of the cells (`body::left`: of each layer of each cell, the share of what
-  the month found that the records have left), all on the same picture, and asks for what that day takes over a
+  the month found that the records have left), all on the same picture, each weighing it for its own adults in the cells
+  within a day's walk (after a step it weighs again those that were taken from), and asks for what that day takes over a
   `fauna::take::SUBSTEPS`th of the month, or over the days it has left where those are fewer: the zero-one rule of the
   diet (Charnov 1976; of two cells alike, the lower). Of a layer asked for more than is left, each gets a part by what
   it asked (`fauna::share`), and all of it is taken. A record's step lasts the part of the days asked that it gets food
@@ -2167,16 +2170,17 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   cell brings that can be used, over its walks' work, and what its larder gives in that day (`larder::fed`), of the
   working time left after the walk there in the share of it the liquid there allows, over the month's days, less the
   work of the walk, of the load it takes along and of the way to liquid. Where it stays its larder is its part of the
-  pile, and where it walks what it takes along. The day is weighed on what the outings of all other records leave: of
-  each layer of each cell, the share that the kg they take of it in the month leave, by the plans they made from where
-  they stand. It stays unless another is better, and of two others alike takes the lower cell; it goes only to a cell
-  with dry ground. No draw, no crowd weight, no room, no fear. All records decide on the same picture, none seeing what
-  the others decide this month. It walks in the month it decides in: it still gathers from where it stands, the way is
-  taken from that month's working time and paid in its work (every body walks it), and it stands on the new cell's dry
-  ground as the month lands. **Limits.** Several records may choose the same place in one month; their days then share
-  what is there (Plan), and next month they see each other there. The takers are not among the others (what they take is
-  not known when the records decide), nor is the liquid the others drink; and what each gets of a cell in the month is
-  settled by the cell's scheme among all its eaters (One pass in a cell), not by these shares.
+  pile, and where it walks what it takes along. The day is weighed for its own adults, in the cells within a day's walk
+  of the places it looks at, on what the outings of all other records leave: of each layer of each cell, the share that
+  the kg they take of it in the month leave, by the plans they made from where they stand. It stays unless another is
+  better, and of two others alike takes the lower cell; it goes only to a cell with dry ground. No draw, no crowd
+  weight, no room, no fear. All records decide on the same picture, none seeing what the others decide this month. It
+  walks in the month it decides in: it still gathers from where it stands, the way is taken from that month's working
+  time and paid in its work (every body walks it), and it stands on the new cell's dry ground as the month lands.
+  **Limits.** Several records may choose the same place in one month; their days then share what is there (Plan), and
+  next month they see each other there. The takers are not among the others (what they take is not known when the
+  records decide), nor is the liquid the others drink; and what each gets of a cell in the month is settled by the
+  cell's scheme among all its eaters (One pass in a cell), not by these shares.
 - **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one
   for each record that goes there, its adults by the share of the parts, the working time the plan has for it (what the
   walks and the day's other outing leave) and, as what a member can use (`Use`), what the plan sets out to get there: all

@@ -4,7 +4,7 @@
 //! rule of the diet (Charnov 1976) holds between the larder and the places.
 
 use super::outing::{self, Day};
-use super::tables::Top;
+use super::sight::Top;
 use crate::fauna::{self, Body, Diet, Use};
 use crate::life::holding::SORTS;
 

@@ -32,13 +32,14 @@ fn search(w: &World, p: &Parts, who: &Newcomers, seen: &[u32]) -> Option<(usize,
     let open = seen.iter().map(|&c| c as usize).filter(free);
     let open: Vec<(usize, [f64; 2])> = open.filter_map(|c| Some((c, contract::dry_place(w, c, STANDS_AT)?))).collect();
     let there = records(w);
-    let mut tables = tables_for(w, p, there.iter().copied().chain(open.iter().map(|x| (x.0, &newcomer))));
+    let tables = tables_for(w, p, there.iter().copied().chain(open.iter().map(|x| (x.0, &newcomer))));
     if open.is_empty() {
         return None;
     }
-    tables.bound(w, p, seen);
     let others = left_by(w, p, &tables, &there);
-    let sight = others.sight(w, p, &tables, tables.kind(&newcomer), &Default::default());
+    // (The newcomer weighs once, for its adults, every cell seen.)
+    let known = adult(w, p, &tables, &newcomer, open[0].0);
+    let sight = others.sight(w, p, &tables, (&newcomer, &known), seen.to_vec(), &Default::default());
     let values = crate::par::map_n(open.len(), crate::par::UNCOUNTED, |k| {
         let c = open[k].0;
         let adults = adult(w, p, &tables, &newcomer, c);

@@ -2,7 +2,7 @@
 //! matter, each only where it can still make a better day than the best found, by bounds that no day passes.
 
 use super::outing::{diet, Day, Outing, Weighed};
-use super::tables::Top;
+use super::sight::Top;
 use crate::fauna::{self, against, Body, Diet, Use};
 
 /// How far above a sum worked out in rounded numbers a bound of it is set, and how far under the best a bound must stay

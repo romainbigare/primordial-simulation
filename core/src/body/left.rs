@@ -1,10 +1,8 @@
 //! What is left of the cells (laws.md 3b): of each layer of each cell that records work in, the share of what the month
-//! found that they have left, and for each kind what is got of it. The days of a month are given out on it in steps
-//! (`trips`), and the walk weighs the cells on it (`others`).
+//! found that they have left. The days of a month are given out on it in steps (`trips`), and the walk weighs the cells
+//! on it (`others`).
 
-use super::tables::{Tables, Top};
-use crate::fauna::{self, Body};
-use crate::life::Parts;
+use crate::fauna;
 use crate::World;
 use std::collections::BTreeMap;
 
@@ -31,55 +29,30 @@ pub(super) fn remaining(shows: f64, share: f64, kg: f64) -> f64 {
     }
 }
 
-/// What is left: by cell the share of each layer (a cell not named is whole), by kind what is got in those cells, and by
-/// kind the most a second of work gets in any cell, as the month found them or as they are left (`Top`).
+/// What is left: by cell the share of each layer (a cell not named is whole).
+#[derive(Default)]
 pub(super) struct Left {
-    shares: Kg,
-    gets: Vec<BTreeMap<u32, fauna::Lone>>,
-    tops: Vec<Top>,
+    shares: BTreeMap<u32, Vec<f64>>,
 }
 
 impl Left {
-    /// Every cell as the month found it.
-    pub(super) fn full(tables: &Tables) -> Left {
-        let kinds = tables.kinds();
-        Left { shares: Kg::new(), gets: vec![BTreeMap::new(); kinds], tops: (0..kinds).map(|k| tables.top(k)).collect() }
+    /// The share of each layer of cell `c` that is left, none named where all of it is (`fauna::lone`).
+    pub(super) fn share(&self, c: u32) -> &[f64] {
+        self.shares.get(&c).map_or(&[], |x| x)
     }
 
     /// The kg of layer `l` of cell `c` that lie.
     pub(super) fn lies(&self, w: &World, c: u32, l: usize) -> f64 {
-        fauna::layer_kg(w, c as usize, l) * self.shares.get(&c).map_or(1.0, |x| x[l])
+        fauna::layer_kg(w, c as usize, l) * self.share(c).get(l).copied().unwrap_or(1.0)
     }
 
-    /// Takes `kg` of it, and weighs each cell they are taken of again for each kind.
-    pub(super) fn take(&mut self, w: &World, p: &Parts, tables: &Tables, kg: &Kg) {
+    /// Takes `kg` of it.
+    pub(super) fn take(&mut self, w: &World, kg: &Kg) {
         for (&c, kg) in kg {
             let shares = self.shares.entry(c).or_insert_with(|| vec![1.0; kg.len()]);
             for (l, (share, &kg)) in shares.iter_mut().zip(kg).enumerate() {
                 *share = remaining(fauna::layer_kg(w, c as usize, l), *share, kg);
             }
         }
-        let cells: Vec<u32> = kg.keys().copied().collect();
-        for (k, (gets, top)) in self.gets.iter_mut().zip(&mut self.tops).enumerate() {
-            let found = crate::par::map_n(cells.len(), crate::par::UNCOUNTED, |j| {
-                let (c, body) = (cells[j], tables.there(w, p, k, cells[j] as usize).body);
-                (fauna::lone(w, c as usize, &tables.gut, &body, &self.shares[&c]), body.speed)
-            });
-            for (&c, (got, speed)) in cells.iter().zip(found) {
-                *top = top.with(&got, speed);
-                gets.insert(c, got);
-            }
-        }
-    }
-
-    /// The body of kind `kind` in cell `c` and what a second of its work there gets of what is left.
-    pub(super) fn gets<'a>(&'a self, w: &World, p: &Parts, tables: &'a Tables, kind: usize, c: u32) -> (&'a Body, &'a fauna::Lone) {
-        let there = tables.there(w, p, kind, c as usize);
-        (&there.body, self.gets[kind].get(&c).unwrap_or(&there.gets))
-    }
-
-    /// (`Top`) of kind `kind`.
-    pub(super) fn top(&self, kind: usize) -> Top {
-        self.tops[kind]
     }
 }

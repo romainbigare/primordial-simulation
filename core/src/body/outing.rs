@@ -4,7 +4,7 @@
 //! day (`Use::day`).
 
 use super::second::second;
-use super::tables::Top;
+use super::sight::Top;
 use crate::fauna::{self, against, Body, Diet, Use};
 use std::cmp::Ordering;
 

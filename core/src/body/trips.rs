@@ -1,15 +1,15 @@
 //! Where the days of the records go (laws.md 3b). The days of all are given out together, in steps of at most a part of
-//! the month: in each, every record finds its best day with an even part of what is left of its larder (`larder::fed`) on
-//! what all have left so far (`left`), the zero-one rule of the diet (Charnov 1976) on places, and a layer asked for more
-//! than lies is shared by what each asks (`fauna::share`).
+//! the month: in each, every record finds its best day with an even part of what is left of its larder (`larder::fed`)
+//! on what all have left so far (`left`), for its own adults (`sight`), the zero-one rule of the diet (Charnov 1976) on
+//! places, and a layer asked for more than lies is shared by what each asks (`fauna::share`).
 
 use super::larder::{self, Fed, Larder};
 use super::left::{add_kg, Kg, Left};
 use super::outing::Outing;
+use super::sight::Sight;
 use super::tables::Tables;
 use crate::fauna::{self, Use};
 use crate::life::holding::SORTS;
-use crate::life::Parts;
 use crate::units::DAY;
 use crate::World;
 
@@ -40,24 +40,27 @@ pub(super) struct Trips {
     pub(super) eaten: [f64; SORTS],
 }
 
-/// Who goes: the kind (`Tables::kind`), the cell it goes from, its adults, what one can use in a day, its working time a
-/// day, s, the days of the month and its larder.
+/// Who goes: the cell it goes from, its adults, what one can use in a day, its working time a day, s, the days of the
+/// month, its larder and what it finds in the cells as the month found them (`Sight`).
 #[derive(Clone, Copy)]
-pub(super) struct Goers {
-    pub(super) kind: usize,
+pub(super) struct Goers<'a> {
     pub(super) own: usize,
     pub(super) adults: f64,
     pub(super) usable: Use,
     pub(super) hours: f64,
     pub(super) days: f64,
     pub(super) larder: Larder,
+    pub(super) sight: &'a Sight,
 }
 
-/// One that goes, between the steps: the parts of the month it has days left for, its larder, and its outings so far, the
-/// `matter` J of body matter an adult eats a day.
-struct Going {
+/// One that goes, between the steps: the parts of the month it has days left for, its larder, the cells as it sees them
+/// now, and its outings so far, the `matter` J of body matter an adult eats a day.
+struct Going<'a> {
+    who: Goers<'a>,
     rest: f64,
     lies: Larder,
+    sight: Sight,
+    found: Option<Step>,
     visits: Vec<Visit>,
     matter: f64,
     takes: Kg,
@@ -72,23 +75,30 @@ struct Step {
     asks: Vec<(u32, Vec<f64>)>,
 }
 
-impl Going {
+impl<'a> Going<'a> {
     /// With all of the month's days left; none for a record with no adults.
-    fn new(who: &Goers) -> Going {
-        let rest = if who.adults > 0.0 { PARTS as f64 } else { 0.0 };
-        Going { rest, lies: who.larder, visits: Vec::new(), matter: 0.0, takes: Kg::new(), eaten: [0.0; SORTS] }
+    fn new(who: Goers<'a>) -> Going<'a> {
+        let (rest, lies, sight) = (if who.adults > 0.0 { PARTS as f64 } else { 0.0 }, who.larder, who.sight.clone());
+        Going { who, rest, lies, sight, found: None, visits: Vec::new(), matter: 0.0, takes: Kg::new(), eaten: [0.0; SORTS] }
     }
 
-    /// The best day of `who` on what is `left`, for a part of the month or the days it has left, the less; its larder
-    /// spread over the days left. None where it has no days left or no day pays and it eats nothing.
-    fn step(&self, w: &World, p: &Parts, tables: &Tables, left: &Left, who: &Goers) -> Option<Step> {
+    /// Weighs again the cells it sees that the step before took from (`taken`), and then finds its step on what is `left`.
+    fn find(&mut self, w: &World, tables: &Tables, left: &Left, taken: &Kg) {
         if self.rest <= 0.0 {
-            return None;
+            return;
         }
+        taken.keys().for_each(|&c| self.sight.again(w, tables, c, left.share(c)));
+        self.found = self.step(w, tables);
+    }
+
+    /// The best day on the cells as it sees them, for a part of the month or the days it has left, the less; its larder
+    /// spread over the days left. None where no day pays and it eats nothing.
+    fn step(&self, w: &World, tables: &Tables) -> Option<Step> {
+        let who = &self.who;
         let days_left = who.days * self.rest / PARTS as f64;
         let offer = self.lies.one_of(who.adults * days_left);
-        let gets = |c: u32| left.gets(w, p, tables, who.kind, c);
-        let fed = larder::fed(tables.ways(w, who.own), gets, (who.usable, who.hours), offer, left.top(who.kind));
+        let gets = |c: u32| self.sight.gets(c);
+        let fed = larder::fed(tables.ways(w, who.own), gets, (who.usable, who.hours), offer, self.sight.top());
         if fed.day.is_none() && fed.eaten == [0.0; SORTS] {
             return None;
         }
@@ -103,9 +113,15 @@ impl Going {
         Some(Step { fed, parts, asks })
     }
 
-    /// The step `step` of `who`, given of each layer the share `given` of what it asks: its days of the step last as the
-    /// part of the kg asked that it gets, and its larder, its body matter, its visits and its takes count for that.
-    fn live(&mut self, who: &Goers, step: Step, given: &Kg) {
+    /// The step it found, given of each layer the share `given` of what it asks: its days of the step last as the part of
+    /// the kg asked that it gets, and its larder, its body matter, its visits and its takes count for that. Where it found
+    /// none it has no more days: what pays no day now pays none later.
+    fn live(&mut self, given: &Kg) {
+        let Some(step) = self.found.take() else {
+            self.rest = 0.0;
+            return;
+        };
+        let who = self.who;
         let (mut got, mut asked) = (0.0, 0.0);
         for (c, kg) in &step.asks {
             let taken: Vec<f64> = kg.iter().zip(&given[c]).map(|(kg, share)| kg * share).collect();
@@ -163,25 +179,20 @@ fn given(w: &World, left: &Left, asked: &Kg) -> Kg {
 
 /// The days of all the goers `all`, together, in their order: in each step all find their days on the same picture, and
 /// what they get of them is then taken from it.
-pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, all: &[Goers]) -> Vec<Trips> {
-    let mut left = Left::full(tables);
-    let mut going: Vec<Going> = all.iter().map(Going::new).collect();
+pub(super) fn trips(w: &World, tables: &Tables, all: &[Goers]) -> Vec<Trips> {
+    let mut left = Left::default();
+    let mut going: Vec<Going> = all.iter().map(|&who| Going::new(who)).collect();
+    let mut asked = Kg::new();
     for _ in 0..MOST_STEPS {
-        let steps = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| going[k].step(w, p, tables, &left, &all[k]));
-        if steps.iter().all(Option::is_none) {
+        crate::par::each_init(&mut going, crate::par::UNCOUNTED, || (), |_, one| one.find(w, tables, &left, &asked));
+        if going.iter().all(|one| one.found.is_none()) {
             break;
         }
-        let mut asked = Kg::new();
-        steps.iter().flatten().flat_map(|s| &s.asks).for_each(|(c, kg)| add_kg(&mut asked, *c, kg));
+        asked.clear();
+        going.iter().filter_map(|one| one.found.as_ref()).flat_map(|s| &s.asks).for_each(|(c, kg)| add_kg(&mut asked, *c, kg));
         let given = given(w, &left, &asked);
-        left.take(w, p, tables, &asked);
-        for ((one, who), step) in going.iter_mut().zip(all).zip(steps) {
-            match step {
-                Some(step) => one.live(who, step, &given),
-                // (What pays no day now pays none later.)
-                None => one.rest = 0.0,
-            }
-        }
+        left.take(w, &asked);
+        going.iter_mut().for_each(|one| one.live(&given));
     }
     going.into_iter().map(|g| g.trips(tables.gut.matter())).collect()
 }
