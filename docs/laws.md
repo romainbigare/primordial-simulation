@@ -1903,8 +1903,10 @@ its own mass):
   m^`drink_exp` kg a day, the whole water flux of a free-living mammal with its evaporation in it (Nagy and Peterson 1988;
   it goes back to the cell unbooked), and the cooling vapour at its work (`Body::vapour`): the two are not added. Slots share by what they ask. A
   slot still short walks to the nearest cell whose open liquid holds its shortfall and back (`fauna::way`,
-  `contract::to_liquid`), as often as `dry_most` allows, paying the walk. Still short, its work is cut (`thirst::work`);
-  only where at no work it is short do members die, by the unmet share (`LACK`). Vapour leaves the cell's liquid then
+  `contract::to_liquid`), as often as `dry_most` allows, paying the walk. The liquid of what it eats comes with its
+  work, and it does the most work at which its need is met (`thirst::work_one`). Where no work meets it, it does the work
+  at which the lack is least (none, all, or where the vapour passes the least flux), and its members die by the share of
+  the need unmet there (`LACK`). Vapour leaves the cell's liquid then
   the soft solid for its aside node with its latent heat (`contract::vapour`). Fetched liquid is taken from the far cell
   after every chunk ran and given to the cell it was carried to (`contract::fetched`); the potential energy of the world's
   matter changes by what each stack gains or loses, booked once for each cell from its net mol (`flow::gain`).

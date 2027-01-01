@@ -1,8 +1,9 @@
 //! A slot's thirst in a month (laws.md 3b): the key liquid it needs is the larger of the whole flux a free-living body
-//! turns over (which holds its vapour at its mean field work) and the vapour that cools it at its work; it has its share of the open liquid its cell offers and the liquid of what it eats. Where
-//! that is less than its need its work is cut first (searching, handling and building together), down to where the heat
-//! it must shed needs no more liquid than it has: less work makes less heat. Only where at no work at all its need is
-//! still unmet do its members die, by the unmet share (`LACK`).
+//! turns over (which holds its vapour at its mean field work) and the vapour that cools it at its work; it has its share
+//! of the open liquid its cell offers and the liquid of what it eats, which comes with its work. It does the most work at
+//! which its need is met (searching, handling and building together): less work makes less heat to shed, and brings less
+//! to eat. Where no work meets it, it does the work at which the lack is least, and its members die by the share of the
+//! need unmet there (`LACK`).
 
 use super::body::Body;
 use super::{take, way, GROUPS};
@@ -11,7 +12,7 @@ use crate::life::{Parts, MATTER, WET_TISSUE};
 use crate::units::DAY;
 use crate::World;
 
-/// Halvings of the search for the share of work a slot's liquid allows: to a millionth.
+/// Halvings of each search for a share of work: to a millionth.
 const HALVINGS: u32 = 20;
 
 /// What a slot asks and has of liquid over the month, mol: its need at a share of work (`need`), and the liquid of what
@@ -64,26 +65,35 @@ pub(super) fn work(
 
 /// The share of work members `b` of thirst `s`, searching `walk` m a s at full work, keep over `dt` s where `given` mol of
 /// liquid is theirs, and the share of them that die of thirst (`LACK`): the most work at which their need is no more than
-/// that and the liquid of what they eat at that work (eaten as their work); at no work, the share of their need unmet.
+/// that and the liquid of what they eat at that work (eaten as their work); where no work meets it, the work at which the
+/// lack is least (of works alike, the least), and the share of their need unmet there. The need is flat or rising and the
+/// liquid eaten rises evenly, so the lack is least at no work, at full work, or where the vapour passes the least flux.
 pub(crate) fn work_one(b: &Body, s: &Thirst, (walk, given): (f64, f64), (dt, lv): (f64, f64)) -> (f64, f64) {
-    let short = |f: f64| s.need(b, walk, (dt, lv), f) - given - f * s.eaten;
+    let need = |f: f64| s.need(b, walk, (dt, lv), f);
+    let short = |f: f64| need(f) - given - f * s.eaten;
     if short(1.0) <= 0.0 {
         return (1.0, 0.0);
     }
-    let at_rest = s.need(b, walk, (dt, lv), 0.0);
-    if short(0.0) > 0.0 {
-        return (0.0, short(0.0) / at_rest);
+    let passes = most(0.0, |f| need(f) <= s.least);
+    let least = [passes, 1.0].into_iter().fold(0.0, |at, f| if short(f) < short(at) { f } else { at });
+    if short(least) > 0.0 {
+        return (least, short(least) / need(least));
     }
-    let (mut lo, mut hi) = (0.0, 1.0);
+    (most(least, |f| short(f) <= 0.0), 0.0)
+}
+
+/// The most share of work from `low` up to which `holds`, which holds there and, once it fails, fails up to 1.
+fn most(mut low: f64, holds: impl Fn(f64) -> bool) -> f64 {
+    let mut high = 1.0;
     for _ in 0..HALVINGS {
-        let mid = 0.5 * (lo + hi);
-        if short(mid) > 0.0 {
-            hi = mid
+        let mid = 0.5 * (low + high);
+        if holds(mid) {
+            low = mid
         } else {
-            lo = mid
+            high = mid
         }
     }
-    (lo, 0.0)
+    low
 }
 
 /// The share of what they ask that each of eaters asking `asked` mol in all gets of `open` mol of liquid: all of it where
@@ -146,4 +156,57 @@ pub(super) fn liquids(
     }
     let (work, lack) = work(bodies, &thirsts, &afoot, &given, (dt, lv));
     Liquids { work, lack, way: work_of_way, drink, drunk }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One member that needs `least` mol at the least and sheds 10 f − 2 mol of vapour at the share f of its work where
+    /// that is above none, searching 1 m a s, over 1 s with a mol of liquid 1 J to turn to vapour: 8 mol at full work.
+    fn body(least: f64) -> Body {
+        Body { n: 1.0, warm: true, rest: 10.0, per_m: 10.0, open: 12.0, busy: DAY / 2.0, least, ..Body::default() }
+    }
+
+    /// The work and the lack of the body of least need `least` with `given` mol of liquid and `eaten` at full work.
+    fn with(least: f64, given: f64, eaten: f64) -> (f64, f64) {
+        let b = body(least);
+        work_one(&b, &Thirst::of(&b, 1.0, (1.0, 1.0), eaten), (1.0, given), (1.0, 1.0))
+    }
+
+    /// What is given and eaten adding to what is asked, to the last bit, one bit short of it or one bit over gives the
+    /// same work: where the need is flat (the least flux) and where the vapour passes it.
+    #[test]
+    fn a_bit_of_liquid_changes_no_work() {
+        for (least, asks) in [(9.0, 9.0), (3.0, 8.0)] {
+            for eaten in [0.1, 0.3, 2.7, 5.9] {
+                let given: f64 = asks - eaten;
+                let bits = |d: i64| f64::from_bits(given.to_bits().wrapping_add_signed(d));
+                let [under, at, over] = [-1, 0, 1].map(|d| with(least, bits(d), eaten));
+                for (work, lack) in [under, over] {
+                    assert!((work - at.0).abs() < 1e-6 && (lack - at.1).abs() < 1e-6, "{under:?} {at:?} {over:?}");
+                }
+                assert!((at.0 - 1.0).abs() < 1e-6, "{at:?}");
+            }
+        }
+    }
+
+    /// With no open liquid, moist matter to eat lets it work: as far as what it eats covers its need, and where no work covers it,
+    /// at the work that lacks the least.
+    #[test]
+    fn moist_matter_and_no_liquid_give_work() {
+        let (work, lack) = with(3.0, 0.0, 7.0);
+        assert!((work - 2.0 / 3.0).abs() < 1e-5 && lack == 0.0, "{work} {lack}");
+        let (work, lack) = with(3.0, 0.0, 4.0);
+        assert!((work - 0.5).abs() < 1e-5 && (lack - 1.0 / 3.0).abs() < 1e-5, "{work} {lack}");
+    }
+
+    /// With dry matter to eat it works only as far as its liquid lets it, and not at all under its least flux.
+    #[test]
+    fn dry_matter_gives_no_work_beyond_the_liquid() {
+        assert_eq!(with(3.0, 0.0, 0.0), (0.0, 1.0));
+        assert_eq!(with(3.0, 2.0, 0.0), (0.0, 1.0 / 3.0));
+        let (work, lack) = with(3.0, 5.0, 0.0);
+        assert!((work - 0.7).abs() < 1e-5 && lack == 0.0, "{work} {lack}");
+    }
 }
