@@ -256,8 +256,9 @@ People come after the plants' month, side by side with the animals' take, becaus
    chooses (step 3). All others stay, and do not look at other places. Who has just come lives a month there first: it came
    because of what it saw, and knows no more yet. There is one sign and no list: cold, a wound, a shut way, a lost load and too many neighbours
    all show in what a month brings and burns. The days are planned each month by all.
-3. **Choose.** List a few possible trips. Give each a worth from genes, memory and cost. Pick by a keyed draw with these
-   weights, as `core/src/fauna/hop.rs` does. All weights at zero means each possible trip has the same chance.
+3. **Choose.** List a few possible trips. Give each a worth from what is seen and remembered, and its cost. Take the best.
+   People do not see exactly: they judge the food of each cell a little wrong, by a keyed draw. So two trips to the same food share
+   one mistake, and groups do not all go to one place. With very large mistakes any trip is as likely.
 4. **Ask.** Each trip becomes asks to cells: who, what, how much. Asks to another cell go through the outbox.
 5. **Share.** Each cell answers its asks in an order fixed by the data. If there is too little, each gets a part by its
    rate, animals too. If a thing cannot be shared, a keyed draw decides. Nobody gets more than is there.
@@ -690,17 +691,21 @@ yes: 2F, then P2.8 once more on new seeds, because who lives where changes in it
   rots in weeks; cold, it keeps for months. Never make it last so that people save.
 - To know more places can hurt: all go to the same best one. Judge memory by the living, not by what is known.
 
-**2F in four packages.** One measure for all choices: what a month in a place brings an adult over its costs, J, the pile there counted
-(`walk::worth`), over what an adult burns in a month. One way to choose: a keyed draw.
+**2F in four packages.** One measure for all choices: what a month in a place leaves an adult over all it burns, J, the pile there
+counted (`walk::worth`). At 0 it just lives. It is what is left over that feeds young and stores, so it is never a ratio. One way to
+choose: the best, as far as one can judge.
 
 1. **The choice and the memory of places.**
-   - *Choose.* Stay, a place seen, or a place remembered: each has the weight land × exp(k × worth), k a gene, land the ground of that
-     place. At k = 0 each piece of land has the same chance, however the map is cut in cells (as the animals' steps, `fauna::hop`). So not all go to the one best place, and nobody is told to spread out.
-   - *See.* A group sees truly as far as now: the cells a walk of the month may look at. What lies farther it only remembers.
+   - *Choose.* Stay, a place seen, or a place remembered: the best one is taken.
+   - *See.* A group sees the cells a walk of the month may look at. It judges the food of each cell a little wrong: by a keyed draw of
+     about 11% of the amount, the least difference in an amount that people can tell (Halberda and Feigenson 2008). The mistake is in the
+     food, not in the place: places near each other share the same food and so the same mistake. It is no gene: to see better has no
+     cost here, so a gene would only run to perfect sight. What lies farther it only remembers.
    - *Remember.* Up to eight places: where, what a month there brought, what lay there when it left, when, lived or told. When full, the one
      worth least is forgotten.
    - *Look around.* Only who is short looks and chooses: the place where it stands brought less than it burned in the last month (5.5,
-     step 2). The memory of its own place is the sign; no other state says who looks.
+     step 2). The memory of its own place is the sign; no other state says who looks. The sign is what the month truly brought, never
+     what the plan for the next one promises.
    - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
