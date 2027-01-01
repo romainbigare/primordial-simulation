@@ -1,22 +1,26 @@
-//! Where the days of a record go (laws.md 3b), taken one part of the month at a time, each to the best day there is
-//! with an even part of what is left of its larder (`larder::fed`): the zero-one rule of the diet (Charnov 1976) on
-//! places. It does not depend on how finely the cells are cut.
+//! Where the days of the records go (laws.md 3b). The days of all are given out together, in steps of at most a part of
+//! the month: in each, every record finds its best day with an even part of what is left of its larder (`larder::fed`) on
+//! what all have left so far (`left`), the zero-one rule of the diet (Charnov 1976) on places, and a layer asked for more
+//! than lies is shared by what each asks (`fauna::share`).
 
-use super::larder::{self, Larder};
+use super::larder::{self, Fed, Larder};
+use super::left::{add_kg, Kg, Left};
 use super::outing::Outing;
-use super::tables::{Tables, There, Top};
-use crate::fauna::{self, Body, Use};
+use super::tables::Tables;
+use crate::fauna::{self, Use};
 use crate::life::holding::SORTS;
 use crate::life::Parts;
 use crate::units::DAY;
 use crate::World;
-use std::cell::OnceCell;
-use std::collections::BTreeMap;
 
-/// The parts the month's days are given out in, one at a time, as the take is found (`fauna::take::SUBSTEPS`).
+/// The parts the month's days are given out in, at most one a step, as the take is found (`fauna::take::SUBSTEPS`).
 const PARTS: usize = fauna::take::SUBSTEPS;
 
-/// The outings of a part of the month's days to a cell: the share of the month's days that go there, the way there, m,
+/// The most steps of a month: every step gives a record a whole part of its days or empties a layer, so the month's days
+/// are out long before.
+const MOST_STEPS: usize = 16 * PARTS;
+
+/// The outings of the month's days to a cell: the share of the month's days that go there, the way there, m,
 /// the working time a day for it, s, and what a member sets out to get there a day (`Outing::usable`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Visit {
@@ -27,23 +31,21 @@ pub struct Visit {
     pub usable: Use,
 }
 
-/// What a record's outings of a month take: of each cell it works in, kg of each layer.
-pub(super) type Takes = Vec<(u32, Vec<f64>)>;
-
-/// The month's outings of a record: the visits, the body matter an adult eats a day in the mean, mol, what they take and
-/// what the record eats of its larder, kg of each sort.
+/// The month's outings of a record: the visits, the body matter an adult eats a day in the mean, mol, what they take of
+/// each cell, kg of each layer, and what the record eats of its larder, kg of each sort.
 pub(super) struct Trips {
     pub(super) visits: Vec<Visit>,
     pub(super) matter: f64,
-    pub(super) takes: Takes,
+    pub(super) takes: Kg,
     pub(super) eaten: [f64; SORTS],
 }
 
-/// Who goes: the kind (`Tables::kind`), its adults, what one can use in a day, its working time a day, s, the days of
-/// the month and its larder.
+/// Who goes: the kind (`Tables::kind`), the cell it goes from, its adults, what one can use in a day, its working time a
+/// day, s, the days of the month and its larder.
 #[derive(Clone, Copy)]
 pub(super) struct Goers {
     pub(super) kind: usize,
+    pub(super) own: usize,
     pub(super) adults: f64,
     pub(super) usable: Use,
     pub(super) hours: f64,
@@ -51,59 +53,97 @@ pub(super) struct Goers {
     pub(super) larder: Larder,
 }
 
-/// A cell the record has worked in this month: the share of each layer it left, and what is found there of what is
-/// left.
-struct Used {
-    left: Vec<f64>,
-    gets: OnceCell<fauna::Lone>,
+/// One that goes, between the steps: the parts of the month it has days left for, its larder, and its outings so far, the
+/// `matter` J of body matter an adult eats a day.
+struct Going {
+    rest: f64,
+    lies: Larder,
+    visits: Vec<Visit>,
+    matter: f64,
+    takes: Kg,
+    eaten: [f64; SORTS],
 }
 
-/// What a record finds in the cells in a part of the month: the cells as the month finds them, and of those it has
-/// worked in what it left there.
-struct Found<'a> {
-    w: &'a World,
-    p: &'a Parts,
-    tables: &'a Tables,
-    who: Goers,
-    used: BTreeMap<u32, Used>,
+/// What one finds for a step: its best day, the parts of the month it asks it for and what that takes, kg of each layer
+/// of each cell.
+struct Step {
+    fed: Fed,
+    parts: f64,
+    asks: Vec<(u32, Vec<f64>)>,
 }
 
-impl Found<'_> {
-    /// Its body in cell `c` and what a second of work there gets it.
-    fn gets(&self, c: u32) -> (&Body, &fauna::Lone) {
-        let there: &There = self.tables.there(self.w, self.p, self.who.kind, c as usize);
-        (&there.body, self.used.get(&c).map_or(&there.gets, |u| self.of_left(c, u)))
+impl Going {
+    /// With all of the month's days left; none for a record with no adults.
+    fn new(who: &Goers) -> Going {
+        let rest = if who.adults > 0.0 { PARTS as f64 } else { 0.0 };
+        Going { rest, lies: who.larder, visits: Vec::new(), matter: 0.0, takes: Kg::new(), eaten: [0.0; SORTS] }
     }
 
-    /// What is got in cell `c` of what was left of it (`used`), found when first asked after the work there.
-    fn of_left<'a>(&self, c: u32, used: &'a Used) -> &'a fauna::Lone {
-        used.gets.get_or_init(|| {
-            let body = self.tables.there(self.w, self.p, self.who.kind, c as usize).body;
-            fauna::lone(self.w, c as usize, &self.tables.gut, &body, &used.left)
-        })
+    /// The best day of `who` on what is `left`, for a part of the month or the days it has left, the less; its larder
+    /// spread over the days left. None where it has no days left or no day pays and it eats nothing.
+    fn step(&self, w: &World, p: &Parts, tables: &Tables, left: &Left, who: &Goers) -> Option<Step> {
+        if self.rest <= 0.0 {
+            return None;
+        }
+        let days_left = who.days * self.rest / PARTS as f64;
+        let offer = self.lies.one_of(who.adults * days_left);
+        let gets = |c: u32| left.gets(w, p, tables, who.kind, c);
+        let fed = larder::fed(tables.ways(w, who.own), gets, (who.usable, who.hours), offer, left.top(who.kind));
+        if fed.day.is_none() && fed.eaten == [0.0; SORTS] {
+            return None;
+        }
+        let parts = self.rest.min(1.0);
+        let adult_days = who.adults * who.days * parts / PARTS as f64;
+        let take = |o: &Outing| {
+            let (lone, [all, matter]) = (gets(o.cell).1, o.time);
+            let kg = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| (x * all + y * matter) * adult_days);
+            (o.cell, kg.collect())
+        };
+        let asks = fed.day.iter().flat_map(|d| d.outings.iter().flatten()).map(take).collect();
+        Some(Step { fed, parts, asks })
     }
 
-    /// The most a second of work gets in any cell, and the fastest walk (`Top`).
-    fn tops(&self) -> Top {
-        self.used.iter().fold(self.tables.top(self.who.kind), |a, (&c, u)| a.with(self.of_left(c, u), a.speed))
+    /// The step `step` of `who`, given of each layer the share `given` of what it asks: its days of the step last as the
+    /// part of the kg asked that it gets, and its larder, its body matter, its visits and its takes count for that.
+    fn live(&mut self, who: &Goers, step: Step, given: &Kg) {
+        let (mut got, mut asked) = (0.0, 0.0);
+        for (c, kg) in &step.asks {
+            let taken: Vec<f64> = kg.iter().zip(&given[c]).map(|(kg, share)| kg * share).collect();
+            got += taken.iter().sum::<f64>();
+            asked += kg.iter().sum::<f64>();
+            add_kg(&mut self.takes, *c, &taken);
+        }
+        let lasted = if asked > 0.0 { step.parts * (got / asked) } else { step.parts };
+        self.rest -= lasted;
+        let fed = step.fed;
+        for sort in 0..SORTS {
+            let kg = fed.eaten[sort] * who.adults * who.days * lasted / PARTS as f64;
+            (self.lies.kg[sort], self.eaten[sort]) = (self.lies.kg[sort] - kg, self.eaten[sort] + kg);
+        }
+        self.matter += fed.matter * lasted / PARTS as f64;
+        let Some(day) = fed.day else { return };
+        let outings = || day.outings.iter().flatten();
+        let walks: f64 = outings().map(|o| o.walk).sum();
+        let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
+        for (o, usable) in day.sets_out(fed.usable) {
+            self.matter += o.matter * lasted / PARTS as f64;
+            add(&mut self.visits, o, lasted / PARTS as f64, (fed.hours - walks - (at_work - o.time[0] - o.time[1]), usable));
+        }
     }
 
-    /// Takes for the part's days what `outing` takes, on each of its two diets.
-    fn work(&mut self, outing: &Outing) {
-        let (w, c) = (self.w, outing.cell);
-        let (_, lone) = self.gets(c);
-        let [all, matter] = outing.time;
-        let take: Vec<f64> = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| x * all + y * matter).collect();
-        let days = self.who.adults * self.who.days / PARTS as f64;
-        let left = eaten(w, c, (self.used.get(&c).map(|u| &u.left[..]), &take), days);
-        self.used.insert(c, Used { left, gets: OnceCell::new() });
+    /// Its month's outings, body matter in mol (`gut`: J a mol).
+    fn trips(mut self, gut: f64) -> Trips {
+        for v in &mut self.visits {
+            (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
+        }
+        Trips { visits: self.visits, matter: self.matter / gut.max(1e-300), takes: self.takes, eaten: self.eaten }
     }
 }
 
-/// Adds the part's days that go on `outing`, with `left` s of working time for it and `usable` to set out for, to
-/// `visits` (in the order of their cells), which hold each the sums over its days of the time and the use.
-fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use)) {
-    let share = 1.0 / PARTS as f64;
+/// Adds the days that go on `outing`, the share `share` of the month's, with `left` s of working time for it and
+/// `usable` to set out for, to `visits` (in the order of their cells), which hold each the sums over its days of the time
+/// and the use.
+fn add(visits: &mut Vec<Visit>, outing: &Outing, share: f64, (left, usable): (f64, Use)) {
     let (cell, metres, left, usable) = (outing.cell, outing.metres, left.min(DAY) * share, usable.scaled(share));
     match visits.binary_search_by_key(&cell, |v| v.cell) {
         Ok(k) => {
@@ -115,58 +155,33 @@ fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use)) {
     }
 }
 
-/// The days of the goers `who` from the cell whose ways are `ways`: the month in `PARTS`, each to the best day
-/// (`larder::fed`) given what they themselves took before, found again only of the cells just used; each part has what is
-/// left of the larder, spread over the days left. Each outing has the working time the larder, the walks and the other
-/// leave.
-pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, ways: &[(u32, f64)], who: Goers) -> Trips {
-    let mut found = Found { w, p, tables, who, used: BTreeMap::new() };
-    let (mut visits, mut matter) = (Vec::new(), 0.0);
-    let (mut lies, mut eaten) = (who.larder, [0.0; SORTS]);
-    for part in 0..PARTS {
-        let top = found.tops();
-        let days_left = who.days * (PARTS - part) as f64 / PARTS as f64;
-        let offer = lies.one_of(who.adults * days_left);
-        let fed = larder::fed(ways, |c| found.gets(c), (who.usable, who.hours), offer, top);
-        if fed.day.is_none() && fed.eaten == [0.0; SORTS] {
-            break;
-        }
-        for sort in 0..SORTS {
-            let kg = fed.eaten[sort] * who.adults * who.days / PARTS as f64;
-            (lies.kg[sort], eaten[sort]) = (lies.kg[sort] - kg, eaten[sort] + kg);
-        }
-        matter += fed.matter / PARTS as f64;
-        let Some(day) = fed.day else { continue };
-        let outings = || day.outings.iter().flatten();
-        let walks: f64 = outings().map(|o| o.walk).sum();
-        let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
-        for (o, usable) in day.sets_out(fed.usable) {
-            found.work(o);
-            matter += o.matter / PARTS as f64;
-            add(&mut visits, o, (fed.hours - walks - (at_work - o.time[0] - o.time[1]), usable));
-        }
-    }
-    for v in &mut visits {
-        (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
-    }
-    let taken = |(c, u): (u32, Used)| (c, u.left.iter().enumerate().map(|(l, x)| (1.0 - x) * fauna::layer_kg(w, c as usize, l)).collect());
-    let takes = found.used.into_iter().map(taken).collect();
-    Trips { visits, matter: matter / tables.gut.matter().max(1e-300), takes, eaten }
+/// The share of what each asks of each layer that it gets in a step in which `asked` is asked of what is `left`.
+fn given(w: &World, left: &Left, asked: &Kg) -> Kg {
+    let share = |(&c, kg): (&u32, &Vec<f64>)| (c, kg.iter().enumerate().map(|(l, &kg)| fauna::share(kg, left.lies(w, c, l))).collect());
+    asked.iter().map(share).collect()
 }
 
-/// The share of each layer of cell `c` left after `time` s of work by one that takes `take` kg of it a second, from the
-/// share `before` (all of it where none).
-fn eaten(w: &World, c: u32, (before, take): (Option<&[f64]>, &[f64]), time: f64) -> Vec<f64> {
-    take.iter()
-        .enumerate()
-        .map(|(l, &rate)| {
-            let left = before.map_or(1.0, |x| x[l]);
-            let kg = fauna::layer_kg(w, c as usize, l) * left;
-            if kg > 0.0 {
-                left * (1.0 - (rate * time / kg).min(1.0))
-            } else {
-                left
+/// The days of all the goers `all`, together, in their order: in each step all find their days on the same picture, and
+/// what they get of them is then taken from it.
+pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, all: &[Goers]) -> Vec<Trips> {
+    let mut left = Left::full(tables);
+    let mut going: Vec<Going> = all.iter().map(Going::new).collect();
+    for _ in 0..MOST_STEPS {
+        let steps = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| going[k].step(w, p, tables, &left, &all[k]));
+        if steps.iter().all(Option::is_none) {
+            break;
+        }
+        let mut asked = Kg::new();
+        steps.iter().flatten().flat_map(|s| &s.asks).for_each(|(c, kg)| add_kg(&mut asked, *c, kg));
+        let given = given(w, &left, &asked);
+        left.take(w, p, tables, &asked);
+        for ((one, who), step) in going.iter_mut().zip(all).zip(steps) {
+            match step {
+                Some(step) => one.live(who, step, &given),
+                // (What pays no day now pays none later.)
+                None => one.rest = 0.0,
             }
-        })
-        .collect()
+        }
+    }
+    going.into_iter().map(|g| g.trips(tables.gut.matter())).collect()
 }

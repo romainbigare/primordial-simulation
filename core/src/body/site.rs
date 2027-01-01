@@ -38,7 +38,7 @@ fn search(w: &World, p: &Parts, who: &Newcomers, seen: &[u32]) -> Option<(usize,
     }
     tables.bound(w, p, seen);
     let others = left_by(w, p, &tables, &there);
-    let sight = others.sight(w, p, &tables, tables.kind(&newcomer), &Vec::new());
+    let sight = others.sight(w, p, &tables, tables.kind(&newcomer), &Default::default());
     let values = crate::par::map_n(open.len(), crate::par::UNCOUNTED, |k| {
         let c = open[k].0;
         let adults = adult(w, p, &tables, &newcomer, c);

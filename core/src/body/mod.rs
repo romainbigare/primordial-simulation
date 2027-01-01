@@ -6,6 +6,7 @@
 mod grow;
 mod introduce;
 mod larder;
+mod left;
 mod month;
 mod others;
 mod outing;
@@ -21,6 +22,8 @@ mod tables;
 #[cfg(test)]
 pub(super) mod tests;
 mod trips;
+#[cfg(test)]
+mod trips_tests;
 mod walk;
 
 pub use introduce::{introduce, Each, Newcomers};

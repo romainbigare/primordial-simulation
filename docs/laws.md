@@ -2145,29 +2145,36 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   is found again for what is left of the needs and of the time. So at most three days out are solved, and where none
   pays, all that fills a need is eaten. A day is offered an even part of what is left of the larder for the days left in
   the month. No sort comes first by rule: the zero-one rule of the diet (Charnov 1976) on larder and places alike.
-- **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The month is cut in
-  `fauna::take::SUBSTEPS` parts, and each part goes to the best day with its part of the larder, given what the record
-  itself took there in the parts before (of two cells alike, the lower): the zero-one rule of the diet (Charnov 1976).
-  The liquid the adults could have (the open liquid of their cell, what is in what they eat, what they can fetch) cuts
-  their working time by the law of thirst, and then the parts are given out again. First every record plans these days
-  from the cell it stands in, with its full working time and all of the pile at its place; what these plans eat of each
-  sort of the pile is what it asks (The pile of a place). Then each decides on its walk (Walk). Then one that walks plans
-  its days again from the same cell, with what the walk leaves of its working time and with its load as its larder; and
-  one that may eat less of the pile than it asked plans them again with that.
+- **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The days of all
+  records are given out together, in steps (`body::trips`). In each step every record with days left finds its best day
+  with its part of the larder on what is left of the cells (`body::left`: of each layer of each cell, the share of what
+  the month found that the records have left), all on the same picture, and asks for what that day takes over a
+  `fauna::take::SUBSTEPS`th of the month, or over the days it has left where those are fewer: the zero-one rule of the
+  diet (Charnov 1976; of two cells alike, the lower). Of a layer asked for more than is left, each gets a part by what
+  it asked (`fauna::share`), and all of it is taken. A record's step lasts the part of the days asked that it gets food
+  for, the kg it gets over the kg it asks: its visits, what it eats of its larder, its body matter and its takes count
+  for that part, and the days it did not use stay with it for the next step. Then what is left loses what was taken. It
+  ends when no record has days left or none finds a day that pays. The liquid the adults could have (the open liquid of
+  their cell, what is in what they eat, what they can fetch) cuts their working time by the law of thirst, and then the
+  days of all are given out again. First every record's days are found from the cell it stands in, with its full working
+  time and all of the pile at its place; what these plans eat of each sort of the pile is what it asks (The pile of a
+  place). Then each decides on its walk (Walk). Then, where any record walks or may eat less of the pile than it asked,
+  the days of all are given out once more, from the same cells: one that walks with what the walk leaves of its working
+  time and with its load as its larder, every other with what it may eat of the pile.
 - **Walk** (`body::walk`, `body::others`). A place is worth what the others leave of it. Once a month the record may
   move, whole, to the best of the cells the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the
   spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km off). One quantity says which: what a day from the
   cell brings that can be used, over its walks' work, and what its larder gives in that day (`larder::fed`), of the
-  working time left after the walk there in the share of it the liquid there allows, over the month's days, less the work
-  of the walk, of the load it takes along and of the way to liquid. Where it stays its larder is its part of the pile, and
-  where it walks what it takes along. The day is weighed on
-  what the outings of all other records leave: of each layer of each cell, the share that the kg they take of it in the
-  month leave, by the plans they made from where they stand. It stays unless another is better, and of two others alike
-  takes the lower cell; it goes only to a cell with dry ground. No draw, no crowd weight, no room, no fear. All records
-  decide on the same picture, none seeing what the others decide this month. It walks in the month it decides in: it
-  still gathers from where it stands, the way is taken from that month's working time and paid in its work (every body
-  walks it), and it stands on the new cell's dry ground as the month lands. **Limits.** Several records may choose the
-  same place in one month; next month they see each other there. The takers are not among the others (what they take is
+  working time left after the walk there in the share of it the liquid there allows, over the month's days, less the
+  work of the walk, of the load it takes along and of the way to liquid. Where it stays its larder is its part of the
+  pile, and where it walks what it takes along. The day is weighed on what the outings of all other records leave: of
+  each layer of each cell, the share that the kg they take of it in the month leave, by the plans they made from where
+  they stand. It stays unless another is better, and of two others alike takes the lower cell; it goes only to a cell
+  with dry ground. No draw, no crowd weight, no room, no fear. All records decide on the same picture, none seeing what
+  the others decide this month. It walks in the month it decides in: it still gathers from where it stands, the way is
+  taken from that month's working time and paid in its work (every body walks it), and it stands on the new cell's dry
+  ground as the month lands. **Limits.** Several records may choose the same place in one month; their days then share
+  what is there (Plan), and next month they see each other there. The takers are not among the others (what they take is
   not known when the records decide), nor is the liquid the others drink; and what each gets of a cell in the month is
   settled by the cell's scheme among all its eaters (One pass in a cell), not by these shares.
 - **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one

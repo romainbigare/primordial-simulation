@@ -679,6 +679,8 @@ beside 2F.
 - When a group dies, its holdings lie where they are. The bodies become remains.
 - Nobody plans a month alone. The month goes in steps, all groups on one picture of what all have left so far, and a day out
   lasts only as long as there is something left there. Else all go for the same few animals, stay, and starve beside full land.
+- The body that plans is the body that eats. A group plans with what its adults weigh now, not with a standard grown body: a
+  lighter one reaches less high and takes lighter prey, and a plan for another body sends it to what it cannot eat.
 - Nothing is eaten "first". Each food of the day, the pile's too, is taken by what it brings an hour (Charnov 1976).
 - A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
 - Use the animals' cost of walking with the load added to the mass.
