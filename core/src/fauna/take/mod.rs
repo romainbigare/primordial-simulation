@@ -13,8 +13,11 @@ use crate::life::{Cell, Chunk, Parts, FUEL, MATTER, NP, WALL};
 use crate::mols::Mols;
 use crate::World;
 
+mod alone;
 mod diet;
 mod scheme;
+pub(super) use alone::Alone;
+pub(super) use diet::Rate;
 use scheme::EaterRef;
 pub(super) use scheme::Table;
 pub use scheme::{scheme, Eater, Forage, Solved, SUBSTEPS};
@@ -177,6 +180,7 @@ fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> V
 /// reaches of what it shows above the snow), the energy to break a kg of it, J, the energy a kg of it holds besides its
 /// walls, J (the fuel and body matter, as burning them frees it), of that the body matter, J, the walls in a kg, mol, the
 /// energy a mol of walls split frees, J (`Gut::per_wall`), and each slot's share of each layer's reachable stock.
+#[derive(Default)]
 pub(super) struct Reach {
     pub(super) stock: Vec<f64>,
     pub(super) breaking: Vec<f64>,
@@ -208,70 +212,66 @@ impl Reach {
             opened: self.opened,
         }
     }
+
+    /// Finds what the eaters `bodies` of a cell can reach of its layers as `fodder` holds them (`Fodder::reached`), of
+    /// each layer the share `left` (all of it where none is named), for a gut `gut`: a kg of a layer holds the fuel and
+    /// body matter it shows and the walls its gut can split into fuel (how many of them it can, `scheme`).
+    pub(super) fn fill(&mut self, w: &World, gut: &Gut, (fodder, left): (&[Fodder], &[f64]), bodies: &[Body]) {
+        self.share.resize_with(bodies.len(), Vec::new);
+        self.kill.resize_with(bodies.len(), Vec::new);
+        for ((share, kill), b) in self.share.iter_mut().zip(&mut self.kill).zip(bodies) {
+            share.clear();
+            if b.n > 0.0 {
+                share.extend(fodder.iter().map(|f| f.reached(w, b)));
+            }
+            kill.clear();
+            if b.busy > 0.0 {
+                let time = |f: &Fodder| match f.prey {
+                    Some(p) if b.m > 0.0 => kill_time(&w.cfg.phys, b.m, p.mass) / p.mass,
+                    _ => 0.0,
+                };
+                kill.extend(fodder.iter().map(time));
+            }
+        }
+        self.stock.clear();
+        for (l, f) in fodder.iter().enumerate() {
+            let widest = self.share.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max);
+            self.stock.push(f.kg * left.get(l).copied().unwrap_or(1.0) * widest);
+            for r in self.share.iter_mut().filter_map(|r| r.get_mut(l)) {
+                *r = if widest > 0.0 { *r / widest } else { 0.0 };
+            }
+        }
+        let column = |into: &mut Vec<f64>, of: &dyn Fn(&Fodder) -> f64| {
+            into.clear();
+            into.extend(fodder.iter().map(of));
+        };
+        column(&mut self.breaking, &|f| f.breaking);
+        column(&mut self.energy, &|f| f.energy);
+        column(&mut self.matter, &|f| f.matter * gut.matter());
+        column(&mut self.walls, &|f| f.walls);
+        column(&mut self.screen, &|f| f.prey.map_or(0.0, |p| p.screen));
+        self.prey.clear();
+        self.prey.extend(fodder.iter().map(|f| f.prey.map(|p| p.group)));
+        (self.per_wall, self.chewed, self.opened) = (gut.per_wall(), gut.chewed, gut.opened);
+    }
 }
 
-/// What the eaters `bodies` of a cell can reach of its layers as `fodder` holds them (`Reach`, `Fodder::reached`), for a
-/// gut `gut`: a kg of a layer holds the fuel and body matter it shows and the walls its gut can split into fuel (`Reach`;
-/// how many of them it can, `scheme`).
+/// (`Reach::fill`) of all that the layers show, new.
 pub(super) fn reachable(w: &World, gut: &Gut, fodder: &[Fodder], bodies: &[Body]) -> Reach {
-    let reach: Vec<Vec<f64>> =
-        bodies.iter().map(|b| if b.n > 0.0 { fodder.iter().map(|f| f.reached(w, b)).collect() } else { Vec::new() }).collect();
-    let widest: Vec<f64> = (0..fodder.len()).map(|l| reach.iter().filter_map(|r| r.get(l).copied()).fold(0.0, f64::max)).collect();
-    let stock = fodder.iter().zip(&widest).map(|(f, &r)| f.kg * r).collect();
-    let breaking = fodder.iter().map(|f| f.breaking).collect();
-    let energy = fodder.iter().map(|f| f.energy).collect();
-    let matter = fodder.iter().map(|f| f.matter * gut.matter()).collect();
-    let walls = fodder.iter().map(|f| f.walls).collect();
-    let share = reach.iter().map(|r| r.iter().zip(&widest).map(|(r, &m)| if m > 0.0 { r / m } else { 0.0 }).collect()).collect();
-    let prey = fodder.iter().map(|f| f.prey.map(|p| p.group)).collect();
-    let screen = fodder.iter().map(|f| f.prey.map_or(0.0, |p| p.screen)).collect();
-    let kill = bodies
-        .iter()
-        .map(|b| {
-            if b.busy <= 0.0 {
-                return Vec::new();
-            }
-            let time = |f: &Fodder| match f.prey {
-                Some(p) if b.m > 0.0 => kill_time(&w.cfg.phys, b.m, p.mass) / p.mass,
-                _ => 0.0,
-            };
-            fodder.iter().map(time).collect()
-        })
-        .collect();
-    Reach {
-        stock,
-        breaking,
-        energy,
-        matter,
-        walls,
-        prey,
-        screen,
-        per_wall: gut.per_wall(),
-        chewed: gut.chewed,
-        opened: gut.opened,
-        share,
-        kill,
-    }
+    let mut reach = Reach::default();
+    reach.fill(w, gut, (fodder, &[]), bodies);
+    reach
+}
+
+/// The body `b` as an eater of the scheme, reaching `reach` of each layer at `kill` s a kg to subdue it, that can use
+/// `usable` in a day.
+fn eater<'a>(b: &Body, (reach, kill): (&'a [f64], &'a [f64]), usable: Use) -> EaterRef<'a> {
+    EaterRef { n: b.n, search: b.search, hunt: b.hunt, sight: b.sight, busy: b.busy, chew: b.chew, gut: b.gut, usable, reach, kill }
 }
 
 /// The eaters `bodies` of the scheme, each with what it can use in a day, `usable`.
 pub(super) fn eaters<'a>(bodies: &[Body], (share, kill): (&'a [Vec<f64>], &'a [Vec<f64>]), usable: &[Use]) -> Vec<EaterRef<'a>> {
-    bodies
-        .iter()
-        .enumerate()
-        .map(|(x, b)| EaterRef {
-            n: b.n,
-            search: b.search,
-            hunt: b.hunt,
-            sight: b.sight,
-            busy: b.busy,
-            chew: b.chew,
-            gut: b.gut,
-            usable: usable[x],
-            reach: &share[x],
-            kill: &kill[x],
-        })
-        .collect()
+    bodies.iter().enumerate().map(|(x, b)| eater(b, (&share[x], &kill[x]), usable[x])).collect()
 }
 
 /// One bite of each layer of the cover among `layers` of cell `i` of chunk `d` for all the slots (`contract::take`),

@@ -187,7 +187,7 @@ mod tests {
     }
 
     fn lone(all: Diet, matter: Diet) -> fauna::Lone {
-        let got = |(fuel, matter)| fauna::Got { fuel, matter, take: Vec::new() };
+        let got = |(fuel, matter)| fauna::Got { fuel, matter };
         fauna::Lone { all: got(all), matter: got(matter) }
     }
 

@@ -93,8 +93,8 @@ mod tests {
     /// the shut.
     fn day_of(rate: f64, kg: f64, usable: Use, hours: f64) -> Fed {
         let b = Body { speed: 1.25, per_m: 100.0, ..Body::default() };
-        let got = fauna::Got { fuel: 0.5 * rate, matter: 0.5 * rate, take: Vec::new() };
-        let lone = fauna::Lone { all: got.clone(), matter: got };
+        let got = fauna::Got { fuel: 0.5 * rate, matter: 0.5 * rate };
+        let lone = fauna::Lone { all: got, matter: got };
         let top = Top { all: rate, matter: 0.5 * rate, matter_all: rate, speed: 1.25 };
         let larder = Larder { kg: [kg; SORTS], diet: [(5e6, 5e6); SORTS], chew: [10.0, 1e5] };
         fed(&[(0, 0.0)], |_| (&b, &lone), (usable, hours), larder, top)

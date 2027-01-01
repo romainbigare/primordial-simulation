@@ -105,8 +105,8 @@ impl<'a> Going<'a> {
         let parts = self.rest.min(1.0);
         let adult_days = who.adults * who.days * parts / PARTS as f64;
         let take = |o: &Outing| {
-            let (lone, [all, matter]) = (gets(o.cell).1, o.time);
-            let kg = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| (x * all + y * matter) * adult_days);
+            let ([all_kg, matter_kg], [all, matter]) = (self.sight.takes(w, tables, o.cell), o.time);
+            let kg = all_kg.iter().zip(&matter_kg).map(|(x, y)| (x * all + y * matter) * adult_days);
             (o.cell, kg.collect())
         };
         let asks = fed.day.iter().flat_map(|d| d.outings.iter().flatten()).map(take).collect();

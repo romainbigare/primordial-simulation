@@ -35,13 +35,15 @@ struct Value {
 
 /// The places of items among them, ranked by profit in one quantity: with the walls counted in full (`best`) and as last
 /// ranked for a full gut (`full_gut`, the order the next such ranking starts from).
+#[derive(Default)]
 struct Ranked {
     best: Vec<usize>,
     full_gut: Vec<usize>,
 }
 
 /// The layers of one eater through the month: its items in the order of the layers, and their places ranked by all the
-/// energy they give and by the body matter they give.
+/// energy they give and by the body matter they give. Filled anew for another eater or cell (`fill`).
+#[derive(Default)]
 pub(super) struct Menu {
     items: Vec<Item>,
     all: Ranked,
@@ -114,11 +116,12 @@ fn rank(order: &mut [usize], profit: impl Fn(usize) -> f64) {
 }
 
 impl Ranked {
-    /// The items that give any of the quantity `of`, ranked by profit in it.
-    fn new(items: &[Item], of: impl Fn(Value) -> f64) -> Ranked {
-        let mut best: Vec<usize> = (0..items.len()).filter(|&k| of(items[k].value) > 0.0).collect();
-        rank(&mut best, |k| profit(of(items[k].value), items[k].handle));
-        Ranked { full_gut: best.clone(), best }
+    /// Ranks the items that give any of the quantity `of` by profit in it.
+    fn fill(&mut self, items: &[Item], of: impl Fn(Value) -> f64) {
+        self.best.clear();
+        self.best.extend((0..items.len()).filter(|&k| of(items[k].value) > 0.0));
+        rank(&mut self.best, |k| profit(of(items[k].value), items[k].handle));
+        self.full_gut.clone_from(&self.best);
     }
 
     /// The items the eater takes of this ranking at what it meets (`meet`, kg a s of search), into `on`: the prey model's
@@ -153,29 +156,43 @@ impl Ranked {
 }
 
 impl Menu {
-    /// The menu of eater `x` of the `layers`.
-    pub(super) fn new(x: &EaterRef, layers: &Forage) -> Menu {
-        let items: Vec<Item> = (0..layers.stock.len())
-            .filter(|&l| x.reach[l] > 0.0 && layers.stock[l] > 0.0)
-            .map(|l| Item {
-                layer: l,
-                prey: layers.prey[l],
-                found: layers.prey[l].map_or(x.search, |_| x.hunt * visible(layers.screen[l], x.sight)),
-                reach: x.reach[l],
-                handle: layers.breaking[l] / x.chew.max(1e-300) + x.kill[l],
-                value: item_value(layers, l, 1.0),
-            })
-            .collect();
-        let all = Ranked::new(&items, |v| v.energy);
-        let matter = Ranked::new(&items, |v| v.matter);
-        Menu { items, all, matter }
+    /// Makes this the menu of eater `x` of the `layers`.
+    pub(super) fn fill(&mut self, x: &EaterRef, layers: &Forage) {
+        self.items.clear();
+        let reached = (0..layers.stock.len()).filter(|&l| x.reach[l] > 0.0 && layers.stock[l] > 0.0);
+        self.items.extend(reached.map(|l| Item {
+            layer: l,
+            prey: layers.prey[l],
+            found: layers.prey[l].map_or(x.search, |_| x.hunt * visible(layers.screen[l], x.sight)),
+            reach: x.reach[l],
+            handle: layers.breaking[l] / x.chew.max(1e-300) + x.kill[l],
+            value: item_value(layers, l, 1.0),
+        }));
+        self.all.fill(&self.items, |v| v.energy);
+        self.matter.fill(&self.items, |v| v.matter);
+    }
+
+    /// What the members of eater `x`, whose menu this is, do on the ground at stocks `at` of the `layers`, the prey out
+    /// as `out` says (`rate`), into `into`: first with its walls counted in full, and where its members would then take
+    /// more walls than its gut splits, again with that share of them.
+    pub(super) fn rate_by_gut(
+        &mut self,
+        x: &EaterRef,
+        ground: (&Forage, f64),
+        (at, out): (&[f64], &[f64]),
+        (rooms, into): (&mut Rooms, &mut Rate),
+    ) {
+        self.rate(x, ground, (at, 1.0, out), (rooms, into));
+        if into.walls > x.gut {
+            self.rate(x, ground, (at, x.gut / into.walls, out), (rooms, into));
+        }
     }
 
     /// What the members of eater `x`, whose menu this is, do on `area` m² at stocks `at` of the `layers`, its gut
     /// splitting the share `d` of the walls and each prey eater out the share `out` of its working time, into `into`. They
     /// eat on the diet by all the energy, and where that alone leaves body matter lacking, part of the day on the diet by
     /// body matter (`Use::day`).
-    pub(super) fn rate(
+    fn rate(
         &mut self,
         x: &EaterRef,
         (layers, area): (&Forage, f64),
@@ -222,12 +239,14 @@ impl Menu {
         let each = &mut each[diet];
         each.clear();
         each.extend(self.items.iter().zip(on).map(|(it, &mut on)| if on { x.busy * found(it) * it.reach / area / slow } else { 0.0 }));
-        let sum = |of: &dyn Fn(usize, &Item) -> f64| -> f64 {
-            self.items.iter().enumerate().map(|(k, it)| each[k] * at[it.layer] * of(k, it)).sum()
-        };
-        let digested = sum(&|k, _| value[k].energy);
-        let matter = sum(&|k, _| value[k].matter);
-        let walls = sum(&|_, it| layers.walls[it.layer]);
+        // (In one pass, each sum from the start `Iterator::sum` takes, so that it keeps its bits.)
+        let (mut digested, mut matter, mut walls) = (-0.0, -0.0, -0.0);
+        for (k, it) in self.items.iter().enumerate() {
+            let kg = each[k] * at[it.layer];
+            digested += kg * value[k].energy;
+            matter += kg * value[k].matter;
+            walls += kg * layers.walls[it.layer];
+        }
         Day { slow, digested, matter, walls }
     }
 }

@@ -97,7 +97,7 @@ mod tests {
     fn takes(w: &World, tables: &Tables, seen: &[u32], mut share: impl FnMut(usize) -> f64) -> Kg {
         let full = whole(w, tables, seen);
         let of = |(k, &c): (usize, &u32)| {
-            let layers = full.gets(c).1.all.take.len();
+            let layers = full.takes(w, tables, c)[0].len();
             let part = share(k);
             (c, (0..layers).map(|l| fauna::layer_kg(w, c as usize, l) * part).collect())
         };
@@ -105,11 +105,7 @@ mod tests {
     }
 
     fn marks(gets: &fauna::Lone) -> Vec<u64> {
-        [&gets.all, &gets.matter]
-            .iter()
-            .flat_map(|x| [x.fuel, x.matter].into_iter().chain(x.take.iter().copied()))
-            .map(f64::to_bits)
-            .collect()
+        [&gets.all, &gets.matter].iter().flat_map(|x| [x.fuel, x.matter]).map(f64::to_bits).collect()
     }
 
     /// A record whose takes are all there are sees every cell it works in as the month finds it, to the bit; and what

@@ -101,6 +101,13 @@ impl Sight {
         (&x.body, &x.gets)
     }
 
+    /// The kg of each layer of cell `c`, one of them, that a second of its work there takes on each diet
+    /// (`fauna::lone_take`).
+    pub(super) fn takes(&self, w: &World, tables: &Tables, c: u32) -> [Vec<f64>; 2] {
+        let x = self.at(c).expect("a cell the record weighs");
+        fauna::lone_take(w, c as usize, &tables.gut, &x.body, &x.left)
+    }
+
     /// (`Top`) of them.
     pub(super) fn top(&self) -> Top {
         self.top

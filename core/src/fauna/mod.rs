@@ -57,7 +57,7 @@ pub(crate) use satiety::usable;
 pub use sense::{sense, Sense};
 pub use show::{stride, Stride, TakerDay};
 pub(crate) use thirst::{share, work_one, Thirst};
-pub(crate) use visit::{layer_kg, lone, Got, Lone, Visitor};
+pub(crate) use visit::{layer_kg, lone, lone_take, Got, Lone, Visitor};
 
 use crate::chem::Chemistry;
 use crate::life::{Parts, FUEL, MATTER, NO_ROOT};

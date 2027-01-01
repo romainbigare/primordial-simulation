@@ -97,15 +97,6 @@ pub fn scheme(eaters: &[Eater], layers: &Forage, area: f64, days: f64) -> Solved
 }
 
 impl Table<'_, '_> {
-    /// What the eater of the first seat does a day at the stocks as they are if it could use `usable`, the prey out as
-    /// `out` says. None where no eater is at work.
-    pub(in crate::fauna) fn day(&mut self, usable: Use, out: &[f64]) -> Option<Rate> {
-        self.eaters[self.seats.first()?.eater].usable = usable;
-        let mut rates = Vec::new();
-        self.rates(self.layers.stock, out, &mut rates);
-        rates.into_iter().next()
-    }
-
     pub(in crate::fauna) fn solve(&mut self, days: f64, work: &[f64]) -> Solved {
         for seat in &self.seats {
             self.eaters[seat.eater].n = seat.members * work[seat.eater];
@@ -160,22 +151,23 @@ pub(in crate::fauna) struct Table<'a, 'b> {
 impl<'a, 'b> Table<'a, 'b> {
     pub(in crate::fauna) fn new(eaters: Vec<EaterRef<'b>>, layers: &'a Forage<'b>, area: f64) -> Table<'a, 'b> {
         let at_work = eaters.iter().enumerate().filter(|(_, x)| x.busy > 0.0);
-        let seats = at_work.map(|(eater, x)| Seat { eater, menu: Menu::new(x, layers), members: x.n }).collect();
+        let menu = |x: &EaterRef| {
+            let mut menu = Menu::default();
+            menu.fill(x, layers);
+            menu
+        };
+        let seats = at_work.map(|(eater, x)| Seat { eater, menu: menu(x), members: x.n }).collect();
         Table { eaters, layers, area, seats, rooms: Rooms::default() }
     }
 
-    /// What the eater of each seat does at stocks `at`, the prey out as `out` says, into `into`, one a seat: first with its
-    /// walls counted in full, and where its members would then take more walls than its gut splits, again with that share
-    /// of them.
+    /// What the eater of each seat does at stocks `at`, the prey out as `out` says, into `into`, one a seat
+    /// (`Menu::rate_by_gut`).
     fn rates(&mut self, at: &[f64], out: &[f64], into: &mut Vec<Rate>) {
         into.resize_with(self.seats.len(), Rate::default);
         let ground = (self.layers, self.area);
         for (seat, r) in self.seats.iter_mut().zip(into.iter_mut()) {
             let x = &self.eaters[seat.eater];
-            seat.menu.rate(x, ground, (at, 1.0, out), (&mut self.rooms, r));
-            if r.walls > x.gut {
-                seat.menu.rate(x, ground, (at, x.gut / r.walls, out), (&mut self.rooms, r));
-            }
+            seat.menu.rate_by_gut(x, ground, (at, out), (&mut self.rooms, r));
         }
     }
 }
