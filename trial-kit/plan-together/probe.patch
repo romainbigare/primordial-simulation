@@ -1,0 +1,640 @@
+diff -ruN ref/core/src/body/mod.rs srcD/core/src/body/mod.rs
+--- ref/core/src/body/mod.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/mod.rs	2027-01-01 11:03:11.879113392 +0000
+@@ -3,6 +3,8 @@
+ //! on it (`life::Cell`), and their month runs on the chunks of life (`place`). It reaches the land only through the
+ //! contract, what it is given and the books of life.
+ 
++use crate::World;
++
+ mod grow;
+ mod introduce;
+ mod larder;
+@@ -27,5 +29,21 @@
+ pub use month::{month, needs, prepare, share_heat, Given, Intake, Lived, Need, Ready};
+ pub use place::{live, month_of, Intakes, Meal};
+ pub use plan::{plan, reach, Plan, Reach};
+-pub use site::best_place;
++pub use site::{best_place, survey};
+ pub use trips::Visit;
++
++/// PROBE
++pub fn logs(w: &World) -> bool {
++    static LOG: std::sync::LazyLock<(f64, f64)> = std::sync::LazyLock::new(|| std::env::var("LOGY").map_or((0.0, 0.0), |x| { let (a, b) = x.split_once('-').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }));
++    w.year() >= LOG.0 && w.year() < LOG.1
++}
++/// PROBE
++pub fn log_plan(w: &World, i: usize, n: f64) {
++    let (stock, _) = crate::contract::forage(w, i, &w.life.cells[i]);
++    let mut lies = [0.0; 4];
++    for (layer, _, shown) in &stock {
++        let c = match layer { crate::contract::Layer::Soft(..) => 0, crate::contract::Layer::Frame(..) => 1, crate::contract::Layer::Seeds => 2, _ => 3 };
++        lies[c] += shown.kg;
++    }
++    println!("PLAN {} {} {i} {n:.1} lies {:.0?} sense {:.0} snow {:.3} burnt {:?}", w.seed, w.month(), lies, (0..400).map(|l| crate::fauna::layer_kg(w, i, l)).sum::<f64>(), crate::contract::place(w, i).snow, w.counts_burnt(i));
++}
+diff -ruN ref/core/src/body/place.rs srcD/core/src/body/place.rs
+--- ref/core/src/body/place.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/place.rs	2027-01-01 10:58:54.061612494 +0000
+@@ -105,6 +105,12 @@
+             }
+             d.out.laid.push((i, h));
+         }
++        if let Ok(x) = std::env::var("LOGY") {
++            let (a, b) = x.split_once('-').unwrap();
++            if w.year() >= a.parse::<f64>().unwrap() && w.year() < b.parse::<f64>().unwrap() {
++                println!("MEAL {} {} {} {i} {members} {:.3} {:.0} {:.0} {:.1} {:.1} {}", w.seed, w.month(), g.id, out.digested / out.due, given.intake.cover_kg, given.intake.prey_kg, given.intake.hours / 3600.0, given.t, out.died[crate::life::SPENT as usize]);
++            }
++        }
+         d.counts.record_meals.push(Meal::of(g.id, members, &given.intake, &out));
+         left.append(&mut out.left);
+     }
+diff -ruN ref/core/src/body/plan.rs srcD/core/src/body/plan.rs
+--- ref/core/src/body/plan.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/plan.rs	2027-01-01 11:11:06.823093981 +0000
+@@ -12,7 +12,7 @@
+ use super::others::Others;
+ use super::pile::{self, Part};
+ use super::tables::Tables;
+-use super::trips::{trips, Goers, Takes, Visit};
++use super::trips::{trips_all, Goers, Takes, Visit};
+ use super::walk::moved;
+ use crate::contract;
+ use crate::fauna::{self, Body, Thirst, Use, Visitor, COAT};
+@@ -143,18 +143,15 @@
+         let sight = others.sight(w, &p, &tables, tables.kind(one.g), &days.takes);
+         moved(w, &p, &tables, &sight, (one.own, one.g), &days.adults, &one.wants)
+     });
++    let larder = |k: usize| match walks[k].1 {
++        Some(_) => all[k].wants.walks(),
++        None => all[k].wants.stays(),
++    };
++    let changed = (0..all.len()).any(|k| walks[k].1.is_some() || (0..SORTS).any(|s| first[k].eaten[s] > all[k].wants.part.eats[s]));
++    let last = if changed { days_all(w, &p, &tables, &all, &|k| (walks[k].0, larder(k))) } else { first };
+     let planned: Vec<(Plan, Vec<Visitor>, [f64; SORTS])> = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
+-        let (one, (walked, to)) = (&all[k], walks[k]);
+-        // (One that walks still gathers from where it stands, with the hours its walk leaves.)
+-        let short = (0..SORTS).any(|s| first[k].eaten[s] > one.wants.part.eats[s]);
+-        let larder = match to {
+-            Some(_) => Some(one.wants.walks()),
+-            None => short.then(|| one.wants.stays()),
+-        };
+-        let again = larder.map(|larder| days(w, &p, &tables, one, (walked, larder)));
+-        let days = again.as_ref().unwrap_or(&first[k]);
+-        let (plan, coming) = planned(w, &p, &tables, one, days, (walked, to));
+-        (plan, coming, days.eaten)
++        let (plan, coming) = planned(w, &p, &tables, &all[k], &last[k], walks[k]);
++        (plan, coming, last[k].eaten)
+     });
+     let mut visitors = vec![Vec::new(); w.mesh.cells().n()];
+     let eats: Vec<[f64; SORTS]> = planned.iter().map(|x| x.2).collect();
+@@ -165,12 +162,19 @@
+         plans.push(plan);
+     }
+     w.life.gather = Gather { plans, visitors, grants };
++    if super::logs(w) {
++        for i in 0..w.life.gather.visitors.len() {
++            let n: f64 = w.life.gather.visitors[i].iter().map(|v| v.body.n).sum();
++            if n > 0.0 {
++                super::log_plan(w, i, n);
++            }
++        }
++    }
+ }
+ 
+ /// The first plans of the records `all`, each from the cell it stands in, and what they leave of the cells (`others`).
+ fn first(w: &World, p: &Parts, tables: &Tables, all: &[One]) -> (Vec<Days>, Others) {
+-    let whole = |k: usize| days(w, p, tables, &all[k], (0.0, all[k].wants.pile));
+-    let first = crate::par::map_n(all.len(), crate::par::UNCOUNTED, whole);
++    let first = days_all(w, p, tables, all, &|k| (0.0, all[k].wants.pile));
+     let others = Others::new(w, p, tables, first.iter().map(|d| &d.takes));
+     (first, others)
+ }
+@@ -208,26 +212,33 @@
+     Wants { usable: need.usable.scaled(1.0 / (g.adults.n * days)), theirs, ..Wants::default() }
+ }
+ 
+-/// The days of `one` from its cell after a walk of `walked` m in the month, with `larder`.
+-fn days(w: &World, p: &Parts, tables: &Tables, one: &One, (walked, larder): (f64, Larder)) -> Days {
+-    let (g, own) = (one.g, one.own);
+-    if g.adults.n <= 0.0 {
+-        return Days { work: 1.0, visits: Vec::new(), takes: Vec::new(), eaten: [0.0; SORTS], adults: Body::default() };
+-    }
++/// PROBE: the days of all.
++fn days_all(w: &World, p: &Parts, tables: &Tables, all: &[One], spec: &(dyn Fn(usize) -> (f64, Larder) + Sync)) -> Vec<Days> {
+     let days = w.cfg.calendar().month as f64 / DAY;
+-    let kind = tables.kind(g);
+-    let body = tables.there(w, p, kind, own).body;
+-    let adults = adult(w, p, tables, g, own);
+-    let Wants { usable, theirs, .. } = one.wants;
+-    let free = (body.busy - walked / body.speed / days).max(0.0);
+-    let who = Goers { kind, adults: g.adults.n, usable, hours: free, days, larder };
+-    let ways = tables.ways(w, own);
+-    let mut found = trips(w, p, tables, ways, who);
+-    let work = liquid(w, (g, own), p, &adults, found.matter, theirs).0;
+-    if work < 1.0 {
+-        found = trips(w, p, tables, ways, Goers { hours: free * work, ..who });
++    let adults: Vec<Body> = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| if all[k].g.adults.n > 0.0 { adult(w, p, tables, all[k].g, all[k].own) } else { Body::default() });
++    let goers = |work: &[f64]| -> Vec<Option<(&[(u32, f64)], Goers)>> {
++        (0..all.len()).map(|k| {
++            let (one, (walked, larder)) = (&all[k], spec(k));
++            if one.g.adults.n <= 0.0 {
++                return None;
++            }
++            let kind = tables.kind(one.g);
++            let body = tables.there(w, p, kind, one.own).body;
++            let free = (body.busy - walked / body.speed / days).max(0.0);
++            Some((tables.ways(w, one.own), Goers { kind, adults: one.g.adults.n, usable: one.wants.usable, hours: free * work[k], days, larder }))
++        }).collect()
++    };
++    let mut work = vec![1.0; all.len()];
++    let mut found = trips_all(w, p, tables, &goers(&work));
++    let allowed = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
++        let one = &all[k];
++        if one.g.adults.n <= 0.0 { 1.0 } else { liquid(w, (one.g, one.own), p, &adults[k], found[k].matter, one.wants.theirs).0 }
++    });
++    if allowed.iter().any(|&x| x < 1.0) {
++        work = allowed;
++        found = trips_all(w, p, tables, &goers(&work));
+     }
+-    Days { work, visits: found.visits, takes: found.takes, eaten: found.eaten, adults }
++    found.into_iter().zip(work).zip(adults).map(|((t, work), adults)| Days { work, visits: t.visits, takes: t.takes, eaten: t.eaten, adults }).collect()
+ }
+ 
+ /// The plan of `one` with its days `days` and its walk, and who comes to each cell of it.
+diff -ruN ref/core/src/body/site.rs srcD/core/src/body/site.rs
+--- ref/core/src/body/site.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/site.rs	2027-01-01 10:46:23.333920649 +0000
+@@ -53,3 +53,31 @@
+     }
+     best.1
+ }
++
++/// PROBE: of every cell with land: cell, land, what a month from there is worth to a newcomer over what it can use, and what a second of work in the cell itself brings (all, matter), J, on what the records there leave.
++pub fn survey(w: &mut World, who: &Newcomers) -> Vec<(usize, f64, f64, f64, f64, f64)> {
++    let all: Vec<u32> = (0..w.mesh.cells().n() as u32).collect();
++    contract::ways_to_liquid(w);
++    fauna::sense(w, &all);
++    let w = &*w;
++    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
++    let p = &p;
++    let newcomer: Situated = record(who, &fauna::mm(&w.chem, p));
++    let open: Vec<usize> = (0..w.mesh.cells().n()).filter(|&c| contract::land(w, c) > 0.0 && contract::dry_place(w, c, STANDS_AT).is_some()).collect();
++    let there = records(w);
++    let mut tables = tables_for(w, p, there.iter().copied().chain(open.iter().map(|&c| (c, &newcomer))));
++    let seen: Vec<u32> = (0..w.mesh.cells().n() as u32).collect();
++    tables.bound(w, p, &seen);
++    let others = left_by(w, p, &tables, &there);
++    let k = tables.kind(&newcomer);
++    let sight = others.sight(w, p, &tables, k, &Vec::new());
++    let days = w.cfg.calendar().month as f64 / crate::units::DAY;
++    open.iter().map(|&c| {
++        let adults = adult(w, p, &tables, &newcomer, c);
++        let wants = usable(w, &newcomer, contract::place(w, c).t);
++        let full = worth(w, p, &tables, &sight, (c, &newcomer, &adults), (0.0, &wants), (wants.stays(), 0.0));
++        let gets = &tables.there(w, p, k, c).gets;
++        let need = (adults.rest + adults.field) * crate::units::DAY * days;
++        (c, contract::land(w, c), full / need, gets.all.fuel + gets.all.matter, gets.matter.matter, wants.usable.total() * days / need)
++    }).collect()
++}
+diff -ruN ref/core/src/body/trips.rs srcD/core/src/body/trips.rs
+--- ref/core/src/body/trips.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/trips.rs	2027-01-01 11:11:16.476040138 +0000
+@@ -10,7 +10,6 @@
+ use crate::life::Parts;
+ use crate::units::DAY;
+ use crate::World;
+-use std::cell::OnceCell;
+ use std::collections::BTreeMap;
+ 
+ /// The parts the month's days are given out in, one at a time, as the take is found (`fauna::take::SUBSTEPS`).
+@@ -51,59 +50,27 @@
+     pub(super) larder: Larder,
+ }
+ 
+-/// A cell the record has worked in this month: the share of each layer it left, and what is found there of what is
+-/// left.
+-struct Used {
+-    left: Vec<f64>,
+-    gets: OnceCell<fauna::Lone>,
+-}
+-
+-/// What a record finds in the cells in a part of the month: the cells as the month finds them, and of those it has
+-/// worked in what it left there.
++/// PROBE: what all records left so far this month.
+ struct Found<'a> {
+     w: &'a World,
+     p: &'a Parts,
+     tables: &'a Tables,
+-    who: Goers,
+-    used: BTreeMap<u32, Used>,
++    left: BTreeMap<u32, Vec<f64>>,
++    gets: Vec<BTreeMap<u32, fauna::Lone>>,
++    tops: Vec<Top>,
+ }
+ 
+ impl Found<'_> {
+-    /// Its body in cell `c` and what a second of work there gets it.
+-    fn gets(&self, c: u32) -> (&Body, &fauna::Lone) {
+-        let there: &There = self.tables.there(self.w, self.p, self.who.kind, c as usize);
+-        (&there.body, self.used.get(&c).map_or(&there.gets, |u| self.of_left(c, u)))
+-    }
+-
+-    /// What is got in cell `c` of what was left of it (`used`), found when first asked after the work there.
+-    fn of_left<'a>(&self, c: u32, used: &'a Used) -> &'a fauna::Lone {
+-        used.gets.get_or_init(|| {
+-            let body = self.tables.there(self.w, self.p, self.who.kind, c as usize).body;
+-            fauna::lone(self.w, c as usize, &self.tables.gut, &body, &used.left)
+-        })
+-    }
+-
+-    /// The most a second of work gets in any cell, and the fastest walk (`Top`).
+-    fn tops(&self) -> Top {
+-        self.used.iter().fold(self.tables.top(self.who.kind), |a, (&c, u)| a.with(self.of_left(c, u), a.speed))
+-    }
+-
+-    /// Takes for the part's days what `outing` takes, on each of its two diets.
+-    fn work(&mut self, outing: &Outing) {
+-        let (w, c) = (self.w, outing.cell);
+-        let (_, lone) = self.gets(c);
+-        let [all, matter] = outing.time;
+-        let take: Vec<f64> = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| x * all + y * matter).collect();
+-        let days = self.who.adults * self.who.days / PARTS as f64;
+-        let left = eaten(w, c, (self.used.get(&c).map(|u| &u.left[..]), &take), days);
+-        self.used.insert(c, Used { left, gets: OnceCell::new() });
++    fn gets(&self, kind: usize, c: u32) -> (&Body, &fauna::Lone) {
++        let there: &There = self.tables.there(self.w, self.p, kind, c as usize);
++        (&there.body, self.gets[kind].get(&c).unwrap_or(&there.gets))
+     }
+ }
+ 
+ /// Adds the part's days that go on `outing`, with `left` s of working time for it and `usable` to set out for, to
+ /// `visits` (in the order of their cells), which hold each the sums over its days of the time and the use.
+-fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use)) {
+-    let share = 1.0 / PARTS as f64;
++fn add(visits: &mut Vec<Visit>, outing: &Outing, (left, usable): (f64, Use), share: f64) {
++    
+     let (cell, metres, left, usable) = (outing.cell, outing.metres, left.min(DAY) * share, usable.scaled(share));
+     match visits.binary_search_by_key(&cell, |v| v.cell) {
+         Ok(k) => {
+@@ -115,58 +82,110 @@
+     }
+ }
+ 
+-/// The days of the goers `who` from the cell whose ways are `ways`: the month in `PARTS`, each to the best day
+-/// (`larder::fed`) given what they themselves took before, found again only of the cells just used; each part has what is
+-/// left of the larder, spread over the days left. Each outing has the working time the larder, the walks and the other
+-/// leave.
+-pub(super) fn trips(w: &World, p: &Parts, tables: &Tables, ways: &[(u32, f64)], who: Goers) -> Trips {
+-    let mut found = Found { w, p, tables, who, used: BTreeMap::new() };
+-    let (mut visits, mut matter) = (Vec::new(), 0.0);
+-    let (mut lies, mut eaten) = (who.larder, [0.0; SORTS]);
+-    for part in 0..PARTS {
+-        let top = found.tops();
+-        let days_left = who.days * (PARTS - part) as f64 / PARTS as f64;
+-        let offer = lies.one_of(who.adults * days_left);
+-        let fed = larder::fed(ways, |c| found.gets(c), (who.usable, who.hours), offer, top);
+-        if fed.day.is_none() && fed.eaten == [0.0; SORTS] {
++const ROUNDS: usize = 4 * PARTS;
++
++/// PROBE: the days of all the goers, in rounds of at most a part of the month, each to its best day on what all left.
++pub(super) fn trips_all(w: &World, p: &Parts, tables: &Tables, all: &[Option<(&[(u32, f64)], Goers)>]) -> Vec<Trips> {
++    let kinds = tables.kinds();
++    let mut found = Found { w, p, tables, left: BTreeMap::new(), gets: vec![BTreeMap::new(); kinds], tops: (0..kinds).map(|k| tables.top(k)).collect() };
++    struct State { visits: Vec<Visit>, matter: f64, lies: Larder, eaten: [f64; SORTS], takes: BTreeMap<u32, Vec<f64>>, rest: f64 }
++    let mut states: Vec<State> = all.iter().map(|x| State { visits: Vec::new(), matter: 0.0, lies: x.map_or(Larder::default(), |x| x.1.larder), eaten: [0.0; SORTS], takes: BTreeMap::new(), rest: if x.is_some() { 1.0 } else { 0.0 } }).collect();
++    for _ in 0..ROUNDS {
++        if states.iter().all(|s| s.rest <= 1e-6) {
+             break;
+         }
+-        for sort in 0..SORTS {
+-            let kg = fed.eaten[sort] * who.adults * who.days / PARTS as f64;
+-            (lies.kg[sort], eaten[sort]) = (lies.kg[sort] - kg, eaten[sort] + kg);
+-        }
+-        matter += fed.matter / PARTS as f64;
+-        let Some(day) = fed.day else { continue };
+-        let outings = || day.outings.iter().flatten();
+-        let walks: f64 = outings().map(|o| o.walk).sum();
+-        let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
+-        for (o, usable) in day.sets_out(fed.usable) {
+-            found.work(o);
+-            matter += o.matter / PARTS as f64;
+-            add(&mut visits, o, (fed.hours - walks - (at_work - o.time[0] - o.time[1]), usable));
++        let days = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
++            let (s, Some((ways, who))) = (&states[k], all[k]) else { return None };
++            if s.rest <= 1e-6 {
++                return None;
++            }
++            let offer = s.lies.one_of(who.adults * who.days * s.rest);
++            let fed = larder::fed(ways, |c| found.gets(who.kind, c), (who.usable, who.hours), offer, found.tops[who.kind]);
++            (fed.day.is_some() || fed.eaten != [0.0; SORTS]).then_some(fed)
++        });
++        // What each asks of each cell in the step, and the sums.
++        let steps: Vec<f64> = states.iter().map(|s| s.rest.min(1.0 / PARTS as f64)).collect();
++        let step = |k: usize| steps[k];
++        let mut asked: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
++        let mut asks: Vec<Vec<(u32, Vec<f64>)>> = Vec::with_capacity(all.len());
++        for (k, fed) in days.iter().enumerate() {
++            let mut own = Vec::new();
++            if let (Some(fed), Some((_, who))) = (fed, all[k]) {
++                for o in fed.day.iter().flat_map(|d| d.outings.iter().flatten()) {
++                    let (_, lone) = found.gets(who.kind, o.cell);
++                    let n = who.adults * who.days * step(k);
++                    let take: Vec<f64> = lone.all.take.iter().zip(&lone.matter.take).map(|(x, y)| (x * o.time[0] + y * o.time[1]) * n).collect();
++                    let held = asked.entry(o.cell).or_insert_with(|| vec![0.0; take.len()]);
++                    held.iter_mut().zip(&take).for_each(|(a, b)| *a += b);
++                    own.push((o.cell, take));
++                }
++            }
++            asks.push(own);
+         }
+-    }
+-    for v in &mut visits {
+-        (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
+-    }
+-    let taken = |(c, u): (u32, Used)| (c, u.left.iter().enumerate().map(|(l, x)| (1.0 - x) * fauna::layer_kg(w, c as usize, l)).collect());
+-    let takes = found.used.into_iter().map(taken).collect();
+-    Trips { visits, matter: matter / tables.gut.matter().max(1e-300), takes, eaten }
+-}
+-
+-/// The share of each layer of cell `c` left after `time` s of work by one that takes `take` kg of it a second, from the
+-/// share `before` (all of it where none).
+-fn eaten(w: &World, c: u32, (before, take): (Option<&[f64]>, &[f64]), time: f64) -> Vec<f64> {
+-    take.iter()
+-        .enumerate()
+-        .map(|(l, &rate)| {
+-            let left = before.map_or(1.0, |x| x[l]);
+-            let kg = fauna::layer_kg(w, c as usize, l) * left;
+-            if kg > 0.0 {
+-                left * (1.0 - (rate * time / kg).min(1.0))
+-            } else {
+-                left
++        let shares: BTreeMap<u32, Vec<f64>> = asked.iter().map(|(&c, kg)| {
++            let share = |(l, &kg): (usize, &f64)| {
++                let lies = fauna::layer_kg(w, c as usize, l) * found.left.get(&c).map_or(1.0, |x| x[l]);
++                if kg > lies { lies / kg } else { 1.0 }
++            };
++            (c, kg.iter().enumerate().map(share).collect())
++        }).collect();
++        for (k, fed) in days.iter().enumerate() {
++            let Some((_, who)) = all[k] else { continue };
++            let before = step(k);
++            let s = &mut states[k];
++            let Some(fed) = fed else { s.rest = 0.0; continue };
++            let (mut got, mut all_kg) = (0.0, 0.0);
++            for (c, take) in &asks[k] {
++                let share = &shares[c];
++                let held = s.takes.entry(*c).or_insert_with(|| vec![0.0; take.len()]);
++                for (l, kg) in take.iter().enumerate() {
++                    held[l] += kg * share[l];
++                    got += kg * share[l];
++                    all_kg += kg;
++                }
++            }
++            let part = before * if all_kg > 0.0 { got / all_kg } else { 1.0 };
++            s.rest -= part.max(1e-3 * before);
++            for sort in 0..SORTS {
++                let kg = fed.eaten[sort] * who.adults * who.days * part;
++                (s.lies.kg[sort], s.eaten[sort]) = (s.lies.kg[sort] - kg, s.eaten[sort] + kg);
++            }
++            s.matter += fed.matter * part;
++            let Some(day) = &fed.day else { continue };
++            let outings = || day.outings.iter().flatten();
++            let walks: f64 = outings().map(|o| o.walk).sum();
++            let at_work: f64 = outings().map(|o| o.time[0] + o.time[1]).sum();
++            for (o, usable) in day.sets_out(fed.usable) {
++                s.matter += o.matter * part;
++                if part > 0.0 {
++                    add(&mut s.visits, o, (fed.hours - walks - (at_work - o.time[0] - o.time[1]), usable), part);
++                }
++            }
++        }
++        for (c, kg) in asked {
++            let layers = kg.len();
++            let left = found.left.entry(c).or_insert_with(|| vec![1.0; layers]);
++            for (l, kg) in kg.iter().enumerate() {
++                let all = fauna::layer_kg(w, c as usize, l);
++                if all > 0.0 {
++                    left[l] = (left[l] - kg * shares[&c][l] / all).max(0.0);
++                }
++                if left[l] < 1e-6 {
++                    left[l] = 0.0;
++                }
++            }
++            for kind in 0..kinds {
++                let body = tables.there(w, p, kind, c as usize).body;
++                let gets = fauna::lone(w, c as usize, &tables.gut, &body, left);
++                found.tops[kind] = found.tops[kind].with(&gets, body.speed);
++                found.gets[kind].insert(c, gets);
+             }
+-        })
+-        .collect()
++        }
++    }
++    states.into_iter().map(|mut s| {
++        for v in &mut s.visits {
++            (v.left, v.usable) = (v.left / v.share, v.usable.scaled(1.0 / v.share));
++        }
++        Trips { visits: s.visits, matter: s.matter / tables.gut.matter().max(1e-300), takes: s.takes.into_iter().collect(), eaten: s.eaten }
++    }).collect()
+ }
+diff -ruN ref/core/src/body/walk.rs srcD/core/src/body/walk.rs
+--- ref/core/src/body/walk.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/body/walk.rs	2027-01-01 10:58:54.061366536 +0000
+@@ -18,6 +18,9 @@
+ /// Of the dry samples of a cell, the one a record that comes to it stands on: the middle one in their order.
+ pub(super) const STANDS_AT: f64 = 0.5;
+ 
++static DRAW: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| std::env::var("DRAW").map_or(0.0, |x| x.parse().unwrap()));
++static LOG: std::sync::LazyLock<(f64, f64)> = std::sync::LazyLock::new(|| std::env::var("LOGY").map_or((0.0, 0.0), |x| { let (a, b) = x.split_once('-').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }));
++
+ /// How far record `g` of cell `own`, whose adults (`adults`, their body there) want `wants`, walks in the month, m, and the
+ /// place on the map it ends at, as it sees the cells (`sight`): none where it stays in its own. It goes only to a cell with
+ /// ground that no liquid stands over.
+@@ -33,6 +36,13 @@
+     let worth = |x: usize, metres: f64, with: (Larder, f64)| worth(w, p, tables, sight, (x, g, adults), (metres, wants), with);
+     let (ways, along) = (tables.ways(w, own), (wants.walks(), wants.part.load));
+     let (mut found, mut walked, mut place) = (worth(own, 0.0, (wants.stays(), 0.0)), 0.0, None);
++    let need = (adults.rest + adults.field) * crate::units::DAY * (w.cfg.calendar().month as f64 / DAY);
++    let (stay, mut to) = (found, own);
++    let k = *DRAW;
++    let mut rng = crate::rng::Rng::new(w.seed, w.time, g.id, crate::rng::Purpose::Fauna);
++    let mut sum = 1.0;
++    let mut chosen = found;
++    let mut best_one = (found, own);
+     for &c in tables.walks(w, tables.kind(g), own) {
+         if c == own || contract::land(w, c) <= 0.0 {
+             continue;
+@@ -40,12 +50,29 @@
+         // (A cell that no way over land reaches within a day's walk is not gone to.)
+         let Some(&(_, metres)) = ways.iter().find(|x| x.0 == c as u32) else { continue };
+         let value = worth(c, metres, along);
+-        if value > found {
++        if value > best_one.0 {
++            best_one = (value, c);
++        }
++        if k > 0.0 {
++            // (A draw by weights exp(k worth), one place at a time.)
++            let weight = (k * (value - stay) / need).clamp(-700.0, 700.0).exp();
++            sum += weight;
++            if rng.f64() * sum < weight {
++                if let Some(at) = contract::dry_place(w, c, STANDS_AT) {
++                    (chosen, walked, place, to) = (value, metres, Some(at), c);
++                }
++            }
++        } else if value > found {
+             if let Some(at) = contract::dry_place(w, c, STANDS_AT) {
+-                (found, walked, place) = (value, metres, Some(at));
++                (found, walked, place, to) = (value, metres, Some(at), c);
++                chosen = value;
+             }
+         }
+     }
++    let y = w.year();
++    if y >= LOG.0 && y < LOG.1 {
++        println!("WALK {} {} {} {own} {to} {} {} {:.3} {:.3} {:.3} {}", w.seed, w.month(), g.id, g.adults.n, g.young.len(), stay / need, chosen / need, best_one.0 / need, best_one.1);
++    }
+     (walked, place)
+ }
+ 
+diff -ruN ref/core/src/fauna/month.rs srcD/core/src/fauna/month.rs
+--- ref/core/src/fauna/month.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/fauna/month.rs	2027-01-01 11:03:11.871148670 +0000
+@@ -149,6 +149,28 @@
+         let work: Vec<f64> = plan.work.iter().copied().chain(board.guests.iter().map(|_| 1.0)).collect();
+         table.solve(days, &work)
+     };
++    if crate::body::logs(w) && !board.guests.is_empty() {
++        let class = |f: &take::Found| match f.source {
++            take::Source::Cover(contract::Layer::Soft(..)) => 0,
++            take::Source::Cover(contract::Layer::Frame(..)) => 1,
++            take::Source::Cover(contract::Layer::Seeds) => 2,
++            take::Source::Cover(_) => 3,
++            take::Source::Prey(_) => 4,
++        };
++        let (mut lies, mut by, mut them, mut big) = ([0.0; 5], [0.0; 5], [0.0; 5], [0.0; 5]);
++        for (l, f) in board.layers.iter().enumerate() {
++            let c = class(f);
++            lies[c] += f.shown.kg;
++            by[c] += (0..GROUPS).map(|g| taken[g][l]).sum::<f64>();
++            them[c] += (GROUPS..taken.len()).map(|g| taken[g][l]).sum::<f64>();
++            let t: f64 = (GROUPS..taken.len()).map(|g| taken[g][l]).sum::<f64>();
++            if t > big[0] {
++                big = [t, c as f64, f.shown.kg, f.span.0, f.span.1];
++            }
++        }
++        let n: f64 = board.guests.iter().map(|g| g.body.n).sum();
++        println!("TAKE {} {} {i} {n:.1} lies {:.0?} groups {:.0?} guests {:.0?} most {:.2?} snow {:.3} burnt {:?} takers {:.0?}", w.seed, w.month(), lies, by, them, big, contract::place(w, i).snow, w.counts_burnt(i), (0..GROUPS).map(|g| board.bodies[g].n).collect::<Vec<_>>());
++    }
+     Work { taken, searching, eating, plan, holding, hops, hopped }
+ }
+ 
+diff -ruN ref/core/src/world.rs srcD/core/src/world.rs
+--- ref/core/src/world.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/core/src/world.rs	2027-01-01 11:06:14.952357699 +0000
+@@ -405,3 +405,10 @@
+         self.a(k, j) + kids.iter().map(|&i| self.stock(Node::aside(i as usize))(k)).sum::<f64>()
+     }
+ }
++
++impl World {
++    /// PROBE
++    pub fn counts_burnt(&self, i: usize) -> (Option<f32>, Option<[f32; 2]>) {
++        (self.counts.burnt_age.get(i).copied(), self.counts.burnt_last.get(i).copied())
++    }
++}
+diff -ruN ref/worldgen/src/life/founders.rs srcD/worldgen/src/life/founders.rs
+--- ref/worldgen/src/life/founders.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/worldgen/src/life/founders.rs	2027-01-01 10:46:23.334368955 +0000
+@@ -74,3 +74,12 @@
+     }
+     said
+ }
++
++/// PROBE
++pub fn survey(w: &mut World) -> Vec<(usize, f64, f64, f64, f64, f64)> {
++    let genes = genes();
++    let adult = fauna::adult(&genes);
++    let store = STORED * w.cfg.phys.situated_store;
++    let who = Newcomers { at: [0.5; 2], genes, root: ROOT, adults: (ADULTS, Each { kg: adult, store: store * adult }), young: &[] };
++    body::survey(w, &who)
++}
+diff -ruN ref/worldgen/src/life/mod.rs srcD/worldgen/src/life/mod.rs
+--- ref/worldgen/src/life/mod.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/worldgen/src/life/mod.rs	2027-01-01 10:29:54.964738902 +0000
+@@ -9,7 +9,7 @@
+ mod soil;
+ mod takers;
+ 
+-pub use founders::{genes as founder_genes, place_founders, ROOT as FOUNDER_ROOT};
++pub use founders::{survey, genes as founder_genes, place_founders, ROOT as FOUNDER_ROOT};
+ pub use kinds::{Kind, COLD_ROSTER, KINDS, LIGHT_ROW, ONE, ROSTER};
+ pub(crate) use seeding::seed_together;
+ pub use seeding::{seed, seed_kind, seed_with, Seeding, FIXERS, FIX_GENE};
+diff -ruN ref/cli/examples/people_trials/founders.rs srcD/cli/examples/people_trials/founders.rs
+--- ref/cli/examples/people_trials/founders.rs	2027-01-01 05:49:20.000000000 +0000
++++ srcD/cli/examples/people_trials/founders.rs	2027-01-01 10:46:23.334713401 +0000
+@@ -7,7 +7,7 @@
+ use worldgen::schedule::Schedule;
+ 
+ /// The year, counted from the world's start, the first people are placed at.
+-const PLACE_YEAR: u64 = 20;
++static PLACED: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| std::env::var("PLACE").map_or(20, |x| x.parse().unwrap()));
+ const VARIANTS: [&str; 2] = ["none", "families"];
+ 
+ pub fn trial(seeds: &str, years: &str, variants: &str) {
+@@ -23,12 +23,12 @@
+ 
+ fn run(seed: u64, years: u64, variants: &[String]) {
+     let Island { mut w, plan, start } = island(seed);
+-    for _ in 0..PLACE_YEAR {
++    for _ in 0..*PLACED {
+         super::advance(&mut w, &plan, &start, "shared");
+     }
+     for variant in variants {
+         let mut branch = worldgen::testkit::copy(&w);
+-        let founders = (variant == "families").then_some(PLACE_YEAR);
++        let founders = (variant == "families").then_some(*PLACED);
+         let plan = Schedule { founders, ..plan.clone() };
+         // Placing reads each cell as a month's start finds it; the control is prepared the same way.
+         if founders.is_none() {
+@@ -44,9 +44,12 @@
+ 
+ /// One year of a variant, with what the people did in each of its months.
+ fn lived(w: &mut World, plan: &Schedule, variant: &str) -> Year {
+-    let mut year = Year::new(PLACE_YEAR * w.cfg.months_per_year as u64);
+-    for _ in 0..w.cfg.months_per_year {
++    let mut year = Year::new(*PLACED * w.cfg.months_per_year as u64);
++    for m in 0..w.cfg.months_per_year {
+         month(w, plan, variant);
++        if m % 3 == 0 && (w.year() as u64) % 5 == 0 {
++            look(w, variant, m as usize);
++        }
+         year.month(w);
+     }
+     year
+@@ -58,3 +61,24 @@
+         println!("P2.8.{measure},{},{variant},{},{value},{unit},{hash}", w.seed, w.year());
+     }
+ }
++
++fn look(w: &World, variant: &str, m: usize) {
++    let mut b = worldgen::testkit::copy(w);
++    pcore::month_start(&mut b);
++    let all = worldgen::life::survey(&mut b);
++    let people = |c: usize| b.life.cell_at(c).situated.iter().map(|g| g.members()).sum::<f64>();
++    let (mut a, mut h) = ([0.0; 8], [0.0; 8]);
++    for &(c, land, r, gain, matter, most) in &all {
++        for (s, n) in [(&mut a, land), (&mut h, people(c))] {
++            s[0] += n;
++            s[1] += n * r;
++            s[2] += if r >= 1.0 { n } else { 0.0 };
++            s[3] += n * gain;
++            s[4] += n * matter;
++            s[5] += n * most;
++            s[6] += if r >= 0.5 { n } else { 0.0 };
++        }
++    }
++    let f = |s: [f64; 8]| s[1..7].iter().map(|x| format!("{:.3}", x / s[0].max(1e-9))).collect::<Vec<_>>().join(" ");
++    println!("LOOK {} {variant} {} {m} land {:.3e} {} people {} {}", w.seed, w.year() as u64, a[0], f(a), h[0], f(h));
++}
