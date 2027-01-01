@@ -668,9 +668,8 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more on seeds 31 to 40, because the laws of food changed
-(a kill gives the animal and not what it ate in the month; a body eats no more than its gut takes). Then 2F. 2G can start
-beside 2F.
+Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more, because the laws of food change in it. After that
+yes: 2F. 2G can start beside 2F.
 
 **Details that are easy to get wrong**
 - A group's month runs exactly once, also while asleep, walking, crossing to another cell, or in the month it splits or joins.

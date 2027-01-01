@@ -25,8 +25,8 @@ The control `none` is the same world without them, for what they do to their pre
 members live, the mean count of the last ten years is at least 0.8 of the mean count of the years 61 to 70 (both of
 counts taken each month), and at least 100 plant eaters over 3 kg live: a real herd, not a last animal. The test passes
 when 8 of the 10 seeds pass. By pure luck, with an even chance each, that happens about once in 18 times. Try things on
-seeds 1 to 5. Judge once, on seeds 31 to 40, which nobody has looked at (11 to 30 are used up). After a change of the body, the laws or the
-rule, judge on seeds nobody has looked at.
+seeds 1 to 5. Judge once, on seeds nobody has looked at: 11 to 40 are used up, the next are 41 to 50. After a change of
+the body, the laws or the rule, judge again, on new seeds.
 
 **Run it** from the repository root, one seed a process, each on one thread; a few processes can run side by side.
 
