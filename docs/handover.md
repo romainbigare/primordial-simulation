@@ -999,8 +999,10 @@ computing the change in light under the canopy. Both sides of a season fade use 
 Two bands of waves fourfold apart move through the current (`lib/running.wgsl`). Each blends two
 travelling samples and resets each sample at zero weight. A band keeps its world position and speed
 through a zoom handover. The mip footprint includes travel during the target frame interval. The
-reflected sky and glints follow the slopes. Converging waves gather foam where the plate recorded
-white water. Ice, shallow pools and emergent rocks reduce the moving share.
+reflected sky and glints follow the slopes. On open water a facet facing halfway between the sun and the
+eye catches a warm glint with a bright core. The wave focus clusters glints on crests and passing clouds
+dim them. If the current array has given a cached plate's layer to another, the wind and depth
+still give open sea its waves. Converging waves gather foam where the plate recorded white water. Ice, shallow pools and emergent rocks reduce the moving share.
 
 The shared map scheduler requests a screen while moving water shows. There is no water job in the
 terrain queue. The close target is 60 Hz, limited to 30 from one metre per CSS pixel and 12 from ten.
@@ -1043,9 +1045,9 @@ comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line
 with filtering for each of the two levels a pixel blends, mixes the two levels (colour, crowns' share, snow, and the width the snow's edge is eased over), and lays the season **once**, on the mix.
 **The compose works in the plates' own colour space** (a colour as the screen shows it: encoded and painted). It never undoes the encoding or the style per pixel: what needs them is worked
 out by the page, per square (`season-mix.ts` `storedColour`, which holds the style's numbers of `layout.rs` as `style.wgsl` does), or once per light (the snow ramp).
-The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), three layers
+The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), six layers
 of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
-second; the compose reads it with filtering, three times for a pixel. A square holds its **snow's line** (below; of the dry
+second. The compose filters the first three layers for the ground and crowns and reads the others for air and seasonal changes. A square holds its **snow's line** (below; of the dry
 ground's frozen cover and temperature of three months, their shares ½ mix(a, b, u) + ½ mix(b, c, u):
 a month's snow comes in over two blends of the clock, about 40 s at real time), and, of its kinds weighed by the share of
 the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
@@ -1111,17 +1113,32 @@ River waves follow the current. A storm records the surface wind at the brush wh
 lightning, cloud and mist continue on the same course after the next month arrives. The low wind that
 shapes a burn stays with the fire record.
 
-Inland water, river flow, soil moisture, local shelter, air temperature, vapour column, smoothed rainfall
-and wind determine where mist and cloud can show (`web/src/atmosphere.ts`). These give a visual estimate
-of suitable conditions. The renderer blends the fields with the month. Fog thins over active fire and
-exposed ground. A bank forms over 24 seconds and breaks into strands over 67. The cloud and bank
-have independent local offsets. The 180 second cycle is clear for at least 15 seconds while the pattern
-changes. The renderer can sleep for this interval when there is no other motion in view. A fine height
-comparison shapes the bank in valleys. The noise tile holds leaf and ground noise in red, the broad bank,
-billows and wisps in green, blue and alpha. A bank moves on fixed world axes, so changing wind cannot
-rotate the pattern around the map origin. Reduced motion and data views omit this animation.
-`visibility.wgsl` reserves at least a fifth of the ground contrast through cloud shadow, fog, smoke and
-the tool storm together, apart from the emitted light of a fire or lightning.
+The fourth layer of the season texture carries wind, fog and cloud strength. Inland water, river flow,
+soil moisture, shelter, air temperature, vapour, average precipitation and wind shape this field
+(`web/src/atmosphere.ts`). Fog pools in valleys, thins over fire and lets crowns show through. Clouds
+pass over sea and land. Their sunward edges catch light and their shadows fall to the southeast.
+The same noise tile supplies the broad banks, their billows and the thin wisps. Fixed world axes keep
+the pattern steady when the wind turns.
+
+The sixth layer carries rain, snow, blowing snow and thunder potential. Local surface temperature
+splits the saved mean precipitation into rain and snow across four kelvins centred on the world's
+melting point. Strong wind carries snow in sheets. Warm wet air can produce a thunderstorm in the
+tropics. The latitude fade is the one used on the coast. A strike and its glow share the branching
+channels of the Flood tool. Close views resolve overlapping scales of moving drops and flakes. The particle lattices stop
+growing as the camera pulls back. Flake arms soften from 0.38 to 0.85 m per pixel, all flakes fade
+by 1.9 and drops by 3.2. The fade uses the larger of the pixel footprint and the longest visible span
+divided by 800, so a high resolution screen cannot bring back crystals on a wide map. At a distance
+the moving banks and shadows remain, with local flashes in place of fine lightning branches.
+The renderer blends both weather layers with the month. These are visual estimates. They change
+no water, heat or fire in the world.
+
+The presentation clock gives a bank 180 seconds to gather, drop precipitation and clear. Local offsets
+stagger the clouds and fog. The pattern changes during the clear interval. A held clock gives the
+same weather for the same seed, place and month. At close range, small flocks follow curved paths
+and cast shadows under the same air. Heavy precipitation hides the flocks. The birds are scenery and
+add no members to the population. Reduced motion and data views omit the moving air.
+`visibility.wgsl` reserves at least a fifth of the ground contrast through cloud shadow, fog, falling
+weather, smoke and the tool storm together, apart from the emitted light of a fire or lightning.
 
 **Seasonal ground.** The fifth layer of the season texture has one RGBA16F texel per map square plus
 the gutter. It carries the surface share of stands shedding leaves to cold and season, retreat of frozen cover, signed

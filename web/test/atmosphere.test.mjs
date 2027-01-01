@@ -62,6 +62,31 @@ test('measured gust, vapor, river, temperature and moisture shape suitability', 
   assert.ok(Math.abs(a.litterStart[4] - (1 - Math.exp(-1))) < 1e-6);
 });
 
+test('precipitation follows the local melt, with blowing snow in wind and thunder in warm damp air', () => {
+  const z = field(100), rain = field(0.004), t_ground = field(300), vapor = field(600);
+  const gust_east = field(9), gust_south = field(0);
+  const w = world({ z, rain, t_ground, vapor, gust_east, gust_south }), sea = new Uint8Array(9);
+  sea[0] = 1;
+  const read = () => airField(w, sea, 0, null, 270);
+  const hot = read();
+  assert.deepEqual([...hot.fall.slice(0, 4)], [1, 0, 0, 1]);
+  assert.equal(hot.climate[2], 0);
+  assert.ok(hot.climate[3] > 0, 'rain brings clouds over water');
+  t_ground.fill(270);
+  assert.deepEqual([...read().fall.slice(0, 4)], [0.5, 0.5, 0.5, 0]);
+  t_ground.fill(265);
+  const cold = read();
+  assert.deepEqual([...cold.fall.slice(0, 4)], [0, 1, 1, 0]);
+  gust_east.fill(0);
+  assert.deepEqual([...read().fall.slice(0, 4)], [0, 1, 0, 0]);
+  rain.fill(0);
+  const dry = read();
+  assert.ok(dry.fall.every(v => v === 0));
+  const a = new Atmosphere();
+  a.turn(hot, 1); a.turn(cold, 1); a.turn(dry, 0.25);
+  assert.deepEqual([...a.fallStart.slice(0, 4)], [0.75, 0.25, 0.25, 0.75]);
+});
+
 test('snow and plants wake only with enough real wind', () => {
   const z = field(10), depth = field(0), filled = field(0), ice = field(0), t_ground = field(270), plants = field(0);
   const gust_east = field(0), gust_south = field(0); ice[4] = 0.02; plants[4] = 1;
@@ -115,12 +140,13 @@ test('held time rewinds change only the uniform and never rewrite the cached cli
   const src = ['data', 'layout', 'scene-clock', 'between', 'atmosphere', 'season'].map(plain).join('\n');
   const { Season, between, BIND } = new Function('document', 'Uniforms', 'storedColour', 'BARE_RGB', 'BARK_DIR', 'half', `${src}\nreturn { Season, between, BIND };`)(
     { hidden: false, addEventListener() {} }, TestUniforms, () => [0, 0, 0], [0, 0, 0], [0, 0, 0], x => x);
-  const season = new Season(), land = { hasAnyDunes: () => false, frame: between.frames, meltingPoint: 273, atmosphereSeed: 123, atmosphere: { climate: new Float32Array([1, 0, 0.5, 0.5]), plantCover: new Uint8Array([1]) },
+  const season = new Season(), land = { hasAnyDunes: () => false, frame: between.frames, meltingPoint: 273, band: [65, 5], atmosphereSeed: 123, atmosphere: { climate: new Float32Array([1, 0, 0.5, 0.5]), plantCover: new Uint8Array([1]) },
     tiles: { map: { w: 1, h: 1, cell_m: 2000 } }, dryCover: (ice, temp) => { ice[0] = 0; temp[0] = 280; } };
   between.hold(1, 0); season.update(land, null, null);
   const gpu = { writes: 0, texture(_n, w, h) { return { w, h }; }, write() { this.writes++; }, drop() {} };
   const at = ms => { between.hold(1, ms); return season.binds(gpu, null, 0, false, true, false)[BIND.season]; };
   const first = at(55000), writes = gpu.writes;
+  assert.deepEqual(first.slice(9, 11), [65, 5]);
   assert.equal(first[17], 55); assert.equal(first[18], 55); assert.equal(first[19], 1);
   assert.equal(at(0)[17], 0); assert.deepEqual(at(55000), first); assert.equal(gpu.writes, writes);
   assert.equal(season.binds(gpu, null, 0, false, true, true)[BIND.season][19], 0, 'reduced motion bypasses weather');

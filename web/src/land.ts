@@ -95,7 +95,7 @@ export class Land {
   private written = 0;
 
   /** `version`: the version of the world's samples `tiles` are made of. */
-  constructor(readonly tiles: GroundTiles, readonly laws: Laws, readonly samples: SamplesOf, private readonly band: [number, number], version: number) {
+  constructor(readonly tiles: GroundTiles, readonly laws: Laws, readonly samples: SamplesOf, readonly band: [number, number], version: number) {
     this.flows = new LandFlows(samples, laws, (tiles.map.cell_m * tiles.map.w) / samples.across);
     this.rock = new LandRock(tiles, samples);
     this.wind = new LandWind();
@@ -191,7 +191,7 @@ export class Land {
       this.gens.published();
       this.liquid = Uint8Array.from(decode(w, 0, 'depth'), depth => depth > 0 ? 1 : 0);
       this.wind.set(w, turn);
-      this.atmosphere = airField(w, wet.sea, frame.sea, this.wind.now());
+      this.atmosphere = airField(w, wet.sea, frame.sea, this.wind.now(), this.melt);
       this.atmosphereSeed = w.meta.seed;
     };
   }

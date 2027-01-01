@@ -69,13 +69,32 @@ const ROLL_SKY = vec2f(0.023, 0.048); const ROLL_SUN = 0.075;
 // The wind aligns the slopes of open-water wavelets with its own direction.
 const WIND_SLOPE_ALIGN = 0.55;
 const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.0, 2.4); const ROLL_GLINT_MEAN = 0.056;
+// Slopes in the moving texture are normalized. Scale them to the facing of a steep
+// wavelet, then give the aligned facets a narrow sun disc inside a softer rim.
+const FACET_SLOPE = 0.46;
+const FACET_WIDTH = vec2f(1.20, 0.78);
+const FACET_RIM = 0.10; const FACET_CORE = 0.53; const FACET_MEAN = 0.018;
+const FACET_LAST_E = vec2f(1.8, 10.0);
 // Contrast of foam in a breaking wave and inside a white patch. Converging
 // wavelets gather the bubbles. The plate supplies the mean coverage of each wake.
 const BREAK_CONTRAST = 0.54; const WHITE_CONTRAST = 0.045; const FOAM_TILT = 0.2;
 
+// The sun shows where a facet reflects it up toward the map's eye. Convergence
+// in the same wave field clusters the brightest points along moving crests.
+fn wave_sun(slope: vec2f, sunward: vec2f, facing: f32, focus: f32) -> f32 {
+  let half_slope = length(LIGHT.xy) / ((1.0 + LIGHT.z) * FACET_SLOPE);
+  let crosswise = dot(slope, vec2f(-sunward.y, sunward.x));
+  let error = vec2f(facing - half_slope, crosswise) / FACET_WIDTH;
+  let off = dot(error, error);
+  let rim = 1.0 - smoothstep(0.06, 1.0, off);
+  let core = 1.0 - smoothstep(0.0, 0.23, off);
+  let crest = mix(0.50, 1.0, smoothstep(-0.5, 0.75, focus));
+  return FACET_RIM * rim + FACET_CORE * crest * core - FACET_MEAN;
+}
+
 // Moving light in display space about the plate's mean. The two mip footprints
 // include both the pixel and the distance the waves travel between draws.
-fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, t: f32, dt: f32) -> vec3f {
+fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, direct: f32, t: f32, dt: f32) -> vec3f {
   let creek = 1.0 - smoothstep(0.25 * ROLL_LONGEST_M, 0.75 * ROLL_LONGEST_M, e);
   let sea = 1.0 - smoothstep(0.25 * SEA_LAST_E, SEA_LAST_E, e);
   let shown = mix(creek, sea, open);
@@ -93,10 +112,13 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, t: 
     let wind = velocity / max(length(velocity), 1e-6);
     slope = mix(slope, wind * dot(slope, wind), open * WIND_SLOPE_ALIGN);
   }
-  let facing = dot(-slope, normalize(LIGHT.xy));
+  let sunward = normalize(LIGHT.xy);
+  let facing = dot(-slope, sunward);
   let sky = clamp(facing, -ROLL_SKY_LIMIT, ROLL_SKY_LIMIT) * mix(ROLL_SKY.x, ROLL_SKY.y, rough);
-  let sun = smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN;
-  let reflection = SKY * sky + SUN * (ROLL_SUN * sun);
+  var sun = ROLL_SUN * (smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN);
+  let facets = open * (1.0 - smoothstep(FACET_LAST_E.x, FACET_LAST_E.y, air_scale(e)));
+  if (facets > 0.0 && season.air.w > 0.0) { sun = mix(sun, direct * wave_sun(slope, sunward, facing, g.z), facets); }
+  let reflection = SKY * sky + SUN * sun;
   let lace = clamp(g.z + FOAM_TILT * facing, -1.0, 1.0);
   let foam = white * (WHITE_CONTRAST + BREAK_CONTRAST * (1.0 - white)) * lace;
   return shown * ((1.0 - white) * reflection + foam);

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl visibility.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
+// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl lightning.wgsl visibility.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
 // The Flood tool's storm over the map (web/src/air-storm.ts, storm.ts), a layer of the live layer while the brush is
 // held and while the storm drifts away, as a camera in the air sees it (the map's angled view: a point `z` m up is drawn
 // `MAP_VIEW.y` z up the screen). All of it is made here from noise, fixed to the world (places in m), so nothing slides as
@@ -72,34 +72,6 @@ fn streaks(q: vec2f, dir: vec2f, w: f32, len: f32, speed: f32, dens: f32, k: i32
   return select(0.0, line * shape, on < dens);
 }
 
-// A bolt's offset from its straight line at the share `t` of its length `l`, and the slope of that (stream `k`): the
-// channel's jags, a few octaves of noise, none at its ends.
-fn jag(t: f32, l: f32, k: i32, amp: f32) -> vec2f {
-  var off = 0.0; var slope = 0.0; var a = amp * l; var f = 2.0;
-  for (var i = 0; i < 4; i++) {
-    let n = noise(vec2f(t * f, 7.7 * f32(i)), k + i);
-    off += a * n.x; slope += a * n.y * f / l;
-    a *= 0.52; f *= 2.5;
-  }
-  let env = min(1.0, 5.0 * min(t, 1.0 - t));
-  return vec2f(off * env, slope * env);
-}
-
-// One channel from `A` to `B` (m, in the ground's frame) at `p`: its core's weight and its glow's, for a channel of
-// core half-width `w`.
-fn channel(p: vec2f, A: vec2f, B: vec2f, k: i32, w: f32, amp: f32) -> vec2f {
-  let ab = B - A;
-  let l = max(length(ab), 1e-3);
-  let dir = ab / l;
-  let rel = p - A;
-  let along = dot(rel, dir);
-  let t = clamp(along / l, 0.0, 1.0);
-  let j = jag(t, l, k, amp);
-  let beyond = max(abs(along - 0.5 * l) - 0.5 * l, 0.0);
-  let d = length(vec2f(beyond, (dot(rel, vec2f(-dir.y, dir.x)) - j.x) / sqrt(1.0 + j.y * j.y)));
-  return vec2f(exp(-d * d / (w * w)), exp(-d / (7.0 * w)));
-}
-
 // The light of bolt `k` at `p` (m, the ground's frame): a channel from the cloud to the ground, its branches, and its
 // glow; x its core, y its glow, z the bolt's flash on the ground and on the rain about where it strikes.
 fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
@@ -114,24 +86,9 @@ fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
   let l = length(strike - top);
   let w = max(1.3 * e * storm.wind.z, 0.35);
   let lo = min(top, strike) - 0.6 * l; let hi = max(top, strike) + 0.6 * l;
-  var out = vec3f(0.0, 0.0, flash);
+  let out = vec3f(0.0, 0.0, flash);
   if (any(p < lo) || any(p > hi)) { return out; }
-  let main = channel(p, top, strike, seed, w, 0.1);
-  out += vec3f(main, 0.0);
-  // The branches: three forks off the channel, each running out and down.
-  let dir = (strike - top) / max(l, 1e-3);
-  let side = vec2f(-dir.y, dir.x);
-  for (var i = 0; i < 3; i++) {
-    let h = noise(vec2f(f32(i) * 3.3, 5.0), seed + 100).x * 0.5 + 0.5;
-    let t0 = 0.18 + 0.2 * f32(i) + 0.12 * h;
-    let j0 = jag(t0, l, seed, 0.1);
-    let start = top + dir * t0 * l + side * j0.x;
-    let turn = (select(-1.0, 1.0, (i + seed) % 2 == 0)) * (0.5 + 0.7 * h);
-    let way = normalize(dir * cos(turn) + side * sin(turn) + vec2f(0.0, 0.25));
-    let ch = channel(p, start, start + way * (0.3 + 0.12 * h) * l, seed + 7 * (i + 1), 0.55 * w, 0.2);
-    out += vec3f(0.6 * ch, 0.0);
-  }
-  return out;
+  return out + vec3f(bolt_channels(p, top, strike, seed, w), 0.0);
 }
 
 // The drops that strike the ground, small rings on water (`wet` 1) and a puff of spray on land, at ground point `p` (m from

@@ -18,7 +18,7 @@ const SNOW_BARES_MOST: f64 = 3.0;
 const SNOW_PATCHY: f64 = 2.5;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 135] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 136] = [
     ("COVER_ICE_M", "Frozen cover of this mean depth, m of ice, covers all but e^-1 of the ground (lib/season.wgsl `cover_line`, season.ts).", Number::Real(0.008)),
     ("SNOW_MELT_LINE", "The snow's line falls by this much a kelvin over the melting point (lib/season.wgsl `melt_line`, season.ts).", Number::Real(3.0)),
     ("SNOW_BARES_MOST", "How far the ground's index of where its snow lies is held either way (lib/land_state.wgsl `snow_bares`).", Number::Real(SNOW_BARES_MOST)),
@@ -177,6 +177,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 135] = [
     ),
     ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
     ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(8)),
+    ("SEASON_FALL_LAYER", "Layer of the season texture holding rain, snowfall, blizzard and thunder strengths.", Number::Whole(5)),
     ("FALL_NOISE_CELL", "The texels across one cell of the noise the leaves fall by (shaders/fall_noise.wgsl, plate-compose.ts): the noise is read between them.", Number::Whole(4)),
     ("SNOW_RAMP", "The texels across the snow ramp: the colours of snow by its light (lib/season.wgsl, plate-compose.ts).", Number::Whole(256)),
     ("STYLE", "How far the Earth view's style goes, 0 (the physical colours) to 1 (lib/style.wgsl `painted`, season-mix.ts `storedColour`).", Number::Real(0.7)),

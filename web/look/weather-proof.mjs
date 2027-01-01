@@ -71,9 +71,10 @@ try {
     const state = await page.evaluate(({ at, real }) => {
       const e = window.__ew, m = e.world.meta, i = Math.floor(at[1]) * m.w + Math.floor(at[0]), a = e.land.atmosphere.climate;
       const s = e.map.st.season;
+      const localFall = Array.from(s.air.fallEnd.slice(4*i, 4*i+4));
       const target = { leafLoss:s.lossEnd[i], thaw:s.thawEnd[i], drying:s.dryChangeEnd[i], litter:s.air.litterEnd[i] };
       return { year:m.frames[0].year, hold:e.holds.why(), held:e.between.now(), airPhase:e.airPhase(real * 1000), camera:e.map.st.cam, reads:e.reads(), rockVersion:e.land.tiles.rockVersion, arrivals:e.land.tiles.arrivals,
-        target, localClimate:a.length >= 4*(i+1) ? Array.from(a.slice(4*i,4*i+4)) : null };
+        target, localFall, localClimate:a.length >= 4*(i+1) ? Array.from(a.slice(4*i,4*i+4)) : null };
     }, { at:site.at, real });
     const record = { name, site:site.name, monthOffset:month, realSeconds:real, before, ...state, waitedMs:waited, sha256:hash(png) };
     proof.captures.push(record); captures.set(name, png); save();

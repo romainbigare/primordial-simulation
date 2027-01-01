@@ -73,6 +73,8 @@ const fileOf = (scene, mpp) => `${scene.name}_${mpp}.png`;
 /** `set OUT`: every scene and view of the set on the current build: the pictures, a contact sheet, numbers.json. */
 async function set(out) {
   const t0 = Date.now(), { name, set, world, scenes } = setOf(), crowns = flags.crowns !== 'no';
+  const views = flags.views?.split(',').map(Number).sort((a, b) => b - a);
+  if (views?.some(m => !Number.isFinite(m) || m <= 0)) throw new Error('--views needs positive metres per pixel');
   const at = worlds(set.world, world, dates(world))[world.at], s = await start(crowns ? { 'site-mask': maskShaders() } : {});
   mkdirSync(out, { recursive: true });
   const months = world.step ?? 1, page = await P.open(s.browser, s.url, 'site', at, { px, scale, months }), maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px, scale, months }) : null;
@@ -80,9 +82,10 @@ async function set(out) {
   for (const scene of scenes) {
     const r = result.scenes[scene.name] = { about: scene.about, at: scene.at, kinds: await kinds(page, scene.at), views: {} };
     say(`${scene.name} (${scene.about}) at ${scene.at}: ${r.kinds}`);
+    if (scene.clock) r.clock = scene.clock;
     const shots = [];
     if (scene.plumes) await P.plumes(page, scene.plumes);
-    for (const mpp of scene.views ?? set.views) {
+    for (const mpp of views ?? scene.views ?? set.views) {
       const t = Date.now(), view = { x: scene.at[0], y: scene.at[1], mpp, ...scene.clock };
       await P.look(page, view);
       const { png, waited } = await P.shot(page, join(out, fileOf(scene, mpp)));
@@ -105,7 +108,7 @@ async function set(out) {
   }
   result.errors = page.errors;
   writeFileSync(join(out, 'numbers.json'), JSON.stringify(result, null, 1));
-  writeFileSync(join(out, 'sheet.png'), await sheet(s.lab, items, set.views.length * 2));
+  writeFileSync(join(out, 'sheet.png'), await sheet(s.lab, items, views?.length ?? set.views.length * 2));
   await s.stop();
   say(`set ${name}: ${items.length} pictures in ${secs(t0)}, ${result.errors.length} page errors; ${join(out, 'sheet.png')}, ${join(out, 'numbers.json')}`);
 }
@@ -144,17 +147,25 @@ async function compare(a, b) {
   }
 }
 
-/** `shot OUT.png --at X,Y --mpp M [--world FILE]`: one picture, of the set's world or a saved world. */
+/** A still at a chosen presentation time. A supplied snapshot needs no generated world. */
 async function shot(out) {
   const t0 = Date.now(), { set, world } = setOf(), [x, y] = flags.at.split(',').map(Number);
+  const real = Number(flags.real ?? 0), months = Number(flags.months ?? world.step ?? 1);
+  if (!Number.isFinite(real) || real < 0) throw new Error('--real needs nonnegative seconds');
+  if (!Number.isInteger(months) || months < 0) throw new Error('--months needs a nonnegative whole number');
+  let at;
+  if (flags.world) {
+    mkdirSync(join(P.OUT, 'given'), { recursive: true });
+    at = `given/${basename(flags.world)}`;
+    writeFileSync(join(P.OUT, at), readFileSync(flags.world));
+  } else at = worlds(set.world, world, dates(world))[world.at];
   const s = await start();
-  let at = worlds(set.world, world, dates(world))[world.at];
-  if (flags.world) { mkdirSync(join(P.OUT, 'given'), { recursive: true }); writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(flags.world)); at = `given/${basename(flags.world)}`; }
-  const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months: world.step ?? 1 });
-  await P.look(page, { x, y, mpp: +flags.mpp });
-  await P.shot(page, resolve(out));
-  say(`${resolve(out)}: year ${(await P.year(page)).toFixed(2)}, ${secs(t0)}, ${page.errors.length} page errors`);
-  await s.stop();
+  try {
+    const page = await P.open(s.browser, s.url, 'site', at, { px, scale, months });
+    await P.look(page, { x, y, mpp: +flags.mpp, real });
+    await P.shot(page, resolve(out));
+    say(`${resolve(out)}: year ${(await P.year(page)).toFixed(2)}, clock ${real} s, ${secs(t0)}, ${page.errors.length} page errors`);
+  } finally { await s.stop(); }
 }
 
 /** `sheet OUT.png COLS FILE...`: a contact sheet of pictures, each labelled with its name. */

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl visibility.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -26,10 +26,11 @@
 // Premultiplied plants and their shadows, in the unlit colour slots.
 @group(0) @binding(13) var plate_canopy: texture_2d_array<f32>;
 // The season now (web/src/season.ts `Season.binds`): a texel a square of the map and one more all round (the squares past its edge as the map holds them: east and
-// west round a globe), in five layers. The first: the line of the cells' snow (lib/season.wgsl), how much of the crowns it buries, the share of the version's leaves its
+// west round a globe), in six layers. The first: the line of the cells' snow (lib/season.wgsl), how much of the crowns it buries, the share of the version's leaves its
 // kinds keep, how much snow its crowns hold. The second: what a texel's distance off the bark line is multiplied by to read its leaf part, and the colour its leaves have taken on since the version.
 // The third holds the light multiplier, branch snow, crown weight and dryness. The fourth carries wind,
 // fog and cloud. The fifth carries measured leaf fall, snow retreat, signed drying and litter coverage.
+// The sixth carries the local suitability for rain, snow, blizzard and thunder.
 @group(0) @binding(7) var season_tex: texture_2d_array<f32>;
 // The season's bindings (lib/season.wgsl `SeasonShown`).
 @group(0) @binding(8) var<uniform> season: SeasonShown;
@@ -253,7 +254,9 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   let laid = season.info.x > 0.0;
   let q = (v.place.xy + v.local) * v.squares;
   let world_at = q * season.info.w;
-  let screen_m = season.info.w * max(length(dpdx(q)), length(dpdy(q)));
+  // Use one footprint for the whole screen. Differencing large world coordinates
+  // would make neighbouring flakes change size in a close view.
+  let screen_m = select(season.info.w * max(length(dpdx(q)), length(dpdy(q))), surface_info.x, surface_info.x > 0.0);
   // The climate and the atmosphere are never read for a data layer or a view with no live season.
   let air_on = laid && season.air.w > 0.0 && screen_m < 120.0 && (season.air.z >= 0.0 || screen_m < 3.0);
   // Surface, crown motion and wind share the same snow line even at a shoreline.
@@ -265,14 +268,14 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   }
   let seconds = season.air.y;
   var climate = vec4f(0.0);
-  var air = AirLook(0.0, 0.0, 0.0);
+  var air = AIR_CLEAR;
   var gust = 0.0;
   var wind = vec2f(0.0);
   var wind_direction = vec2f(0.0);
   var wind_strength = 0.0;
   if (air_on) {
     climate = air_climate(q);
-    air = air_look(world_at, climate, seconds, screen_m);
+    air = air_look(world_at, uv_season, climate, seconds, screen_m);
     if (screen_m < 3.0) {
       wind = climate.xy;
       let speed = length(wind);
@@ -287,6 +290,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
   var c = vec4f(0.0);
   var canopy = vec4f(0.0);
+  var missing_water = 0.0;
   var flow = vec4f(0.0);
   var rough = vec2f(0.0);
   var ground = vec3f(0.0);
@@ -310,6 +314,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       sample_c = textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(slot + 0.5), 0.0);
     }
     let layer = chain_water(v, i);
+    if (layer < 0.0) { missing_water += w; }
     if (layer >= 0.0 && surface_info.x > 0.0 && w > 0.0) {
       let same_water = same_point && share < 1.0 && layer == chain_water(v, near);
       var a = first_flow;
@@ -359,13 +364,27 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
   }
-  // The water runs at the display resolution and time, even across a pair of
-  // differently aged plates. Use a local origin to retain sub-metre precision.
-  if (moving_water && flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
+  // The smaller current array can lose a layer while its colour is still
+  // cached. In deep, unfrozen sea the current is just the local wind, with
+  // full roughness and no breakers. Recover only the missing level's share.
+  if (missing_water > 0.0 && moving_water && laid && season.air.w > 0.0 &&
+      screen_m < SEA_LAST_E && max(z.x, z.y) == 0.0 && weather.x < 0.0) {
+    let depth = surface_info.y - surface_sample(q, 3).y;
+    let open = missing_water * ease(1.0, 4.0, depth) * (1.0 - snow_share(weather.x));
+    flow += open * vec4f(1.0, 0.5, 0.5, 1.0);
+    rough.x += open;
+  }
+  let water_changes = moving_water && flow.x > 1.0 / 255.0 && canopy.a < 1.0;
+  let falling_air = max(air.fall.x, air.fall.y) > 0.0;
+  // Ripples and precipitation use a local origin for sub-metre precision.
+  if (water_changes || falling_air) {
     let side = v.squares * current_time.z;
     let corner = v.place.xy * side;
     pix_origin = floor(corner / 1024.0) * 1024.0;
     pix_local = (corner - pix_origin) + v.local * side;
+  }
+  // The water runs at the display resolution and time, even across a pair of differently aged plates.
+  if (water_changes) {
     let open = saturate(flow.w / flow.x);
     let recorded = (flow.yz / flow.x - 0.5) * (2.0 * CURRENT_RANGE);
     // Rivers keep their current; open-water ripples follow the same local wind as the vegetation.
@@ -376,7 +395,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       velocity *= 1.0 + 0.10 * gust * open;
     }
     let r = saturate(rough / flow.x);
-    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, current_time.x, current_time.y);
+    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, 1.0 - air.cover.a, current_time.x, current_time.y);
     ground += change;
     c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
@@ -446,9 +465,18 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     }
   }
   if (air_on) {
-    let mist = clamp(air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a), 0.0, AIR_MIST_MAX);
-    let cloud = clamp(air.cloud, 0.0, AIR_CLOUD_MAX);
-    colour = mix(colour * (1.0 - cloud), AIR_MIST_COLOUR + AIR_MIST_LIGHT * air.light, mist);
+    // The flock and its shadow lie below the same passing cloud and rain curtain.
+    let flight_share = 1.0 - ease(0.1, 0.5, max(air.fall.x, air.fall.y));
+    if (flight_share > 0.0 && air_scale(screen_m) < BIRD_MPX.y && surface_info.x > 0.0) {
+      let flight = flock_flight(world_at, screen_m, i32(season.air.x), seconds);
+      colour *= 1.0 - flight_share * flight.shadow * (1.0 - air.cover.a);
+      colour = mix(colour, flight.bird.rgb, flight_share * flight.bird.a);
+    }
+    let air_cover = air_covering(air, canopy.a);
+    colour = air_paint(colour, air, air_cover);
+    if (falling_air) {
+      colour = air_fall_paint(colour, air.fall, climate.xy, screen_m, air_cover);
+    }
   }
   return vec4f(colour * draw.alpha, draw.alpha);
 }
