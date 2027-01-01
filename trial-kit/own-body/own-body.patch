@@ -1,0 +1,55 @@
+diff -ruN srcU/core/src/body/tables.rs srcW/core/src/body/tables.rs
+--- srcU/core/src/body/tables.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcW/core/src/body/tables.rs	2027-01-01 12:39:46.711591009 +0000
+@@ -18,6 +18,7 @@
+ struct Kind {
+     genes: [f32; NG],
+     root: u32,
++    adults: Members,
+     found: Vec<OnceLock<There>>,
+     walks: Vec<OnceLock<Vec<usize>>>,
+     top: Top,
+@@ -61,9 +62,9 @@
+         let n = w.mesh.cells().n();
+         let mut kinds: Vec<Kind> = Vec::new();
+         for g in records {
+-            if !kinds.iter().any(|k| k.genes == g.genes && k.root == g.root) {
++            if !kinds.iter().any(|k| k.genes == g.genes && k.root == g.root && same(&k.adults, &g.adults)) {
+                 let (found, walks) = ((0..n).map(|_| OnceLock::new()).collect(), (0..n).map(|_| OnceLock::new()).collect());
+-                kinds.push(Kind { genes: g.genes, root: g.root, found, walks, top: Top::default() });
++                kinds.push(Kind { genes: g.genes, root: g.root, adults: g.adults, found, walks, top: Top::default() });
+             }
+         }
+         let (gut, mm) = (Gut::of(&w.chem, p, &w.cfg.phys), fauna::mm(&w.chem, p));
+@@ -77,7 +78,7 @@
+ 
+     /// The place among the kinds of the kind of record `g`.
+     pub(super) fn kind(&self, g: &Situated) -> usize {
+-        self.kinds.iter().position(|k| k.genes == g.genes && k.root == g.root).expect("the kind of a record of the month")
++        self.kinds.iter().position(|k| k.genes == g.genes && k.root == g.root && same(&k.adults, &g.adults)).expect("the kind of a record of the month")
+     }
+ 
+     /// The land cells within a day's walk of cell `i` with their ways, m (`contract::ways_within`).
+@@ -121,7 +122,13 @@
+     pub(super) fn there(&self, w: &World, p: &Parts, k: usize, c: usize) -> &There {
+         let kind = &self.kinds[k];
+         kind.found[c].get_or_init(|| {
+-            let body = self.grown(w, p, (&kind.genes, kind.root), c);
++            let body = if kind.adults.n > 0.0 {
++                let of = fauna::Kind { genes: kind.genes, root: kind.root, rates: fauna::Rates::situated(&w.cfg.phys) };
++                let real = fauna::body(w, p, &of, (&kind.adults, &self.mm), contract::place(w, c).t, (self.gut.per_wall(), 0.0, 0.0));
++                Body { n: 1.0, ..real }
++            } else {
++                self.grown(w, p, (&kind.genes, kind.root), c)
++            };
+             There { body, gets: fauna::lone(w, c, &self.gut, &body, &[]) }
+         })
+     }
+@@ -133,3 +140,7 @@
+         fauna::body(w, p, &kind, (&one, &self.mm), contract::place(w, c).t, (self.gut.per_wall(), 0.0, 0.0))
+     }
+ }
++
++fn same(a: &Members, b: &Members) -> bool {
++    a.n == b.n && a.mol == b.mol
++}

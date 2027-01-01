@@ -1,0 +1,159 @@
+diff -ruN srcU/core/src/body/mod.rs srcV/core/src/body/mod.rs
+--- srcU/core/src/body/mod.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/body/mod.rs	2027-01-01 12:26:01.887541979 +0000
+@@ -3,6 +3,8 @@
+ //! on it (`life::Cell`), and their month runs on the chunks of life (`place`). It reaches the land only through the
+ //! contract, what it is given and the books of life.
+ 
++use crate::World;
++
+ mod grow;
+ mod introduce;
+ mod larder;
+@@ -32,3 +34,19 @@
+ pub use plan::{plan, reach, Plan, Reach};
+ pub use site::best_place;
+ pub use trips::Visit;
++
++/// PROBE
++pub fn logs(w: &World) -> bool {
++    static LOG: std::sync::LazyLock<(f64, f64)> = std::sync::LazyLock::new(|| std::env::var("LOGY").map_or((0.0, 0.0), |x| { let (a, b) = x.split_once('-').unwrap(); (a.parse().unwrap(), b.parse().unwrap()) }));
++    w.year() >= LOG.0 && w.year() < LOG.1
++}
++/// PROBE
++pub fn log_plan(w: &World, i: usize, n: f64) {
++    let (stock, _) = crate::contract::forage(w, i, &w.life.cells[i]);
++    let mut lies = [0.0; 4];
++    for (layer, _, shown) in &stock {
++        let c = match layer { crate::contract::Layer::Soft(..) => 0, crate::contract::Layer::Frame(..) => 1, crate::contract::Layer::Seeds => 2, _ => 3 };
++        lies[c] += shown.kg;
++    }
++    println!("PLAN {} {} {i} {n:.1} lies {:.0?} sense {:.0} snow {:.3} burnt {:?}", w.seed, w.month(), lies, (0..400).map(|l| crate::fauna::layer_kg(w, i, l)).sum::<f64>(), crate::contract::place(w, i).snow, w.counts_burnt(i));
++}
+diff -ruN srcU/core/src/body/place.rs srcV/core/src/body/place.rs
+--- srcU/core/src/body/place.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/body/place.rs	2027-01-01 12:26:01.887541979 +0000
+@@ -105,6 +105,12 @@
+             }
+             d.out.laid.push((i, h));
+         }
++        if let Ok(x) = std::env::var("LOGY") {
++            let (a, b) = x.split_once('-').unwrap();
++            if w.year() >= a.parse::<f64>().unwrap() && w.year() < b.parse::<f64>().unwrap() {
++                println!("MEAL {} {} {} {i} {members} {:.3} {:.0} {:.0} {:.1} {:.1} {}", w.seed, w.month(), g.id, out.digested / out.due, given.intake.cover_kg, given.intake.prey_kg, given.intake.hours / 3600.0, given.t, out.died[crate::life::SPENT as usize]);
++            }
++        }
+         d.counts.record_meals.push(Meal::of(g.id, members, &given.intake, &out));
+         left.append(&mut out.left);
+     }
+diff -ruN srcU/core/src/body/plan.rs srcV/core/src/body/plan.rs
+--- srcU/core/src/body/plan.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/body/plan.rs	2027-01-01 12:36:26.888872233 +0000
+@@ -155,6 +155,17 @@
+         });
+     }
+     let planned = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| planned(w, &p, &tables, &all[k], &days[k], walks[k]));
++    let asks: Vec<String> = if super::logs(w) { (0..all.len()).map(|k| {
++        let d = &days[k];
++        let share: f64 = d.visits.iter().map(|v| v.share).sum();
++        let kg: Vec<String> = d.takes.iter().map(|(c, kg)| format!("{c}:{:.0}", kg.iter().sum::<f64>())).collect();
++        let vis: Vec<String> = d.visits.iter().map(|v| format!("{}:{:.2}:{:.1}h", v.cell, v.share, v.left / 3600.0)).collect();
++        let std = tables.there(w, &p, tables.kind(all[k].g), all[k].own).body;
++        let real = all[k].adults;
++        let asked: f64 = d.takes.values().flatten().sum();
++        println!("BODY {} {} {} std {:.1}kg {:.3}m real {:.1}kg {:.3}m asked {asked:.0} kinds {}", w.seed, w.month(), all[k].g.id, std.m, std.band.1, real.m, real.band.1, tables.kinds());
++        format!("ASK {} {} {} {} adults {} young {} work {:.2} share {share:.3} walked {:.0} hours {:.1} eaten {:.1?} kg {} visits {}", w.seed, w.month(), all[k].g.id, all[k].own, all[k].g.adults.n, all[k].g.young.len(), d.work, walks[k].0, all[k].adults.busy / 3600.0, d.eaten, kg.join(","), vis.join(","))
++    }).collect() } else { Vec::new() };
+     let mut visitors = vec![Vec::new(); w.mesh.cells().n()];
+     let eats: Vec<[f64; SORTS]> = days.iter().map(|d| d.eaten).collect();
+     let grants = pile::grants(w, &p, &records, &eats);
+@@ -164,6 +175,13 @@
+         plans.push(plan);
+     }
+     w.life.gather = Gather { plans, visitors, grants };
++    if super::logs(w) {
++        for i in 0..w.life.gather.visitors.len() {
++            let n: f64 = w.life.gather.visitors[i].iter().map(|v| v.body.n).sum();
++            if n > 0.0 { super::log_plan(w, i, n); }
++        }
++        for l in asks { println!("{l}"); }
++    }
+ }
+ 
+ /// The first plans of the records `all`, each from the cell it stands in, and what they leave of the cells (`others`).
+diff -ruN srcU/core/src/fauna/month.rs srcV/core/src/fauna/month.rs
+--- srcU/core/src/fauna/month.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/fauna/month.rs	2027-01-01 12:29:55.204661716 +0000
+@@ -109,6 +109,13 @@
+     // The eaters of the cell: the groups of its takers, then the records that came to it.
+     let all: Vec<Body> = bodies.iter().copied().chain(guests.iter().map(|g| g.body)).collect();
+     let reach = take::reachable(w, gut, &fodder, &all);
++    if crate::body::logs(w) && !guests.is_empty() {
++        let g = guests[0].body;
++        let now = take::tell(w, &fodder, &g);
++        let then = take::tell(w, w.life.sense.fodder(i), &g);
++        println!("LAYERS {} {} {i} then {then}", w.seed, w.month());
++        println!("LAYERS {} {} {i} now  {now}", w.seed, w.month());
++    }
+     let usable: Vec<Use> = {
+         let f = &d.at(i).fauna;
+         let own = (0..GROUPS).map(|g| satiety::usable(w, (p, gut), &f.kind(g % FS, rates), (&f.groups[g], &bodies[g], g >= FS)));
+@@ -149,6 +156,28 @@
+         let work: Vec<f64> = plan.work.iter().copied().chain(board.guests.iter().map(|_| 1.0)).collect();
+         table.solve(days, &work)
+     };
++    if crate::body::logs(w) && !board.guests.is_empty() {
++        let class = |f: &take::Found| match f.source {
++            take::Source::Cover(contract::Layer::Soft(..)) => 0,
++            take::Source::Cover(contract::Layer::Frame(..)) => 1,
++            take::Source::Cover(contract::Layer::Seeds) => 2,
++            take::Source::Cover(_) => 3,
++            take::Source::Prey(_) => 4,
++        };
++        let (mut lies, mut by, mut them, mut big) = ([0.0; 5], [0.0; 5], [0.0; 5], [0.0; 5]);
++        for (l, f) in board.layers.iter().enumerate() {
++            let c = class(f);
++            lies[c] += f.shown.kg;
++            by[c] += (0..GROUPS).map(|g| taken[g][l]).sum::<f64>();
++            them[c] += (GROUPS..taken.len()).map(|g| taken[g][l]).sum::<f64>();
++            let t: f64 = (GROUPS..taken.len()).map(|g| taken[g][l]).sum::<f64>();
++            if t > big[0] {
++                big = [t, c as f64, f.shown.kg, f.span.0, f.span.1];
++            }
++        }
++        let n: f64 = board.guests.iter().map(|g| g.body.n).sum();
++        println!("TAKE {} {} {i} {n:.1} lies {:.0?} groups {:.0?} guests {:.0?} most {:.2?} snow {:.3} burnt {:?} takers {:.0?}", w.seed, w.month(), lies, by, them, big, contract::place(w, i).snow, w.counts_burnt(i), (0..GROUPS).map(|g| board.bodies[g].n).collect::<Vec<_>>());
++    }
+     Work { taken, searching, eating, plan, holding, hops, hopped }
+ }
+ 
+diff -ruN srcU/core/src/fauna/take/mod.rs srcV/core/src/fauna/take/mod.rs
+--- srcU/core/src/fauna/take/mod.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/fauna/take/mod.rs	2027-01-01 12:33:13.049952955 +0000
+@@ -301,3 +301,12 @@
+     }
+     (mol, walled, heat)
+ }
++
++/// PROBE
++pub(super) fn tell(w: &World, fodder: &[Fodder], b: &Body) -> String {
++    let mut all: Vec<(f64, String)> = fodder.iter().filter(|f| f.prey.is_none()).map(|f| { let r = f.reached(w, b); (r * f.kg, format!("{}{:.2}-{:.2}m {:.0}kg r{:.4}", if f.frame { "F" } else { "s" }, f.span.0, f.span.1, f.kg, r)) }).collect();
++    all.sort_by(|a, b| b.0.total_cmp(&a.0));
++    let prey: Vec<String> = fodder.iter().filter_map(|f| f.prey.map(|p| (p, f))).map(|(p, f)| format!("g{} {:.0}kg of {:.3}kg each r{}", p.group, f.kg, p.mass, f.reached(w, b))).collect();
++    let n = all.len();
++    format!("{n} layers, PREY {} PLANTS {}", prey.join(" ; "), all.into_iter().take(7).map(|x| x.1).collect::<Vec<_>>().join(" | "))
++}
+diff -ruN srcU/core/src/world.rs srcV/core/src/world.rs
+--- srcU/core/src/world.rs	2027-01-01 12:14:37.155501277 +0000
++++ srcV/core/src/world.rs	2027-01-01 12:26:01.887541979 +0000
+@@ -405,3 +405,10 @@
+         self.a(k, j) + kids.iter().map(|&i| self.stock(Node::aside(i as usize))(k)).sum::<f64>()
+     }
+ }
++
++impl World {
++    /// PROBE
++    pub fn counts_burnt(&self, i: usize) -> (Option<f32>, Option<[f32; 2]>) {
++        (self.counts.burnt_age.get(i).copied(), self.counts.burnt_last.get(i).copied())
++    }
++}
