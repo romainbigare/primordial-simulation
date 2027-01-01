@@ -433,7 +433,7 @@ undone, so keep all state inside.
   `choose`, `copy`, `bond` or `fauna`. Bodies may not name `flow`, `cover`, `ground`, `store` or `clock`. They meet only in
   the contract. Add the new folders to this test when you make them.
 - `core/src/clock/sleep.rs` holds alarms for the nodes of the store. It does not fit persons, and bodies may not name it.
-  Keep the wake month in the group's record. Build an index only when a measure shows the loop over sleepers is slow.
+  A group needs no alarm: its memory of its own place says if it looks around (5.5, step 2).
 - `core/tests/numbers.rs`: each field of `Physics` and `Config` needs its row in `docs/numbers.md`.
 - `view/src/layout.rs` writes `web/src/layout.ts` and `web/shaders/lib/layout.wgsl`. Never copy a place or a number by hand.
 - An id that JavaScript reads must be a whole number it can hold exactly (under 2^53).
