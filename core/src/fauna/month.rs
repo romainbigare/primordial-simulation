@@ -59,7 +59,9 @@ fn cell(w: &World, d: &mut Chunk, (p, gut): (&Parts, &Gut), i: usize, scratch: &
     let afoot = work.afoot(&board);
     let (liquid, paid) = shed(w, d, p, (i, dt), (&board, &work, &afoot));
     let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
-    // What a group killed to the last member took after its kill (the prey it killed in the order of the kills) lies on the ground.
+    // What the killed had taken lies on the ground, with what a group killed to the last member took after its kill (the
+    // prey it killed in the order of the kills).
+    bite.left.iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
     for g in (0..GROUPS).filter(|&g| board.bodies[g].n <= 0.0) {
         bite.took[g].iter().enumerate().for_each(|(k, m)| b.dead[k] += m);
     }
@@ -157,6 +159,8 @@ pub(super) struct Bite {
     pub(super) walled: Vec<[f64; NP]>,
     pub(super) heat: Vec<f64>,
     pub(super) meals: [super::Meal; GROUPS],
+    /// What the killed had taken, mol of each substance: no eater gets it
+    pub(super) left: Mols,
 }
 
 impl Work {
@@ -177,13 +181,13 @@ fn eat(w: &World, d: &mut Chunk, (p, _): (&Parts, &Gut), i: usize, board: &Board
     let cover: Vec<f64> = took.iter().map(|m| m.iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum()).collect();
     let mut ate = vec![0.0; board.all.len()];
     // The prey they killed: its members leave, and what is left of their month is that of the members that live.
-    let alive = {
+    let (alive, left) = {
         let (f, _, counts) = d.fauna_with(i);
         kill::kills(w, i, f, (&board.layers, &work.taken), (&mut took, &mut walled, &mut heat), counts, (&mut meals, &mut ate))
     };
     let took_of = |e: usize| (std::array::from_fn(|q| took[e][p.sub[q]]), walled[e], heat[e], cover[e], ate[e]);
     send_away(&mut d.out, (i, board.guests), &work.searching, took_of);
-    (Bite { took, walled, heat, meals }, alive)
+    (Bite { took, walled, heat, meals, left }, alive)
 }
 
 /// The vapour the groups shed leaves the cell's liquid (the open liquid, what ran over it, what they ate and fetched join

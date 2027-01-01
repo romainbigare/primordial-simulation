@@ -1872,8 +1872,11 @@ its own mass):
   time of a large one, so a kg of small prey pays less and the diet drops it where larger prey are met often enough (Carbone et al.
   1999). A taker that has no mass takes no time.
   The scheme's share f of a group's stock is f of its members: a kill takes whole
-  members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts, heat and what it ate in the month,
-  all given to the eaters as what they took; the dead are counted as `TAKEN` and the books are kept on the same node.
+  members (a binomial draw below `N_WHOLE`), each with its share of the group's amounts and heat, given to the eaters as
+  what they took; the dead are counted as `TAKEN` and the books are kept on the same node. The dead's share of what the
+  group took in the month, with its walls, goes to the cell's remains and its heat to the ground, as the group's leavings
+  do (a month's food is far over what a belly holds, and hunters leave the gut); they were alive part of the month and
+  burnt some of it, and none of that burning is booked.
 - **Satiety** (`satiety::usable`, `take::scheme`; chemostatic regulation: Conrad 1964; Mertens 1987; Illius and Gordon
   1991): a member digests no more in a day than its body can use and its gut takes up (`Use`, over the month). Its need
   of body matter is what the tissue it can build at the most holds (`grow::tissue`: a young member its cap of growth less
@@ -1915,7 +1918,7 @@ its own mass):
   ground is never overdrawn. It burns first the fuel it took and split, then body matter it took
   (reaction 7, minerals to the ground), then its store, each within `Books::room`. Unburnt fuel goes to store; unsplit
   walls and other solids to the ground; unburnt matter to growth. The fuel and body matter that sat inside cells with walls
-  (`take::bite`: a layer that holds walls; carried with the gut contents of prey a kill takes) are the gut's only as far as
+  (`take::bite`: a layer that holds walls) are the gut's only as far as
   chewing broke their cells (`Physics::chewed`) or the gut split their walls, the share s of the walls it took:
   `chewed` + (1 − `chewed`) min(1, s / `split_open`) (`Gut::shut`, `gut::freed`): a cell opens once its wall is breached, long
   before the wall is digested (cell solubles are nearly fully digestible where the walls are 40 to 60% digested in grazers,

@@ -5,7 +5,9 @@ use crate::support::{
 };
 use pcore::body;
 use pcore::fauna::{self, take, CROWD, FAITH, FORAGE, FS, ROAM, WARM};
-use pcore::life::Parts;
+use pcore::life::{Parts, WALL};
+use pcore::store::Class;
+use pcore::World;
 use worldgen::life::TAKER_KINDS;
 use worldgen::testkit::{self, Books};
 
@@ -197,4 +199,40 @@ fn an_eater_takes_no_more_than_it_can_use() {
         beside_full > 1.2 * beside_greedy,
         "the other eater took {beside_full} kg beside a full eater, {beside_greedy} kg beside a greedy one"
     );
+}
+
+/// Prey that ate in the month it is killed in (laws.md 3b, the kill): what the dead had taken lies with the remains, and
+/// elements and energy are kept, where some of a group die and where all do.
+#[test]
+fn a_kill_of_prey_that_ate_keeps_the_books() {
+    let (w, i) = hunt(SMALL_PREY_ROW, (1.0, PREY_KG_M2));
+    let one = fauna::adult(&TAKER_KINDS[SMALL_PREY_ROW].genes) / pcore::contract::land(&w, i);
+    // (Three prey are few enough that the hunters take every one of them.)
+    for (prey_kg_m2, all) in [(PREY_KG_M2, false), (3.0 * one, true)] {
+        let (mut w, i) = hunt(SMALL_PREY_ROW, (1.0, prey_kg_m2));
+        testkit::cover(&mut w, i, 0.15);
+        // The walls of cell `i`, on its ground and in its life, mol.
+        let walls = |w: &World| {
+            let p = Parts::of(&w.chem).unwrap();
+            let k = p.sub[WALL];
+            let life: f64 = w.life.cell_at(i).amounts(&p).filter(|x| x.0 == k).map(|x| x.1).sum();
+            (w.store.amounts(Class::Ground)[k * w.mesh.cells().n() + i], life)
+        };
+        let (books, before) = (Books::now(&w), walls(&w));
+        testkit::takers_month(&mut w, i);
+        // (Where every prey dies no gut splits a wall: what was bitten off the cover is on the ground.)
+        let after = walls(&w);
+        let bitten = before.1 - after.1;
+        assert!(bitten > 0.0, "no wall bitten");
+        assert!(
+            !all || (after.0 - before.0 - bitten).abs() < 1e-6 * bitten,
+            "{} of {bitten} mol of wall on the ground",
+            after.0 - before.0
+        );
+        let prey = w.counts.taker_meals.iter().find(|m| m.root == SMALL_PREY_ROW as u32 && !m.young).expect("the prey's month");
+        let killed = prey.deaths[pcore::life::TAKEN as usize];
+        assert!(prey.plants > 0.0 && killed > 0.0, "{} kg eaten, {killed} killed", prey.plants);
+        assert_eq!(prey.members == 0.0, all, "{} prey left of {}", prey.members, prey.members + killed);
+        books.assert_kept(&w, 1e-9);
+    }
 }
