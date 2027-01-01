@@ -252,9 +252,9 @@ The rules:
 People come after the plants' month, side by side with the animals' take, because they eat from the same cells.
 
 1. **Look.** Read the world as it stood at the month's start. Only what is near, or remembered.
-2. **Look around, or stay.** A group whose last month brought at least what it burned stays where it is, and does not
-   look at other places. One whose month brought less looks around and chooses (step 3). So does one that has lived no
-   month where it stands. There is one sign and no list: cold, a wound, a shut way, a lost load and too many neighbours
+2. **Look around, or stay.** A group that lived its last month where it stands, and got less than it burned, looks around and
+   chooses (step 3). All others stay, and do not look at other places. Who has just come lives a month there first: it came
+   because of what it saw, and knows no more yet. There is one sign and no list: cold, a wound, a shut way, a lost load and too many neighbours
    all show in what a month brings and burns. The days are planned each month by all.
 3. **Choose.** List a few possible trips. Give each a worth from genes, memory and cost. Pick by a keyed draw with these
    weights, as `core/src/fauna/hop.rs` does. All weights at zero means each possible trip has the same chance.
@@ -694,13 +694,13 @@ yes: 2F, then P2.8 once more on new seeds, because who lives where changes in it
 (`walk::worth`), over what an adult burns in a month. One way to choose: a keyed draw.
 
 1. **The choice and the memory of places.**
-   - *Choose.* Stay, a place seen, or a place remembered: each has the weight exp(k × worth), k a gene. At k = 0 all have the same
-     chance. So not all go to the one best place, and nobody is told to spread out.
+   - *Choose.* Stay, a place seen, or a place remembered: each has the weight land × exp(k × worth), k a gene, land the ground of that
+     place. At k = 0 each piece of land has the same chance, however the map is cut in cells (as the animals' steps, `fauna::hop`). So not all go to the one best place, and nobody is told to spread out.
    - *See.* A group sees truly as far as now: the cells a walk of the month may look at. What lies farther it only remembers.
    - *Remember.* Up to eight places: where, what a month there brought, what lay there when it left, when, lived or told. When full, the one
      worth least is forgotten.
-   - *Look around.* Only who is short looks and chooses: the place where it stands brought less than it burned in the last month, or it
-     remembers no month there (5.5, step 2). The memory of its own place is the sign; no other state says who looks.
+   - *Look around.* Only who is short looks and chooses: the place where it stands brought less than it burned in the last month (5.5,
+     step 2). The memory of its own place is the sign; no other state says who looks.
    - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
