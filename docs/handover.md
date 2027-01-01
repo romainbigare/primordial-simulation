@@ -1116,9 +1116,16 @@ shapes a burn stays with the fire record.
 The fourth layer of the season texture carries wind, fog and cloud strength. Inland water, river flow,
 soil moisture, shelter, air temperature, vapour, average precipitation and wind shape this field
 (`web/src/atmosphere.ts`). Fog pools in valleys, thins over fire and lets crowns show through. Clouds
-pass over sea and land. Their sunward edges catch light and their shadows fall to the southeast.
-The same noise tile supplies the broad banks, their billows and the thin wisps. Fixed world axes keep
-the pattern steady when the wind turns.
+pass over sea and land. The map has a fixed eye and a low north-west sun. Once, on the first active
+weather view, `cloud_light.wgsl` traces both paths through one repeating volume built from the
+same noise as the fog. Along the eye ray each billow hides some of what lies below. Samples toward
+the sun tell how much direct light reaches it, and its height sets the scattered light from the sky.
+The second path measures how much sunlight the whole column blocks on the ground.
+
+`cloud_deck.wgsl` moves these projections with the wind. High banks and lower, slower clouds each
+cast a long shadow to the southeast. The shadow dims reflections on open water and the shadows
+of birds. Clouds and their shadows use the same level of detail. As the view widens, the low layer
+fades and the high banks soften. A strike lights the cloud around the top of the channel.
 
 The sixth layer carries rain, snow, blowing snow and thunder potential. Local surface temperature
 splits the saved mean precipitation into rain and snow across four kelvins centred on the world's

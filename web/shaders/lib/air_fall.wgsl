@@ -107,7 +107,7 @@ fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f)
   let shade = 0.32 * rain.y + 0.30 * spray.y + 0.55 * snow.y * (1.0 - snow.x);
   // Lit flakes replace the light of the air behind them. Keep the same
   // lower bound on land contrast even where the cloud is thickest.
-  let clear = max(AIR_MIST_MAX - cover.a, 0.0) / max(1.0 - cover.a, 1e-4);
+  let clear = max(AIR_MAX - cover.a, 0.0) / max(1.0 - cover.a, 1e-4);
   let alpha = min(clear, bright + shade);
   let tint = mix(vec3f(0.28, 0.39, 0.51), vec3f(0.95, 0.98, 1.0), bright / max(bright + shade, 1e-4));
   let painted = mix(colour, tint, alpha);

@@ -11,8 +11,8 @@ import { lab, sheet, same } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
 import { ROOT } from './page.mjs';
 
-/** The programs made by default: the map's ground (its variant for dry plates too), with its sea behind it, the plates' compose and the programs that compose reads (the snow's ramp, the fall's noise, the crowns' plate), and the copy of a plate that is drawn again in part (a scene's marks). */
-export const KEEP = ['backdrop', 'plates', 'plate_copy', 'snow_ramp', 'fall_noise', 'plate_trees', 'land', 'land_dry'];
+/** The programs made by default: the map's ground (its variant for dry plates too), with its sea behind it, the plates' compose and the programs that compose reads (the snow's ramp, the fall's noise, cloud lighting, the crowns' plate), and the copy of a plate that is drawn again in part (a scene's marks). */
+export const KEEP = ['backdrop', 'plates', 'plate_copy', 'snow_ramp', 'fall_noise', 'cloud_light', 'plate_trees', 'land', 'land_dry'];
 /** A program the page is not asked to make: it compiles at once and draws nothing, where it is drawn at all. */
 const STUB_VERTEX = '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n';
 const stubFragment = targets => `#version 300 es\nprecision highp float;\n${Array.from({ length: targets }, (_, k) => `layout(location = ${k}) out vec4 o${k};`).join('\n')}\nvoid main() { ${Array.from({ length: targets }, (_, k) => `o${k} = vec4(0.0);`).join(' ')} }\n`;
@@ -39,6 +39,10 @@ export function stubbed(all, keep) {
 const swap = (page, changed) => page.evaluate(changed => {
   const e = window.__ew, linker = e.map.st.gpu.back.programs;
   for (const [name, p] of Object.entries(changed)) { e.shaders[name] = p; linker.linked.delete(name); linker.built.delete(name); }
+  // Plate lookups stay resident across views. The cloud bake reads the noise bake.
+  for (const [name, bake] of e.map.st.compose?.baked ?? []) {
+    if (changed[name] || (name === 'cloud_light' && changed.fall_noise)) bake.drawn = false;
+  }
   e.map.invalidate();
 }, changed);
 

@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const plain = name => readFileSync(new URL(`../dist/.js/${name}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
-const { BIND, PLATE_CELLS_ACROSS, PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { BIND, PLATE_CELLS_ACROSS, PlateCompose };`)(() => [0, 0, 0], () => 1, x => x, () => []);
+const { BIND, PLATE_CELLS_ACROSS, PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { BIND, PLATE_CELLS_ACROSS, PlateCompose };`)(() => [0, 0, 0], () => 1, x => x, (gpu, names) => names.filter(name => name === gpu.pending));
 
 function setup() {
   const made = [], writes = [], dropped = [], draws = [];
   const gpu = {
     texture(label, w, h, format) { const t = { label, w, h, format }; made.push(t); return t; },
+    mipmap() {},
     write(texture, data) { writes.push({ texture, data: data.slice() }); },
     drop(texture) { dropped.push(texture); },
     pass(target, clear) { return { draw(name, d, blend) { if (name === 'plates' || name === 'plate_trees') draws.push({ name, target, clear, blend, cells: d.binds[BIND.plateCells], field: d.binds[BIND.plateField] }); }, end() {} }; },
@@ -21,9 +22,40 @@ function setup() {
     const at = { depth: 0, x: 0, y: 0 }, link = { slot, k: 0, at };
     return { field, cells: [{ at, copy: 0, lx: 0, ly: 0, top: 0, zoom: 0, chain: Array(6).fill(link) }] };
   };
-  const screen = (v, alpha, into = null, current = null) => compose.screen(gpu, {}, current, {}, {}, v, sc, alpha, into, {});
-  return { gpu, compose, sc, field, view, screen, made, writes, dropped, draws };
+  const season = { bindings: {}, clouds: false };
+  const screen = (v, alpha, into = null, current = null) => compose.screen(gpu, {}, current, {}, {}, v, sc, alpha, into, season);
+  return { gpu, compose, sc, field, season, view, screen, made, writes, dropped, draws };
 }
+
+test('cloud light uses finished noise once across screens, fades and pictures', () => {
+  const t = setup(), bakes = [], plates = [];
+  t.gpu.pass = target => ({
+    draw(name, { binds }) {
+      if (name === 'fall_noise' || name === 'cloud_light') bakes.push([name, target, binds[BIND.fallNoise]]);
+      if (name === 'plates') plates.push(binds[BIND.cloudLight]);
+    },
+    end() {},
+  });
+  t.season.clouds = true;
+  t.gpu.pending = 'fall_noise';
+  t.screen(t.view(1), 1);
+  assert.equal(bakes.length, 0);
+  t.gpu.pending = null;
+  t.screen(t.view(1), 1);
+  t.screen(t.view(2), 0.5);
+  t.screen(t.view(1), 1, { label: 'picture' });
+  const noise = t.made.find(texture => texture.label === 'fall_noise');
+  const light = t.made.find(texture => texture.label === 'cloud_light');
+  assert.deepEqual(bakes, [['fall_noise', noise, undefined], ['cloud_light', light, noise]]);
+  assert.ok(plates.length === 4 && plates.every(texture => texture === light));
+  t.compose.lost();
+  t.season.clouds = false;
+  t.screen(t.view(1), 1);
+  assert.equal(bakes.length, 3);
+  t.season.clouds = true;
+  t.screen(t.view(1), 1);
+  assert.deepEqual(bakes.slice(2), bakes.slice(0, 2));
+});
 
 test('fade versions keep independent uploads while readbacks, trees and changes use their own data', () => {
   const t = setup(), kept = t.view(1), incoming = t.view(2);

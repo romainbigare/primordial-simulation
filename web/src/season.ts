@@ -117,6 +117,9 @@ function crownLoss(end: KindsShot | null, n: number) {
   return loss;
 }
 
+/** The season bindings and whether this draw can read the cloud projections. */
+export interface SeasonDraw { bindings: Draw['binds']; clouds: boolean }
+
 export class Season {
   /** The climate currently shown, interpolated along with the season. */
   private air = new Atmosphere();
@@ -235,12 +238,13 @@ export class Season {
 
   /** The bindings of the compose (plates.wgsl) for the plates of the version whose cover is generation `gen` of `layer` (none: no cover): the season now (`nowTexture`) and whether
    * it is laid; with no season (a tape's map, which lays its own snow, or before a month is published) it is not laid. */
-  binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean, earth = true, reduced = false): Draw['binds'] {
+  binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean, earth = true, reduced = false): SeasonDraw {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null;
-    const ms = between.now().ms;
+    const ms = between.now().ms, phase = airPhase(ms), moving = on && earth && !reduced;
     const u = new Uniforms(5).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, ...this.band, 0).vec4(...BARK_DIR, 0)
-      .vec4(((this.airSeed % 65536) + 65536) % 65536, ms / 1000, airPhase(ms), on && earth && !reduced ? (this.hasDunes ? 2 : 1) : 0);
-    return { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
+      .vec4(((this.airSeed % 65536) + 65536) % 65536, ms / 1000, phase, moving ? (this.hasDunes ? 2 : 1) : 0);
+    const bindings = { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
+    return { bindings, clouds: moving && phase >= 0 };
   }
 
   /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend

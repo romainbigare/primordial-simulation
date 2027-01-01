@@ -23,12 +23,9 @@ const AIR_WIND_CENTRE_S = 72.0;
 const AIR_SEED_OFFSET = vec2f(23.0, 61.0);
 // Metres per noise cell along and across the advection frame.
 const AIR_BANK_SCALE = vec2f(96.0, 56.0);
-const AIR_CLOUD_SCALE = vec2f(245.0, 175.0);
 const AIR_FINE_SCALE = vec2f(28.0, 13.0);
 const AIR_FRONT_SCALE = vec2f(175.0, 103.0);
 const AIR_SQUALL_SCALE = vec2f(112.0, 18.0);
-const AIR_CLOUD_HEIGHT_M = 740.0;
-const AIR_CLOUD_LIGHT_M = 190.0;
 const AIR_FOG_RIM_M = 48.0;
 const AIR_THUNDER_BUILD = vec2f(0.07, 0.27);
 const AIR_STRIKE_CELL_M = 2700.0;
@@ -46,7 +43,7 @@ fn air_scale(e: f32) -> f32 {
 
 struct AirLook {
   mist: f32,
-  cloud: f32,
+  shadow: f32,
   cover: vec4f,
   mist_tint: vec3f,
   fall: vec3f,
@@ -115,32 +112,6 @@ fn air_fog(at: vec2f, flow: vec2f, dir: vec2f, strength: f32, e: f32) -> vec4f {
   return vec4f(tint, AIR_MIST_MAX * min(1.0, strength * air_terrain(at)) * bank);
 }
 
-fn air_cloud_mass(at: vec2f, dir: vec2f, detail: f32, storm: f32) -> f32 {
-  let n = air_pattern(at, AIR_CLOUD_SCALE, dir);
-  let mass = 0.45 * n.g + 0.37 * n.b + 0.18 * mix(0.5, n.a, detail);
-  return ease(mix(0.45, 0.33, storm), 0.65, mass);
-}
-
-struct AirCloud { cover: vec4f, shadow: f32 }
-fn air_deck(flow: vec2f, dir: vec2f, strength: f32, storm: f32, e: f32) -> AirCloud {
-  if (strength <= 0.0) { return AirCloud(vec4f(0.0), 0.0); }
-  let detail = 1.0 - ease(54.0, 110.0, e);
-  // Project the same cloud north up the screen and south-east down the sunlight.
-  let depth = AIR_CLOUD_HEIGHT_M * (1.0 + 0.35 * storm);
-  let deck = flow + vec2f(0.0, MAP_VIEW.y * depth);
-  let mass = air_cloud_mass(deck, dir, detail, storm);
-  let shade_at = flow + LIGHT.xy * (depth / LIGHT.z);
-  let shadow = AIR_CLOUD_MAX * strength * air_cloud_mass(shade_at, dir, detail, storm);
-  if (mass <= 0.0) { return AirCloud(vec4f(0.0), shadow); }
-  let ahead = air_cloud_mass(deck + LIGHT.xy * AIR_CLOUD_LIGHT_M, dir, detail, storm);
-  let dome = clamp(0.62 + 2.1 * (mass - ahead) - 0.15 * mass, 0.0, 1.0);
-  let dark = mix(vec3f(0.49, 0.59, 0.70), vec3f(0.19, 0.26, 0.36), storm);
-  let lit = mix(vec3f(1.0, 0.98, 0.92), vec3f(0.65, 0.73, 0.81), storm);
-  let tint = mix(dark, lit, dome);
-  let opacity = strength * mix(0.28 + 0.20 * dome, 0.52, storm) * mass;
-  return AirCloud(vec4f(tint * opacity, opacity), shadow);
-}
-
 // The return stroke lights only the neighborhood of the strike. Cells taper
 // the radiance to zero before their borders.
 fn air_strike(at: vec2f, phase: f32, thunder: f32, e: f32, seconds: f32) -> vec3f {
@@ -160,7 +131,8 @@ fn air_strike(at: vec2f, phase: f32, thunder: f32, e: f32, seconds: f32) -> vec3
   let middle = (top + strike) * 0.5;
   let edge = max(abs(local.x / AIR_STRIKE_CELL_M - 0.5), abs(local.y / AIR_STRIKE_CELL_M - 0.5));
   let bounded = 1.0 - ease(0.29, 0.49, edge);
-  let glow = (1.0 - ease(90.0, 700.0, length(local - middle))) * 0.21;
+  let glow = 0.10 * (1.0 - ease(65.0, 680.0, length(local - middle)))
+    + 0.18 * (1.0 - ease(35.0, 530.0, length(local - top)));
   var light = vec3f(0.0, 0.0, glow);
   let reach = vec2f(410.0, 0.56 * (strike.y - top.y) + 85.0);
   let branches = 1.0 - ease(AIR_BRANCH_FADE_M.x, AIR_BRANCH_FADE_M.y, air_scale(e));
@@ -228,31 +200,33 @@ fn air_look(at: vec2f, uv: vec2f, climate: vec4f, seconds: f32, e: f32) -> AirLo
   let cloud_time = air_window(phase + cloud_phase, AIR_CLOUD_FORM_S, AIR_CLOUD_CLEAR_S) * far;
   if (mist_time <= 0.0 && cloud_time <= 0.0 && (phase <= AIR_FALL_FORM_S.x || phase >= AIR_FALL_CLEAR_S.y)) { return AIR_CLEAR; }
   let dir = air_direction();
-  let flow = at - climate.xy * (phase - AIR_WIND_CENTRE_S) + air_episode_offset(seconds);
+  let drift = climate.xy * (phase - AIR_WIND_CENTRE_S);
+  let flow = at - drift + air_episode_offset(seconds);
   let weather = air_precip(uv, at, flow, dir, climate.xy, phase, far, e);
   let storm = weather.thunder;
   let cloud = max(ease(0.04, 0.61, climate.w), storm) * cloud_time;
-  let deck = air_deck(flow, dir, cloud, storm, e);
-  let mist = air_fog(at, flow, dir, ease(0.04, 0.46, climate.z) * mist_time, e);
-  let cover = weather.curtain + (1.0 - weather.curtain.a) * deck.cover;
   let bolt = air_strike(at, phase, storm, e, seconds) * far;
-  let shade = min(AIR_CLOUD_MAX, deck.shadow + far * AIR_CLOUD_MAX * max(storm, weather.marks.y));
+  let deck = air_deck(flow, drift, cloud, storm, bolt.z, e);
+  let mist = air_fog(at, flow, dir, ease(0.04, 0.46, climate.z) * mist_time, e);
+  let cover = deck.cover + (1.0 - deck.cover.a) * weather.curtain;
   let scale = air_scale(e);
   let visibility = vec2f(1.0 - ease(FALL_RAIN_FADE_M.x, FALL_RAIN_FADE_M.y, scale),
                          1.0 - ease(FALL_SNOW_FADE_M.x, FALL_SNOW_FADE_M.y, scale));
-  return AirLook(mist.a, shade, cover, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
+  return AirLook(mist.a, deck.shadow, cover, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
 }
 
 fn air_covering(air: AirLook, crowns: f32) -> vec4f {
   let mist = air.mist * (1.0 - AIR_CROWN_CLEAR * crowns);
   let cover = air.cover + (1.0 - air.cover.a) * vec4f(air.mist_tint * mist, mist);
-  // Leave some of the contrast budget for contrasting flakes and drop highlights.
-  let cap = AIR_MIST_MAX - 0.27 * air.fall.x;
-  return cover * min(1.0, cap / max(cover.a, 1e-4));
+  // A shadow can be deepest in a clear gap. Under the cloud itself leave the
+  // contrast to the billows. Reserve room for drops and flakes crossing the lit faces.
+  let cap = AIR_MAX - 0.12 * max(air.fall.x, air.fall.y);
+  let veil = cover * min(1.0, cap / max(cover.a, 1e-4));
+  let shade = min(0.36 * air.shadow * (1.0 - veil.a), cap - veil.a);
+  return veil + shade * vec4f(0.038, 0.072, 0.14, 1.0);
 }
 
 fn air_paint(colour: vec3f, air: AirLook, cover: vec4f) -> vec3f {
-  let ground = colour * (1.0 - air.cloud);
   let light = vec3f(0.70, 0.82, 1.0) * air.bolt.y + vec3f(0.90, 0.96, 1.0) * air.bolt.x;
-  return ground * (1.0 - cover.a) + cover.rgb + air.bolt.z * vec3f(0.65, 0.77, 1.0) + light;
+  return colour * (1.0 - cover.a) + cover.rgb + air.bolt.z * vec3f(0.36, 0.44, 0.72) + light;
 }

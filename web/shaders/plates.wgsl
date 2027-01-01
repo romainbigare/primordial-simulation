@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -39,6 +39,8 @@
 // Repeating noise tile for leaf loss, relief, clouds and mist (fall_noise.wgsl).
 @group(0) @binding(10) var fall_noise: texture_2d<f32>;
 @group(0) @binding(11) var fall_sampler: sampler;
+// The view and sun projections of the same cloud volume (cloud_light.wgsl).
+@group(0) @binding(17) var cloud_light: texture_2d<f32>;
 
 // The width the snow's edge is eased over on the plate of chain entry `i` of the cell: over the patches its texels do not show (ragged.wgsl `meet_spread`, `SNOW_THIN`). It is the
 // same for every pixel of the cell, so it is worked out for the cell's corners and not for each pixel.
@@ -395,7 +397,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       velocity *= 1.0 + 0.10 * gust * open;
     }
     let r = saturate(rough / flow.x);
-    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, 1.0 - air.cover.a, current_time.x, current_time.y);
+    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, 1.0 - air.shadow, current_time.x, current_time.y);
     ground += change;
     c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
@@ -469,7 +471,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     let flight_share = 1.0 - ease(0.1, 0.5, max(air.fall.x, air.fall.y));
     if (flight_share > 0.0 && air_scale(screen_m) < BIRD_MPX.y && surface_info.x > 0.0) {
       let flight = flock_flight(world_at, screen_m, i32(season.air.x), seconds);
-      colour *= 1.0 - flight_share * flight.shadow * (1.0 - air.cover.a);
+      colour *= 1.0 - flight_share * flight.shadow * (1.0 - air.shadow);
       colour = mix(colour, flight.bird.rgb, flight_share * flight.bird.a);
     }
     let air_cover = air_covering(air, canopy.a);

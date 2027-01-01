@@ -8,6 +8,7 @@ import { Draw, Gpu, Texture, notMade } from './gpu';
 import { openSea } from './field-window';
 import { squaresOf } from './ground-types';
 import type { Grid } from './plate-grid';
+import type { SeasonDraw } from './season';
 import type { Screen } from './plate-choice';
 import { type DrawCell, type Field } from './plate-focus';
 import { half } from './canopy';
@@ -25,6 +26,11 @@ export interface Composition { cells: DrawCell[]; field: Field }
 
 /** The texels across the fall noise's texture (shaders/fall_noise.wgsl): `FALL_NOISE_CELL` texels for each cell of the noise's period. */
 const FALL_NOISE_SIDE = NOISE_SIDE * FALL_NOISE_CELL;
+/** The cloud light tile and its two filtered levels, down to a quarter of its width. */
+const CLOUD_LIGHT_SIDE = 512, CLOUD_LEVELS = 3;
+
+/** One lookup drawn into a texture, empty while its program or source is being made. */
+interface Bake { texture: Texture; drawn: boolean }
 
 /** A data texture of cells, and the floats it is written from. */
 interface Cells { texture: Texture; floats: Float32Array; sent: Float32Array | null; rows: number }
@@ -49,7 +55,7 @@ export class PlateCompose {
   /** The lattice of the focus field as the card holds it (levels less the depth shown, 16-bit floats), its bits, and the stamp of the lattice they are of. */
   private lattice: { texture: Texture; bits: Uint16Array; stamp: number } | null = null;
   /** The textures the compose looks up that a program draws once (`bake`), by that program's name. */
-  private readonly baked = new Map<string, { texture: Texture; drawn: boolean }>();
+  private readonly baked = new Map<string, Bake>();
 
   /** `placing` says where a plate lies in squares (it changes with the world). */
   constructor(public placing: Placing) {}
@@ -57,7 +63,7 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
+  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: SeasonDraw, surface: Surface | null = null): void {
     const { cells } = view;
     const room = alpha < 1
       ? (this.incomingCells = this.room(gpu, this.incomingCells, 'incoming plate cells', cells.length))
@@ -65,8 +71,13 @@ export class PlateCompose {
     const held = this.fill(gpu, room, cells, sc, current);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
-    d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth';
+    const noise = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE);
+    d.binds[BIND.fallNoise] = noise.texture; d.binds[BIND.fallSampler] = 'tile';
+    // In clear air the program still needs a valid sampler but never reads it.
+    d.binds[BIND.cloudLight] = season.clouds
+      ? this.bake(gpu, 'cloud_light', CLOUD_LIGHT_SIDE, CLOUD_LIGHT_SIDE, CLOUD_LEVELS, noise).texture : noise.texture;
+    d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1).texture;
     // All programs require valid samplers, even for a tape with no procedural terrain.
     // Reuse the already bound textures when the surface is disabled.
     const map = this.placing.map, info = this.surfaceInfo;
@@ -83,7 +94,7 @@ export class PlateCompose {
     d.binds[BIND.currentTime] = this.clock.buffer;
     d.binds[BIND.motionA] = current?.a ?? colour;
     d.binds[BIND.motionB] = current?.b ?? snow;
-    Object.assign(d.binds, season);
+    Object.assign(d.binds, season.bindings);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
     if (cells.length) p.draw('plates', d, alpha < 1);
@@ -91,16 +102,21 @@ export class PlateCompose {
   }
 
   /** The texture of `w` x `h` texels that program `name` draws once, once it is made (until then it is empty, and so is the programs' first frame). */
-  private bake(gpu: Gpu, name: string, w: number, h: number, binds: Draw['binds']): Texture {
-    const b = this.baked.get(name) ?? { texture: gpu.texture(name, w, h, 'rgba8unorm', 1, 1, true), drawn: false };
-    this.baked.set(name, b);
-    if (!b.drawn && !notMade(gpu, [name]).length) {
+  private bake(gpu: Gpu, name: string, w: number, h: number, levels = 1, noise?: Bake): Bake {
+    let b = this.baked.get(name);
+    if (!b) {
+      b = { texture: gpu.texture(name, w, h, 'rgba8unorm', 1, levels, true), drawn: false };
+      this.baked.set(name, b);
+    }
+    if (!b.drawn && !notMade(gpu, [name]).length && (!noise || noise.drawn)) {
+      const binds: Draw['binds'] = noise ? { [BIND.fallNoise]: noise.texture, [BIND.fallSampler]: 'tile' } : {};
       const p = gpu.pass(b.texture, [0, 0, 0, 1]);
       p.draw(name, { rect: [0, 0, w, h], binds }, false);
       p.end();
+      if (levels > 1) gpu.mipmap(b.texture);
       b.drawn = true;
     }
-    return b.texture;
+    return b;
   }
 
   /** The trees' depth of the cells: each pixel holds the bytes of the nearest texel of its cell's fine source in `trees`, the plates' array
@@ -123,6 +139,9 @@ export class PlateCompose {
     p.end();
     return this.depth;
   }
+
+  /** A restored context keeps CPU uploads but starts with empty render targets. */
+  lost(): void { for (const b of this.baked.values()) b.drawn = false; }
 
   /** The textures it holds are let go. */
   drop(gpu: Gpu): void {

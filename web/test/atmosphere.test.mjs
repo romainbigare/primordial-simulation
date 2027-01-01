@@ -144,13 +144,21 @@ test('held time rewinds change only the uniform and never rewrite the cached cli
     tiles: { map: { w: 1, h: 1, cell_m: 2000 } }, dryCover: (ice, temp) => { ice[0] = 0; temp[0] = 280; } };
   between.hold(1, 0); season.update(land, null, null);
   const gpu = { writes: 0, texture(_n, w, h) { return { w, h }; }, write() { this.writes++; }, drop() {} };
-  const at = ms => { between.hold(1, ms); return season.binds(gpu, null, 0, false, true, false)[BIND.season]; };
+  const at = ms => {
+    between.hold(1, ms);
+    const frame = season.binds(gpu, null, 0, false, true, false);
+    assert.equal(frame.clouds, ms === 55000);
+    return frame.bindings[BIND.season];
+  };
   const first = at(55000), writes = gpu.writes;
   assert.deepEqual(first.slice(9, 11), [65, 5]);
   assert.equal(first[17], 55); assert.equal(first[18], 55); assert.equal(first[19], 1);
   assert.equal(at(0)[17], 0); assert.deepEqual(at(55000), first); assert.equal(gpu.writes, writes);
-  assert.equal(season.binds(gpu, null, 0, false, true, true)[BIND.season][19], 0, 'reduced motion bypasses weather');
-  assert.equal(season.binds(gpu, null, 0, false, false, false)[BIND.season][19], 0, 'data views bypass weather');
+  for (const [earth, reduced] of [[true, true], [false, false]]) {
+    const frame = season.binds(gpu, null, 0, false, earth, reduced);
+    assert.equal(frame.bindings[BIND.season][19], 0);
+    assert.equal(frame.clouds, false);
+  }
 });
 
 
