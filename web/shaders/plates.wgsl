@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl plate_air.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -20,28 +20,12 @@
 @group(0) @binding(15) var motion_b: texture_2d_array<f32>;
 // Real seconds, frame interval in seconds, square size in metres and whether to omit moving light.
 @group(0) @binding(16) var<uniform> current_time: vec4f;
-@group(0) @binding(3) var plate_colour_sampler: sampler;
 // The ground's snow of each plate (lib/season.wgsl `snow_texel`), a layer for each slot.
 @group(0) @binding(6) var plate_snow: texture_2d_array<f32>;
 // Premultiplied plants and their shadows, in the unlit colour slots.
 @group(0) @binding(13) var plate_canopy: texture_2d_array<f32>;
-// The season now (web/src/season.ts `Season.binds`): a texel a square of the map and one more all round (the squares past its edge as the map holds them: east and
-// west round a globe), in six layers. The first: the line of the cells' snow (lib/season.wgsl), how much of the crowns it buries, the share of the version's leaves its
-// kinds keep, how much snow its crowns hold. The second: what a texel's distance off the bark line is multiplied by to read its leaf part, and the colour its leaves have taken on since the version.
-// The third holds the light multiplier, branch snow, crown weight and dryness. The fourth carries wind,
-// fog and cloud. The fifth carries measured leaf fall, snow retreat, signed drying and litter coverage.
-// The sixth carries the local suitability for rain, snow, blizzard and thunder.
-@group(0) @binding(7) var season_tex: texture_2d_array<f32>;
-// The season's bindings (lib/season.wgsl `SeasonShown`).
-@group(0) @binding(8) var<uniform> season: SeasonShown;
 // The snow ramp (snow_ramp.wgsl, lib/season.wgsl): the colour of snow by its light, looked up where it was worked out for each pixel.
 @group(0) @binding(9) var snow_ramp: texture_2d<f32>;
-// Repeating noise tile for leaf loss, relief, clouds and mist (fall_noise.wgsl).
-@group(0) @binding(10) var fall_noise: texture_2d<f32>;
-@group(0) @binding(11) var fall_sampler: sampler;
-// The view and sun projections of the same cloud volume (cloud_light.wgsl).
-@group(0) @binding(17) var cloud_light: texture_2d<f32>;
-
 // The width the snow's edge is eased over on the plate of chain entry `i` of the cell: over the patches its texels do not show (ragged.wgsl `meet_spread`, `SNOW_THIN`). It is the
 // same for every pixel of the cell, so it is worked out for the cell's corners and not for each pixel.
 fn level_edge(v: PlateCell, i: i32) -> f32 {
@@ -75,12 +59,6 @@ const LEAF_FALL_SPREAD = 0.25;
 // with the snow's line, and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
 // `off` and `lit` read a crown texel's leaf part and light from its colour, `change` is the leaves' colour change since the version (web/src/season-mix.ts `Leaves`).
 struct SeasonNow { stock: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, kept: f32 }
-fn season_uv(q: vec2f) -> vec2f {
-  let squares = season.info.yz;
-  var at = q;
-  if (season.globe.x > 0.0) { at.x = at.x - floor(at.x / squares.x) * squares.x; }
-  return (at + 1.0) / (squares + 2.0);
-}
 fn season_now(q: vec2f, uv: vec2f, a: vec4f, crowns: bool) -> SeasonNow {
   let squares = season.info.yz;
   if (!crowns) {
@@ -260,7 +238,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   // would make neighbouring flakes change size in a close view.
   let screen_m = select(season.info.w * max(length(dpdx(q)), length(dpdy(q))), surface_info.x, surface_info.x > 0.0);
   // The climate and the atmosphere are never read for a data layer or a view with no live season.
-  let air_on = laid && season.air.w > 0.0 && screen_m < 120.0 && (season.air.z >= 0.0 || screen_m < 3.0);
+  let air_on = laid && season.air.w > 0.0 && screen_m < AIR_FAR_M_PX && (season.air.z >= 0.0 || screen_m < 3.0);
   // Surface, crown motion and wind share the same snow line even at a shoreline.
   var uv_season = vec2f(0.0);
   var weather = vec4f(0.0);
@@ -397,7 +375,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       velocity *= 1.0 + 0.10 * gust * open;
     }
     let r = saturate(rough / flow.x);
-    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, 1.0 - air.shadow, current_time.x, current_time.y);
+    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, 1.0 - air.deck.shadow, current_time.x, current_time.y);
     ground += change;
     c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
@@ -471,13 +449,18 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     let flight_share = 1.0 - ease(0.1, 0.5, max(air.fall.x, air.fall.y));
     if (flight_share > 0.0 && air_scale(screen_m) < BIRD_MPX.y && surface_info.x > 0.0) {
       let flight = flock_flight(world_at, screen_m, i32(season.air.x), seconds);
-      colour *= 1.0 - flight_share * flight.shadow * (1.0 - air.shadow);
+      colour *= 1.0 - flight_share * flight.shadow * (1.0 - air.deck.shadow);
       colour = mix(colour, flight.bird.rgb, flight_share * flight.bird.a);
     }
     let air_cover = air_covering(air, canopy.a);
-    colour = air_paint(colour, air, air_cover);
+    colour = colour * (1.0 - air_cover.a) + air_cover.rgb;
     if (falling_air) {
       colour = air_fall_paint(colour, air.fall, climate.xy, screen_m, air_cover);
+    }
+    // With live water on screen, the same cover is drawn once after that water.
+    if (draw.src.x == 0.0) {
+      let top = air_overhead(air);
+      colour = colour * (1.0 - top.a) + top.rgb;
     }
   }
   return vec4f(colour * draw.alpha, draw.alpha);

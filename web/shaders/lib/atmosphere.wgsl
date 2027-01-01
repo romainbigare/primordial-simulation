@@ -5,8 +5,6 @@ const AIR_PHASE_SWING_S = 8.0;
 const AIR_FORM_S = vec2f(22.0, 46.0);
 const AIR_BREAK_S = vec2f(68.0, 135.0);
 const AIR_CLEAR_S = vec2f(140.0, 160.0);
-const AIR_CLOUD_FORM_S = vec2f(18.0, 48.0);
-const AIR_CLOUD_CLEAR_S = vec2f(132.0, 160.0);
 const AIR_FALL_FORM_S = vec2f(43.0, 65.0);
 const AIR_FALL_CLEAR_S = vec2f(119.0, 151.0);
 const AIR_STORM_FORM_S = vec2f(72.0, 93.0);
@@ -43,13 +41,13 @@ fn air_scale(e: f32) -> f32 {
 
 struct AirLook {
   mist: f32,
-  shadow: f32,
-  cover: vec4f,
+  deck: AirCloud,
+  curtain: vec4f,
   mist_tint: vec3f,
   fall: vec3f,
   bolt: vec3f,
 }
-const AIR_CLEAR = AirLook(0.0, 0.0, vec4f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
+const AIR_CLEAR = AirLook(0.0, AirCloud(vec4f(0.0), 0.0), vec4f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
 
 // Month-blended wind east and south, m/s, then fog and cloud suitability, 0..1.
 fn air_climate(q: vec2f) -> vec4f {
@@ -187,46 +185,43 @@ fn air_precip(uv: vec2f, at: vec2f, flow: vec2f, dir: vec2f, wind: vec2f, phase:
 
 fn air_look(at: vec2f, uv: vec2f, climate: vec4f, seconds: f32, e: f32) -> AirLook {
   let phase = season.air.z;
-  if (phase < 0.0 || e >= 120.0) { return AIR_CLEAR; }
-  let far = 1.0 - ease(80.0, 120.0, e);
-  // Slow, independent waves stagger the formation of banks and cloud fields.
+  if (phase < 0.0 || e >= AIR_FAR_M_PX) { return AIR_CLEAR; }
+  let far = 1.0 - ease(80.0, AIR_FAR_M_PX, e);
+  // Slow waves stagger the formation of fog banks.
   let mist_phase = AIR_PHASE_SWING_S * (0.65 * sin(dot(at, vec2f(0.00125, 0.00068)) + season.air.x * 0.017)
     + 0.35 * sin(dot(at, vec2f(-0.00072, 0.00165)) + season.air.x * 0.029));
-  let cloud_phase = AIR_PHASE_SWING_S * (0.65 * sin(dot(at, vec2f(-0.00091, 0.00058)) + season.air.x * 0.023)
-    + 0.35 * sin(dot(at, vec2f(0.00070, 0.00115)) + season.air.x * 0.037));
   let mist_t = phase + mist_phase;
   let mist_time = air_window(mist_t, AIR_FORM_S, AIR_CLEAR_S)
     * mix(1.0, AIR_BREAK_KEEP, ease(AIR_BREAK_S.x, AIR_BREAK_S.y, mist_t)) * far;
-  let cloud_time = air_window(phase + cloud_phase, AIR_CLOUD_FORM_S, AIR_CLOUD_CLEAR_S) * far;
-  if (mist_time <= 0.0 && cloud_time <= 0.0 && (phase <= AIR_FALL_FORM_S.x || phase >= AIR_FALL_CLEAR_S.y)) { return AIR_CLEAR; }
+  if (mist_time <= 0.0 && !cloud_fair_possible(phase) && (phase <= AIR_FALL_FORM_S.x || phase >= AIR_FALL_CLEAR_S.y)) { return AIR_CLEAR; }
   let dir = air_direction();
   let drift = climate.xy * (phase - AIR_WIND_CENTRE_S);
   let flow = at - drift + air_episode_offset(seconds);
   let weather = air_precip(uv, at, flow, dir, climate.xy, phase, far, e);
   let storm = weather.thunder;
-  let cloud = max(ease(0.04, 0.61, climate.w), storm) * cloud_time;
   let bolt = air_strike(at, phase, storm, e, seconds) * far;
-  let deck = air_deck(flow, drift, cloud, storm, bolt.z, e);
+  let deck = air_deck(flow, drift, climate.w, storm, bolt.z, phase, far, e);
   let mist = air_fog(at, flow, dir, ease(0.04, 0.46, climate.z) * mist_time, e);
-  let cover = deck.cover + (1.0 - deck.cover.a) * weather.curtain;
   let scale = air_scale(e);
   let visibility = vec2f(1.0 - ease(FALL_RAIN_FADE_M.x, FALL_RAIN_FADE_M.y, scale),
                          1.0 - ease(FALL_SNOW_FADE_M.x, FALL_SNOW_FADE_M.y, scale));
-  return AirLook(mist.a, deck.shadow, cover, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
+  return AirLook(mist.a, deck, weather.curtain, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
 }
 
 fn air_covering(air: AirLook, crowns: f32) -> vec4f {
   let mist = air.mist * (1.0 - AIR_CROWN_CLEAR * crowns);
-  let cover = air.cover + (1.0 - air.cover.a) * vec4f(air.mist_tint * mist, mist);
-  // A shadow can be deepest in a clear gap. Under the cloud itself leave the
-  // contrast to the billows. Reserve room for drops and flakes crossing the lit faces.
+  let cover = air.curtain + (1.0 - air.curtain.a) * vec4f(air.mist_tint * mist, mist);
+  // Keep the ground legible in low mist and reserve some contrast for drops and flakes.
   let cap = AIR_MAX - 0.12 * max(air.fall.x, air.fall.y);
   let veil = cover * min(1.0, cap / max(cover.a, 1e-4));
-  let shade = min(0.36 * air.shadow * (1.0 - veil.a), cap - veil.a);
+  let shade = min(0.36 * air.deck.shadow * (1.0 - veil.a), cap - veil.a);
   return veil + shade * vec4f(0.038, 0.072, 0.14, 1.0);
 }
 
-fn air_paint(colour: vec3f, air: AirLook, cover: vec4f) -> vec3f {
+// Dense overhead banks obscure the whole surface, including shore foam and
+// reflected sunlight. The viewing ray and the shadow ray can be far apart.
+fn air_overhead(air: AirLook) -> vec4f {
+  let cover = air.deck.cover;
   let light = vec3f(0.70, 0.82, 1.0) * air.bolt.y + vec3f(0.90, 0.96, 1.0) * air.bolt.x;
-  return colour * (1.0 - cover.a) + cover.rgb + air.bolt.z * vec3f(0.36, 0.44, 0.72) + light;
+  return vec4f(cover.rgb + air.bolt.z * vec3f(0.36, 0.44, 0.72) + light, cover.a);
 }

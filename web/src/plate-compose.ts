@@ -12,7 +12,7 @@ import type { SeasonDraw } from './season';
 import type { Screen } from './plate-choice';
 import { type DrawCell, type Field } from './plate-focus';
 import { half } from './canopy';
-import { BIND, FALL_NOISE_CELL, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS, SNOW_RAMP } from './layout';
+import { AIR_FAR_M_PX, BIND, CLOUD_NEAR_M_PX, FALL_NOISE_CELL, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS, SNOW_RAMP } from './layout';
 import { NOISE_SIDE } from './gpu-noise';
 
 /** What the cells' places are worked out from: the ground's tiles' shape and the map (a `Grid` serves). */
@@ -28,6 +28,8 @@ export interface Composition { cells: DrawCell[]; field: Field }
 const FALL_NOISE_SIDE = NOISE_SIDE * FALL_NOISE_CELL;
 /** The cloud light tile and its two filtered levels, down to a quarter of its width. */
 const CLOUD_LIGHT_SIDE = 512, CLOUD_LEVELS = 3;
+// Plate cells supply their own UVs. src.x tells plates.wgsl to leave overhead cover for the live pass.
+const BELOW_CLOUDS = [1, 0, 1, 1];
 
 /** One lookup drawn into a texture, empty while its program or source is being made. */
 interface Bake { texture: Texture; drawn: boolean }
@@ -63,7 +65,7 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: SeasonDraw, surface: Surface | null = null): void {
+  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: SeasonDraw, surface: Surface | null = null, liveWater = false): Draw | null {
     const { cells } = view;
     const room = alpha < 1
       ? (this.incomingCells = this.room(gpu, this.incomingCells, 'incoming plate cells', cells.length))
@@ -74,14 +76,18 @@ export class PlateCompose {
     d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth';
     const noise = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE);
     d.binds[BIND.fallNoise] = noise.texture; d.binds[BIND.fallSampler] = 'tile';
+    // Camera zoom is in CSS pixels. The texture footprint is in physical pixels.
+    const map = this.placing.map, info = this.surfaceInfo;
+    d.least = map.cell_m / sc.cam.s;
+    const footprint = map.cell_m / (sc.cam.s * sc.dpr);
+    const clouds = season.clouds && d.least > CLOUD_NEAR_M_PX && footprint < AIR_FAR_M_PX;
     // In clear air the program still needs a valid sampler but never reads it.
-    d.binds[BIND.cloudLight] = season.clouds
+    d.binds[BIND.cloudLight] = clouds
       ? this.bake(gpu, 'cloud_light', CLOUD_LIGHT_SIDE, CLOUD_LIGHT_SIDE, CLOUD_LEVELS, noise).texture : noise.texture;
     d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1).texture;
     // All programs require valid samplers, even for a tape with no procedural terrain.
     // Reuse the already bound textures when the surface is disabled.
-    const map = this.placing.map, info = this.surfaceInfo;
-    info[0] = surface ? map.cell_m / (sc.cam.s * sc.dpr) : 0;
+    info[0] = surface ? footprint : 0;
     info[1] = surface?.sea ?? 0; info[2] = map.w; info[3] = map.h;
     d.binds[BIND.surfaceInfo] = info.buffer;
     d.binds[BIND.rockField] = surface?.rock ?? canopy;
@@ -96,9 +102,13 @@ export class PlateCompose {
     d.binds[BIND.motionB] = current?.b ?? snow;
     Object.assign(d.binds, season.bindings);
     this.bindField(gpu, view.field, d);
+    const later = liveWater && clouds && !notMade(gpu, ['overhead']).length;
+    d.src = later ? BELOW_CLOUDS : undefined;
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
     if (cells.length) p.draw('plates', d, alpha < 1);
     p.end();
+    // Keep the first composition's cells. The fade and tree depth reuse the draw header.
+    return later && cells.length && alpha === 1 ? { ...d, binds: { ...d.binds } } : null;
   }
 
   /** The texture of `w` x `h` texels that program `name` draws once, once it is made (until then it is empty, and so is the programs' first frame). */
@@ -131,7 +141,7 @@ export class PlateCompose {
     }
     const held = this.fill(gpu, (this.depthCells = this.room(gpu, this.depthCells, 'plate tree cells', cells.length)), cells, sc);
     const d = this.drawn;
-    d.instances = cells.length; d.alpha = 1;
+    d.instances = cells.length; d.alpha = 1; d.src = undefined;
     d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateDepth] = trees;
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(this.depth, [0, 0, 0, 0]);

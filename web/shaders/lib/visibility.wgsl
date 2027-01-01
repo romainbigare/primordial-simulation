@@ -1,5 +1,5 @@
-// All three passes draw independently. Reserve a fifth of the ground contrast even under overlapping
-// fog, shadow, smoke and storm. Alpha here is for obscuring air only, excluding emissive flames and bolts.
+// Reserve a fifth of the ground contrast under overlapping fog, shadow, smoke and storm.
+// This bound applies below the overhead banks, which clear on approach. Exclude flames and bolts.
 const AIR_MIST_MAX = 0.48; const AIR_MAX = 0.54;
 const SMOKE_MAX = 0.34;
 const LAND_CONTRAST = 0.20;

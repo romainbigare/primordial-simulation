@@ -54,7 +54,14 @@ test('a stationary screen reuses its cell upload and updates on a pan', () => {
   const colour = tex('rgba8unorm', 4);
   let uploads = 0, bindings, cells;
   gpu.write = (t, data) => { if (t.label === 'plate cells') { uploads++; cells = data.slice(); } };
-  gpu.pass = () => ({ draw(name, d) { if (name === 'plates') bindings = d.binds; }, end() {} });
+  gpu.pass = () => ({
+    draw(name, d) {
+      if (name !== 'plates') return;
+      assert.equal(d.least, 200); // metres per CSS pixel, even without a procedural surface
+      bindings = d.binds;
+    },
+    end() {},
+  });
   const canopy = tex('rgba8unorm', 4);
   const surface = { rock: tex('rgba16float', 4), sea: 5, detail: tex('rgba8unorm', 20) };
   const draw = (inputs = null, current = null) => compose.screen(gpu, colour, current, tex('rg8unorm', 4), canopy, view, sc, 1, null, {}, inputs);
@@ -133,6 +140,16 @@ test('tree composition follows every linked resident layer', () => {
   assert.deepEqual(arrays.treeCells(cells)[0].chain.map(l => l.slot), [-1, 0, layer, 0, 0, 0]);
   arrays.release(3);
   assert.equal(arrays.treeCells(cells), null);
+});
+
+test('the deck covers live water and leaves above-cloud effects visible', () => {
+  const live = new LivePass(), gpu = card(), order = [];
+  const pass = gpu.pass(null);
+  gpu.pass = () => ({ ...pass, draw(name, d, blend) { pass.draw(name, d, blend); order.push(name); } });
+  live.f = {};
+  live.layers = [{ draw: p => p.draw('moving_flood', {}, true), above: () => order.push('above') }];
+  live.drawPrepared(gpu, tex(), { binds: {} });
+  assert.deepEqual(order, ['moving_flood', 'overhead', 'above']);
 });
 
 test('live layers receive a zero texture when depth is absent', () => {

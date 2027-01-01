@@ -87,9 +87,11 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const next = incoming ? inFrame('compose cells', () => shownOf(st, g, incoming)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
   const current = currentOf(st);
-  inFrame('compose plates', () => {
-    compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
-    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
+  const liveWater = st.live.need.water;
+  const overhead = inFrame('compose plates', () => {
+    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown), liveWater);
+    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!), liveWater);
+    return deck;
   });
   const seen = next && share >= versions.half() ? next : kept;
   const trees = inFrame('compose trees', () => {
@@ -101,7 +103,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   spend(BOOK.drawCalls, gpu.draws - draws);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   const beforeLive = gpu.draws;
-  st.live.drawPrepared(gpu, trees);
+  st.live.drawPrepared(gpu, trees, overhead);
   spend('live draws', gpu.draws - beforeLive);
   spend('map screen pixels', Math.round(sc.w * sc.dpr) * Math.round(sc.h * sc.dpr));
   // Record contributing slots once. Dry views need no animation tick.

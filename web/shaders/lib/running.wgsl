@@ -117,8 +117,8 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, dir
   let sky = clamp(facing, -ROLL_SKY_LIMIT, ROLL_SKY_LIMIT) * mix(ROLL_SKY.x, ROLL_SKY.y, rough);
   var sun = ROLL_SUN * (smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN);
   let facets = open * (1.0 - smoothstep(FACET_LAST_E.x, FACET_LAST_E.y, air_scale(e)));
-  if (facets > 0.0 && season.air.w > 0.0) { sun = mix(sun, direct * wave_sun(slope, sunward, facing, g.z), facets); }
-  let reflection = SKY * sky + SUN * sun;
+  if (facets > 0.0 && season.air.w > 0.0) { sun = mix(sun, wave_sun(slope, sunward, facing, g.z), facets); }
+  let reflection = SKY * sky + SUN * (direct * sun);
   let lace = clamp(g.z + FOAM_TILT * facing, -1.0, 1.0);
   let foam = white * (WHITE_CONTRAST + BREAK_CONTRAST * (1.0 - white)) * lace;
   return shown * ((1.0 - white) * reflection + foam);

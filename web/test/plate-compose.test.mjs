@@ -13,7 +13,7 @@ function setup() {
     mipmap() {},
     write(texture, data) { writes.push({ texture, data: data.slice() }); },
     drop(texture) { dropped.push(texture); },
-    pass(target, clear) { return { draw(name, d, blend) { if (name === 'plates' || name === 'plate_trees') draws.push({ name, target, clear, blend, cells: d.binds[BIND.plateCells], field: d.binds[BIND.plateField] }); }, end() {} }; },
+    pass(target, clear) { return { draw(name, d, blend) { if (name === 'plates' || name === 'plate_trees') draws.push({ name, target, clear, blend, deferred: d.src?.[0] === 1, cells: d.binds[BIND.plateCells], field: d.binds[BIND.plateField] }); }, end() {} }; },
   };
   const compose = new PlateCompose({ meta: {}, map: { cell_m: 1, w: 1, h: 1 } });
   const sc = { cam: { s: 1, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
@@ -36,6 +36,7 @@ test('cloud light uses finished noise once across screens, fades and pictures', 
     },
     end() {},
   });
+  t.sc.cam.s = 1 / 6;
   t.season.clouds = true;
   t.gpu.pending = 'fall_noise';
   t.screen(t.view(1), 1);
@@ -55,6 +56,23 @@ test('cloud light uses finished noise once across screens, fades and pictures', 
   t.season.clouds = true;
   t.screen(t.view(1), 1);
   assert.deepEqual(bakes.slice(2), bakes.slice(0, 2));
+});
+
+test('live water defers one deck across a fade, while close views need no projection', () => {
+  const t = setup(), { gpu, compose, sc, season } = t;
+  season.clouds = true;
+  sc.dpr = 2;
+  const draw = (alpha = 1) => compose.screen(gpu, {}, null, {}, {}, t.view(1), sc, alpha, null, season, null, true);
+  assert.equal(draw(), null);
+  assert.ok(!t.made.some(texture => texture.label === 'cloud_light'));
+  sc.cam.s = 0.75; // Still below one metre per physical pixel, but above one per CSS pixel.
+  const deck = draw();
+  assert.equal(draw(0.5), null);
+  compose.trees(gpu, {}, t.view(1), sc);
+  assert.equal(deck.binds[BIND.plateCells], t.draws[1].cells);
+  assert.notEqual(deck.binds[BIND.plateCells], t.draws[3].cells);
+  assert.equal(t.screen(t.view(1), 1, { label: 'picture' }), null);
+  assert.deepEqual(t.draws.map(d => d.deferred), [false, true, true, false, false]);
 });
 
 test('fade versions keep independent uploads while readbacks, trees and changes use their own data', () => {

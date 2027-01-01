@@ -50,7 +50,7 @@ export interface LiveSight {
 export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds']; soft: SoftTarget; budget: FrameBudget }
 
 /** What a layer needs of the map: whether it moves, when it next changes (ms from now) and whether its prepared draw reads tree depth. */
-export interface LiveNeed { moves: boolean; nextMs: number; trees?: boolean }
+export interface LiveNeed { moves: boolean; nextMs: number; trees?: boolean; water?: boolean }
 
 /** What a tap on a layer hit: a sign or a sprite, its id in that layer, and where (css px of the map's canvas). */
 export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
@@ -120,9 +120,11 @@ export class LivePass {
     this.soft.clear(this.budget.softPx);
     let moves = false, next = Infinity, trees = false;
     this.playing = false;
+    this.need.water = false;
     for (const l of this.layers) {
       const need = inFrame(`live ${l.name}`, () => l.frame(f));
       moves = moves || need.moves;
+      if (need.water) this.need.water = true;
       this.playing ||= need.moves && l.effect === true;
       next = Math.min(next, need.nextMs);
       if (need.trees) {
@@ -143,7 +145,7 @@ export class LivePass {
   readonly drawn = new Set<string>();
 
   /** Draw the prepared layers in one pass, with the depth for this picture or a blank. */
-  drawPrepared(gpu: Gpu, trees: Texture | null): void {
+  drawPrepared(gpu: Gpu, trees: Texture | null, overhead?: Draw | null): void {
     const f = this.f;
     if (!f || !this.layers.length) return;
     const depth = trees ?? this.blankTrees(gpu);
@@ -151,6 +153,7 @@ export class LivePass {
     const layers = this.paintLayers ?? this.layers;
     this.drawn.clear();
     for (const l of layers) if (l.draw) this.painted(gpu, l.name, () => l.draw!(p, f, depth));
+    if (overhead) p.draw('overhead', overhead, true);
     this.soft.over(p);
     for (const l of layers) if (l.above) this.painted(gpu, l.name, () => l.above!(p, f, depth));
     p.end();

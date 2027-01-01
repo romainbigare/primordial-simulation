@@ -64,6 +64,7 @@ export class MeteorLayer implements LiveLayer {
     const clouds = spec ? this.prepare(f, a, spec) : 0;
     this.need.moves = this.under.length + this.over.length + clouds > 0 || this.coming(a.nowMs);
     this.need.trees = this.under.length > 0;
+    this.need.water = this.under.some(part => part.program === 'meteor_splash');
     return this.need;
   }
 

@@ -128,6 +128,7 @@ export class BlowLayer implements LiveLayer {
     // (The shadow of a blow not yet struck lies still; all else moves.)
     this.need.moves = (shown !== null && shown.boots.length + shown.gusts.length + shown.clods.length > 0) || this.coming(a.nowMs);
     this.need.trees = this.draws.length > 0;
+    this.need.water = this.need.trees && !!shown?.clods.some(c => c.throwM < 0);
     return this.need;
   }
 
@@ -149,8 +150,19 @@ export class BlowLayer implements LiveLayer {
     for (const d of wanted.over) this.draws.push({ name: d.name, draw: drawOf(d.instances, laid) });
   }
 
-  above(p: Pass, _f: LiveFrame, trees: Texture): void {
-    for (const { name, draw } of this.draws) p.draw(name, { ...draw, binds: { ...draw.binds, [BIND.treesTex]: trees } }, true);
+  // Wet landings share the dust draw. Lay their rings and the ground shadows
+  // below the clouds, keeping the hand itself above.
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
+    if (this.need.water) this.paint(p, trees, true);
+  }
+
+  above(p: Pass, _f: LiveFrame, trees: Texture): void { this.paint(p, trees, false); }
+
+  private paint(p: Pass, trees: Texture, below: boolean): void {
+    for (const { name, draw } of this.draws) {
+      const low = this.need.water && (name === 'blow_shadow' || name === 'blow_dust');
+      if (low === below) p.draw(name, { ...draw, binds: { ...draw.binds, [BIND.treesTex]: trees } }, true);
+    }
   }
 
   /** Whether both atlases are filled (the bench waits for it). */

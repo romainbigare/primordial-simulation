@@ -48,7 +48,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
  * rest. The god tools' are made when first used, but the lying bodies' (`lying`), which is drawn only where one lies, is made with these,
  * after them, so the first death waits for none. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'cloud_light', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'interactions', 'lines', 'signs', 'moving_flood', 'smoke', 'fire_ground', 'fire_smoke', 'fire_flames', 'soft', 'lying'];
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'cloud_light', 'overhead', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'interactions', 'lines', 'signs', 'moving_flood', 'smoke', 'fire_ground', 'fire_smoke', 'fire_flames', 'soft', 'lying'];
 /** The live map's programs are asked in order, then the variants of the ground program (ground-parts.ts): a plate takes the one that leaves out the most parts it holds none of, of those made, so none is waited for. */
 const warmLive = (gpu: Gpu): void => [...LIVE_PROGRAMS, ...groundVariants()].forEach(name => gpu.warm(name));
 

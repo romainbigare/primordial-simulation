@@ -115,7 +115,8 @@ test('turning a month keeps the shown climate continuous, and visibility wraps a
 
 const documentStub = { hidden: false };
 const clock = { held: false, isHeld() { return this.held; } };
-const { airLive, airFps, airDefer } = new Function('document', 'between', 'viewOf', 'airPhase', 'airUntilWeather', `${plain('map-clock')}\nreturn { airLive, airFps, airDefer };`)(documentStub, clock, s => s.view, airPhase, airUntilWeather);
+const { airLive, airFps, airDefer } = new Function('document', 'between', 'viewOf', 'airPhase', 'airUntilWeather', `${plain('layout')}
+${plain('map-clock')}\nreturn { airLive, airFps, airDefer };`)(documentStub, clock, s => s.view, airPhase, airUntilWeather);
 function map() {
   return { reducedMotion: false, land: { hasDunesIn: () => false }, look: { mode: 'earth' }, beat: { pace: { stopped: () => false, fps: () => 24 } },
     view: { x: 0, y: 0, w: 1, h: 1, s: 2000 }, cam: { ox: 0, s: 2000 }, cv: { clientWidth: 100 },

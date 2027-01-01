@@ -337,6 +337,10 @@ export const PLATE_GUTTER = 1;
 export const PLATE_CELLS_ACROSS = 256;
 /** The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
 export const PLATE_CELL_TEXELS = 8;
+/** The deck and its shadow clear at this many metres per CSS pixel. */
+export const CLOUD_NEAR_M_PX = 1.0;
+/** Weather disappears at this many metres per physical pixel. */
+export const AIR_FAR_M_PX = 120.0;
 /** Layer of the season texture holding rain, snowfall, blizzard and thunder strengths. */
 export const SEASON_FALL_LAYER = 5;
 /** The texels across one cell of the noise the leaves fall by (shaders/fall_noise.wgsl, plate-compose.ts): the noise is read between them. */

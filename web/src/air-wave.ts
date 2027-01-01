@@ -91,6 +91,7 @@ export class WaveLayer implements LiveLayer {
       f.waiting.push(...missing);
       if (!missing.length) this.drawn = { rect, binds: this.binds(f, a, waves) };
     }
+    this.need.water = this.drawn !== null;
     this.need.moves = rect !== null || this.coming(a.nowMs);
     return this.need;
   }

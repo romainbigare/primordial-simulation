@@ -101,6 +101,7 @@ export class FloodLive implements LiveLayer {
     this.prepare(f);
     this.need.moves = this.course.active() || !!this.land?.standing || !!this.land?.standingBefore && between.running();
     this.need.trees = this.drawn !== null;
+    this.need.water = this.drawn !== null;
     return this.need;
   }
 

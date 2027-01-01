@@ -11,6 +11,7 @@ import { screenOf, viewSharp } from './map-plan';
 import { type Of, SEASON_FADE_MS } from './map-version';
 import { marksIn } from './blow-book';
 import type { Places } from './ground-catchup';
+import { AIR_FAR_M_PX } from './layout';
 import { airPhase, airUntilWeather } from './atmosphere';
 
 /** The atmosphere is animated only where its square field is visible on the Earth view. */
@@ -20,8 +21,6 @@ export function airLive(st: MapState): boolean {
   const x = st.globe ? -st.cam.ox / st.cam.s : v.x, w = st.globe ? st.cv.clientWidth / st.cam.s : v.w;
   return mpp <= AIR_FAR_M_PX && st.season.airVisible(x, v.y, w, v.h, st.globe !== null, mpp < AIR_PLANTS_M_PX, mpp < AIR_PLANTS_M_PX && st.land.hasDunesIn(x, v.y, w, v.h, st.globe !== null), mpp < AIR_PLANTS_M_PX);
 }
-/** Past this scale the moving banks are smaller than the view can usefully resolve. */
-const AIR_FAR_M_PX = 120;
 /** Near views sample the slow atmospheric drift a little more often. */
 export function airFps(st: MapState): number {
   return Math.min(airMpp(st) < AIR_CLOSE_M_PX ? 12 : 6, st.beat.pace.fps());

@@ -90,7 +90,7 @@ fn air_fall_marks(amount: f32, wind: vec2f, e: f32, blowing: f32, snow: bool, de
 }
 
 // The light and darker edges read on both snow and shadow. Keep within the
-// remaining atmospheric opacity after clouds and low air.
+// remaining atmospheric opacity after shadow and low air.
 fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f) -> vec3f {
   var rain = air_fall_marks(fall.x, wind, e, 0.0, false, 1.0);
   // Distant drops fill the gaps between the nearer streaks. In a blizzard
@@ -106,7 +106,7 @@ fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f)
   let bright = 0.66 * rain.x + snow.x + 0.84 * spray.x;
   let shade = 0.32 * rain.y + 0.30 * spray.y + 0.55 * snow.y * (1.0 - snow.x);
   // Lit flakes replace the light of the air behind them. Keep the same
-  // lower bound on land contrast even where the cloud is thickest.
+  // lower bound on land contrast even where the mist is thickest.
   let clear = max(AIR_MAX - cover.a, 0.0) / max(1.0 - cover.a, 1e-4);
   let alpha = min(clear, bright + shade);
   let tint = mix(vec3f(0.28, 0.39, 0.51), vec3f(0.95, 0.98, 1.0), bright / max(bright + shade, 1e-4));

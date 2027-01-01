@@ -1116,18 +1116,27 @@ shapes a burn stays with the fire record.
 The fourth layer of the season texture carries wind, fog and cloud strength. Inland water, river flow,
 soil moisture, shelter, air temperature, vapour, average precipitation and wind shape this field
 (`web/src/atmosphere.ts`). Fog pools in valleys, thins over fire and lets crowns show through. Clouds
-pass over sea and land. The map has a fixed eye and a low north-west sun. Once, on the first active
-weather view, `cloud_light.wgsl` traces both paths through one repeating volume built from the
+pass over sea and land. The map has a fixed eye and a low north-west sun. Once, on the first view
+that can show the deck, `cloud_light.wgsl` traces both paths through one repeating volume built from the
 same noise as the fog. Along the eye ray each billow hides some of what lies below. Samples toward
 the sun tell how much direct light reaches it, and its height sets the scattered light from the sky.
 The second path measures how much sunlight the whole column blocks on the ground. Both paths
 start at the same ground point. The base height and thickness scale with the bank width, so one
 texture sample gives both light and shadow at either scale.
 
-`cloud_deck.wgsl` moves these projections with the wind. High banks and lower, slower clouds each
-cast a long shadow to the southeast. The shadow dims reflections on open water and the shadows
-of birds. Clouds and their shadows use the same level of detail. As the view widens, the low layer
-fades and the high banks soften. A strike lights the cloud around the top of the channel.
+`cloud_deck.wgsl` moves these projections with the wind. In that moving frame each 9.8 km
+square has its own centre, radius and time of formation. The soft rim ends inside the square.
+Ordinary banks last up to 40 seconds in the 180 second cycle. Thunder can sustain a bank locally.
+Both rays meet the same bank at the height of the dense core. This places its long shadow to the
+southeast, dimming reflected sunlight and the shadows of birds. Both the cloud and its shadow
+fade smoothly from 6 to 1 metre per CSS pixel on approach. In wide views the low layer fades
+and the high banks soften. A strike lights the cloud around the top of the channel.
+
+A cloud covers the completed shore, waves, low mist and precipitation according to the opacity
+of the column along the eye ray. With live floodwater, tsunami waves or splashes, the plate keeps
+the shadow and leaves the overhead light and opacity to `overhead.wgsl` in the live pass. It uses
+the same cells and season once over the water, even while two ground versions blend. Ordinary
+views and plate readbacks do both jobs in the plate draw.
 
 The sixth layer carries rain, snow, blowing snow and thunder potential. Local surface temperature
 splits the saved mean precipitation into rain and snow across four kelvins centred on the world's
@@ -1146,8 +1155,9 @@ stagger the clouds and fog. The pattern changes during the clear interval. A hel
 same weather for the same seed, place and month. At close range, small flocks follow curved paths
 and cast shadows under the same air. Heavy precipitation hides the flocks. The birds are scenery and
 add no members to the population. Reduced motion and data views omit the moving air.
-`visibility.wgsl` reserves at least a fifth of the ground contrast through cloud shadow, fog, falling
-weather, smoke and the tool storm together, apart from the emitted light of a fire or lightning.
+Below the overhead banks, `visibility.wgsl` reserves at least a fifth of the ground contrast through
+cloud shadow, fog, falling weather, smoke and the tool storm together, apart from the emitted
+light of a fire or lightning. Overhead cores can be opaque until the camera descends.
 
 **Seasonal ground.** The fifth layer of the season texture has one RGBA16F texel per map square plus
 the gutter. It carries the surface share of stands shedding leaves to cold and season, retreat of frozen cover, signed
