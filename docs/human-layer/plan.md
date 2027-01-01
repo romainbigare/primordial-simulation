@@ -668,7 +668,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more on seeds 21 to 30, because the laws of food changed
+Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more on seeds 31 to 40, because the laws of food changed
 (a kill gives the animal and not what it ate in the month; a body eats no more than its gut takes). Then 2F. 2G can start
 beside 2F.
 
@@ -677,6 +677,8 @@ beside 2F.
 - Birth is never a choice. It comes from the body's surplus, as for animals. The mother pays.
 - A child knows nothing until it sees or is shown something.
 - When a group dies, its holdings lie where they are. The bodies become remains.
+- Nobody plans a month alone. The month goes in steps, all groups on one picture of what all have left so far, and a day out
+  lasts only as long as there is something left there. Else all go for the same few animals, stay, and starve beside full land.
 - Nothing is eaten "first". Each food of the day, the pile's too, is taken by what it brings an hour (Charnov 1976).
 - A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
 - Use the animals' cost of walking with the load added to the mass.
