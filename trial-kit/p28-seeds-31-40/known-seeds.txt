@@ -1,0 +1,31 @@
+21 placed after 20 members 656 ratio 2.13 big 11506 pass
+1 placed after 20 members 705 ratio 1.10 big 6625 pass
+2 placed after 20 members 660 ratio 1.67 big 32 FAIL
+26 placed after 20 members 1759 ratio 1.77 big 10751 pass
+22 placed after 20 members 383 ratio 0.96 big 25875 pass
+23 placed after 20 members 451 ratio 1.72 big 23756 pass
+3 placed after 20 members 1113 ratio 1.89 big 7613 pass
+28 placed after 20 members 1407 ratio 1.81 big 5474 pass
+29 placed after 20 members 1094 ratio 1.87 big 7494 pass
+4 placed after 20 members 1291 ratio 2.07 big 2151 pass
+9 of 10
+21 u to year 200 [184, 209, 210, 258, 64, 3, 0, 0, 0] hunger/1000/yr 27.3 worst year 42% big 28611
+21 w to year 200 [204, 249, 251, 399, 649, 871, 1072, 1150, 1386] hunger/1000/yr 5.5 worst year 3% big 4811
+1 u to year 200 [177, 195, 121, 142, 70, 118, 155, 13, 10] hunger/1000/yr 39.5 worst year 53% big 7909
+1 w to year 200 [193, 277, 538, 697, 700, 709, 610, 996, 1641] hunger/1000/yr 11.1 worst year 15% big 3923
+2 u to year 200 [173, 256, 371, 441, 329, 235, 157, 267, 103] hunger/1000/yr 29.4 worst year 33% big 3
+2 w to year 200 [186, 225, 301, 440, 654, 907, 1430, 2302, 2587] hunger/1000/yr 6.0 worst year 7% big 52
+26 u to year 200 [188, 287, 393, 506, 572, 561, 420, 475, 225] hunger/1000/yr 21.0 worst year 21% big 5223
+26 w to year 200 [198, 405, 855, 1223, 1750, 2413, 2911, 2741, 3636] hunger/1000/yr 7.8 worst year 9% big 11725
+22 u to year 200 [189, 300, 414, 373, 413, 629, 586, 501, 531] hunger/1000/yr 4.3 worst year 10% big 1831
+22 w to year 200 [170, 273, 378, 362, 384, 442, 487, 602, 567] hunger/1000/yr 2.7 worst year 8% big 12364
+23 u to year 200 [175, 190, 272, 371, 665, 1185, 2013, 2593, 1888] hunger/1000/yr 13.7 worst year 19% big 9679
+23 w to year 200 [142, 160, 209, 280, 443, 990, 1688, 3632, 5490] hunger/1000/yr 3.0 worst year 8% big 7780
+3 u to year 200 [191, 257, 260, 346, 505, 707, 878, 1171, 1202] hunger/1000/yr 11.4 worst year 15% big 3390
+3 w to year 200 [217, 333, 436, 750, 1100, 1717, 1952, 1677, 1258] hunger/1000/yr 15.5 worst year 23% big 7716
+28 u to year 200 [224, 404, 676, 887, 849, 1145, 1313, 1571, 2054] hunger/1000/yr 5.7 worst year 18% big 3249
+28 w to year 200 [210, 311, 587, 942, 1391, 1774, 1998, 2220, 2979] hunger/1000/yr 2.5 worst year 6% big 4663
+29 u to year 200 [178, 344, 725, 924, 1543, 1898, 2347, 2469, 2293] hunger/1000/yr 9.5 worst year 4% big 426
+29 w to year 200 [176, 312, 437, 727, 1076, 1840, 2173, 2082, 2618] hunger/1000/yr 7.7 worst year 6% big 3752
+4 u to year 200 [174, 317, 471, 528, 884, 1204, 1540, 2591, 4045] hunger/1000/yr 7.6 worst year 21% big 286
+4 w to year 200 [177, 340, 527, 777, 1283, 2156, 2857, 4213, 6363] hunger/1000/yr 3.2 worst year 3% big 1735
