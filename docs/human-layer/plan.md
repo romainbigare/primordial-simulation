@@ -208,6 +208,9 @@ A single animal leaves its slot when it must be known as itself (a tame one, pha
 A **holding** is matter that is not ground, plant or body: a bundle, a pile, a cut stem. It has an id, its substances in
 mol, its heat in J, and one place on the map. The cell under that place holds it, as it holds a group.
 
+**It holds two foods**, and who eats from it picks: what lies open, and what is shut in cells with walls. A body that must chew
+both as they come spends its day on the tough part and starves beside the good one.
+
 **Nobody owns a holding, and no record says who carries it.** Between two months every walk is over, so each holding lies
 somewhere: most often beside the group that made it. Who walks may take it along: then its place goes with theirs, and its
 weight is paid in the walk. So one thing is never in two hands, and nothing has to be handed over when a group splits,
@@ -661,17 +664,20 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2B | The group record: adults, each young, one pot (5.2), split and join, and people's own numbers in `Physics`: one set of body laws, two sets of rates. They eat what a test puts in their pot; they live, bear, grow, age and die. Then its place in the world: the list of 6.2 | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
 | 2C | Gathering. The adults of a group decide how long they work a day, the walk there and back included: until they have what they can use, half the day at the most (5.10). The days of a month go, one part after the other, to the cell within reach where a trip brings most an hour away, the walk counted. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves to the best place, by the same measure, among those an animal's walk of a month could reach. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,trips,tables,walk}.rs`, `core/src/fauna/{visit,sense}.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the places the walk's own measure finds best | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs`, **+** `core/src/body/site.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
-| 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as the remains on the same ground do; animals and people find it as they find seeds; a flame takes it. Then **the acts**: take more than one eats, and it lies at home; take from a holding by name (`asks`: if there is too little, each gets a part by what it asked); take it along on a walk, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/body/pile.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
+| 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as the remains on the same ground do; animals and people find it as they find seeds; a flame takes it. It holds two foods: what lies open (flesh, fat) and what is shut in cells with walls (leaves, stems). Then **the acts**: what is taken over the need lies at home; the pile is one more food of the day, at no walk and no search, and each of its foods is eaten only where it pays more an hour than going out; if there is too little, each gets a part by what it asked; who walks takes some along, the best first, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/body/pile.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
-Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
+Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more on seeds 21 to 30, because the laws of food changed
+(a kill gives the animal and not what it ate in the month; a body eats no more than its gut takes). Then 2F. 2G can start
+beside 2F.
 
 **Details that are easy to get wrong**
 - A group's month runs exactly once, also while asleep, walking, crossing to another cell, or in the month it splits or joins.
 - Birth is never a choice. It comes from the body's surplus, as for animals. The mother pays.
 - A child knows nothing until it sees or is shown something.
 - When a group dies, its holdings lie where they are. The bodies become remains.
+- Nothing is eaten "first". Each food of the day, the pile's too, is taken by what it brings an hour (Charnov 1976).
 - A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
 - Use the animals' cost of walking with the load added to the mass.
 - Food kept is worth something only where it lasts longer than hunger is away. Out in the open, warm and wet, it
