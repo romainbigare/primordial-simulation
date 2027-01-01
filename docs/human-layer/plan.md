@@ -252,9 +252,11 @@ The rules:
 People come after the plants' month, side by side with the animals' take, because they eat from the same cells.
 
 1. **Look.** Read the world as it stood at the month's start. Only what is near, or remembered.
-2. **Wake or sleep.** If nothing changed for a group, it keeps last month's plan. It still eats, tires and ages. What
-   wakes it: hunger, cold, a wound, a way that is shut, a lost load, news.
-3. **Plan.** List a few possible trips. Give each a worth from genes, memory and cost. Pick by a keyed draw with these
+2. **Look around, or stay.** A group whose last month brought at least what it burned stays where it is, and does not
+   look at other places. One whose month brought less looks around and chooses (step 3). So does one that has lived no
+   month where it stands. There is one sign and no list: cold, a wound, a shut way, a lost load and too many neighbours
+   all show in what a month brings and burns. The days are planned each month by all.
+3. **Choose.** List a few possible trips. Give each a worth from genes, memory and cost. Pick by a keyed draw with these
    weights, as `core/src/fauna/hop.rs` does. All weights at zero means each possible trip has the same chance.
 4. **Ask.** Each trip becomes asks to cells: who, what, how much. Asks to another cell go through the outbox.
 5. **Share.** Each cell answers its asks in an order fixed by the data. If there is too little, each gets a part by its
@@ -320,6 +322,7 @@ The owner said yes to each of these. A change of one goes back to the owner.
 | What is the first scene? | One person, one bundle, one crossing | Small and clear |
 | What may be written, and what must come by itself? | The body and the feelings all people share are given. What differs from people to people must come by itself (5.10) | Evolution takes thousands of generations. 1,000 years of our world are about 40 |
 | How much time may people cost? | Up to three tenths more time a month; see [Cost](#cost) | A wish, not a gate. Measure first |
+| When does a group look for a better place? | Only when its last month brought less than it burned (5.5, step 2) | Who has enough stays. It is also most of what many people cost |
 
 ### 5.10 What is given, what must come by itself
 
@@ -669,10 +672,10 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more, because the laws of food change in it. After that
-yes: 2F. 2G can start beside 2F.
+yes: 2F, then P2.8 once more on new seeds, because who lives where changes in it. 2G can start beside 2F.
 
 **Details that are easy to get wrong**
-- A group's month runs exactly once, also while asleep, walking, crossing to another cell, or in the month it splits or joins.
+- A group's month runs exactly once, also while walking, crossing to another cell, or in the month it splits or joins.
 - Birth is never a choice. It comes from the body's surplus, as for animals. The mother pays.
 - A child knows nothing until it sees or is shown something.
 - When a group dies, its holdings lie where they are. The bodies become remains.
@@ -696,6 +699,8 @@ yes: 2F. 2G can start beside 2F.
    - *See.* A group sees truly as far as now: the cells a walk of the month may look at. What lies farther it only remembers.
    - *Remember.* Up to eight places: where, what a month there brought, what lay there when it left, when, lived or told. When full, the one
      worth least is forgotten.
+   - *Look around.* Only who is short looks and chooses: the place where it stands brought less than it burned in the last month, or it
+     remembers no month there (5.5, step 2). The memory of its own place is the sign; no other state says who looks.
    - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
@@ -1135,12 +1140,12 @@ size 32. It is a wish, not a gate.
 
 **What a group may cost.** Groups that may be awake each month = (month's time in ms × 1,000 × 0.3) ÷ (time of one
 group's month in µs). Example: a month of 45 ms and a group of 20 µs give 675. The 20 µs is a guess until 2B measures it.
-This is why most groups must keep last month's plan and sleep (5.5).
+This is why a group that has enough does not look around (5.5).
 
 **Long runs.** 1,000 years in five minutes would need 25 ms a month. The land alone costs more than that today
 (`docs/costs.md`). So long histories run in the CLI first. Say this openly.
 
-When it is too slow, in this order: find the slow stage; let more people sleep; answer the same question once for all who
+When it is too slow, in this order: find the slow stage; answer the same question once for all who
 ask it; look only at what is near; work only where something changed. Never drop a law. Never let the gear or the camera
 change what people do.
 
