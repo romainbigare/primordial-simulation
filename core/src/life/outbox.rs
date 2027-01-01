@@ -2,7 +2,8 @@
 //! the record that lives by it (`body`): the plans of the month and the visitors they send to the cells, and the chunks'
 //! outbox. None of it is saved: it is made anew each month.
 
-use super::{Life, NP};
+use super::holding::SORTS;
+use super::{Holding, Life, NP};
 use crate::body::Plan;
 use crate::fauna::Visitor;
 
@@ -21,33 +22,50 @@ pub struct Take {
     pub prey_kg: f64,
 }
 
-/// What the chunks of a pass wrote for the records: what they took, and the liquid they fetched from far cells (the cell
-/// it is taken from, the cell it is carried to, mol; `contract::fetched`).
+/// What a record is given of the holding at its place `at` (`body::pile`): of each sort, the share of what is left of it
+/// when its turn comes, in the order of the records.
+#[derive(Debug)]
+pub(crate) struct Grant {
+    pub(crate) id: u64,
+    pub(crate) at: [f64; 2],
+    pub(crate) share: [f64; SORTS],
+}
+
+/// What the chunks of a pass wrote for the records: what they took, the liquid they fetched from far cells (the cell
+/// it is taken from, the cell it is carried to, mol; `contract::fetched`), and what they lay down, for the landing to set
+/// down (the cell it comes from, the holding at the place it is to lie, not yet numbered).
 #[derive(Debug, Default)]
 pub struct Outbox {
     pub takes: Vec<Take>,
     pub fetch: Vec<(usize, usize, f64)>,
+    pub(crate) laid: Vec<(usize, Holding)>,
 }
 
 impl Outbox {
     pub(crate) fn append(&mut self, other: &mut Outbox) {
         self.takes.append(&mut other.takes);
         self.fetch.append(&mut other.fetch);
+        self.laid.append(&mut other.laid);
     }
 }
 
 /// The plans of a month (`body::plan`): one a record, in the order of the cells and their records, and the visitors of each
-/// cell in that order.
+/// cell and what its records are given of its holdings, in that order.
 #[derive(Debug, Default)]
 pub struct Gather {
     pub(crate) plans: Vec<Plan>,
     pub(crate) visitors: Vec<Vec<Visitor>>,
+    pub(crate) grants: Vec<Vec<Grant>>,
 }
 
 impl Gather {
     /// The records that come to gather in cell `i`.
     pub(crate) fn visitors(&self, i: usize) -> &[Visitor] {
         self.visitors.get(i).map_or(&[], |v| v)
+    }
+    /// What the records of cell `i` are given of its holdings.
+    pub(crate) fn grants(&self, i: usize) -> &[Grant] {
+        self.grants.get(i).map_or(&[], |v| v)
     }
 }
 

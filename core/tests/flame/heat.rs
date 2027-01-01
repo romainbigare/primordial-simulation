@@ -143,10 +143,10 @@ fn a_flame_burns_the_holdings_on_the_land_it_burns() {
     testkit::set_amount(&mut w, air, oxidiser, 0.0);
     let on = flame::burnings(&w, i, &[Some(found)], &[], false);
     let (books, ground) = (Books::now(&w), w.g(p.sub[WALL], i));
-    let held: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol[WALL]).sum();
+    let held: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol()[WALL]).sum();
     w.in_cell(i, |w, d| flame::burn(w, d, &p, i, &on));
     books.assert_kept(&w, 1e-9);
-    let left: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol[WALL]).sum();
+    let left: f64 = w.life.cell_at(i).holdings.iter().map(|h| h.mol()[WALL]).sum();
     let gained = w.g(p.sub[WALL], i) - ground;
     assert!(
         held > left && gained > 0.99 * (held - left),

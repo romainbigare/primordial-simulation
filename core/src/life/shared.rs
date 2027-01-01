@@ -26,7 +26,13 @@ pub const WET_TISSUE: f64 = 0.75;
 /// (`WET_TISSUE`).
 #[inline]
 pub fn living_kg(mol: f64, mm: f64) -> f64 {
-    mol * mm / (1.0 - WET_TISSUE)
+    fresh_kg(mol * mm)
+}
+
+/// The weight fresh of `kg` kg dry, kg: with the liquid of living tissue (`WET_TISSUE`).
+#[inline]
+pub fn fresh_kg(kg: f64) -> f64 {
+    kg / (1.0 - WET_TISSUE)
 }
 
 /// The energy to break amounts `a` of living things (mol of each substance), J: each part's volume times its breaking

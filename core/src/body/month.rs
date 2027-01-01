@@ -25,6 +25,9 @@ pub struct Intake {
     pub walked: f64,
     /// How far each member walked as the record moved, m
     pub moved: f64,
+    /// What its adults carried, kg fresh times m: what they brought back from other cells over its way, and what went
+    /// along on a move over the move
+    pub carried: f64,
     /// The cover and the prey it ate, kg (for the tape; no law reads them)
     pub cover_kg: f64,
     pub prey_kg: f64,
@@ -95,13 +98,15 @@ impl One {
 
 /// The bodies of record `g`, of kind `kind`: its adults, then each young. An adult walks while it searches for `hours` a
 /// day and `walked` m beyond that; a young walks its own day's range; all walk `moved` m as the record moves.
-fn bodies(w: &World, p: &Parts, kind: &Kind, g: &Situated, given: &Given) -> Vec<One> {
+pub(super) fn bodies(w: &World, p: &Parts, kind: &Kind, g: &Situated, given: &Given) -> Vec<One> {
     let (mm, gut) = (fauna::mm(&w.chem, p), Gut::of(&w.chem, p, &w.cfg.phys));
     let ground = (gut.per_wall(), given.remains, given.lying);
     let of = |m: &Members| fauna::body(w, p, kind, (m, &mm), given.t, ground);
     let adults = of(&g.adults);
     let walk = adults.walking * given.intake.hours / DAY;
-    let way = adults.n * (given.intake.walked + given.intake.moved) * adults.per_m;
+    // A load costs the walk of its weight: `per_m` for a body's own mass, so for L kg per_m L / m more a metre.
+    let load = if adults.m > 0.0 { given.intake.carried * adults.per_m / adults.m } else { 0.0 };
+    let way = adults.n * (given.intake.walked + given.intake.moved) * adults.per_m + load;
     let young = g.young.iter().map(|y| {
         let body = of(&y.held);
         One { body, walk: body.walking * body.busy / DAY, way: body.n * given.intake.moved * body.per_m, work: 1.0 }
@@ -124,14 +129,19 @@ pub fn needs(w: &World, g: &Situated, given: &Given) -> Need {
     need
 }
 
+/// The most the guts of the bodies `ones` split of what they are given, mol (a month's).
+pub(super) fn gut_most(w: &World, ones: &[One]) -> f64 {
+    let dt = w.cfg.calendar().month as f64;
+    ones.iter().map(|o| o.body.gut * o.body.n * dt).sum()
+}
+
 /// The part of the pot each body gets, mol of each of life's parts: of what the record `took`, by its share of the energy
 /// its guts digest of it (`shares`, of what each must take, its store counted as the energy of what would pay it). The
 /// last that gets any takes what is left, so nothing is lost. None where nothing of it can be digested.
 fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Given) -> Option<Vec<[f64; NP]>> {
     let dt = w.cfg.calendar().month as f64;
     let net = 1.0 - w.cfg.phys.feeding_heat;
-    let most: f64 = ones.iter().map(|o| o.body.gut * o.body.n * dt).sum();
-    let total = gut.digestible(&w.chem, p, (&given.intake.took, &given.intake.walled), most);
+    let total = gut.digestible(&w.chem, p, (&given.intake.took, &given.intake.walled), gut_most(w, ones));
     if total <= 0.0 {
         return None;
     }

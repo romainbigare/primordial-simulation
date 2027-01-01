@@ -2131,22 +2131,36 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   most a body works, since it must sleep). Where that leaves body matter lacking, each cell, the first's own among them,
   is weighed for the diet by body matter beside it: the two times are those of `Use::day` with the walks taken from the
   working time (in its own cell one trip with both diets; where no time is left for the first, one trip to the second
-  alone). A second place is taken only for more than its walk costs. Of two such days the better fills more of the need
-  of energy, then more of the need of matter, then brings more that can be used, over the walks' work, an hour away (of
-  cells alike, the lower). The ways of a cell and what a kind finds in a cell are found when first asked in the month and
-  kept for all records (`body::tables`).
+  alone). Where no first trip pays, the cells are weighed so beside a first trip with no time, and the day is the trip
+  for body matter alone. A second place is taken only for more than its walk costs. Of two such days the better fills
+  more of the need of energy, then more of the need of matter, then brings more that can be used, over the walks' work,
+  an hour away (of cells alike, the lower). The ways of a cell and what a kind finds in a cell are found when first
+  asked in the month and kept for all records (`body::tables`).
+- **A day with a larder** (`larder::fed`). The holding at a record's place, and the load it takes along on a walk, are
+  its larder: of each sort (Holdings) the kg it may eat, what an adult's gut digests of a kg (its gut splits the walls as
+  far as in the diet of a layer) and the time an adult chews a kg (the energy to break it over its chewing power). A sort
+  it digests nothing of is no part of it. The day out is found first. Then the sorts come by falling energy digested a
+  second of chewing: one is eaten only where that is more than the day out brings an hour away (what it brings over its
+  walks' work, over its walks and work); as much as fills a need (`Use::filled_in`) and the time allows, and the day out
+  is found again for what is left of the needs and of the time. So at most three days out are solved, and where none
+  pays, all that fills a need is eaten. A day is offered an even part of what is left of the larder for the days left in
+  the month. No sort comes first by rule: the zero-one rule of the diet (Charnov 1976) on larder and places alike.
 - **Plan** (`body::reach`, `body::plan`; after the takers' `sense`, before the chunks; not saved). The month is cut in
-  `fauna::take::SUBSTEPS` parts, and each part goes to the best day, given what the record itself took there
-  in the parts before (of two cells alike, the lower): the zero-one rule of the diet (Charnov 1976). The
-  liquid the adults could have (the open liquid of their cell, what is in their take, what they can fetch) cuts their
-  working time by the law of thirst, and then the parts are given out again. First every record plans these days from the
-  cell it stands in, with its full working time; then each decides on its walk (Walk); then one that walks plans its days
-  again from the same cell, with what the walk leaves of its working time.
+  `fauna::take::SUBSTEPS` parts, and each part goes to the best day with its part of the larder, given what the record
+  itself took there in the parts before (of two cells alike, the lower): the zero-one rule of the diet (Charnov 1976).
+  The liquid the adults could have (the open liquid of their cell, what is in what they eat, what they can fetch) cuts
+  their working time by the law of thirst, and then the parts are given out again. First every record plans these days
+  from the cell it stands in, with its full working time and all of the pile at its place; what these plans eat of each
+  sort of the pile is what it asks (The pile of a place). Then each decides on its walk (Walk). Then one that walks plans
+  its days again from the same cell, with what the walk leaves of its working time and with its load as its larder; and
+  one that may eat less of the pile than it asked plans them again with that.
 - **Walk** (`body::walk`, `body::others`). A place is worth what the others leave of it. Once a month the record may
   move, whole, to the best of the cells the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the
   spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km off). One quantity says which: what a day from the
-  cell brings that can be used, over its walks' work, of the working time left after the walk there in the share of it the
-  liquid there allows, over the month's days, less the work of the walk and of the way to liquid. The day is weighed on
+  cell brings that can be used, over its walks' work, and what its larder gives in that day (`larder::fed`), of the
+  working time left after the walk there in the share of it the liquid there allows, over the month's days, less the work
+  of the walk, of the load it takes along and of the way to liquid. Where it stays its larder is its part of the pile, and
+  where it walks what it takes along. The day is weighed on
   what the outings of all other records leave: of each layer of each cell, the share that the kg they take of it in the
   month leave, by the plans they made from where they stand. It stays unless another is better, and of two others alike
   takes the lower cell; it goes only to a cell with dry ground. No draw, no crowd weight, no room, no fear. All records
@@ -2168,8 +2182,9 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   own cell (its potential energy is booked). Then, on the chunks of life, the records of a cell in the order of their
   numbers, each with what it took, the liquid of the ground and its member's share of the remains; then the books with
   the ground. Then, one by one: who left takes a number; who walked stands at
-  its new place; records of one line at one place are one; young with no adult join the nearest record with an adult
-  within a day's walk of the young (the least among them, there and back) and take its line; the empty are gone.
+  its new place, and its load with it; what was laid down is set down (The pile of a place); records of one line at one
+  place are one; young with no adult join the nearest record with an adult within a day's walk of the young (the least
+  among them, there and back) and take its line; the empty are gone.
 - **Liquid.** Each body thirsts by the takers' law in its own cell: the records of a cell get the same share of what they
   ask of its open liquid, after the takers had theirs; what a body lacks it fetches from the nearest open liquid, paying
   the way, and works less for what the way costs it; what is still missing kills by the lack. Its vapour is paid from
@@ -2182,23 +2197,50 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
 - **Heat.** The month of one record moves no heat: the pass books what it takes and gives with the ground, so that it holds
   the heat of its bodies at their temperature.
 
-**Holdings** (`life::Holding`, `life/holding.rs`; only an edit or a test lays any, `life::holding::lay`). Matter that is not
-ground, plant or body, lying at a place on the map: mol of each of life's parts, how much of that lies inside cells with
-walls, and its heat. The cell under its place holds it, as it holds its takers, so a cut of the cells and a save reach
-it. No one owns it and no record says who carries it; it covers and shades nothing, and its mass counts in the potential
-energy of the cell's life. Two at one place are one.
+**Holdings** (`life::Holding`, `life/holding.rs`; records lay them, and an edit or a test, `life::holding::lay`). Matter
+that is not ground, plant or body, lying at a place on the map: mol of each of life's parts in each of its two sorts,
+and its heat. The cell under its place holds it, as it holds its takers, so a cut of the cells and a save reach it. No
+one owns it and no record says who carries it; it covers and shades nothing, and its mass counts in the potential energy
+of the cell's life. Two at one place are one. It holds two sorts, and who eats of it picks: **open**, the fuel and body
+matter outside cells with walls, and **shut**, all the rest (the walls, what they shut in and the parts that go with
+them). What it holds is the two together, and what of its fuel and body matter is walled is what is shut of them. A
+share taken of a sort keeps the holding's temperature, as the rest does. Rot and flames work on the whole.
 
+- **The pile of a place** (`body/pile.rs`). A record knows the holding at its own place without a walk or a search; of
+  several records at one place it is the pile of all of them.
+  - *Eating.* Of each sort a record may eat what its first plan eats of it. Where what the records ask is over what lies,
+    each gets a part by what it asked (`fauna::share`: of 6 kg asked for 4 and 8, 2 and 4); of what no one asks, each may
+    eat its part by members. What its last plan eats leaves the pile in the chunk pass, before it rots and before any
+    taker searches it, with its heat and what of it is walled, and reaches the record as any take of its own cell.
+  - *Laying.* A record keeps of what it took in a month the open sort first, then the shut, each until it fills no need
+    any more (what its guts digest of it, past the time at which more of it fills neither need nor is taken up,
+    `Use::full_in` on what is still needed: a diet rich in fuel is not over while its body matter still fills that need).
+    The rest of each is laid down, with its share of the heat and the walled, where the record ends the month: at its
+    place, and of one that walks at its new place what its adults carry there (`situated_load`) beside the load they take
+    along, the open first, the rest at the old one. The chunk pass hands it to the landing, which sets it down in the
+    order of the cells; it joins the pile at that place, and its mass that changes cell is booked. What is under
+    `EMPTY_KG` is not laid. A new holding takes its number at the landing. Where no adult is left, what would have gone on
+    stays.
+  - *Carrying.* A record that walks takes along its part, by members, of the pile at its old place, the open first, no
+    more than its adults carry (`situated_load` kg fresh a kg of living adult). The whole load is paid over the move. Of it
+    it eats no more than it may eat of the pile; what it did not eat lies at its new place as the month lands, less where
+    rot or those before it left less. Its mass that changes cell is booked. A record that dies leaves its pile where it
+    lies.
+  - *Weight.* What is carried costs the walk of its weight: a metre costs a body `per_m` for its own mass m, so L kg cost
+    per_m L / m more a metre, L fresh (the dry kg over 1 − `WET_TISSUE`). It is carried where matter is brought back from
+    another cell, over the way there, and where a load or what is over goes along on a move, over the move. It is part of
+    what the adults must burn.
 - **Rot** (`holding::step`, in life's month after the cover and before the takers). Each reaction that
   takes one of its parts and otherwise only gases of the air runs on it at its ground's temperature, by the rate and extent of 2.1 (`change::rate`, `change::gone`), each on what the one before left, no more
   than the cell's air offers. A holding lies in the open on its ground, which wets it as it wets the remains beside it:
   it is as moist and as aired to its decomposers as that ground (`change::decomposers`; 2.1, 2.3), so the same matter
   rots at one rate as remains or as a holding. It lies on the land out of any standing liquid, with no film over it.
-  Gases go to the air, the rest and the heat of reaction to the ground (`life::book`); what lies inside cells with walls
-  falls as its part does, and the holding ends at the ground's temperature. Under `EMPTY_KG` it goes to the ground
+  Gases go to the air, the rest and the heat of reaction to the ground (`life::book`); each sort of a part changes by the
+  share the part does, and the holding ends at the ground's temperature. Under `EMPTY_KG` it goes to the ground
   whole.
-- **Eaten**: all the holdings of a cell are one layer lying on its ground (`contract::Layer::Holdings`), found as seeds
-  are, each giving in proportion to what it holds, with what of it is walled. A diet ranks the layer by its walls, as any
-  layer. One eaten whole is gone.
+- **Eaten**: each sort of all the holdings of a cell is one layer lying on its ground (`contract::Layer::Holdings`),
+  found as seeds are, each holding giving in proportion to what it holds of the sort, with what of it is walled. A diet
+  ranks a layer by its walls, as any layer. One eaten whole is gone.
 - **Burnt** by a flame (3c).
 
 ## 3c. Flames in the remains on the ground

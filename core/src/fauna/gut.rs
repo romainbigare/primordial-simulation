@@ -6,7 +6,7 @@
 //! to its growth (`grow`); the walls it did not split pass to the ground. The fuel and body matter inside the cells of
 //! what it took (`Gut::shut`) are its to digest only as far as chewing broke those cells or its gut split their walls.
 
-use super::{Members, BODY, NF, STORE};
+use super::{Body, Diet, Members, BODY, NF, STORE};
 use crate::chem::{Chemistry, Reaction};
 use crate::life::{Books, Parts, FUEL, MATTER, NP, WALL};
 
@@ -123,9 +123,28 @@ impl Gut {
     /// the splitting takes (`digest`); where the gas or the energy to burn and the ground give too little of it, it
     /// counts more walls than are split.
     pub(crate) fn digestible(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> f64 {
+        let [fuel, matter, walls] = self.contents(chem, p, (took, walled), most);
+        fuel + matter + walls
+    }
+    /// What `digestible` sums, J: of the fuel, of the body matter, and of the walls split.
+    fn contents(&self, chem: &Chemistry, p: &Parts, (took, walled): (&[f64; NP], &[f64; NP]), most: f64) -> [f64; 3] {
         let split = self.splits(chem, p, took, most);
         let shut = self.shut(took, split, walled);
-        (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel() + (took[MATTER].max(0.0) - shut[MATTER]) * self.matter() + split * self.per_wall()
+        let fuel = (took[FUEL].max(0.0) - shut[FUEL]) * self.fuel();
+        [fuel, (took[MATTER].max(0.0) - shut[MATTER]) * self.matter(), split * self.per_wall()]
+    }
+    /// What a gut of capacity `most` mol digests of `took` (as `digestible`) as a diet (`Diet`): the fuel and split walls,
+    /// and the body matter, J.
+    pub(crate) fn diet_of(&self, chem: &Chemistry, p: &Parts, held: (&[f64; NP], &[f64; NP]), most: f64) -> Diet {
+        let [fuel, matter, walls] = self.contents(chem, p, held, most);
+        (fuel + walls, matter)
+    }
+    /// What the body `b` digests of a kg that holds `per_kg` mol of life's parts, `walled` of them inside cells with walls,
+    /// as a diet: its gut splits the share of the walls its need leaves it time for (`split_share`, as the diet of a layer).
+    pub(crate) fn diet_of_a_kg(&self, chem: &Chemistry, p: &Parts, b: &Body, (per_kg, walled): (&[f64; NP], &[f64; NP])) -> Diet {
+        let energy = per_kg[FUEL] * self.fuel() + per_kg[MATTER] * self.matter();
+        let share = split_share(b.gut, b.rest + b.field, (energy, per_kg[WALL]), self.per_wall());
+        self.diet_of(chem, p, (per_kg, walled), share * per_kg[WALL])
     }
     /// The fuel a mol of walls split makes, J of it burnt (none without a splitting reaction).
     pub(crate) fn per_wall(&self) -> f64 {

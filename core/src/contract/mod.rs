@@ -46,8 +46,8 @@ pub enum Layer {
     Frame(usize, usize),
     /// The seeds lying on the ground, each lot giving in proportion to what it holds
     Seeds,
-    /// The holdings lying on the ground, each giving in proportion to what it holds
-    Holdings,
+    /// One sort of the holdings lying on the ground (`life::holding`), each giving in proportion to what it holds of it
+    Holdings(usize),
 }
 
 /// What lies on the ground (the seeds lying, height 0) stands this high to a mouth, m: a mouth whose floor is under it

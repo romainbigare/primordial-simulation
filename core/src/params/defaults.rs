@@ -100,6 +100,7 @@ impl Default for Physics {
             situated_intake: 0.48,
             situated_store: 0.40,
             situated_build: 0.10,
+            situated_load: 0.4,
             c_hunt: 1.7,
             hunt_exp: 0.68,
             catch: 0.21,

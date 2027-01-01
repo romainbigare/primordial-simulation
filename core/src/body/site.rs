@@ -42,7 +42,8 @@ fn search(w: &World, p: &Parts, who: &Newcomers, seen: &[u32]) -> Option<(usize,
     let values = crate::par::map_n(open.len(), crate::par::UNCOUNTED, |k| {
         let c = open[k].0;
         let adults = adult(w, p, &tables, &newcomer, c);
-        worth(w, p, &tables, &sight, (c, &newcomer, &adults), 0.0, usable(w, &newcomer, contract::place(w, c).t))
+        let wants = usable(w, &newcomer, contract::place(w, c).t);
+        worth(w, p, &tables, &sight, (c, &newcomer, &adults), (0.0, &wants), (wants.stays(), 0.0))
     });
     let mut best = (0.0, None);
     for (value, &at) in values.into_iter().zip(&open) {

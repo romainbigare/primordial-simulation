@@ -1,15 +1,16 @@
 //! The records of situated bodies in their places (laws.md 3b): fed from outside, as what they take from the cells will, with
 //! takers beside them, over a cut of the cells, under a blast, and young left alone. The holdings lie beside them
-//! (`holdings`).
+//! (`holdings`), and what the records do with them (`piles`).
 
 mod holdings;
+mod piles;
 mod site;
 mod walking;
 
 use pcore::body::{self, Each, Given, Intake, Intakes, Newcomers};
 use pcore::edit::{Act, Edit};
 use pcore::fauna::{self, Blow};
-use pcore::life::{Parts, Situated, FUEL, MATTER, NP};
+use pcore::life::{Parts, Situated, FUEL, MATTER, NP, SPLIT_CURB};
 use pcore::space::cells::Rule;
 use pcore::units::DAY;
 use pcore::World;
@@ -63,9 +64,14 @@ fn next_month(w: &mut World) {
     pcore::month_start(w);
 }
 
-/// Each record takes 1.3 times what its bodies must burn, half of the energy fuel and half body matter, booked from the
+/// Each record takes a share over what its bodies must burn, half of the energy fuel and half body matter, booked from the
 /// outside node into its cell's life, as a taking from the cells would leave it.
 fn feed(w: &mut World) -> Intakes {
+    feed_by(w, 1.3)
+}
+
+/// `feed`, each taking `times` what its bodies must burn.
+fn feed_by(w: &mut World, times: f64) -> Intakes {
     let p = Parts::of(&w.chem).expect("life's parts");
     let frees = |k: usize, q: usize| {
         let per = w.chem.reactions[k].inputs.iter().find(|x| x.0 as usize == p.sub[q]).expect("a part burnt").1;
@@ -78,7 +84,7 @@ fn feed(w: &mut World) -> Intakes {
             let t = pcore::contract::place(w, i).t;
             let mut intake = Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() };
             let given = Given { intake, cell: i, t, remains: 0.0, lying: 0.0 };
-            let energy = 1.3 * body::needs(w, &g, &given).burn;
+            let energy = times * body::needs(w, &g, &given).burn;
             let mut took = [0.0; NP];
             (took[FUEL], took[MATTER]) = (0.5 * energy / joules[0], 0.5 * energy / joules[1]);
             let amounts: Vec<(usize, f64)> = (0..NP).map(|q| (p.sub[q], took[q])).filter(|x| x.1 > 0.0).collect();
@@ -120,43 +126,57 @@ fn loaded(w: &World) -> World {
 
 /// Three years of the world's months, the records feeding themselves beside the takers, saved and read back half way.
 /// New records come every half year: as the numbers stand, a group does not live on what it can gather.
-fn three_years(threads: usize, break_off: bool) -> World {
+fn three_years(threads: usize, chunks: u32, break_off: bool) -> World {
     pcore::par::on_threads(threads, || {
         let mut w = peopled();
+        let usual = std::mem::replace(&mut w.cfg.chunks, chunks);
         let books = Books::now(&w);
         let months = 3 * w.cfg.months_per_year;
         let places: Vec<[f64; 2]> = records(&w).iter().step_by(2).map(|g| g.at).collect();
-        let (mut eaten, mut moves) = (0.0, 0);
+        let (mut eaten, mut moves, mut carried) = (0.0, 0, false);
         let mut roaming = genes();
         roaming[fauna::ROAM] = 3.9;
+        // (Beside them others with a bundle no gut takes anything from, which goes along with them.)
+        let beside: Vec<[f64; 2]> = places.iter().map(|at| [at[0] + 0.2, at[1]]).collect();
+        let mut bundle = [0.0; NP];
+        bundle[SPLIT_CURB] = 20.0;
         for m in 0..months {
             if m % 6 == 0 {
-                places.iter().for_each(|&at| {
+                places.iter().zip(&beside).for_each(|(&at, &other)| {
                     place_as(&mut w, roaming, at, 2, 1);
                     holdings::pile(&mut w, at);
+                    place_as(&mut w, roaming, other, 2, 0);
+                    // (Less than they can use: they eat it and go out for the rest.)
+                    holdings::pile_of(&mut w, other, 1e-5);
+                    pcore::life::holding::lay(&mut w, other, bundle, [0.0; NP]).expect("a bundle");
                 });
             }
             pcore::step(&mut w);
             eaten += w.counts.record_meals.iter().map(|x| x.cover_kg + x.prey_kg).sum::<f64>();
             moves += w.life.plans().iter().filter(|x| x.to.is_some()).count();
+            let laid = |at: &[f64; 2]| places.contains(at) || beside.contains(at);
+            carried |= holdings::all(&w).iter().any(|h| !laid(&h.at));
             assert_eq!(pcore::check::broken(&w), None, "month {m}");
             if break_off && m == months / 2 {
                 w = loaded(&w);
             }
         }
         books.assert_kept(&w, 1e-9);
+        w.cfg.chunks = usual;
         assert!(eaten > 0.0 && moves > 0, "{eaten} kg eaten, {moves} moves");
-        assert!(!holdings::all(&w).is_empty(), "no holding lies");
+        assert!(carried, "no holding was taken along");
         w
     })
 }
 
 #[test]
 fn records_that_feed_themselves_keep_the_books_the_same_on_any_threads_and_through_a_save() {
-    let one = three_years(1, false);
+    let chunks = pcore::Config::default().chunks;
+    let one = three_years(1, chunks, false);
     assert!((0..one.mesh.cells().n()).any(|i| one.life.cell_at(i).fauna.any()), "no taker lives");
-    assert!(saved(&one) == saved(&three_years(4, false)), "4 threads changed the world");
-    assert!(saved(&one) == saved(&three_years(1, true)), "a save and load changed the world");
+    assert!(saved(&one) == saved(&three_years(4, chunks, false)), "4 threads changed the world");
+    assert!(saved(&one) == saved(&three_years(4, 1, false)), "one chunk changed the world");
+    assert!(saved(&one) == saved(&three_years(1, chunks, true)), "a save and load changed the world");
 }
 
 /// Two records on one cell with the same effort, of 2 and of 4 adults, get shares of what grows there in that ratio, whichever

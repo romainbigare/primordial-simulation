@@ -4,7 +4,7 @@
 use super::middle;
 use pcore::chem::{Phase, Reaction};
 use pcore::contract::{self, Layer};
-use pcore::life::holding::{self, Holding};
+use pcore::life::holding::{self, Holding, OPEN, SHUT, SORTS};
 use pcore::life::{Parts, FUEL, MATTER, NP, WALL};
 use pcore::store::{Class, Node};
 use pcore::{World, AIR};
@@ -16,9 +16,14 @@ const WALLED: f64 = 0.5;
 
 /// Lay a pile at `at`.
 pub(super) fn pile(w: &mut World, at: [f64; 2]) -> u64 {
+    pile_of(w, at, 1.0)
+}
+
+/// Lay `times` a pile at `at`.
+pub(super) fn pile_of(w: &mut World, at: [f64; 2], times: f64) -> u64 {
     let mut walled = [0.0; NP];
-    (walled[FUEL], walled[MATTER]) = (WALLED * PILE[FUEL], WALLED * PILE[MATTER]);
-    holding::lay(w, at, PILE, walled).expect("a holding")
+    (walled[FUEL], walled[MATTER]) = (WALLED * times * PILE[FUEL], WALLED * times * PILE[MATTER]);
+    holding::lay(w, at, PILE.map(|a| times * a), walled).expect("a holding")
 }
 
 /// Every holding of the world, in the order of their numbers.
@@ -53,7 +58,7 @@ fn holdings_at_one_place_are_one() {
     let (a, b) = (pile(&mut w, at), pile(&mut w, at));
     let lies = all(&w);
     assert!(a == b && lies.len() == 1, "{a} and {b}: {} lie", lies.len());
-    assert!((0..NP).all(|q| lies[0].mol[q] == 2.0 * PILE[q]) && lies[0].walled[FUEL] == 2.0 * WALLED * PILE[FUEL]);
+    assert!((0..NP).all(|q| lies[0].mol()[q] == 2.0 * PILE[q]) && lies[0].walled()[FUEL] == 2.0 * WALLED * PILE[FUEL]);
     assert_eq!(holding::lay(&mut w, [-1.0, 0.0], PILE, [0.0; NP]), None);
     assert_eq!(holding::lay(&mut w, at, PILE, [2.0 * PILE[0], 0.0, 0.0, 0.0, 0.0]), None);
     books.assert_kept(&w, 1e-9);
@@ -92,7 +97,7 @@ fn lost(t: f64, depth: f64, q: usize) -> (f64, f64) {
     let k = Parts::of(&w.chem).unwrap().sub[q];
     let mut held = testkit::copy(&w);
     held.in_cell(i, holding::step);
-    let holding = held.life.cell_at(i).holdings.first().map_or(0.0, |h| h.mol[q]);
+    let holding = held.life.cell_at(i).holdings.first().map_or(0.0, |h| h.mol()[q]);
     let mut remains = testkit::copy(&w);
     let month = remains.cfg.calendar().month as f64;
     pcore::change::step(&mut remains, month);
@@ -145,9 +150,9 @@ fn a_holding_rots_as_the_sum_on_paper_says() {
     w.in_cell(i, holding::step);
     books.assert_kept(&w, 1e-9);
     let h = w.life.cell_at(i).holdings[0].clone();
-    assert!((h.mol[FUEL] - paper).abs() < 1e-6 * (LAID - paper), "{} mol left, {paper} on paper", h.mol[FUEL]);
-    assert!((h.walled[FUEL] - 0.5 * h.mol[FUEL]).abs() < 1e-9, "{} mol of {} walled", h.walled[FUEL], h.mol[FUEL]);
-    assert!((h.heat - w.chem.heat_cap(&p.sub, &h.mol) * t).abs() < 1e-9 * h.heat);
+    assert!((h.mol()[FUEL] - paper).abs() < 1e-6 * (LAID - paper), "{} mol left, {paper} on paper", h.mol()[FUEL]);
+    assert!((h.walled()[FUEL] - 0.5 * h.mol()[FUEL]).abs() < 1e-9, "{} mol of {} walled", h.walled()[FUEL], h.mol()[FUEL]);
+    assert!((h.heat - w.chem.heat_cap(&p.sub, &h.mol()) * t).abs() < 1e-9 * h.heat);
 }
 
 /// What is left of a holding under `EMPTY_KG` goes to the ground whole.
@@ -179,17 +184,40 @@ fn an_animal_eats_of_a_holding_what_it_loses() {
     let before = all(&w)[0].clone();
 
     let mut bitten = w.clone();
-    let shown = contract::shown(&bitten, i, bitten.life.cell_at(i), Layer::Holdings).unwrap();
-    let bite = bitten.in_cell(i, |w, d| contract::take(w, d, i, Layer::Holdings, 0.25 * shown.kg));
+    // Of each sort a quarter: what is taken of it is what it lost, and together with what is left it is what lay, its
+    // heat too, each at the temperature it had.
+    let (mut taken, mut walled, mut heat) = ([0.0; NP], [0.0; NP], 0.0);
+    for sort in 0..SORTS {
+        let lies = all(&bitten)[0].clone();
+        let shown = contract::shown(&bitten, i, bitten.life.cell_at(i), Layer::Holdings(sort)).unwrap();
+        assert!((shown.kg - lies.kg_sorts(&mm)[sort]).abs() < 1e-9 * shown.kg && shown.kg > 0.0);
+        let bite = bitten.in_cell(i, |w, d| contract::take(w, d, i, Layer::Holdings(sort), 0.25 * shown.kg));
+        let left = all(&bitten)[0].clone();
+        for q in 0..NP {
+            assert!((bite.mol[p.sub[q]] - (lies.mol()[q] - left.mol()[q])).abs() < 1e-9);
+            assert!((bite.mol[p.sub[q]] - 0.25 * lies.sort(sort).0[q]).abs() < 1e-9, "part {q} of sort {sort}");
+            assert!((bite.walled[q] - 0.25 * lies.sort(sort).1[q]).abs() < 1e-9);
+            (taken[q], walled[q]) = (taken[q] + bite.mol[p.sub[q]], walled[q] + bite.walled[q]);
+        }
+        assert!((sort == OPEN) == (bite.walled == [0.0; NP]) && (sort == SHUT) == (bite.mol[p.sub[WALL]] > 0.0));
+        let warmth = |heat: f64, mol: [f64; NP]| heat / w.chem.heat_cap(&p.sub, &mol);
+        let of: [f64; NP] = std::array::from_fn(|q| bite.mol[p.sub[q]]);
+        let was = warmth(before.heat, before.mol());
+        assert!((warmth(bite.heat, of) - was).abs() < 1e-9 * was && (warmth(left.heat, left.mol()) - was).abs() < 1e-9 * was);
+        heat += bite.heat;
+    }
     let left = all(&bitten)[0].clone();
     for q in 0..NP {
-        assert!((bite.mol[p.sub[q]] - (before.mol[q] - left.mol[q])).abs() < 1e-12 && bite.mol[p.sub[q]] > 0.0);
-        assert!((bite.walled[q] - (before.walled[q] - left.walled[q])).abs() < 1e-12);
-        assert!((bite.mol[p.sub[q]] - 0.25 * before.mol[q]).abs() < 1e-9);
+        assert!((taken[q] + left.mol()[q] - before.mol()[q]).abs() < 1e-9);
+        assert!((walled[q] + left.walled()[q] - before.walled()[q]).abs() < 1e-9);
     }
-    assert!((bite.heat - (before.heat - left.heat)).abs() < 1e-9 * before.heat && bite.heat > 0.0);
-    let whole = bitten.in_cell(i, |w, d| contract::take(w, d, i, Layer::Holdings, 2.0 * shown.kg));
-    assert!(whole.kg > 0.0 && all(&bitten).is_empty(), "eaten whole, it lies still");
+    assert!((heat + left.heat - before.heat).abs() < 1e-9 * before.heat);
+    for sort in 0..SORTS {
+        let all = before.kg(&mm);
+        let whole = bitten.in_cell(i, |w, d| contract::take(w, d, i, Layer::Holdings(sort), 2.0 * all));
+        assert!(whole.kg > 0.0);
+    }
+    assert!(all(&bitten).is_empty(), "eaten whole, it lies still");
 
     let books = Books::now(&w);
     takers_month(&mut w, i);
@@ -198,4 +226,36 @@ fn an_animal_eats_of_a_holding_what_it_loses() {
     assert!(lost > 0.0 && (ate - lost).abs() < 1e-9 * lost, "they ate {ate} kg, it lost {lost} kg");
     books.assert_kept(&w, 1e-9);
     assert_eq!(pcore::check::broken(&w), None);
+}
+
+/// A holding laid over and over, eaten of what lies open by many odd shares until little but the walled is left, joined by
+/// what is laid on it and rotted, stays sound, and its books close.
+#[test]
+fn a_holding_eaten_joined_and_rotted_stays_sound() {
+    let (mut w, i) = lying(290.0, pcore::Physics::default().wet_depth, FUEL);
+    let p = Parts::of(&w.chem).unwrap();
+    let at = middle(&w, i);
+    let books = Books::now(&w);
+    let mut r = pcore::rng::Rng::new(1, 1, 1, pcore::rng::Purpose::Holding);
+    for k in 0..600 {
+        if k % 7 == 0 {
+            let (mut mol, mut walled) = ([0.0; NP], [0.0; NP]);
+            (mol[FUEL], mol[MATTER], mol[WALL]) = (r.f64(), r.f64(), r.f64() * 0.1);
+            // (Some with all of it walled, some with hardly any.)
+            let shut = if k % 14 == 0 { 1.0 } else { r.f64() * 1e-9 };
+            (walled[FUEL], walled[MATTER]) = (shut * mol[FUEL], shut * mol[MATTER]);
+            holding::lay(&mut w, at, mol, walled).expect("a holding");
+            assert_eq!(pcore::check::broken(&w), None, "laid, {k}");
+        }
+        let Some(shown) = contract::shown(&w, i, w.life.cell_at(i), Layer::Holdings(OPEN)) else { continue };
+        let share = if k % 3 == 0 { 1.0 } else { r.f64() };
+        let bite = w.in_cell(i, |w, d| contract::take(w, d, i, Layer::Holdings(OPEN), share * shown.kg));
+        // (What is eaten leaves the world.)
+        let amounts: Vec<(usize, f64)> = p.sub.iter().map(|&s| (s, -bite.mol[s])).collect();
+        contract::placed(&mut w, i, amounts, -bite.heat);
+        assert_eq!(pcore::check::broken(&w), None, "eaten, {k}");
+        w.in_cell(i, holding::step);
+        assert_eq!(pcore::check::broken(&w), None, "rotted, {k}");
+    }
+    books.assert_kept(&w, 1e-9);
 }

@@ -2,7 +2,8 @@
 
 use super::{above, land, place, reached, Layer};
 use crate::cover::{Parts, FUEL, GROUPS, MATTER, NP, SLOTS, TAKEN_LYING, TAKERS, WALL};
-use crate::life::{holding, Cell, Chunk, TAKEN};
+use crate::life::holding::{self, SORTS};
+use crate::life::{Cell, Chunk, TAKEN};
 use crate::mols::Mols;
 use crate::World;
 
@@ -44,13 +45,13 @@ pub fn slots(w: &World, i: usize, cell: &Cell) -> Vec<(Layer, Span)> {
     layers(&crowns(w, i, cell, &p)).into_iter().map(|(layer, crown)| (layer, crown.span)).collect()
 }
 
-/// What the holdings on a cell show a taker, the share `of` of them: their mass and what they hold of each substance,
-/// and the energy to break them.
-fn held_stock(w: &World, cell: &Cell, p: &Parts, of: f64) -> Shown {
+/// What the holdings on a cell show a taker of the sort `sort`, the share `of` of them: its mass and what they hold of
+/// each substance in it, and the energy to break it.
+fn held_stock(w: &World, cell: &Cell, p: &Parts, sort: usize, of: f64) -> Shown {
     let (mm, mut kg, mut mol) = (p.mm(&w.chem), 0.0, Mols::zero(w.chem.ns()));
     for h in &cell.holdings {
-        kg += h.kg(&mm) * of;
-        (0..NP).for_each(|q| mol[p.sub[q]] += h.mol[q] * of);
+        let held = h.sort(sort).0;
+        (0..NP).for_each(|q| (kg, mol[p.sub[q]]) = (kg + held[q] * mm[q] * of, mol[p.sub[q]] + held[q] * of));
     }
     let breaking = crate::life::breaking(&w.chem, &w.cfg.phys, &mol);
     Shown { kg, parts: p.sub.map(|k| mol[k]), breaking, width: 0.0 }
@@ -74,8 +75,8 @@ pub fn shown(w: &World, i: usize, cell: &Cell, layer: Layer) -> Option<Shown> {
     if layer == Layer::Seeds {
         return Some(cell.cover.shown_lying(&w.chem, &w.cfg.phys, &p, above(snow, (0.0, 0.0))));
     }
-    if layer == Layer::Holdings {
-        return Some(held_stock(w, cell, &p, above(snow, (0.0, 0.0))));
+    if let Layer::Holdings(sort) = layer {
+        return Some(held_stock(w, cell, &p, sort, above(snow, (0.0, 0.0))));
     }
     let mut total = Shown { kg: 0.0, parts: [0.0; NP], breaking: 0.0, width: 0.0 };
     for (part, crown) in layers(&crowns(w, i, cell, &p)) {
@@ -98,8 +99,9 @@ pub(crate) fn forage(w: &World, i: usize, cell: &Cell) -> Forage {
     let crowns = crowns(w, i, cell, &p);
     let snow = place(w, i).snow;
     let layers = layers(&crowns);
-    // Made at its size (each layer, then the seeds and the holdings): a layer is wide, and a list that grows copies it each time.
-    let mut stock = Vec::with_capacity(layers.len() + 2);
+    // Made at its size (each layer, then the seeds and the holdings' sorts): a layer is wide, and a list that grows copies it
+    // each time.
+    let mut stock = Vec::with_capacity(layers.len() + 1 + SORTS);
     stock.extend(layers.into_iter().filter_map(|(layer, crown)| {
         let shown = crown_stock(w, cell, &p, crown, matches!(layer, Layer::Frame(..)), snow);
         (shown.kg > 0.0).then_some((layer, crown.span, shown))
@@ -108,9 +110,11 @@ pub(crate) fn forage(w: &World, i: usize, cell: &Cell) -> Forage {
     if seeds.kg > 0.0 {
         stock.push((Layer::Seeds, (0.0, 0.0), seeds));
     }
-    let held = held_stock(w, cell, &p, above(snow, (0.0, 0.0)));
-    if held.kg > 0.0 {
-        stock.push((Layer::Holdings, (0.0, 0.0), held));
+    for sort in 0..SORTS {
+        let held = held_stock(w, cell, &p, sort, above(snow, (0.0, 0.0)));
+        if held.kg > 0.0 {
+            stock.push((Layer::Holdings(sort), (0.0, 0.0), held));
+        }
     }
     (stock, densities(w, i, &crowns))
 }
@@ -206,8 +210,8 @@ pub(crate) fn take_forage<'a>(w: &World, d: &mut Chunk, i: usize, wants: impl In
             Layer::Seeds => {
                 (bite.mol, bite.heat) = c.take_lying(chem, &p, share, above(snow, (0.0, 0.0)));
             }
-            Layer::Holdings => {
-                let (mol, walled, heat) = holding::take(holdings, share * above(snow, (0.0, 0.0)));
+            Layer::Holdings(sort) => {
+                let (mol, walled, heat) = holding::take(holdings, (chem, &p), sort, share * above(snow, (0.0, 0.0)));
                 (0..NP).for_each(|q| bite.mol[p.sub[q]] += mol[q]);
                 (bite.walled, bite.heat) = (walled, heat);
             }
@@ -216,7 +220,7 @@ pub(crate) fn take_forage<'a>(w: &World, d: &mut Chunk, i: usize, wants: impl In
         bite.kg = bite.mol.iter().zip(&chem.subs).map(|(m, s)| m * s.molar_mass).sum();
         // (A holding's heat and what of it is walled are its own; the cover's come from its store of heat, and all the
         // contents of a layer of it that holds walls lie inside them.)
-        if layer != Layer::Holdings {
+        if !matches!(layer, Layer::Holdings(_)) {
             bite.heat = bite.heat.min(heat_left);
             heat_left -= bite.heat;
             if bite.mol[p.sub[WALL]] > 0.0 {
@@ -225,7 +229,7 @@ pub(crate) fn take_forage<'a>(w: &World, d: &mut Chunk, i: usize, wants: impl In
         }
         match layer {
             Layer::Seeds => seeds += bite.kg,
-            Layer::Holdings => {}
+            Layer::Holdings(_) => {}
             _ => taken += bite.kg,
         }
         bites.push(bite);

@@ -219,6 +219,9 @@ impl Config {
                 p.c_intake, p.situated_intake, p.intake_exp
             )
         })?;
+        require(p.situated_load >= 0.0 && p.situated_load.is_finite(), || {
+            format!("situated_load ({}) must be at least 0", p.situated_load)
+        })?;
         require(p.situated_field > 0.0 && p.situated_store >= 0.0 && p.situated_build > 0.0, || {
             format!(
                 "situated_field ({}) and situated_build ({}) must be above 0, situated_store ({}) at least 0",

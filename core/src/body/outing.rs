@@ -131,10 +131,11 @@ pub(super) fn diet(got: &fauna::Got) -> Diet {
     (got.fuel, got.matter)
 }
 
-/// The day of one who can use `usable` with `hours` s of working time, from a cell of ways `ways` (the nearest first), what
-/// is in a cell as `gets` finds it, the most of it `top`. The first outing goes to the best trip on the diet by all the
-/// energy, until that diet fills what it can (`Use::filled_in`) or the day is over. Where that leaves body matter lacking,
-/// every cell is weighed for the diet by body matter beside it (`second`).
+/// The day of one who can use `usable` with `hours` s of working time, from a cell of ways `ways` (the nearest first),
+/// what is in a cell as `gets` finds it, the most of it `top`. The first outing goes to the best trip on the diet by
+/// all the energy, until that diet fills what it can (`Use::filled_in`) or the day is over. Where that leaves body
+/// matter lacking, every cell is weighed for the diet by body matter beside it (`second`), as they are where no first
+/// trip pays (`for_matter`).
 pub(super) fn day<'a>(
     ways: &[(u32, f64)],
     gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
@@ -146,7 +147,9 @@ pub(super) fn day<'a>(
         let x = diet(&got.all);
         (b, (x.0 + x.1, usable.filled_in(x)))
     };
-    let (cell, metres, trip) = best(ways, there, (hours, usable.total().min(usable.most)), (top.all, top.speed))?;
+    let Some((cell, metres, trip)) = best(ways, there, (hours, usable.total().min(usable.most)), (top.all, top.speed)) else {
+        return for_matter(ways, gets, (usable, hours), top);
+    };
     let x = diet(&gets(cell).1.all);
     let got = usable.got([x, (0.0, 0.0)], [trip.eat, 0.0]);
     let first = Outing { cell, metres, walk: trip.walk, time: [trip.eat, 0.0], usable: got, matter: x.1 * trip.eat };
@@ -156,6 +159,22 @@ pub(super) fn day<'a>(
     }
     let alone = Weighed { got, value: trip.value, day: alone };
     Some(second(ways, gets, (usable, hours), (&first, x), (alone, top)))
+}
+
+/// The day for body matter alone: the cells weighed for its diet beside a first outing of the nearest way with no time,
+/// which finds nothing. None where no body matter is lacking or none of them makes a day.
+fn for_matter<'a>(
+    ways: &[(u32, f64)],
+    gets: impl Fn(u32) -> (&'a Body, &'a fauna::Lone),
+    (usable, hours): (Use, f64),
+    top: Top,
+) -> Option<Day> {
+    let &(cell, metres) = ways.first().filter(|_| usable.matter > 0.0)?;
+    let walk = 2.0 * metres / gets(cell).0.speed;
+    let nothing = Outing { cell, metres, walk, time: [0.0; 2], usable: Use::default(), matter: 0.0 };
+    let none = Weighed { got: Use::default(), value: 0.0, day: Day { outings: [None; 2], net: 0.0 } };
+    let day = second(ways, gets, (usable, hours), (&nothing, (0.0, 0.0)), (none, top));
+    day.outings.iter().any(Option::is_some).then_some(day)
 }
 
 #[cfg(test)]
@@ -208,9 +227,13 @@ mod tests {
     fn the_scan_that_ends_early_finds_the_day_of_the_scan_of_all_cells() {
         let b = walker();
         let mut r = crate::rng::Rng::new(1, 1, 1, crate::rng::Purpose::Fauna);
-        let mut split_days = 0;
-        for _ in 0..2000 {
-            let usable = Use { energy: r.f64() * 2e6, matter: r.f64() * 1e6, most: 1e6 + r.f64() * 4e6 };
+        let (mut split_days, mut for_matter) = (0, 0);
+        for k in 0..2000 {
+            let mut usable = Use { energy: r.f64() * 2e6, matter: r.f64() * 1e6, most: 1e6 + r.f64() * 4e6 };
+            // (One in four has its energy need met.)
+            if k % 4 == 0 {
+                usable.energy = 0.0;
+            }
             let mut rate = |most: f64| (r.f64() * most, r.f64() * r.f64() * most);
             let cells: Vec<fauna::Lone> = (0..30).map(|_| lone(rate(200.0), rate(100.0))).collect();
             let mut ways: Vec<(u32, f64)> = (0..30).map(|c| (c, if c == 0 { 0.0 } else { r.f64() * r.f64() * 12000.0 })).collect();
@@ -222,10 +245,27 @@ mod tests {
             assert_eq!(cut, day(&ways, gets, (usable, 20000.0), open));
             let outings = cut.map_or([None, None], |d| d.outings);
             split_days += usize::from(outings[1].is_some());
+            for_matter += usize::from(k % 4 == 0 && cut.is_some());
             let eaten: f64 = outings.iter().flatten().map(|o| o.usable.most).sum();
             assert!(eaten <= usable.most * (1.0 + 1e-9), "{eaten:e} over {:e}", usable.most);
         }
         assert!(split_days > 0, "no day of two outings among the draws");
+        assert!(for_matter > 0, "no day for body matter alone among the draws");
+    }
+
+    /// One whose energy need is met goes out for body matter alone, on the diet by body matter, to the prey 100 m off, and
+    /// fills the need; where no cell has body matter there is no day.
+    #[test]
+    fn one_with_its_energy_need_met_goes_out_for_body_matter() {
+        let b = walker();
+        let cells = [lone((1000.0, 1.0), (1000.0, 1.0)), lone((50.0, 400.0), (50.0, 400.0))];
+        let gets = |c: u32| (&b, &cells[c as usize]);
+        let usable = Use { energy: 0.0, matter: 2e6, most: f64::INFINITY };
+        let found = day(&[(0, 0.0), (1, 100.0)], gets, (usable, 40000.0), tops(&cells)).expect("a day");
+        let [None, Some(out)] = found.outings else { panic!("one outing for body matter: {found:?}") };
+        assert_eq!((out.cell, out.time[0], out.usable.matter), (1, 0.0, usable.matter));
+        let bare = [lone((1000.0, 0.0), (1000.0, 0.0))];
+        assert_eq!(day(&[(0, 0.0)], |c| (&b, &bare[c as usize]), (usable, 40000.0), tops(&bare)), None);
     }
 
     /// A record that lives on a cell of plants, nearly all fuel, with prey 100 m off: the day is split so that both needs

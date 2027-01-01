@@ -5,9 +5,13 @@
 
 mod grow;
 mod introduce;
+mod larder;
 mod month;
 mod others;
 mod outing;
+mod pile;
+#[cfg(test)]
+mod pile_tests;
 mod place;
 mod plan;
 mod pot;

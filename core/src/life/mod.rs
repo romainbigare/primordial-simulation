@@ -19,9 +19,10 @@ pub use disperse::lot;
 pub(crate) use disperse::moved_to;
 pub use holding::Holding;
 pub use kin::NO_ROOT;
+pub(crate) use outbox::Grant;
 pub use outbox::{Gather, Outbox, Take};
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
-pub use shared::{breaking, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
+pub use shared::{breaking, fresh_kg, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
 pub use situated::{Situated, Young};
 
 use crate::cover::Cover;
@@ -197,7 +198,7 @@ impl Cell {
         let cover = self.cover.all_mol().flat_map(move |m| m.iter().zip(p.sub).map(|(&a, k)| (k, a)));
         let s = crate::fauna::sub(p);
         let bodies = self.fauna.all_mol().copied().chain(self.situated.iter().map(Situated::amounts));
-        let held = self.holdings.iter().flat_map(move |h| h.mol.into_iter().zip(p.sub).map(|(a, k)| (k, a)));
+        let held = self.holdings.iter().flat_map(move |h| h.mol().into_iter().zip(p.sub).map(|(a, k)| (k, a)));
         cover.chain(bodies.flat_map(move |m| m.into_iter().zip(s).map(|(a, k)| (k, a)))).chain(held)
     }
     /// The mass of what stands or lies on it beside its cover: its takers, the records and the holdings, kg (the
@@ -205,7 +206,7 @@ impl Cell {
     pub fn loose_kg(&self, p: &Parts, mm: impl Fn(usize) -> f64) -> f64 {
         let s = crate::fauna::sub(p);
         let bodies = self.fauna.all_mol().copied().chain(self.situated.iter().map(Situated::amounts));
-        let held = self.holdings.iter().flat_map(|h| h.mol.into_iter().zip(p.sub));
+        let held = self.holdings.iter().flat_map(|h| h.mol().into_iter().zip(p.sub));
         bodies.flat_map(|m| m.into_iter().zip(s)).chain(held).map(|(a, k)| a * mm(k)).sum()
     }
     /// Whether it holds bodies: takers or records.

@@ -1,13 +1,15 @@
 //! The records in their places (laws.md 3b): their month on the chunks of life, after the takers', and then the landing,
-//! one by one in the order of the cells and the numbers: who walked stands where its walk ended, who left takes a number,
+//! one by one in the order of the cells and the numbers: who walked stands where its walk ended and its load with it,
+//! what was laid down is set down (`pile`), who left takes a number,
 //! records of one line at one place are
 //! one again, young with no adult join the nearest record that has one, and the empty are gone.
 
 use super::month::{month, prepare, share_heat, Given, Intake, Lived, Ready};
+use super::pile::{self, Move};
 use super::plan::day_walk;
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, run_on, Books, Chunk, Parts, Situated, DEATHS, NP};
+use crate::life::{book, fresh_kg, run_on, Books, Chunk, Holding, Parts, Situated, DEATHS, NP};
 use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
@@ -21,10 +23,10 @@ pub fn live(w: &mut World, intakes: &Intakes) {
     lived(w, intakes, &Moves::new());
 }
 
-/// The places the records walked to in a month, by their numbers.
-type Moves = BTreeMap<u64, [f64; 2]>;
+/// The walks of the records in a month, by their numbers.
+type Moves = BTreeMap<u64, Move>;
 
-/// `live`, the records that walked standing at the places of `moves` as they land.
+/// `live`, the records that walked standing where `moves` say as they land.
 fn lived(w: &mut World, intakes: &Intakes, moves: &Moves) {
     let records = || w.life.cells.iter().flat_map(|c| &c.situated);
     let found = records().filter(|g| intakes.contains_key(&g.id)).count();
@@ -40,7 +42,7 @@ fn lived(w: &mut World, intakes: &Intakes, moves: &Moves) {
         |cells| busy[cells].contains(&true),
         |w, d| {
             for i in d.cells().filter(|&i| busy[i]) {
-                cell(w, d, i, intakes);
+                cell(w, d, i, (intakes, moves));
             }
         },
     );
@@ -53,8 +55,10 @@ fn lived(w: &mut World, intakes: &Intakes, moves: &Moves) {
 /// bodies the same share of the open liquid it asks, after the takers of the cell had theirs; each lives (`month`), its
 /// vapour taken from the ground as the ones before left it (`contract::vapour`), and books with the ground what it took and
 /// gave, its heat and that of those that left it coming to their warmth (`life::book`, `share_heat`). Those that left
-/// stand at the end of the cell's list with no number, until they land.
-fn cell(w: &World, d: &mut Chunk, i: usize, intakes: &Intakes) {
+/// stand at the end of the cell's list with no number, until they land. What it took over its need (`pile::lay_over`) goes
+/// to the landing (`life::Outbox`), to lie where it ends the month: of one that walks (`moves`) and has adults still, the
+/// part they carry on (`pile::carry_on`) at its new place, the rest where it stands.
+fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let (sub, t) = (fauna::sub(&p), contract::place(w, i).t);
     contract::open(w, d, i);
@@ -64,18 +68,20 @@ fn cell(w: &World, d: &mut Chunk, i: usize, intakes: &Intakes) {
     let lying = remains * contract::land(w, i) / members.max(1.0);
     let mut records = std::mem::take(d.records(i));
     let found = contract::liquid(w, d, i);
-    let ready: Vec<(Given, Ready)> = records
+    let ready: Vec<(Given, Ready, [Option<Holding>; 2])> = records
         .iter()
         .map(|g| {
             let intake = intakes.get(&g.id).copied().unwrap_or_default();
-            let given = Given { intake, cell: i, t, remains, lying };
-            (given, prepare(w, g, &given))
+            let mut given = Given { intake, cell: i, t, remains, lying };
+            let mut laid = pile::lay_over(w, &p, g, &mut given);
+            let on = moves.get(&g.id).zip(laid.as_mut()).map(|(walk, laid)| pile::carry_on(w, &p, g, walk, laid, &mut given.intake));
+            (given, prepare(w, g, &given), [laid, on])
         })
         .collect();
     let asks = ready.iter().map(|x| x.1.asks()).sum();
     let share = fauna::share(asks, found.open + found.running + found.soft);
     let mut left = Vec::new();
-    for (g, (given, ready)) in records.iter_mut().zip(ready) {
+    for (g, (given, ready, laid)) in records.iter_mut().zip(ready) {
         let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
         let (members, mut paid) = (g.members(), 0.0);
         let shed = |shed: f64| {
@@ -92,6 +98,13 @@ fn cell(w: &World, d: &mut Chunk, i: usize, intakes: &Intakes) {
         share_heat(w, g, &mut out.left, t, held);
         d.counts.rounded[0] += out.rounded;
         d.out.fetch.extend(out.fetch.iter().map(|&(from, mol)| (from, i, mol)));
+        for mut h in laid.into_iter().flatten().filter(|h| !h.empty()) {
+            // (Where no adult is left, nothing went on.)
+            if g.adults.n <= 0.0 {
+                h.at = g.at;
+            }
+            d.out.laid.push((i, h));
+        }
         d.counts.record_meals.push(Meal::of(g.id, members, &given.intake, &out));
         left.append(&mut out.left);
     }
@@ -143,24 +156,29 @@ impl Meal {
 }
 
 /// The records live by what the month's cells gave them (`life::Outbox`): what each took, the walk its plan made
-/// and the mass carried from other cells to its own (`contract::travelled`), then their month and landing (`live`).
+/// and the load it takes along (`pile::moves`), and the mass carried from other cells to its own (`contract::travelled`),
+/// then their month and landing (`live`).
 pub fn month_of(w: &mut World) {
-    let intakes = gathered(w);
-    let moves = w.life.gather.plans.iter().filter_map(|x| Some((x.id, x.to?))).collect();
+    let moves = pile::moves(w);
+    let intakes = gathered(w, &moves);
     lived(w, &intakes, &moves);
 }
 
-/// What each record that has a plan took in the month, summed over the cells in their order.
-fn gathered(w: &mut World) -> Intakes {
+/// What each record that has a plan took in the month, summed over the cells in their order, and what its adults walked
+/// and carried for it and for its move `moves`.
+pub(super) fn gathered(w: &mut World, moves: &Moves) -> Intakes {
     let Some(p) = Parts::of(&w.chem) else { return Intakes::new() };
-    let takes = std::mem::take(&mut w.life.out.takes);
+    let mut takes = std::mem::take(&mut w.life.out.takes);
+    // (The chunks write their takes one kind after the other; by cell they stand in one order whatever the chunks.)
+    takes.sort_by_key(|t| t.cell);
     let days = w.cfg.calendar().month as f64 / DAY;
     let mut intakes = Intakes::new();
-    let mut own = BTreeMap::new();
+    let mut plans = BTreeMap::new();
     for plan in &w.life.gather.plans {
         let walked = plan.visits.iter().map(|v| v.share * 2.0 * v.metres * days).sum();
-        intakes.insert(plan.id, Intake { walked, moved: plan.walked, ..Intake::default() });
-        own.insert(plan.id, plan.own);
+        let carried = moves.get(&plan.id).map_or(0.0, |x| x.load * plan.walked);
+        intakes.insert(plan.id, Intake { walked, moved: plan.walked, carried, ..Intake::default() });
+        plans.insert(plan.id, plan);
     }
     let mut sent: BTreeMap<usize, [f64; 2]> = BTreeMap::new();
     for t in takes {
@@ -168,11 +186,13 @@ fn gathered(w: &mut World) -> Intakes {
         (0..NP).for_each(|q| (x.took[q], x.walled[q]) = (x.took[q] + t.took[q], x.walled[q] + t.walled[q]));
         (x.heat, x.hours) = (x.heat + t.heat, x.hours + t.searching);
         (x.cover_kg, x.prey_kg) = (x.cover_kg + t.cover_kg, x.prey_kg + t.prey_kg);
-        let at = own[&t.id];
-        if at != t.cell {
+        let plan = plans[&t.id];
+        if plan.own != t.cell {
             let kg: f64 = (0..NP).map(|q| t.took[q] * w.chem.subs[p.sub[q]].molar_mass).sum();
+            let visit = plan.visits.iter().find(|v| v.cell as usize == t.cell).expect("a take from a cell visited");
+            x.carried += fresh_kg(kg) * visit.metres;
             sent.entry(t.cell).or_default()[0] += kg;
-            sent.entry(at).or_default()[1] += kg;
+            sent.entry(plan.own).or_default()[1] += kg;
         }
     }
     contract::travelled(w, sent);
@@ -180,7 +200,8 @@ fn gathered(w: &mut World) -> Intakes {
 }
 
 /// The landing of the month, serial: all records in the order of the cells and of their lists. Who left takes a number;
-/// those with no member are gone (their leavings lie in the ground); those of `moves` stand at their new places; records
+/// those with no member are gone (their leavings lie in the ground); those of `moves` stand at their new places, those of
+/// them with adults taking their loads along; the loads and what was laid down are set down (`pile::set_down_all`); records
 /// of one line at one place join, in the order of their numbers; young with no adult join the nearest record with one
 /// within a day's walk (`join_orphans`); and each
 /// stands on the cell under its place again. The mass that went to another cell is booked (`contract::travelled`).
@@ -196,12 +217,18 @@ fn land(w: &mut World, moves: &Moves) {
     all.retain(|g| g.members() > 0.0);
     all.sort_by_key(|g| g.id);
     let mut sent = BTreeMap::new();
+    let mut loads = Vec::new();
     for g in &mut all {
-        if let Some(&to) = moves.get(&g.id) {
+        if let Some(&Move { to, along, .. }) = moves.get(&g.id) {
             carry(&mut sent, (w.cell_under(g.at), w.cell_under(to)), kg(g, &mm));
+            if g.adults.n > 0.0 {
+                loads.push((g.at, to, along));
+            }
             g.at = to;
         }
     }
+    let laid = std::mem::take(&mut w.life.out.laid);
+    pile::set_down_all(w, &p, &loads, laid, &mut sent);
     for g in all {
         let key = (g.line, g.at[0].to_bits(), g.at[1].to_bits());
         let one = match at.remove(&key) {
@@ -226,7 +253,7 @@ fn kg(g: &Situated, mm: &[f64; fauna::NF]) -> f64 {
 }
 
 /// Books in `sent` the `kg` that went from cell `from` to cell `to`: by cell, what left its head and what came to it.
-fn carry(sent: &mut BTreeMap<usize, [f64; 2]>, (from, to): (usize, usize), kg: f64) {
+pub(super) fn carry(sent: &mut BTreeMap<usize, [f64; 2]>, (from, to): (usize, usize), kg: f64) {
     if from != to {
         sent.entry(from).or_default()[0] += kg;
         sent.entry(to).or_default()[1] += kg;

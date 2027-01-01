@@ -172,7 +172,7 @@ pub fn broken(w: &World) -> Option<String> {
 }
 
 /// The first record or holding that is not sound: nothing below zero or NaN; a record's members whole, at least one; a
-/// holding's walled amounts no more than its amounts; its place in its cell; its number given once among them all, no
+/// holding's amounts of each sort finite; its place in its cell; its number given once among them all, no
 /// later than the last given; and those of a kind in a cell in the order of their numbers.
 fn placed(w: &World) -> Option<String> {
     let mut seen = std::collections::BTreeSet::new();
@@ -198,10 +198,8 @@ fn placed(w: &World) -> Option<String> {
         let mut before = 0;
         record.or_else(|| {
             x.holdings.iter().find_map(|h| {
-                let walled = |(&a, &inside): (&f64, &f64)| {
-                    a.is_finite() && a >= 0.0 && inside >= 0.0 && inside <= a * (1.0 + crate::store::ROUNDING)
-                };
-                let sound = h.mol.iter().zip(&h.walled).all(walled) && h.heat.is_finite() && h.heat >= 0.0;
+                let amounts = h.sorts.iter().flatten().all(|&a| a.is_finite() && a >= 0.0);
+                let sound = amounts && h.heat.is_finite() && h.heat >= 0.0;
                 let (placed, numbered) = (here(h.at), numbered(&mut before, h.id));
                 (!(sound && placed && numbered))
                     .then(|| format!("the holding {} of cell {i}: sound {sound}, placed {placed}, numbered {numbered}", h.id))

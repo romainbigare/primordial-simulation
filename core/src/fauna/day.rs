@@ -55,6 +55,21 @@ impl Use {
         filled.min(self.most / (fuel + matter))
     }
 
+    /// The time past which more of the diet `x` fills neither need, for one who eats it alone: past the energy need it
+    /// still fills the body matter need (the matter over that need counting for energy), and no longer than its gut takes
+    /// up (`most`). Infinite where none of these comes.
+    pub(crate) fn full_in(self, (fuel, matter): Diet) -> f64 {
+        let filled = if matter > 0.0 { (self.matter / matter).max(self.total() / (fuel + matter)) } else { self.energy / fuel };
+        filled.min(self.most / (fuel + matter))
+    }
+
+    /// What is left of it after `t` of the diet `x` alone: a need filled to within rounding is filled.
+    pub(crate) fn after(self, x: Diet, t: f64) -> Use {
+        let got = self.got([x, (0.0, 0.0)], [t, 0.0]);
+        let rest = |a: f64, b: f64| if against(a, b).is_gt() { a - b } else { 0.0 };
+        Use { energy: rest(self.energy, got.energy), matter: rest(self.matter, got.matter), most: rest(self.most, got.most) }
+    }
+
     /// (`filled_in`) within `time`, and whether the diet `x` alone then meets the body matter need, so that a day has no
     /// use for another.
     pub(crate) fn alone(self, x: Diet, time: f64) -> (f64, bool) {
@@ -164,6 +179,19 @@ mod tests {
             let t = needs.day([(0.0, 0.0), (0.0, poor)], 1.0);
             assert!(t.iter().all(|x| x.is_finite()) && t[0] + t[1] <= 1.0 + 1e-9, "{t:?} on {poor:e}");
         }
+    }
+
+    /// A diet rich in fuel, with both needs unfilled, fills something until its body matter fills that need, past the energy
+    /// need that its fuel filled long before, or until the gut is full.
+    #[test]
+    fn nothing_is_over_while_it_still_fills_a_need() {
+        let diet = (9.0, 1.0);
+        let needs = Use { energy: 8.0, matter: 2.0, most: 100.0 };
+        assert_eq!((needs.filled_in(diet), needs.full_in(diet)), (8.0 / 9.0, 2.0));
+        assert_eq!(Use { most: 15.0, ..needs }.full_in(diet), 1.5);
+        // (Where the body matter fills first, both needs are filled together.)
+        assert_eq!(needs.full_in((1.0, 4.0)), 2.0);
+        assert_eq!((needs.full_in((4.0, 0.0)), Use { energy: 0.0, ..needs }.full_in(diet)), (2.0, 2.0));
     }
 
     /// Whatever the diets, the needs, the time and the gut: the day keeps within the time and the gut, and no pair of

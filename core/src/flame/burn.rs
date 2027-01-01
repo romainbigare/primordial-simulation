@@ -60,13 +60,14 @@ fn on_burnt(held: &mut Vec<Holding>, (seed, month, share): (u64, u64, f64)) -> V
 /// the air allows, and what is left of it lies dead. Returns their heat, J.
 fn burn_held(chem: &Chemistry, b: &mut Books, sub: &[usize; NP], lit: Vec<Holding>) -> f64 {
     let mut heat = 0.0;
-    for mut h in lit {
+    for h in lit {
+        let mut held = h.mol();
         for (q, &k) in sub.iter().enumerate() {
-            let mol = h.mol[q];
-            burn_up(chem, b, (sub, &mut h.mol), k, mol);
+            let mol = held[q];
+            burn_up(chem, b, (sub, &mut held), k, mol);
         }
         for (q, &k) in sub.iter().enumerate() {
-            b.dead[k] += h.mol[q].max(0.0);
+            b.dead[k] += held[q].max(0.0);
         }
         heat += h.heat;
     }
