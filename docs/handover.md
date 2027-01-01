@@ -1120,7 +1120,9 @@ pass over sea and land. The map has a fixed eye and a low north-west sun. Once, 
 weather view, `cloud_light.wgsl` traces both paths through one repeating volume built from the
 same noise as the fog. Along the eye ray each billow hides some of what lies below. Samples toward
 the sun tell how much direct light reaches it, and its height sets the scattered light from the sky.
-The second path measures how much sunlight the whole column blocks on the ground.
+The second path measures how much sunlight the whole column blocks on the ground. Both paths
+start at the same ground point. The base height and thickness scale with the bank width, so one
+texture sample gives both light and shadow at either scale.
 
 `cloud_deck.wgsl` moves these projections with the wind. High banks and lower, slower clouds each
 cast a long shadow to the southeast. The shadow dims reflections on open water and the shadows

@@ -1,25 +1,19 @@
 // A pair of projections of the same cloud_light volume. The high banks carry the
 // shape at island scale. A lower, slower layer resolves into scud under a storm.
-const CLOUD_HIGH_M = vec2f(18800.0, 620.0); // repeat width, base height
-const CLOUD_LOW_M = vec2f(4550.0, 310.0);
+// Repeat widths in metres. The base and thickness scale with the width.
+const CLOUD_HIGH_M = 18800.0;
+const CLOUD_LOW_M = 4550.0;
 const CLOUD_LOW_FADE_M = vec2f(9.0, 34.0);
 const CLOUD_SHEAR = 0.36;
 
 struct AirCloud { cover: vec4f, shadow: f32 }
 
-fn cloud_layer(flow: vec2f, size: vec2f, e: f32) -> vec4f {
-  // The bake starts its two rays on the base plane. Continue both to the ground.
-  // A slow bend across the wind breaks up repeats on a wide map. Both paths
-  // use this same displacement before separating with height.
-  let tile = flow / size.x;
+fn cloud_layer(flow: vec2f, width: f32, e: f32) -> vec4f {
+  // Bend the repeating banks and their shadows together across the wind.
+  let tile = flow / width;
   let bank = tile + 0.063 * sin(tile.yx * vec2f(2.23, 3.61));
-  let view = bank + MAP_VIEW.xy * (size.y / size.x);
-  let sun = bank + LIGHT.xy * (size.y / (size.x * LIGHT.z));
-  // Filter both projections to the same ground footprint.
-  let level = max(0.0, log2(e * f32(textureDimensions(cloud_light, 0).x) / size.x));
-  let light = textureSampleLevel(cloud_light, fall_sampler, view, level).rgb;
-  let shade = textureSampleLevel(cloud_light, fall_sampler, sun, level).a;
-  return vec4f(light, shade);
+  let level = max(0.0, log2(e * f32(textureDimensions(cloud_light, 0).x) / width));
+  return textureSampleLevel(cloud_light, fall_sampler, bank, level);
 }
 
 fn air_deck(flow: vec2f, drift: vec2f, strength: f32, storm: f32, flash: f32, e: f32) -> AirCloud {

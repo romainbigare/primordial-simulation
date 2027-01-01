@@ -1,10 +1,13 @@
 // uses: draw.wgsl water.wgsl
 // The map has a fixed eye and sun. Project a periodic volume along both once, storing
-// opacity, direct light, sky light (both premultiplied) and the shadow on its base plane.
+// opacity, direct light, sky light (both premultiplied) and the shadow on the ground.
 @group(0) @binding(10) var fall_noise: texture_2d<f32>;
 @group(0) @binding(11) var fall_sampler: sampler;
 
-// Thickness in tile widths. Heights within the slab run from 0 at the base to 1.
+// The banks scale as a whole. Base height and thickness are in tile widths,
+// so the eye and sun rays start on the same ground texel at every scale.
+// Heights within the slab run from 0 at the base to 1.
+const CLOUD_BASE = 0.033;
 const CLOUD_DEPTH = 0.046;
 const CLOUD_STEPS = 18;
 // Optical depth through a full column. The ground also gets diffuse skylight.
@@ -34,12 +37,15 @@ fn sunlight(p: vec3f) -> f32 {
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   let uv = v.px / draw.size;
+  let view = uv + MAP_VIEW.xy * CLOUD_BASE;
+  let sun = LIGHT.xy / LIGHT.z;
+  let ground = uv + sun * CLOUD_BASE;
   var seen = vec3f(0.0);
   var shade = 0.0;
   let step = 1.0 / f32(CLOUD_STEPS);
   for (var i = 0; i < rolled(CLOUD_STEPS); i++) {
     let z = 1.0 - (f32(i) + 0.5) * step;
-    let p = vec3f(uv + MAP_VIEW.xy * (z * CLOUD_DEPTH), z);
+    let p = vec3f(view + MAP_VIEW.xy * (z * CLOUD_DEPTH), z);
     let d = density(p);
     if (d > 0.0 && seen.x < 0.995) {
       let hit = (1.0 - seen.x) * (1.0 - exp(-d * CLOUD_EXTINCTION * step));
@@ -47,10 +53,10 @@ fn sunlight(p: vec3f) -> f32 {
     }
     // The long, grazing ray takes twice as many samples to keep stripes out
     // of the penumbra.
-    let sun = LIGHT.xy * (CLOUD_DEPTH / LIGHT.z);
     let lo = z - 0.25 * step;
     let hi = z + 0.25 * step;
-    shade += density(vec3f(uv + sun * lo, lo)) + density(vec3f(uv + sun * hi, hi));
+    shade += density(vec3f(ground + sun * (lo * CLOUD_DEPTH), lo))
+      + density(vec3f(ground + sun * (hi * CLOUD_DEPTH), hi));
   }
   return vec4f(seen, 1.0 - exp(-shade * step * 0.5 * SHADOW_EXTINCTION));
 }
