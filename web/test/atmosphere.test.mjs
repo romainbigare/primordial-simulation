@@ -17,6 +17,42 @@ test('a high inland lake and a wet hollow qualify, while the open sea is clear',
   assert.ok(result[4 * 4 + 3] > 0, 'wet high ground can hold cloud');
 });
 
+test('a wet ocean stays open while both sides of the coast can grow banks', () => {
+  const w = world({ z: field(0), vapor: field(500), rain: field(0.004) });
+  const sea = new Uint8Array(9).fill(1);
+  const cloud = () => airField(w, sea, 0, null, 273).climate[19];
+  const ocean = cloud();
+  sea[0] = sea[3] = sea[6] = 0;
+  const offshore = cloud();
+  sea[1] = sea[4] = sea[7] = 0;
+  const onshore = cloud();
+  sea.fill(0);
+  assert.ok(offshore > ocean + 0.5 && onshore > cloud() + 0.5);
+  assert.equal(offshore, onshore);
+});
+
+test('ridge lift follows wind direction and ignores underwater depth', () => {
+  const z = field(600), gust_east = field(6), gust_south = field(0);
+  z[3] = 0; z[5] = 1250;
+  const w = world({ z, gust_east, gust_south, vapor: field(550) }), sea = new Uint8Array(9);
+  const cloud = () => airField(w, sea, 0, null, 273).climate[19];
+  const windward = cloud();
+  gust_east.fill(-6);
+  assert.ok(windward > cloud() + 0.3);
+  gust_east.fill(6); sea[3] = 1;
+  const shallow = cloud(); z[3] = -4000;
+  assert.equal(cloud(), shallow);
+});
+
+test('the coast wraps through the globe seam but not across island edges', () => {
+  const sea = new Uint8Array(9);
+  sea[2] = sea[5] = sea[8] = 1;
+  const fields = { z: field(0), vapor: field(500) };
+  const read = globe => airField(world(fields, globe), sea, 0, null, 273).climate[15];
+  assert.equal(read(false), 0);
+  assert.ok(read(true) > 0.6);
+});
+
 test('missing height is neutral and wind uses the same two-component data as water', () => {
   const wind = new Uint16Array(36); wind[8] = 3; wind[9] = 4;
   const empty = airField(world({}), new Uint8Array(9), 0, wind);

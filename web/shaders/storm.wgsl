@@ -1,12 +1,11 @@
-// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl lightning.wgsl visibility.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
+// uses: draw.wgsl water.wgsl rain.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl lightning.wgsl visibility.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
 // The Flood tool's storm over the map (web/src/air-storm.ts, storm.ts), a layer of the live layer while the brush is
 // held and while the storm drifts away, as a camera in the air sees it (the map's angled view: a point `z` m up is drawn
 // `MAP_VIEW.y` z up the screen). All of it is made here from noise, fixed to the world (places in m), so nothing slides as
 // the view moves. Light is worked in linear light; the sun is the map's own (`LIGHT`, low in the north-west).
 // - The cell and its shadow are drawn over this, in the soft picture (stormcloud.wgsl).
 // - The rain: a column of curtains under the base, marched through its heights (shafts, slanted by the wind and bent by
-//   gusts), with streaks fixed to the screen's pixels that fall faster the nearer they are, grey veils and mist over the
-//   ground, and rings and splashes where drops strike water and land.
+//   gusts), with short falls in metres ending in splashes on land and rings on water (lib/rain.wgsl).
 // - The lightning: a bolt of jagged channel and branches from the base to the ground, and the flash it throws on the rain
 //   and the ground.
 // Nothing here covers the whole view: the ground always shows through (`COVER_MOST`).
@@ -53,25 +52,6 @@ fn rain_at(g: vec2f, c: Cell, time: f32) -> f32 {
   return disc * curtains(g, c, time) * mix(0.8, 1.15, storm.state.w) * storm.state.y;
 }
 
-// A fall of drops as streaks fixed to the screen's pixels: at pixel `q` (px), along `dir` (a unit vector, the way they fall),
-// cells `w` px across and streaks `len` px long, `speed` px a second, of density `dens` (0..1), stream `k`: how bright.
-fn streaks(q: vec2f, dir: vec2f, w: f32, len: f32, speed: f32, dens: f32, k: i32, time: f32) -> f32 {
-  let side = vec2f(-dir.y, dir.x);
-  let u = dot(q, side) / w;
-  let v = (dot(q, dir) - speed * time) / (len * 2.6);
-  let cell = floor(u);
-  let r = noise(vec2f(cell * 0.731, 3.7), k).x * 0.5 + 0.5;
-  let r2 = noise(vec2f(cell * 1.913 + 2.3, 9.1), k + 1).x * 0.5 + 0.5;
-  let j = floor(v + r);
-  let pos = fract(v + r);
-  let on = noise(vec2f(cell * 0.377 + 11.0, j * 1.31), k + 2).x * 0.5 + 0.5;
-  let across = abs(fract(u) - 0.5 - 0.22 * (r2 - 0.5));
-  let line = 1.0 - ease(0.5 * 0.45, 0.5 * 0.45 + 0.5 / w, across);
-  // (Bright at its head, its tail fading; the shorter part of the cell is the streak.)
-  let shape = ease(0.0, 0.08, pos) * (1.0 - ease(0.1, 0.4, pos));
-  return select(0.0, line * shape, on < dens);
-}
-
 // The light of bolt `k` at `p` (m, the ground's frame): a channel from the cloud to the ground, its branches, and its
 // glow; x its core, y its glow, z the bolt's flash on the ground and on the rain about where it strikes.
 fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
@@ -89,32 +69,6 @@ fn bolt(p: vec2f, k: i32, e: f32, c: Cell) -> vec3f {
   let out = vec3f(0.0, 0.0, flash);
   if (any(p < lo) || any(p > hi)) { return out; }
   return out + vec3f(bolt_channels(p, top, strike, seed, w), 0.0);
-}
-
-// The drops that strike the ground, small rings on water (`wet` 1) and a puff of spray on land, at ground point `p` (m from
-// the map's corner): in cells of `SPLASH_M` m fixed to the world; their light, 0..1 about. Only near views draw them (a
-// ring is a hand's breadth).
-const SPLASH_M = 0.5;
-fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
-  var s = 0.0;
-  let w = max(0.02, 1.1 * e);
-  for (var layer = 0; layer < 2; layer++) {
-    let q = p / SPLASH_M + vec2f(0.37, 0.61) * f32(layer);
-    let id = floor(q);
-    let f = fract(q) - 0.5;
-    let r1 = noise(id * 0.713 + vec2f(1.3, 2.9) * f32(layer + 1), NOISE_K + 120).x * 0.5 + 0.5;
-    let r2 = noise(id * 1.371 + vec2f(7.7, 3.1) * f32(layer + 1), NOISE_K + 121).x * 0.5 + 0.5;
-    let r3 = noise(id * 2.217 + vec2f(4.1, 8.3) * f32(layer + 1), NOISE_K + 122).x * 0.5 + 0.5;
-    let age = fract(time * (0.9 + 0.5 * r1) + r2);
-    let at = (vec2f(r2, r3) - 0.5) * 0.25;
-    let d = length(f - at) * SPLASH_M;
-    // (On water: a ring that grows and fades. On land: a small flash of spray that is gone at once.)
-    let ring_r = 0.03 + 0.2 * age;
-    let ring = exp(-pow(d - ring_r, 2.0) / (w * w)) * (1.0 - age) * (1.0 - age);
-    let puff = exp(-d * d / (3.0 * w * w)) * (1.0 - ease(0.0, 0.18, age)) * 0.6;
-    s += select(puff, ring, wet > 0.5) * select(0.0, 1.0, r3 < 0.6);
-  }
-  return s;
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
@@ -140,58 +94,52 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
 
   // The ground: its wet dark under the rain.
   let rain = rain_at(rel, c, time);
-  cover = over(vec4f(0.0, 0.0, 0.0, 0.2 * smoothstep(0.0, 0.5, rain)), cover);
+  cover = over(vec4f(0.0, 0.0, 0.0, 0.09 * smoothstep(0.0, 0.65, rain)), cover);
 
   // Rain mist moves downwind and pools along the flooded margin inside the ground window.
   let at = storm.frame.xy + pix_local;
   let here = fine_at(at, storm.fine);
   let wet_here = here.share * ease(0.01, 0.10, fine_ground(here).y);
   let mist_n = 0.5 + 0.5 * noise((rel - storm.wind.xy * time) / (0.12 * c.rr), NOISE_K + 140).x;
-  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * (0.23 + 0.18 * wet_here) * mix(0.3, 1.0, near);
+  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * (0.14 + 0.11 * wet_here) * mix(0.3, 1.0, near);
   let mist_rgb = vec3f(0.18, 0.2, 0.23) * (1.0 + 4.0 * flash);
   cover = over(vec4f(mist_rgb * mist, mist), cover);
 
-  // The rain: marched through the heights under the base, each step's shaft shifted along the wind with its height.
-  let lean = rain_lean();
-  let zr_top = c.zb + 0.05 * c.r;
-  let steps = 8;
-  var column = 0.0;
-  var lit = 0.0;
-  for (var s = 0; s < rolled(steps); s++) {
-    let z = zr_top * (f32(s) + 0.5) / f32(steps);
-    let P = vec2f(rel.x, rel.y + MAP_VIEW.y * z) - lean * z;
-    let d = rain_at(P, c, time);
-    column += d;
-    // (The sun reaches the near side of a shaft: the rain beside a lit gap shines.)
-    lit += d * exp(-1.6 * rain_at(P + LIGHT.xy * 0.15 * c.rr, c, time));
+  let zoom = e * dpr;
+  let shafts = ease(0.16, 3.8, zoom);
+  if (shafts > 0.0) {
+    // The rain: marched through the heights under the base, each step's shaft shifted along the wind with its height.
+    let lean = rain_lean();
+    let zr_top = c.zb + 0.05 * c.r;
+    let steps = 8;
+    var column = 0.0;
+    var lit = 0.0;
+    for (var s = 0; s < rolled(steps); s++) {
+      let z = zr_top * (f32(s) + 0.5) / f32(steps);
+      let P = vec2f(rel.x, rel.y + MAP_VIEW.y * z) - lean * z;
+      let d = rain_at(P, c, time);
+      column += d;
+      // (The sun reaches the near side of a shaft: the rain beside a lit gap shines.)
+      lit += d * exp(-1.6 * rain_at(P + LIGHT.xy * 0.15 * c.rr, c, time));
+    }
+    column = column / f32(steps);
+    lit = lit / f32(steps);
+    // (Soft curtains streaked along the fall, finer the nearer the view, drifting down it.)
+    let stri = clamp(1.0 + 1.3 * rain_grain(pix_local, e, max(5.0 * e, 0.04 * c.rr), time, c.seed), 0.1, 2.3);
+    let veil = (1.0 - exp(-1.2 * column * (zr_top / (0.3 * c.r)) * stri)) * 0.50 * shafts;
+    let veil_rgb = mix(VEIL_DARK, VEIL_LIT, clamp(lit / max(column, 0.02), 0.0, 1.0) * 0.55) * (1.0 + 3.0 * flash);
+    cover = over(vec4f(veil_rgb * veil, veil), cover);
   }
-  column = column / f32(steps);
-  lit = lit / f32(steps);
-  let veil_thin = mix(0.65, 1.0, ease(0.5, 6.0, e));
-  // (Soft curtains streaked along the fall, finer the nearer the view, drifting down it.)
-  let stri = clamp(1.0 + 1.3 * rain_grain(pix_local, e, max(5.0 * e, 0.04 * c.rr), time, c.seed), 0.1, 2.3);
-  let veil = (1.0 - exp(-1.2 * column * (zr_top / (0.3 * c.r)) * stri)) * veil_thin;
-  let veil_rgb = mix(VEIL_DARK, VEIL_LIT, clamp(lit / max(column, 0.02), 0.0, 1.0) * 0.55) * (1.0 + 3.0 * flash);
-  cover = over(vec4f(veil_rgb * veil, veil), cover);
 
-  // The streaks: three layers of falling drops, each finer and fainter the farther it is, on top of the veil; the gust bends them.
-  let sway = noise(pix_local / (0.3 * c.r) + vec2f(0.0, 0.3 * time), NOISE_K + 160).x;
-  let lean_px = clamp(0.22 * storm.wind.x / 4.0 + 0.22 * sway * (0.3 + 0.7 * storm.state.w), -0.8, 0.8);
-  let dir = normalize(vec2f(lean_px, 1.0));
-  let q = v.px;
-  var drops_seen = 0.0;
-  drops_seen += 0.5 * streaks(q, dir, 2.4 * dpr, 16.0 * dpr, 760.0 * dpr, column * 1.1, NOISE_K + 200, time);
-  drops_seen += 0.7 * streaks(q, normalize(vec2f(lean_px * 1.05, 1.0)), 3.8 * dpr, 28.0 * dpr, 980.0 * dpr, column * 0.9, NOISE_K + 210, time);
-  drops_seen += 0.9 * streaks(q, normalize(vec2f(lean_px * 1.1, 1.0)), 6.5 * dpr, 52.0 * dpr, 1250.0 * dpr, column * 0.55, NOISE_K + 220, time);
-  // (From afar a streak is under a pixel: it only grains the veil, so it fades out.)
-  let streak_a = clamp(drops_seen, 0.0, 1.0) * 0.5 * (1.0 - ease(0.7, 2.5, e));
-  let streak_rgb = (vec3f(0.55, 0.6, 0.66) + 2.5 * GLOW_RGB * flash) * 0.9;
-  cover = over(vec4f(streak_rgb * streak_a, streak_a), cover);
-
-  // Where the drops strike: rings on water, spray on land (the ground window says which is which).
-  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * here.share * (1.0 - ease(0.08, 0.3, e));
-  // (The trees stand over what strikes the ground under them.)
-  light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near) * (1.0 - trees_hide(trees_at(v.px), 0.0));
+  // The same finite trajectories as natural showers. The local wind, ground
+  // depth and tree cover belong to this brush stroke.
+  let amount = rain_visibility(zoom) * min(1.0, 1.45 * rain);
+  if (amount > 0.0) {
+    let drop = rain_drop(amount, storm.wind.xy, e, wet_here, time, i32(storm.cell.w));
+    let a = (drop.x + drop.y) * (1.0 - trees_hide(trees_at(v.px), 0.0));
+    let tint = vec3f(0.64, 0.75, 0.90) * (drop.x / max(0.001, drop.x + drop.y)) + flash * GLOW_RGB;
+    cover = over(vec4f(tint * a, a), cover);
+  }
 
   // The lightning over all: the channels, their glow and the flash on the ground.
   // (The cloud's soft picture lies over it and hides what is inside it.)

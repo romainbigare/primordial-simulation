@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl plate_air.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
+// uses: draw.wgsl water.wgsl rain.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl plate_air.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl bird_flight.wgsl visibility.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -455,7 +455,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     let air_cover = air_covering(air, canopy.a);
     colour = colour * (1.0 - air_cover.a) + air_cover.rgb;
     if (falling_air) {
-      colour = air_fall_paint(colour, air.fall, climate.xy, screen_m, air_cover);
+      colour = air_fall_paint(colour, air.fall, climate.xy, screen_m, air_cover, saturate(flow.x));
     }
     // With live water on screen, the same cover is drawn once after that water.
     if (draw.src.x == 0.0) {

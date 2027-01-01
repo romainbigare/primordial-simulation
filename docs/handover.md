@@ -1120,15 +1120,16 @@ pass over sea and land. The map has a fixed eye and a low north-west sun. Once, 
 that can show the deck, `cloud_light.wgsl` traces both paths through one repeating volume built from the
 same noise as the fog. Along the eye ray each billow hides some of what lies below. Samples toward
 the sun tell how much direct light reaches it, and its height sets the scattered light from the sky.
-The second path measures how much sunlight the whole column blocks on the ground. Both paths
-start at the same ground point. The base height and thickness scale with the bank width, so one
-texture sample gives both light and shadow at either scale.
+The second path measures how much sunlight the whole column blocks on the ground. The tile stores the two projections together.
 
-`cloud_deck.wgsl` moves these projections with the wind. In that moving frame each 9.8 km
-square has its own centre, radius and time of formation. The soft rim ends inside the square.
-Ordinary banks last up to 40 seconds in the 180 second cycle. Thunder can sustain a bank locally.
-Both rays meet the same bank at the height of the dense core. This places its long shadow to the
-southeast, dimming reflected sunlight and the shadows of birds. Both the cloud and its shadow
+`cloud_deck.wgsl` follows each ray to the dense part of the bank. Where land meets sea, as well as
+on high ground and the windward face of a ridge, damp air can rise. The fourth component of
+the air field records this lift. A moving front crosses those places. Its local supply of moisture
+determines which parts of the volume condense. Thin areas break up first. High and low banks
+travel at different speeds in the prevailing westerly flow, bent by the local wind. Smaller eddies
+cross the front, changing the outline and light within each tower. The two projections sample this
+field from the eye and from the sun, so the shadow follows the bank to the southeast. It dims
+reflected sunlight and the shadows of birds. Both the cloud and its shadow
 fade smoothly from 6 to 1 metre per CSS pixel on approach. In wide views the low layer fades
 and the high banks soften. A strike lights the cloud around the top of the channel.
 
@@ -1142,16 +1143,20 @@ The sixth layer carries rain, snow, blowing snow and thunder potential. Local su
 splits the saved mean precipitation into rain and snow across four kelvins centred on the world's
 melting point. Strong wind carries snow in sheets. Warm wet air can produce a thunderstorm in the
 tropics. The latitude fade is the one used on the coast. A strike and its glow share the branching
-channels of the Flood tool. Close views resolve overlapping scales of moving drops and flakes. The particle lattices stop
-growing as the camera pulls back. Flake arms soften from 0.38 to 0.85 m per pixel, all flakes fade
-by 1.9 and drops by 3.2. The fade uses the larger of the pixel footprint and the longest visible span
-divided by 800, so a high resolution screen cannot bring back crystals on a wide map. At a distance
+channels of the Flood tool. Natural rain and the Flood tool share `lib/rain.wgsl`.
+A drop travels the last metre or two to one landing site. It leaves a short trail, then a small
+splash or a widening ring on water. Each fall has its own time and place in the world. Both its
+length and its travel shrink on the screen as the camera pulls back. Drops disappear by 0.58 m
+per CSS pixel. Rain shafts appear gradually in wider views. Flake arms soften from 0.38 to 0.85 m
+per pixel and all flakes fade by 1.9. The snow fade uses the larger of the pixel footprint and
+the longest visible span divided by 800, so a high resolution screen cannot bring back crystals
+on a wide map. At a distance
 the moving banks and shadows remain, with local flashes in place of fine lightning branches.
 The renderer blends both weather layers with the month. These are visual estimates. They change
 no water, heat or fire in the world.
 
-The presentation clock gives a bank 180 seconds to gather, drop precipitation and clear. Local offsets
-stagger the clouds and fog. The pattern changes during the clear interval. A held clock gives the
+The presentation clock gives a bank 180 seconds to gather, drop precipitation and clear. The moving front
+staggers the clouds. Local offsets stagger the fog. The pattern changes during the clear interval. A held clock gives the
 same weather for the same seed, place and month. At close range, small flocks follow curved paths
 and cast shadows under the same air. Heavy precipitation hides the flocks. The birds are scenery and
 add no members to the population. Reduced motion and data views omit the moving air.

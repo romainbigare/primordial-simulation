@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl plate_air.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl visibility.wgsl
+// uses: draw.wgsl water.wgsl rain.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl plate_air.wgsl cloud_deck.wgsl atmosphere.wgsl air_fall.wgsl lightning.wgsl visibility.wgsl
 // Live water can cover a plate. Reuse its cells, weather and projection to put
 // the deck above both in the live pass. The plate still receives the shadow.
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> PlateCell {

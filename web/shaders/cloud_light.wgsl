@@ -18,11 +18,11 @@ const SHADOW_EXTINCTION = 4.0;
 // carry smaller rounded lobes. The last octave frays the edges of each lobe.
 fn density(p: vec3f) -> f32 {
   let a = textureSampleLevel(fall_noise, fall_sampler, p.xy + p.z * vec2f(-0.002, -0.007), 0.0);
-  let b = textureSampleLevel(fall_noise, fall_sampler, p.yx * 2.0 + p.z * vec2f(0.084, -0.025), 0.0);
-  let billow = 0.49 * a.g + 0.27 * b.g + 0.19 * a.b + 0.09 * b.b + 0.035 * a.a;
+  let b = textureSampleLevel(fall_noise, fall_sampler, p.yx * 2.0 + p.z * vec2f(0.049, -0.023), 0.0);
+  let billow = 0.46 * a.g + 0.27 * b.g + 0.18 * a.b + 0.105 * b.b + 0.075 * a.a;
   let height = p.z - 0.42;
-  let envelope = 0.553 + 0.81 * height * height;
-  return ease(envelope - 0.055, envelope + 0.070, billow) * ease(0.0, 0.16, p.z) * (1.0 - ease(0.88, 1.0, p.z));
+  let envelope = 0.56 + 0.91 * height * height;
+  return ease(envelope - 0.046, envelope + 0.055, billow) * ease(0.0, 0.16, p.z) * (1.0 - ease(0.88, 1.0, p.z));
 }
 
 // The short steps catch a sunlit fringe. Increasing the step into the distance

@@ -3,9 +3,11 @@ import { decode, type World } from './data';
 import { unhalf } from './canopy';
 
 /** Scales for a sheltered hollow, a high cloud source and a lake's depth, in metres. */
-const HOLLOW_M = 250, AIR_HIGH_M = 1000, LAKE_M = 2;
+const HOLLOW_M = 250, LAKE_M = 2;
+/** Ridge height above sea level and upwind rise across one square, metres. */
+const AIR_HIGH_M = 1450, AIR_RISE_M = 420;
 /** The baseline share of a wet lake that can hold a veil, and the influence of damp ground and relief. */
-const LAKE_FOG = 0.85, NEAR_WATER_FOG = 0.15, DAMP_FOG = 0.04, HOLLOW_FOG = 0.65, HIGH_CLOUD = 0.45, WET_CLOUD = 0.35;
+const LAKE_FOG = 0.85, NEAR_WATER_FOG = 0.15, DAMP_FOG = 0.04, HOLLOW_FOG = 0.65;
 /** A lake influences land no more than this far above its surface, m. */
 const WATER_REACH_M = 300;
 /** Visual scales: vapor column mol/m², rain mol/(m² s), river mol/s, wind m/s and temperature K. */
@@ -29,6 +31,16 @@ const airClamp = (v: number): number => Math.max(0, Math.min(1, Number.isFinite(
 /** Climate and whether a square has plants that can show a light response. */
 export interface AirField { climate: Float32Array; fall?: Float32Array; plantCover: Uint8Array; dry?: Float32Array; litter?: Float32Array; snow?: Uint8Array }
 
+/** Rising damp air condenses on the windward side of a ridge or where sea meets land.
+ * Use the fraction of sea on both sides of the shoreline, so a straight coast and
+ * islands both seed banks. Rain alone must not turn a wet ocean into one cloud. */
+function cloudSource(seaShare: number, high: number, rise: number, moisture: number, rain: number): number {
+  const coast = 4 * seaShare * (1 - seaShare);
+  const ridge = 0.66 * high + 0.38 * airClamp(rise / AIR_RISE_M);
+  const lift = Math.max(0.76 * coast, ridge);
+  return airClamp(lift * (0.54 + 0.46 * moisture) + 0.20 * rain);
+}
+
 /** Build one field from the real square heights, inland water, wetness and wind. Missing heights give no atmosphere. */
 export function airField(w: World, sea: Uint8Array, seaLevel: number, wind: Uint16Array | null, melt: number): AirField {
   const fall = new Float32Array(4 * w.meta.w * w.meta.h);
@@ -43,14 +55,16 @@ export function airField(w: World, sea: Uint8Array, seaLevel: number, wind: Uint
   let level = seaLevel;
   if (!Number.isFinite(level) || level <= -999) { level = Infinity; for (const height of z) if (Number.isFinite(height)) level = Math.min(level, height); }
   if (!Number.isFinite(level)) return { climate: out, fall, plantCover, dry, litter, snow };
+  const ground = (j: number): number => sea[j] || !Number.isFinite(z[j]) ? level : Math.max(level, z[j]);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x, elevation = Number.isFinite(z[i]) ? z[i] : level;
-    let sum = 0, nearWater = 0, highest = elevation, nearRiver = 0;
+    let sum = 0, nearWater = 0, highest = elevation, nearRiver = 0, seaCount = 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const j = at(x + dx, y + dy); sum += Number.isFinite(z[j]) ? z[j] : elevation;
       highest = Math.max(highest, Number.isFinite(z[j]) ? z[j] : elevation);
       nearRiver = Math.max(nearRiver, airClamp(river[j] / RIVER_FLOW));
-      if (!sea[j]) {
+      if (sea[j]) seaCount++;
+      else {
         const rise = Math.max(elevation - (z[j] + depth[j]), 0);
         nearWater = Math.max(nearWater, airClamp(depth[j] / LAKE_M) * (1 - airClamp(rise / WATER_REACH_M)));
       }
@@ -82,8 +96,11 @@ export function airField(w: World, sea: Uint8Array, seaLevel: number, wind: Uint
     const valley = DAMP_FOG * damp * hollow + HOLLOW_FOG * hollow * (0.15 + 0.85 * damp);
     // These are presentation suitability proxies, not relative humidity, observed cloud or a storm diagnosis.
     out[4 * i + 2] = sea[i] ? 0 : (1 - clear) * airClamp((waterside + valley) * (0.75 + 0.25 * moisture) * (0.85 + 0.15 * cold) * (0.65 + 0.35 * shelter) * calm);
-    const source = sea[i] ? WET_CLOUD * moisture : HIGH_CLOUD * high + WET_CLOUD * Math.max(damp, nearWater, moisture);
-    out[4 * i + 3] = airClamp(Math.max(raininess, source * (0.55 + 0.45 * moisture)));
+    // Central slope along the wind. Use sea level at the coast, never the sea floor.
+    const east = sea[i] ? 0 : ground(at(x + 1, y)) - ground(at(x - 1, y));
+    const south = sea[i] ? 0 : ground(at(x, y + 1)) - ground(at(x, y - 1));
+    const rise = (east * out[4 * i] + south * out[4 * i + 1]) / (2 * Math.max(2, speed));
+    out[4 * i + 3] = cloudSource(seaCount / 9, sea[i] ? 0 : high, rise, moisture, raininess);
   }
   return { climate: out, fall, plantCover, dry, litter, snow };
 }

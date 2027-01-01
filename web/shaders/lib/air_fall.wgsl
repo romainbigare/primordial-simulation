@@ -1,4 +1,4 @@
-// Particles in two overlapping depth bands. The bands use world lattices with
+// Snow and powder in two overlapping depth bands. The bands use world lattices with
 // fixed seeds and fade with viewing scale, so neither a pan nor a plate edge
 // drags the fall across the map.
 const FALL_NEAR_CELL_M = 0.65;
@@ -6,11 +6,9 @@ const FALL_DEPTH_STEP = 4.0;
 const FALL_BAND_PX = 28.0;
 // Stop switching to new particle scales once a close view has pulled back.
 // Existing marks then shrink with the ground until only the curtains remain.
-// Last lattice levels for drops and flakes, then fades in metres per pixel.
-const FALL_LAST_RAIN_BAND = 3.0;
+// Last lattice level for flakes, then fades in metres per pixel.
 const FALL_LAST_SNOW_BAND = 2.0;
 const FALL_CRYSTAL_FADE_M = vec2f(0.38, 0.85);
-const FALL_RAIN_FADE_M = vec2f(1.6, 3.2);
 const FALL_SNOW_FADE_M = vec2f(0.8, 1.9);
 const FALL_TIME_CENTRE_S = 90.0;
 
@@ -46,10 +44,8 @@ fn air_fall_band(band: f32, wind: vec2f, clock: f32, e: f32, weight: f32, blowin
   let spacing = FALL_NEAR_CELL_M * pow(FALL_DEPTH_STEP, band);
   let drift = clamp(wind, vec2f(-20.0), vec2f(20.0));
   let plane = turned_map(1.0);
-  let rain = vec2f(0.09 + 0.085 * drift.x, 1.65 + 0.065 * drift.y);
-  // Fine powder follows the gust across the view instead of dropping vertically.
-  let streak = mix(rain, 0.24 * drift + vec2f(0.0, 0.22), blowing);
-  let way = plane * select(streak, vec2f(0.12, 0.62) + mix(0.09, 0.27, blowing) * drift, snow);
+  let powder = 0.24 * drift + vec2f(0.0, 0.22);
+  let way = plane * select(powder, vec2f(0.12, 0.62) + mix(0.09, 0.27, blowing) * drift, snow);
   let dir = way / max(length(way), 1e-3);
   let flutter = select(vec2f(0.0), vec2f(0.16 * sin(clock * 1.8 + band), 0.06 * cos(clock * 2.7)), snow);
   let l = lat(plane * (1.0 / spacing), -way * clock + plane * flutter);
@@ -77,8 +73,7 @@ fn air_fall_band(band: f32, wind: vec2f, clock: f32, e: f32, weight: f32, blowin
 
 fn air_fall_marks(amount: f32, wind: vec2f, e: f32, blowing: f32, snow: bool, depth: f32) -> vec2f {
   if (amount <= 0.0) { return vec2f(0.0); }
-  let last = select(FALL_LAST_RAIN_BAND, FALL_LAST_SNOW_BAND, snow || blowing > 0.0);
-  let zoom = clamp(log2(max(e * FALL_BAND_PX / FALL_NEAR_CELL_M, 1.0)) / log2(FALL_DEPTH_STEP), 0.0, last);
+  let zoom = clamp(log2(max(e * FALL_BAND_PX / FALL_NEAR_CELL_M, 1.0)) / log2(FALL_DEPTH_STEP), 0.0, FALL_LAST_SNOW_BAND);
   let band = floor(zoom) + log2(depth) / log2(FALL_DEPTH_STEP);
   let share = ease(0.0, 1.0, fract(zoom));
   let clock = season.air.z - FALL_TIME_CENTRE_S;
@@ -91,20 +86,15 @@ fn air_fall_marks(amount: f32, wind: vec2f, e: f32, blowing: f32, snow: bool, de
 
 // The light and darker edges read on both snow and shadow. Keep within the
 // remaining atmospheric opacity after shadow and low air.
-fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f) -> vec3f {
-  var rain = air_fall_marks(fall.x, wind, e, 0.0, false, 1.0);
-  // Distant drops fill the gaps between the nearer streaks. In a blizzard
-  // this second sheet becomes a denser spray of windblown powder.
-  if (fall.x > 0.0) {
-    rain += 0.8 * air_fall_marks(fall.x, wind, e, 0.0, false, 0.52);
-  }
+fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f, wet: f32) -> vec3f {
+  let rain = rain_drop(fall.x, wind, e, wet, season.air.z, i32(season.air.x));
   let snow = air_fall_marks(fall.y, wind, e, fall.z, true, 1.0);
   var spray = vec2f(0.0);
   if (fall.z > 0.0 && fall.y > 0.0) {
     spray = fall.z * air_fall_marks(fall.y, wind, e, 1.0, false, 0.35);
   }
-  let bright = 0.66 * rain.x + snow.x + 0.84 * spray.x;
-  let shade = 0.32 * rain.y + 0.30 * spray.y + 0.55 * snow.y * (1.0 - snow.x);
+  let bright = rain.x + snow.x + 0.84 * spray.x;
+  let shade = rain.y + 0.30 * spray.y + 0.55 * snow.y * (1.0 - snow.x);
   // Lit flakes replace the light of the air behind them. Keep the same
   // lower bound on land contrast even where the mist is thickest.
   let clear = max(AIR_MAX - cover.a, 0.0) / max(1.0 - cover.a, 1e-4);

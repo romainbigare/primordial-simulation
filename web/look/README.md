@@ -505,13 +505,17 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
 
 ### Local weather episodes
 
-From `web/`, after building the viewer and its worker, take eight pictures of one island in January of year 8.
+From `web/`, after building the viewer and its worker, take pictures of one island in January of year 8.
 
 ```sh
 npm run look -- set ../out/look/sky --scenes atmosphere --crowns no --px 520
 ```
 
 Open `../out/look/sky/sheet.png` for the whole set. Each scene holds its own camera and presentation time in `scenes.json`. The world stays at the saved date. For one view, pass `--only` and a scene name. For a different place or time use `shot` with `--real` in seconds. The default of zero gives clear air. In each 180 second cycle, try 45 to 60 seconds for low fog and cloud, 65 to 75 for rain or flakes, and 95 to 120 for blizzards and tropical lightning. The local climate decides which can appear. Look close for birds, drops and flakes and farther out for cloud shadows. At a held time, follow the same cloud across a zoom. The light should catch the north-west faces and the long shadow should lie to the south-east, dimming glints on open water. Low banks fade by 34 m per CSS pixel. Overhead cloud and shadow fade together on approach from 6 to 1 m per CSS pixel. The shore should disappear under opaque cloud cores, then reappear as the camera descends. For a storm, compare the light near the head of a bolt with a view one second later.
+
+For cloud placement, start at 88 m per pixel with the whole island in frame. Check that there are clear stretches of coast and groups along ridges. Follow one bank at [8.4, 10.2] at 10 m per pixel from 42 through 74 seconds. Watch the leading rim move past a fixed point and the smaller lobes split away. Use the weather proof tool below with times [42, 50, 58, 66, 74] and months [0] to compare held frames.
+
+For rain, hold the forest camera at 72 seconds and compare 0.026, 0.06, 0.24 and 1 m per pixel. Follow the same drops in steps of 1/12 second over half a second. Trails should stop at the impact point. At 1 m per pixel there should only be the distant local rain.
 
 To check the same ridge through a zoom, keep the time and change only the metres per pixel. The widest two pictures should show the weather in bands. The nearest picture should resolve flakes.
 

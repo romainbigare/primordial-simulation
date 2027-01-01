@@ -171,7 +171,8 @@ fn air_precip(uv: vec2f, at: vec2f, flow: vec2f, dir: vec2f, wind: vec2f, phase:
     powder = blizzard * (0.28 + 0.72 * drift);
     snow = max(snow, blizzard * (0.42 + 0.58 * drift));
   }
-  let rain_veil = 0.065 * rain + 0.21 * thunder;
+  // At ground level individual drops replace the distant shafts.
+  let rain_veil = ease(0.16, 3.8, least_e()) * curtain * (0.035 * rain + 0.11 * thunder);
   // A cold deck shades the snowfield. Wind lifts bright ribbons of
   // loose snow across its shadow.
   let ceiling = ease(0.0, 0.52, snow) * 0.44;
@@ -193,17 +194,18 @@ fn air_look(at: vec2f, uv: vec2f, climate: vec4f, seconds: f32, e: f32) -> AirLo
   let mist_t = phase + mist_phase;
   let mist_time = air_window(mist_t, AIR_FORM_S, AIR_CLEAR_S)
     * mix(1.0, AIR_BREAK_KEEP, ease(AIR_BREAK_S.x, AIR_BREAK_S.y, mist_t)) * far;
-  if (mist_time <= 0.0 && !cloud_fair_possible(phase) && (phase <= AIR_FALL_FORM_S.x || phase >= AIR_FALL_CLEAR_S.y)) { return AIR_CLEAR; }
+  if (mist_time <= 0.0 && !cloud_possible(phase) && (phase <= AIR_FALL_FORM_S.x || phase >= AIR_FALL_CLEAR_S.y)) { return AIR_CLEAR; }
   let dir = air_direction();
   let drift = climate.xy * (phase - AIR_WIND_CENTRE_S);
-  let flow = at - drift + air_episode_offset(seconds);
+  let offset = air_episode_offset(seconds);
+  let flow = at - drift + offset;
   let weather = air_precip(uv, at, flow, dir, climate.xy, phase, far, e);
   let storm = weather.thunder;
   let bolt = air_strike(at, phase, storm, e, seconds) * far;
-  let deck = air_deck(flow, drift, climate.w, storm, bolt.z, phase, far, e);
+  let deck = air_deck(at, offset, storm, bolt.z, phase, far, e);
   let mist = air_fog(at, flow, dir, ease(0.04, 0.46, climate.z) * mist_time, e);
   let scale = air_scale(e);
-  let visibility = vec2f(1.0 - ease(FALL_RAIN_FADE_M.x, FALL_RAIN_FADE_M.y, scale),
+  let visibility = vec2f(rain_visibility(least_e()),
                          1.0 - ease(FALL_SNOW_FADE_M.x, FALL_SNOW_FADE_M.y, scale));
   return AirLook(mist.a, deck, weather.curtain, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
 }
