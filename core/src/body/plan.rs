@@ -104,11 +104,11 @@ impl Wants {
 /// A record that decides and plans: the cell it stands in, itself, an adult's body there, what it wants of the month and
 /// what it finds in the cells within a day's walk, as the month found them.
 pub(super) struct One<'a> {
-    own: usize,
-    g: &'a Situated,
-    adults: Body,
+    pub(super) own: usize,
+    pub(super) g: &'a Situated,
+    pub(super) adults: Body,
     pub(super) wants: Wants,
-    sight: Sight,
+    pub(super) sight: Sight,
 }
 
 /// The records `records`, each with the cell it stands in, as they first plan: each with all of the pile at its place.
@@ -120,7 +120,7 @@ pub(super) fn ones<'a>(w: &World, p: &Parts, tables: &Tables, records: &[(usize,
             let cells = tables.ways(w, own).iter().map(|x| x.0);
             let mut cells: Vec<u32> = cells.collect();
             cells.sort_unstable();
-            (adults, Sight::weigh(w, p, tables, (g, &adults), cells, |_| []))
+            (adults, Sight::weigh(w, p, tables, (g, &adults), cells, |_| [], &Sight::default()))
         } else {
             (Body::default(), Sight::default())
         };
@@ -152,7 +152,7 @@ pub fn plan(w: &mut World, reach: Reach) {
         if one.g.adults.n <= 0.0 {
             return (0.0, None);
         }
-        moved(w, &p, &tables, (&others, &days[k].takes), (one.own, one.g), &one.adults, &one.wants)
+        moved(w, &p, &tables, (&others, &days[k].takes), one)
     });
     // (One that walks still gathers from where it stands, with the hours its walk leaves. The records share the land, so
     // where the time or the larder of one changes, the days of all are found again.)

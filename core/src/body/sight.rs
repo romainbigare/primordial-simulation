@@ -7,6 +7,7 @@ use super::tables::Tables;
 use crate::fauna::{self, Body};
 use crate::life::{Parts, Situated};
 use crate::World;
+use std::sync::Arc;
 
 /// The most a second of work gets in any cell, J: in all on the diet by all the energy, and on the diet by body matter
 /// its body matter and in all; and the fastest walk, m/s.
@@ -30,17 +31,39 @@ impl Top {
     }
 }
 
+/// What a record found in a cell: its adults' body there, the share of each layer that was left (`fauna::lone`, none
+/// named: all) and what a second of its work gets of that.
+struct Seen {
+    body: Body,
+    left: Vec<f64>,
+    gets: fauna::Lone,
+}
+
+impl Seen {
+    /// What `body` finds in cell `c` where `left` is left: `had`, what the same body found there before, where the same
+    /// was left, and else the cell weighed.
+    fn of(w: &World, tables: &Tables, c: u32, body: Body, left: &[f64], had: Option<&Arc<Seen>>) -> Arc<Seen> {
+        let share = |of: &[f64], l: usize| of.get(l).copied().unwrap_or(1.0);
+        let same = |x: &[f64]| (0..x.len().max(left.len())).all(|l| share(x, l) == share(left, l));
+        match had.filter(|x| same(&x.left)) {
+            Some(x) => x.clone(),
+            None => Arc::new(Seen { body, left: left.to_vec(), gets: fauna::lone(w, c as usize, &tables.gut, &body, left) }),
+        }
+    }
+}
+
 /// The cells a record weighs, in their order, what it finds in each, and the most of that.
 #[derive(Clone, Default)]
 pub(super) struct Sight {
     cells: Vec<u32>,
-    found: Vec<(Body, fauna::Lone)>,
+    seen: Vec<Arc<Seen>>,
     top: Top,
 }
 
 impl Sight {
     /// The cells `cells`, in their order, as the adults of record `g` (`known`, their body on some ground) find them,
-    /// `left` the share of each layer of a cell that is left (`fauna::lone`).
+    /// `left` the share of each layer of a cell that is left. What `from`, a sight of the same record, found of a cell
+    /// with the same left is kept.
     pub(super) fn weigh<S: AsRef<[f64]>>(
         w: &World,
         p: &Parts,
@@ -48,28 +71,34 @@ impl Sight {
         (g, known): (&Situated, &Body),
         cells: Vec<u32>,
         left: impl Fn(u32) -> S,
+        from: &Sight,
     ) -> Sight {
         let find = |&c: &u32| {
-            let body = adult_in(w, p, tables, g, known, c as usize);
-            (body, fauna::lone(w, c as usize, &tables.gut, &body, left(c).as_ref()))
+            let had = from.at(c);
+            let body = had.map_or_else(|| adult_in(w, p, tables, g, known, c as usize), |x| x.body);
+            Seen::of(w, tables, c, body, left(c).as_ref(), had)
         };
-        let found: Vec<(Body, fauna::Lone)> = cells.iter().map(find).collect();
-        let top = found.iter().fold(Top::default(), |top, (body, gets)| top.with(gets, body.speed));
-        Sight { cells, found, top }
+        let seen: Vec<Arc<Seen>> = cells.iter().map(find).collect();
+        let top = seen.iter().fold(Top::default(), |top, x| top.with(&x.gets, x.body.speed));
+        Sight { cells, seen, top }
     }
 
-    /// Weighs the cell `c` again, if it is one of them, where the share `left` of each of its layers is left.
+    /// Finds again what is in the cell `c`, if it is one of them, where the share `left` of each of its layers is left.
     pub(super) fn again(&mut self, w: &World, tables: &Tables, c: u32, left: &[f64]) {
         let Ok(k) = self.cells.binary_search(&c) else { return };
-        let (body, gets) = &mut self.found[k];
-        *gets = fauna::lone(w, c as usize, &tables.gut, body, left);
-        self.top = self.top.with(gets, body.speed);
+        let x = Seen::of(w, tables, c, self.seen[k].body, left, Some(&self.seen[k]));
+        self.top = self.top.with(&x.gets, x.body.speed);
+        self.seen[k] = x;
+    }
+
+    fn at(&self, c: u32) -> Option<&Arc<Seen>> {
+        self.cells.binary_search(&c).ok().map(|k| &self.seen[k])
     }
 
     /// The body in cell `c`, one of them, and what a second of its work there gets.
     pub(super) fn gets(&self, c: u32) -> (&Body, &fauna::Lone) {
-        let (body, gets) = &self.found[self.cells.binary_search(&c).expect("a cell the record weighs")];
-        (body, gets)
+        let x = self.at(c).expect("a cell the record weighs");
+        (&x.body, &x.gets)
     }
 
     /// (`Top`) of them.
@@ -134,8 +163,8 @@ mod tests {
         t.takes.values().map(|kg| kg.get(l).copied().unwrap_or(0.0)).sum()
     }
 
-    /// A light adult plans for no sward that only a heavier one reaches and no prey that only a heavier one can take, and
-    /// each record gets what it plans.
+    /// A light adult plans for no sward that only a heavier one reaches and no prey that only a heavier one can take,
+    /// and each record gets what it plans.
     #[test]
     fn a_record_plans_for_what_its_own_adults_can_have() {
         let (planned, eaten) = ready();

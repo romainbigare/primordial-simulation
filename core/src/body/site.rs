@@ -39,7 +39,7 @@ fn search(w: &World, p: &Parts, who: &Newcomers, seen: &[u32]) -> Option<(usize,
     let others = left_by(w, p, &tables, &there);
     // (The newcomer weighs once, for its adults, every cell seen.)
     let known = adult(w, p, &tables, &newcomer, open[0].0);
-    let sight = others.sight(w, p, &tables, (&newcomer, &known), seen.to_vec(), &Default::default());
+    let sight = others.sight(w, p, &tables, (&newcomer, &known), seen.to_vec(), (&Default::default(), &Default::default()));
     let values = crate::par::map_n(open.len(), crate::par::UNCOUNTED, |k| {
         let c = open[k].0;
         let adults = adult(w, p, &tables, &newcomer, c);

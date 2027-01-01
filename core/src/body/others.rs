@@ -25,9 +25,18 @@ impl Others {
         Others { taken, left }
     }
 
-    /// The cells `cells`, in their order, as the record `who` whose outings take `own` sees them (`Sight::weigh`).
-    pub(super) fn sight(&self, w: &World, p: &Parts, tables: &Tables, who: (&Situated, &Body), cells: Vec<u32>, own: &Kg) -> Sight {
-        Sight::weigh(w, p, tables, who, cells, |c| self.left_for(w, c, own))
+    /// The cells `cells`, in their order, as the record `who` whose outings take `own` sees them, `from` its sight so
+    /// far (`Sight::weigh`).
+    pub(super) fn sight(
+        &self,
+        w: &World,
+        p: &Parts,
+        tables: &Tables,
+        who: (&Situated, &Body),
+        cells: Vec<u32>,
+        (own, from): (&Kg, &Sight),
+    ) -> Sight {
+        Sight::weigh(w, p, tables, who, cells, |c| self.left_for(w, c, own), from)
     }
 
     /// The share of each layer of cell `c` that the records other than the one whose outings take `own` leave.
@@ -81,7 +90,7 @@ mod tests {
     /// The cells `seen` as that record finds them whole.
     fn whole(w: &World, tables: &Tables, seen: &[u32]) -> Sight {
         let (g, known) = one(w, tables);
-        Sight::weigh(w, &Parts::of(&w.chem).expect("life's parts"), tables, (g, &known), seen.to_vec(), |_| [])
+        Sight::weigh(w, &Parts::of(&w.chem).expect("life's parts"), tables, (g, &known), seen.to_vec(), |_| [], &Sight::default())
     }
 
     /// Takes of a share `share(k)` of every layer of the `k`th of the cells `seen`.
@@ -103,7 +112,8 @@ mod tests {
             .collect()
     }
 
-    /// A record whose takes are all there are sees every cell it works in as the month finds it, to the bit.
+    /// A record whose takes are all there are sees every cell it works in as the month finds it, to the bit; and what
+    /// it sees from a sight it had of the cells is what it sees afresh.
     #[test]
     fn one_alone_sees_the_cells_as_the_month_finds_them() {
         let (w, tables, seen) = ready();
@@ -111,11 +121,13 @@ mod tests {
         let own = takes(&w, &tables, &seen, |k| 0.3 + 0.1 * (k % 7) as f64);
         let others = Others::new(&w, std::iter::once(&own));
         let (g, known) = one(&w, &tables);
-        let sight = others.sight(&w, &p, &tables, (g, &known), seen.clone(), &own);
-        let left = others.sight(&w, &p, &tables, (g, &known), seen.clone(), &Kg::new());
+        let sight = others.sight(&w, &p, &tables, (g, &known), seen.clone(), (&own, &Sight::default()));
+        let left = others.sight(&w, &p, &tables, (g, &known), seen.clone(), (&Kg::new(), &Sight::default()));
         let full = whole(&w, &tables, &seen);
+        let from = others.sight(&w, &p, &tables, (g, &known), seen.clone(), (&Kg::new(), &full));
         let mut differ = 0;
         for &c in &seen {
+            assert_eq!(marks(from.gets(c).1), marks(left.gets(c).1), "cell {c}, from the sight of the whole");
             assert_eq!(marks(sight.gets(c).1), marks(full.gets(c).1), "cell {c}");
             differ += usize::from(marks(left.gets(c).1) != marks(full.gets(c).1));
         }
@@ -132,7 +144,7 @@ mod tests {
         let all = takes(&w, &tables, &seen, |_| r.f64() * 1.2);
         let others = Others::new(&w, std::iter::once(&all));
         let (g, known) = one(&w, &tables);
-        let sight = others.sight(&w, &p, &tables, (g, &known), seen.clone(), &Kg::new());
+        let sight = others.sight(&w, &p, &tables, (g, &known), seen.clone(), (&Kg::new(), &Sight::default()));
         let open = Top { all: 1e30, matter: 1e30, matter_all: 1e30, speed: 1e30 };
         let mut days = 0;
         // (From cells whose ways are all among those weighed.)
