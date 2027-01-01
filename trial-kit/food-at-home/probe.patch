@@ -1,0 +1,141 @@
+diff -ruN ref/core/src/body/month.rs src/core/src/body/month.rs
+--- ref/core/src/body/month.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/body/month.rs	2027-01-01 02:12:11.144920522 +0000
+@@ -105,7 +105,7 @@
+     let adults = of(&g.adults);
+     let walk = adults.walking * given.intake.hours / DAY;
+     // A load costs the walk of its weight: `per_m` for a body's own mass, so for L kg per_m L / m more a metre.
+-    let load = if adults.m > 0.0 { given.intake.carried * adults.per_m / adults.m } else { 0.0 };
++    let load = if crate::exp("nocarry") { 0.0 } else if adults.m > 0.0 { given.intake.carried * adults.per_m / adults.m } else { 0.0 };
+     let way = adults.n * (given.intake.walked + given.intake.moved) * adults.per_m + load;
+     let young = g.young.iter().map(|y| {
+         let body = of(&y.held);
+diff -ruN ref/core/src/body/pile.rs src/core/src/body/pile.rs
+--- ref/core/src/body/pile.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/body/pile.rs	2027-01-01 02:29:21.657453062 +0000
+@@ -54,6 +54,10 @@
+ }
+ 
+ /// The holding that lies at the place `at`.
++fn eaten_at(w: &World, at: [f64; 2]) -> Option<Holding> {
++    holding_at(w, at).map(|h| if crate::exp("open") { h.open() } else { h.clone() }).filter(|h| h.mol.iter().sum::<f64>() > 1e-6)
++}
++/// x
+ fn holding_at(w: &World, at: [f64; 2]) -> Option<&Holding> {
+     w.life.cells[w.cell_under(at)].holdings.iter().find(|h| h.lies_at(at))
+ }
+@@ -88,14 +92,14 @@
+     let mut piles: BTreeMap<[u64; 2], Pile> = BTreeMap::new();
+     let mut asks = Vec::with_capacity(records.len());
+     for (&(own, g), wants) in records.iter().zip(wants.iter()) {
+-        let found = holding_at(w, g.at);
+-        if let Some(h) = found {
++        let found = if crate::exp("noeat") { None } else { eaten_at(w, g.at) };
++        if let Some(h) = &found {
+             let pile = piles.entry(key(g.at)).or_default();
+             pile.kg = h.kg(&mm);
+             pile.members += g.members();
+         }
+         let found = found.filter(|_| g.adults.n > 0.0);
+-        let ask = found.and_then(|h| ask(w, p, tables, (own, g), wants.usable, h));
++        let ask = found.and_then(|h| ask(w, p, tables, (own, g), wants.usable, &h));
+         if let Some(a) = &ask {
+             piles.entry(key(g.at)).or_default().asked += a.kg;
+         }
+@@ -120,6 +124,7 @@
+         let rest = |x: f64, y: f64| if against(x, y).is_gt() { x - y } else { 0.0 };
+         let unfilled =
+             Use { energy: rest(whole.energy, got.energy), matter: rest(whole.matter, got.matter), most: rest(whole.most, got.most) };
++        if crate::exp("log") { let h = holding_at(w, g.at).unwrap(); let m = &h.mol; eprintln!("PILE {} {} at{:?} pilekg {:.2} given {:.2} comp f{:.2} m{:.2} w{:.2} tot{:.2} diet {:.3e} {:.3e} need {:.3e} {:.3e} {:.3e} got {:.3e} {:.3e} {:.3e}", w.month(), g.id, own, pile.kg, given, m[crate::life::FUEL]*mm[crate::life::FUEL], m[crate::life::MATTER]*mm[crate::life::MATTER], m[crate::life::WALL]*mm[crate::life::WALL], h.kg(&mm), a.diet.0, a.diet.1, whole.energy, whole.matter, whole.most, got.energy, got.matter, got.most); }
+         wants.usable = unfilled.scaled(1.0 / all);
+         wants.chew = given * a.breaking / (a.chew * all);
+         wants.eaten = a.diet.1 * given / tables.gut.matter().max(1e-300) / all;
+@@ -137,7 +142,9 @@
+ /// of the heat and of what is walled, and returns it to be laid at the place it stands, not yet numbered; none where that
+ /// is too little to lie.
+ pub(super) fn lay_over(w: &World, p: &Parts, g: &Situated, given: &mut Given) -> Option<Holding> {
++    if crate::exp("nolay") { return None; }
+     let share = over(w, g, given);
++    if share > 0.0 { crate::padd(0, 1.0); crate::padd(1, fresh_kg(given.intake.took.iter().zip(&p.mm(&w.chem)).map(|(a, m)| a * m).sum::<f64>() * share)); }
+     let intake = &mut given.intake;
+     let (mol, walled, heat) = (intake.took.map(|a| a * share), intake.walled.map(|a| a * share), intake.heat * share);
+     let new = Holding { id: 0, at: g.at, mol, walled, heat };
+diff -ruN ref/core/src/body/place.rs src/core/src/body/place.rs
+--- ref/core/src/body/place.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/body/place.rs	2027-01-01 02:24:08.473461530 +0000
+@@ -105,6 +105,10 @@
+             }
+             d.out.laid.push((i, h));
+         }
++        if crate::exp("log") { let mm = fauna::mm(&w.chem, &p); let st = g.adults.mol[0] * mm[0] / g.adults.living(&mm).max(1e-9); let pm = p.mm(&w.chem); eprintln!("MON {} {} at{} n{} ad{} st{:.3} tookkg {:.2} f{:.2} m{:.2} w{:.2} prey {:.2} cover {:.2} hours {:.2} walked {:.0} moved {:.0} carried {:.2e} dig/due {:.3} due {:.3e} died {:.0} hung {:.0}", w.month(), g.id, i, members, g.adults.n, st, given.intake.took.iter().zip(&pm).map(|(a, m)| a * m).sum::<f64>(), given.intake.took[crate::life::FUEL]*pm[crate::life::FUEL], given.intake.took[crate::life::MATTER]*pm[crate::life::MATTER], given.intake.took[crate::life::WALL]*pm[crate::life::WALL], given.intake.prey_kg, given.intake.cover_kg, given.intake.hours/3600.0, given.intake.walked, given.intake.moved, given.intake.carried, out.digested/out.due.max(1.0), out.due, out.died.iter().sum::<f64>(), out.died[crate::life::SPENT as usize]); }
++        crate::padd(2, 1.0); if given.intake.moved > 0.0 { crate::padd(3, 1.0); }
++        crate::padd(4, members); crate::padd(5, out.died[crate::life::SPENT as usize]); crate::padd(6, out.born as f64); crate::padd(7, given.intake.hours * members);
++        crate::padd(8, out.digested); crate::padd(9, out.due); crate::padd(10, given.intake.prey_kg); crate::padd(11, given.intake.cover_kg); crate::padd(12, out.died.iter().sum::<f64>());
+         d.counts.record_meals.push(Meal::of(g.id, members, &given.intake, &out));
+         left.append(&mut out.left);
+     }
+diff -ruN ref/core/src/fauna/kill.rs src/core/src/fauna/kill.rs
+--- ref/core/src/fauna/kill.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/fauna/kill.rs	2027-01-01 02:30:46.049487256 +0000
+@@ -55,9 +55,10 @@
+         counts.takers_died[TAKEN as usize] += killed;
+         meals[g].deaths[TAKEN as usize] += killed;
+         alive[g] = 1.0 - k;
+-        let (gut, gut_heat) = (Mols::from_fn(took[g].len(), |q| took[g][q] * k), heat[g] * k);
++        let kk = if crate::exp("belly") && k < 1.0 { 0.0 } else { k };
++        let (gut, gut_heat) = (Mols::from_fn(took[g].len(), |q| took[g][q] * kk), heat[g] * kk);
+         took[g].iter_mut().zip(&gut).for_each(|(a, b)| *a -= b);
+-        let behind = walled[g].map(|m| m * k);
++        let behind = walled[g].map(|m| m * kk);
+         walled[g].iter_mut().zip(behind).for_each(|(a, b)| *a -= b);
+         heat[g] -= gut_heat;
+         for (e, t) in taken.iter().enumerate().filter(|(_, t)| t[l] > 0.0) {
+diff -ruN ref/core/src/lib.rs src/core/src/lib.rs
+--- ref/core/src/lib.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/lib.rs	2027-01-01 02:12:11.144784686 +0000
+@@ -36,3 +36,10 @@
+     day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Part, Pass, AIR_STEP_DAYS,
+ };
+ pub use world::{Counters, Taken, World, AIR};
++
++/// probe
++pub fn exp(k: &str) -> bool { static E: std::sync::OnceLock<String> = std::sync::OnceLock::new(); E.get_or_init(|| std::env::var("EXP").unwrap_or_default()).split(',').any(|x| x == k) }
++/// probe counters
++pub static P: std::sync::Mutex<[f64; 16]> = std::sync::Mutex::new([0.0; 16]);
++/// probe add
++pub fn padd(k: usize, x: f64) { P.lock().unwrap()[k] += x; }
+diff -ruN ref/core/src/life/holding.rs src/core/src/life/holding.rs
+--- ref/core/src/life/holding.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/core/src/life/holding.rs	2027-01-01 02:51:12.364256245 +0000
+@@ -61,6 +61,10 @@
+         self.heat -= heat;
+         (mol, walled, heat)
+     }
++    /// probe: the open part
++    pub(crate) fn open(&self) -> Holding { let mut h = self.clone(); let mol = std::array::from_fn(|q| if q == crate::life::FUEL || q == crate::life::MATTER { (h.mol[q] - h.walled[q]).max(0.0) } else { 0.0 }); h.mol = mol; h.walled = [0.0; NP]; h }
++    /// probe
++    pub(crate) fn part_open(&mut self, g: f64) -> ([f64; NP], [f64; NP], f64) { let g = g.clamp(0.0, 1.0); let o = self.open(); let all: f64 = self.mol.iter().sum(); let mol = o.mol.map(|a| a * g); let heat = self.heat * mol.iter().sum::<f64>() / all.max(1e-300); for q in 0..NP { self.mol[q] = (self.mol[q] - mol[q]).max(0.0); self.walled[q] = self.walled[q].min(self.mol[q]); } self.heat -= heat; (mol, [0.0; NP], heat) }
+     /// Whether it holds nothing: it is gone.
+     pub(crate) fn empty(&self) -> bool {
+         self.mol.iter().all(|&a| a <= 0.0)
+@@ -144,7 +148,7 @@
+     for grant in w.life.gather.grants(i) {
+         let held = d.holdings(i);
+         let Some(k) = held.iter().position(|h| h.lies_at(grant.at)) else { continue };
+-        let (took, walled, heat) = held[k].part(grant.share);
++        let (took, walled, heat) = if crate::exp("open") { held[k].part_open(grant.share) } else { held[k].part(grant.share) };
+         if held[k].empty() {
+             held.remove(k);
+         }
+diff -ruN ref/cli/src/report.rs src/cli/src/report.rs
+--- ref/cli/src/report.rs	2027-01-01 02:11:34.000000000 +0000
++++ src/cli/src/report.rs	2027-01-01 02:12:11.145481230 +0000
+@@ -96,6 +96,8 @@
+     } else {
+         format!(", takers {} (since the start: died unpaid {:.0}, worn {:.0}, frozen {:.0}, short of liquid {:.0}, eaten {:.0}, broken {:.0}, drowned {:.0}, burnt {:.0}; walked to other cells {:.0} members, {:.2e} kg m)", takers.iter().map(|[n, kg]| format!("{n:.0}/{kg:.2e} kg")).collect::<Vec<_>>().join(" "), died[pcore::life::SPENT as usize], died[pcore::life::AGE as usize], died[pcore::life::PHASE as usize], died[pcore::life::LACK as usize], died[pcore::life::TAKEN as usize], died[pcore::life::BROKEN as usize], died[pcore::life::DROWNED as usize], died[pcore::life::FLAME as usize], moved[0], moved[1])
+     };
++    { let mut c = pcore::P.lock().unwrap(); eprintln!("CNT {y} {}", c.iter().map(|x| format!("{x:.4e}")).collect::<Vec<_>>().join(" ")); *c = [0.0; 16]; }
++    eprintln!("PROBE {y} {:.0} {:.1}", (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i)).flat_map(|c| &c.situated).map(|g| g.members()).sum::<f64>(), (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i)).flat_map(|c| &c.holdings).map(|h| h.mol.iter().sum::<f64>()).sum::<f64>());
+     format!(
+         "year {y}: element drift {de:.2e} ({}), energy drift {dq:.2e}, potential energy gained {:.3e} J, heat not given {:.2e} J, rounded to zero {:.1e} mol {:.1e} J, cover {kg:.3e} kg in {slots} slots of {kinds} starting kinds{takers}; ms/yr flow {:.0}, change {:.0}, cover {:.0}, tape {:.0}",
+         each.join(" "),
