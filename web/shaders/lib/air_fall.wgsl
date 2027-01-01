@@ -1,100 +1,91 @@
-// Snow and powder in two overlapping depth bands. The bands use world lattices with
-// fixed seeds and fade with viewing scale, so neither a pan nor a plate edge
-// drags the fall across the map.
-const FALL_NEAR_CELL_M = 0.65;
-const FALL_DEPTH_STEP = 4.0;
-const FALL_BAND_PX = 28.0;
-// Stop switching to new particle scales once a close view has pulled back.
-// Existing marks then shrink with the ground until only the curtains remain.
-// Last lattice level for flakes, then fades in metres per pixel.
-const FALL_LAST_SNOW_BAND = 2.0;
-const FALL_CRYSTAL_FADE_M = vec2f(0.38, 0.85);
-const FALL_SNOW_FADE_M = vec2f(0.8, 1.9);
-const FALL_TIME_CENTRE_S = 90.0;
+// Two populations at fixed world scales. A gust carries many more grains than
+// there are falling flakes. The camera changes only how much a pixel resolves.
+const FLAKE_SPACING_M = 0.96;
+const POWDER_SPACING_M = 0.36;
+const FLAKE_RADIUS_M = vec2f(0.012, 0.043);
+const SNOW_FADE_M_PX = vec2f(0.16, 0.48);
 
-fn air_streak(p: vec2f, way: vec2f, size: f32, pixel: f32) -> vec2f {
-  let along = dot(p, way);
-  let across = abs(dot(p, vec2f(way.y, -way.x)));
-  let half_len = 0.16 + 0.13 * size;
-  let tail = ease(-half_len, 0.48 * half_len, along);
-  let head = 1.0 - ease(0.62 * half_len, half_len + pixel, along);
-  let width = max(0.008 + 0.005 * size, 0.52 * pixel);
-  let core = 1.0 - ease(0.0, width + 0.5 * pixel, across);
-  let blur = 1.0 - ease(width, width + pixel, across);
-  return vec2f(core, 0.24 * blur) * (tail * head);
-}
-
-fn air_crystal(p: vec2f, size: f32, pixel: f32, turn: vec2f, detail: f32) -> vec2f {
+// A turning flake has six arms only when it spans several pixels. Integrate a
+// smaller flake into its pixel, keeping a faint underside against pale ground.
+fn snow_flake(p: vec2f, size: f32, e: f32, spin: f32) -> vec2f {
+  let radius = mix(FLAKE_RADIUS_M.x, FLAKE_RADIUS_M.y, size);
   let d = length(p);
-  let radius = 0.048 + 0.12 * size;
-  let bright = 1.0 - ease(radius * 0.42, radius + 0.6 * pixel, d);
-  // A soft, offset underside gives a flake depth without outlining a circle.
-  let underside = length(p + LIGHT.xy * (0.32 * radius));
-  let edge = 0.42 * (1.0 - ease(0.3 * radius, radius + pixel, underside));
-  let resolved = detail * ease(1.35 * pixel, 2.65 * pixel, radius);
-  if (resolved <= 0.0 || d > radius + pixel) { return vec2f(bright, edge); }
-  let q = abs(vec2f(dot(p, turn), dot(p, vec2f(turn.y, -turn.x))));
-  let spoke = min(q.y, abs(0.8660254 * q.x - 0.5 * q.y));
-  let arms = (1.0 - ease(0.0, radius * 0.14 + 0.57 * pixel, spoke)) *
-    (1.0 - ease(0.82 * radius, radius + 0.45 * pixel, d));
-  return vec2f(mix(bright, max(arms, bright * 0.47), resolved), edge);
-}
-
-fn air_fall_band(band: f32, wind: vec2f, clock: f32, e: f32, weight: f32, blowing: f32, snow: bool) -> vec2f {
-  let spacing = FALL_NEAR_CELL_M * pow(FALL_DEPTH_STEP, band);
-  let drift = clamp(wind, vec2f(-20.0), vec2f(20.0));
-  let plane = turned_map(1.0);
-  let powder = 0.24 * drift + vec2f(0.0, 0.22);
-  let way = plane * select(powder, vec2f(0.12, 0.62) + mix(0.09, 0.27, blowing) * drift, snow);
-  let dir = way / max(length(way), 1e-3);
-  let flutter = select(vec2f(0.0), vec2f(0.16 * sin(clock * 1.8 + band), 0.06 * cos(clock * 2.7)), snow);
-  let l = lat(plane * (1.0 / spacing), -way * clock + plane * flutter);
-  let key = 3809 + i32(band) * 109 + select(0, 912, snow) + i32(season.air.x);
-  let bits = lowbias(l.i, key);
-  let present = ease(0.0, 0.25, weight * 1.15 - byte_of(bits, 0u));
-  if (present <= 0.0) { return vec2f(0.0); }
-  let jitter = vec2f(byte_of(bits, 1u), byte_of(bits, 2u)) - 0.5;
-  let p = l.f - (0.5 + select(0.68, 0.58, snow) * jitter);
-  let size = byte_of(bits, 3u);
-  let pixel = min(e / spacing, 0.10);
-  if (!snow) {
-    let rim = min(min(l.f.x, l.f.y), min(1.0 - l.f.x, 1.0 - l.f.y));
-    return present * (0.58 + 0.53 * size) * ease(0.0, 0.06, rim) * air_streak(p, dir, size, pixel);
+  if (d > 1.4 * radius + e) { return vec2f(0.0); }
+  let bright = 1.0 - ease(0.28 * radius, radius + 0.82 * e, d);
+  let underside = length(p + LIGHT.xy * (0.46 * radius + 0.31 * e));
+  let edge = 0.38 * (1.0 - ease(0.3 * radius, radius + e, underside));
+  let resolved = ease(1.3 * e, 2.3 * e, radius);
+  var light = bright;
+  if (resolved > 0.0) {
+    let turn = vec2f(cos(spin), sin(spin));
+    let q = abs(vec2f(dot(p, turn), dot(p, vec2f(turn.y, -turn.x))));
+    let spoke = min(q.y, abs(0.8660254 * q.x - 0.5 * q.y));
+    let arms = 1.0 - ease(0.0, radius * 0.14 + 0.57 * e, spoke);
+    light *= mix(1.0, 0.32 + 0.68 * arms, resolved);
   }
-  if (dot(p, p) > 0.30 * 0.30) { return vec2f(0.0); }
-  let spin_phase = clock * 2.2 + 8.0 * size;
-  let heading = 2.0 * PI * size + 0.45 * sin(spin_phase);
-  let turn = vec2f(cos(heading), sin(heading));
-  let detail = 1.0 - ease(FALL_CRYSTAL_FADE_M.x, FALL_CRYSTAL_FADE_M.y, air_scale(e));
-  let flake = air_crystal(p, size, pixel, turn, detail);
-  let spin = mix(0.72, 1.0, abs(sin(spin_phase)));
-  return present * spin * flake;
+  return min(1.0, radius / e) * vec2f(light, edge);
 }
 
-fn air_fall_marks(amount: f32, wind: vec2f, e: f32, blowing: f32, snow: bool, depth: f32) -> vec2f {
+// The length of a windblown grain's trail depends on its speed in m/s.
+fn snow_grain(p: vec2f, velocity: vec2f, size: f32, e: f32) -> vec2f {
+  let speed = length(velocity);
+  let axis = velocity / max(speed, 1e-4);
+  let along = abs(dot(p, axis));
+  let across = abs(dot(p, vec2f(axis.y, -axis.x)));
+  let half_len = min(0.084, 0.018 + 0.021 * speed) * (0.6 + 0.4 * size);
+  let width = 0.009 + 0.01 * size;
+  let line = (1.0 - ease(0.0, width + 0.82 * e, across))
+    * (1.0 - ease(0.25 * half_len, half_len + 0.75 * e, along));
+  return min(1.0, 1.45 * width / e) * line * vec2f(0.85, 0.08);
+}
+
+// The lattice moves in metres per second, independent of the gust's local
+// density. Each particle wanders and settles on its own clock. A new flake
+// takes a fresh position while the old one is invisible.
+fn airborne_snow(amount: f32, wind: vec2f, e: f32, powder: bool) -> vec2f {
   if (amount <= 0.0) { return vec2f(0.0); }
-  let zoom = clamp(log2(max(e * FALL_BAND_PX / FALL_NEAR_CELL_M, 1.0)) / log2(FALL_DEPTH_STEP), 0.0, FALL_LAST_SNOW_BAND);
-  let band = floor(zoom) + log2(depth) / log2(FALL_DEPTH_STEP);
-  let share = ease(0.0, 1.0, fract(zoom));
-  let clock = season.air.z - FALL_TIME_CENTRE_S;
-  var marks = (1.0 - share) * air_fall_band(band, wind, clock, e, amount, blowing, snow);
-  if (share > 0.0) {
-    marks += share * air_fall_band(band + 1.0, wind, clock, e, amount, blowing, snow);
+  let spacing = select(FLAKE_SPACING_M, POWDER_SPACING_M, powder);
+  let drift = clamp(wind, vec2f(-16.0), vec2f(16.0));
+  let speed = select(vec2f(0.0, 0.61) + 0.064 * drift, vec2f(0.0, 0.28) + 0.21 * drift, powder);
+  var plane = turned_map(1.0);
+  if (powder) { plane = transpose(plane); }
+  let clock = season.air.z - AIR_WIND_CENTRE_S;
+  let flow = lat(plane * (1.0 / spacing), -(plane * speed) * (clock / spacing));
+  // Bend the rows with the moving air. Keep the eddies several grains across
+  // so they gather and scatter the snow without stretching individual flakes.
+  let uv = (vec2f(flow.i & vec2i(2047)) + flow.f) / 2048.0;
+  let eddy = textureSampleLevel(fall_noise, fall_sampler, uv, 0.0).ra - 0.5;
+  let bent = flow.f + vec2f(2.1, 2.7) * eddy;
+  let l = Lat(flow.i + vec2i(floor(bent)), fract(bent));
+  let key = i32(season.air.x) + select(4721, 7639, powder);
+  let seed = lowbias(l.i, key);
+  let period = select(2.2, 1.15, powder) * (0.8 + 0.55 * byte_of(seed, 0u));
+  let count = clock / period + byte_of(seed, 1u);
+  let bits = lowbias3(vec3i(l.i, i32(floor(count))), key);
+  let age = fract(count);
+  let strength = ease(0.0, 0.27, amount - 0.85 * byte_of(bits, 0u)) * ease(0.0, 0.17, min(age, 1.0 - age));
+  if (strength <= 0.0) { return vec2f(0.0); }
+  let size = byte_of(bits, 3u);
+  let jitter = vec2f(byte_of(bits, 1u), byte_of(bits, 2u)) - 0.5;
+  let local = l.f - 0.5;
+  if (powder) {
+    let grain = transpose(plane) * (spacing * (local - 0.56 * jitter));
+    return strength * snow_grain(grain, speed, size, e);
   }
-  return marks;
+  let phase = 2.0 * PI * (size + age);
+  let flutter = vec2f(0.095 * sin(phase), 0.052 * cos(phase * 1.7));
+  let p = transpose(plane) * (spacing * (local - 0.64 * jitter - flutter));
+  return strength * (0.82 + 0.18 * sin(phase)) * snow_flake(p, size, e, phase * 0.6);
 }
 
 // The light and darker edges read on both snow and shadow. Keep within the
 // remaining atmospheric opacity after shadow and low air.
 fn air_fall_paint(colour: vec3f, fall: vec3f, wind: vec2f, e: f32, cover: vec4f, wet: f32) -> vec3f {
   let rain = rain_drop(fall.x, wind, e, wet, season.air.z, i32(season.air.x));
-  let snow = air_fall_marks(fall.y, wind, e, fall.z, true, 1.0);
-  var spray = vec2f(0.0);
-  if (fall.z > 0.0 && fall.y > 0.0) {
-    spray = fall.z * air_fall_marks(fall.y, wind, e, 1.0, false, 0.35);
-  }
-  let bright = rain.x + snow.x + 0.84 * spray.x;
-  let shade = rain.y + 0.30 * spray.y + 0.55 * snow.y * (1.0 - snow.x);
+  let snow = airborne_snow(fall.y, wind, e, false);
+  let spray = airborne_snow(fall.z, wind, e, true);
+  let bright = rain.x + snow.x + spray.x;
+  let shade = rain.y + spray.y + snow.y * (1.0 - snow.x);
   // Lit flakes replace the light of the air behind them. Keep the same
   // lower bound on land contrast even where the mist is thickest.
   let clear = max(AIR_MAX - cover.a, 0.0) / max(1.0 - cover.a, 1e-4);

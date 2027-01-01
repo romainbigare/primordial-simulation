@@ -13,11 +13,11 @@ const WIND_REFERENCE_M = 0.8;
 // The shortest wave field renews this many times in one wrap of the page clock.
 // Whole texture shifts per wrap on each axis give successive fields different origins.
 const ROLL_CYCLES = 2048.0; const ROLL_SHIFT = vec2f(379.0, 631.0);
-// Distort the repeating texture by this fraction of a tile over a patch eight tiles wide.
-const ROLL_BEND = 0.35; const ROLL_PATCH = 8;
-// Adjacent patches renew at different times so a whole reach never
-// shows the same repeating crest pattern at once. Units are cycles.
-const ROLL_STAGGER = 0.35;
+// Sample the shared noise field over this many wave tiles (a power of two).
+// Its slow channels group waves into sets. The finer ones break up crests.
+const ROLL_PATCH = 128;
+// Turn each wavelength away from its neighbours by this many radians.
+const ROLL_TURN = 1.13;
 // Fade when this fraction of a peak wavelength passes the pixel in one frame.
 const ROLL_TRAVEL = vec2f(0.18, 0.5);
 
@@ -39,16 +39,19 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32)
   let dx = vec2f(footprint, 0.0);
   let dy = dx.yx;
 
-  let axis = select(vec2f(1.0, 0.0), vec2f(0.8, 0.6), (i32(k) & 1) != 0);
+  let angle = ROLL_TURN * k;
+  let axis = vec2f(cos(angle), sin(angle));
   let r = mat2x2f(axis, vec2f(-axis.y, axis.x));
   let cell = lat(r * (1.0 / side), vec2f(0.0));
+  // Keep the fractional position precise even on a large map. These coordinates
+  // wrap only where the noise itself wraps. The two travelling samples share
+  // the displacement so a crest keeps its shape while crossing a tile edge.
   let patch_at = (vec2f(cell.i & vec2i(ROLL_PATCH - 1)) + cell.f) / f32(ROLL_PATCH);
-  let bend = abs(2.0 * fract(patch_at + vec2f(2.0, -2.0) * patch_at.yx) - 1.0);
-  let warp = smoothstep(vec2f(0.0), vec2f(1.0), bend);
-  let uv = cell.f + ROLL_BEND * warp;
-
+  let field = textureSampleLevel(fall_noise, fall_sampler, patch_at, 0.0) - 0.5;
+  let warp = vec2f(0.75 * field.b + 0.065 * field.r, 0.31 * field.a - 0.42 * field.b);
+  let uv = cell.f + warp;
   let cycles = ROLL_CYCLES / scale;
-  let stagger = ROLL_STAGGER * (warp.x - warp.y);
+  let stagger = 0.80 * field.g + 0.30 * field.b;
   let cycle = vec2f(0.0, 0.5) + (clock * cycles + stagger);
   let phase = fract(cycle);
   let weight = normalize(smoothstep(vec2f(0.0), vec2f(1.0), 1.0 - abs(2.0 * phase - 1.0)));
@@ -60,20 +63,23 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32)
   let v = textureSampleGrad(detail_tex, detail_sampler, vec2f(-b.y, b.x) + fract(floor(cycle.y) * shift), WATER_FROM, dx, dy).rgb;
   let slopes = weight.x * (u.xy - 0.5) + weight.y * (v.yx - 0.5) * vec2f(1.0, -1.0);
   let focus = dot(weight, vec2f(u.z, v.z) * CAUSTIC_RANGE - 1.0);
-  return shown * vec3f((transpose(r) * slopes) * (2.0 * WAVE_RANGE), focus);
+  // Long, sheltered troughs separate groups of steeper, glinting waves.
+  let group = smoothstep(-0.22, 0.24, field.g + 0.55 * field.b);
+  let strength = mix(1.0, mix(0.57, 1.14, group), open);
+  return shown * strength * vec3f((transpose(r) * slopes) * (2.0 * WAVE_RANGE), focus);
 }
 
 // Display contrast of the reflected sky, from a quiet pool to a riffle, and the
 // extra sun on steep facets. Subtract the mean highlight from unit rms slopes.
 const ROLL_SKY = vec2f(0.023, 0.048); const ROLL_SUN = 0.075;
 // The wind aligns the slopes of open-water wavelets with its own direction.
-const WIND_SLOPE_ALIGN = 0.55;
+const WIND_SLOPE_ALIGN = 0.43;
 const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.0, 2.4); const ROLL_GLINT_MEAN = 0.056;
 // Slopes in the moving texture are normalized. Scale them to the facing of a steep
 // wavelet, then give the aligned facets a narrow sun disc inside a softer rim.
 const FACET_SLOPE = 0.46;
-const FACET_WIDTH = vec2f(1.20, 0.78);
-const FACET_RIM = 0.10; const FACET_CORE = 0.53; const FACET_MEAN = 0.018;
+const FACET_WIDTH = vec2f(1.08, 0.78);
+const FACET_RIM = 0.082; const FACET_CORE = 0.49; const FACET_MEAN = 0.013;
 const FACET_LAST_E = vec2f(1.8, 10.0);
 // Contrast of foam in a breaking wave and inside a white patch. Converging
 // wavelets gather the bubbles. The plate supplies the mean coverage of each wake.
@@ -99,7 +105,10 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, dir
   let sea = 1.0 - smoothstep(0.25 * SEA_LAST_E, SEA_LAST_E, e);
   let shown = mix(creek, sea, open);
   if (shown <= 0.0) { return vec3f(0.0); }
-  let level = max(ROLL_FIRST, 0.5 * log2(e * ROLL_PX / ROLL_SHORTEST_M));
+  // Once a full swell is smaller than a few pixels, let the mip filter
+  // merge its slopes into the mean light already stored on the plate.
+  let last = 0.5 * log2(SEA_WAVE.y / ROLL_SHORTEST_M);
+  let level = clamp(0.5 * log2(e * ROLL_PX / ROLL_SHORTEST_M), ROLL_FIRST, last);
   let k = floor(level);
   let share = fract(level);
   let weight = normalize(vec2f(1.0 - share, share));

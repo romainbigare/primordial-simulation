@@ -517,10 +517,12 @@ For cloud placement, start at 88 m per pixel with the whole island in frame. Che
 
 For rain, hold the forest camera at 72 seconds and compare 0.026, 0.06, 0.24 and 1 m per pixel. Follow the same drops in steps of 1/12 second over half a second. Trails should stop at the impact point. At 1 m per pixel there should only be the distant local rain.
 
-To check the same ridge through a zoom, keep the time and change only the metres per pixel. The widest two pictures should show the weather in bands. The nearest picture should resolve flakes.
+Compare `snowfall` and `hillside_gust` at 0.06 m per pixel. Wind should carry many more grains past the same trees during the gust. At 0.022 m per pixel the closest flakes turn. Pull back with time held. Flakes should shrink smoothly to specks, leaving only the moving bands at 0.48 m per pixel.
+
+Check `open_swell` for repeated groups of highlights along rows or diagonals. Compare `sunlit_waves` at 1.8 and 12 m per pixel. Move the clock forward in small steps to check that glints travel along the waves and broad patches of calmer water separate the crests.
 
 ```sh
-npm run look -- set ../out/look/sky-zoom --scenes atmosphere --only blizzard --views 14,3.2,1,0.48 --crowns no --px 520
+npm run look -- set ../out/look/sky-zoom --scenes atmosphere --only blizzard --views 14,3.2,0.48,0.06,0.022 --crowns no --px 520
 ```
 
 `node look/weather-proof.mjs NEW_OUT --world SNAPSHOT --manifest SITES.json [--px 340]` captures the built page at fixed presentation times and advancing simulation months. Run it from `web/`. Instead of `--manifest`, use `--set alpine_lake` or another scene set from `scenes.json` and the shared routes. The snapshot is supplied explicitly; it is not grown by this command. The destination must not exist.

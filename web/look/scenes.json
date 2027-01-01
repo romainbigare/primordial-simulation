@@ -569,15 +569,17 @@
       "cost_views": [3, 0.38],
       "scenes": [
         {"name": "flying_birds", "about": "Five birds cross the sea. Look southeast of the flock for their shadows on the waves.", "at": [19.26, 25.415], "views": [0.085], "clock": {"real": 4}},
-        {"name": "sunlit_waves", "about": "Small facets of the moving sea catch the sun. The brightest points gather on the crests.", "at": [10.61, 26.18], "views": [1.8], "clock": {"real": 1}},
+        {"name": "open_swell", "about": "Check the spacing of wave crests across an uninterrupted patch of sea.", "at": [19.26, 25.415], "views": [0.38], "clock": {"real": 4}},
+        {"name": "sunlit_waves", "about": "Small facets of the moving sea catch the sun. The brightest points gather on the crests.", "at": [10.61, 26.18], "views": [1.8, 12], "clock": {"real": 1}},
         {"name": "cloud_island", "about": "Look for banks along the mountains and coast with clear stretches between them.", "at": [16, 16], "views": [88], "clock": {"real": 58}},
         {"name": "cloud_shadows", "about": "Sunlit cloud edges and their shadows pass over the mountains and lake.", "at": [16.5, 15.5], "views": [37], "clock": {"real": 58}},
         {"name": "cloud_arriving", "about": "Watch the leading edge of a western bank.", "at": [8.4, 10.2], "views": [10], "clock": {"real": 42}},
         {"name": "cloud_passing", "about": "The same bank 32 seconds later. Check the drift and the changing outline.", "at": [8.4, 10.2], "views": [10], "clock": {"real": 74}},
         {"name": "lake_fog", "about": "Low fog spreads across the lake and loses depth as the ground rises.", "at": [17.5, 16.5], "views": [3], "clock": {"real": 53}},
         {"name": "forest_rain", "about": "Short drops land along the river. Pull back to see the same shower from above.", "at": [10.5, 18.5], "views": [0.06, 0.39, 1], "clock": {"real": 72}},
-        {"name": "snowfall", "about": "Large flakes turn as they fall past the smaller ones over a snowy hillside.", "at": [16.5, 11.5], "views": [0.38], "clock": {"real": 72}},
-        {"name": "blizzard", "about": "Wind sweeps powder across the ridge. Slanted streaks cut through the bands of blowing snow.", "at": [18.5, 12.5], "views": [0.48], "clock": {"real": 105}},
+        {"name": "snowfall", "about": "Small flakes settle over the hillside. Check that they shrink as the view widens.", "at": [16.5, 11.5], "views": [0.022, 0.06, 0.38], "clock": {"real": 72}},
+        {"name": "hillside_gust", "about": "The snowfall site during a squall. Compare the number of grains at the same scale.", "at": [16.5, 11.5], "views": [0.06], "clock": {"real": 109}},
+        {"name": "blizzard", "about": "Wind sweeps powder across the ridge. Slanted streaks cut through the bands of blowing snow.", "at": [18.5, 12.5], "views": [0.06, 0.48], "clock": {"real": 105}},
         {"name": "tropical_storm", "about": "A flash lights a cloud bank over warm water. Zoom in to see the branches of the strike.", "at": [19.6857, 26.2487], "views": [9, 1.65], "clock": {"real": 98.3675}}
       ]
     },

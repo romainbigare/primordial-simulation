@@ -997,8 +997,11 @@ their original slots.
 The screen (`plates.wgsl`) samples the field at the two contributing levels and blends them before
 computing the change in light under the canopy. Both sides of a season fade use the same real time.
 Two bands of waves fourfold apart move through the current (`lib/running.wgsl`). Each blends two
-travelling samples and resets each sample at zero weight. A band keeps its world position and speed
-through a zoom handover. The mip footprint includes travel during the target frame interval. The
+travelling samples and resets each sample at zero weight. The bands run at different angles.
+One read of the shared noise field per band bends the crests, staggers the resets and gives open
+water alternating groups of steep waves and calm patches. The band keeps its world position and
+speed as the camera moves. The dominant wavelength grows up to the open sea swell. Beyond it
+the slopes merge into the mean reflection. The mip footprint includes travel during the target frame interval. The
 reflected sky and glints follow the slopes. On open water a facet facing halfway between the sun and the
 eye catches a warm glint with a bright core. The wave focus clusters glints on crests and passing clouds
 dim them. If the current array has given a cached plate's layer to another, the wind and depth
@@ -1147,11 +1150,12 @@ channels of the Flood tool. Natural rain and the Flood tool share `lib/rain.wgsl
 A drop travels the last metre or two to one landing site. It leaves a short trail, then a small
 splash or a widening ring on water. Each fall has its own time and place in the world. Both its
 length and its travel shrink on the screen as the camera pulls back. Drops disappear by 0.58 m
-per CSS pixel. Rain shafts appear gradually in wider views. Flake arms soften from 0.38 to 0.85 m
-per pixel and all flakes fade by 1.9. The snow fade uses the larger of the pixel footprint and
-the longest visible span divided by 800, so a high resolution screen cannot bring back crystals
-on a wide map. At a distance
-the moving banks and shadows remain, with local flashes in place of fine lightning branches.
+per CSS pixel. Rain shafts appear gradually in wider views. Falling flakes and the finer grains lifted by gusts
+have fixed sizes in metres. Eddies in the moving air vary their spacing. Each flake turns and settles in its own time. Grains
+follow the wind faster and closer together. A flake only shows arms when several pixels span it.
+The larger of the physical pixel, CSS pixel and longest visible span divided by 800 sets the fade
+from 0.16 to 0.48 m per pixel. At a distance the moving banks and shadows remain, with local
+flashes in place of fine lightning branches.
 The renderer blends both weather layers with the month. These are visual estimates. They change
 no water, heat or fire in the world.
 

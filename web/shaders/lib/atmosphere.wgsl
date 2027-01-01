@@ -169,19 +169,22 @@ fn air_precip(uv: vec2f, at: vec2f, flow: vec2f, dir: vec2f, wind: vec2f, phase:
     let broad = 0.64 * bands.g + 0.36 * bands.b;
     let drift = ease(0.26, 0.77, mix(narrow, broad, ease(0.20, 0.85, e / AIR_SQUALL_SCALE.y)));
     powder = blizzard * (0.28 + 0.72 * drift);
-    snow = max(snow, blizzard * (0.42 + 0.58 * drift));
+    snow = max(snow, blizzard * (0.67 + 0.33 * drift));
   }
   // At ground level individual drops replace the distant shafts.
   let rain_veil = ease(0.16, 3.8, least_e()) * curtain * (0.035 * rain + 0.11 * thunder);
   // A cold deck shades the snowfield. Wind lifts bright ribbons of
   // loose snow across its shadow.
-  let ceiling = ease(0.0, 0.52, snow) * 0.44;
-  let powder_veil = max(ceiling, 0.46 * powder);
+  let distant = ease(0.08, 1.1, least_e());
+  let ceiling = ease(0.0, 0.68, snow) * mix(0.12, 0.36, distant);
+  let powder_veil = ceiling + (1.0 - ceiling) * 0.30 * powder;
   let haze = rain_veil + (1.0 - rain_veil) * powder_veil;
   let rain_tint = mix(vec3f(0.50, 0.61, 0.68), vec3f(0.22, 0.31, 0.41), thunder);
   let snow_tint = mix(vec3f(0.13, 0.22, 0.34), vec3f(0.91, 0.94, 1.0), powder);
   let tint = rain_tint * rain_veil + snow_tint * (powder_veil * (1.0 - rain_veil));
-  return AirFall(far * vec4f(tint, haze), vec3f(rain, snow, blizzard), thunder);
+  // Wind picks up grains even between the dense cores of a squall.
+  let grains = min(1.0, 0.78 * blizzard + 0.52 * powder);
+  return AirFall(far * vec4f(tint, haze), vec3f(rain, snow, grains), thunder);
 }
 
 fn air_look(at: vec2f, uv: vec2f, climate: vec4f, seconds: f32, e: f32) -> AirLook {
@@ -204,10 +207,9 @@ fn air_look(at: vec2f, uv: vec2f, climate: vec4f, seconds: f32, e: f32) -> AirLo
   let bolt = air_strike(at, phase, storm, e, seconds) * far;
   let deck = air_deck(at, offset, storm, bolt.z, phase, far, e);
   let mist = air_fog(at, flow, dir, ease(0.04, 0.46, climate.z) * mist_time, e);
-  let scale = air_scale(e);
-  let visibility = vec2f(rain_visibility(least_e()),
-                         1.0 - ease(FALL_SNOW_FADE_M.x, FALL_SNOW_FADE_M.y, scale));
-  return AirLook(mist.a, deck, weather.curtain, mist.rgb, weather.marks * vec3f(visibility, 1.0), bolt);
+  let scale = max(least_e(), air_scale(e));
+  let flakes = 1.0 - ease(SNOW_FADE_M_PX.x, SNOW_FADE_M_PX.y, scale);
+  return AirLook(mist.a, deck, weather.curtain, mist.rgb, weather.marks * vec3f(rain_visibility(least_e()), flakes, flakes), bolt);
 }
 
 fn air_covering(air: AirLook, crowns: f32) -> vec4f {
