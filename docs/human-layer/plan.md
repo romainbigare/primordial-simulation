@@ -372,7 +372,7 @@ when something uses it. Prefer widening a file that fits over a new one beside i
 | Order of the month, draws | `core/src/{schedule,job,rng}.rs`, `core/src/life/{mod,chunk}.rs` | |
 | Seeing and choosing | `core/src/fauna/{sense,hop,way}.rs` | **+** `core/src/choose/{mod,see,value,acts}.rs` (2), `contact.rs` (6) |
 | Groups and things | `core/src/life/{mod,saved,books}.rs`, `core/src/fauna/{month,gut,grow,harm}.rs` | **+** `core/src/life/{situated,holding}.rs`, **+** `core/src/body/` (2) |
-| Taking from the land | `core/src/contract/`, `core/src/store/` | **+** `core/src/contract/asks.rs` |
+| Taking from the land | `core/src/contract/`, `core/src/store/` | **+** `core/src/contract/asks.rs` (6) |
 | Places in a cell | `core/src/inside/`, `core/src/recell/`, `core/src/cover/patches.rs` | **+** `core/src/inside/footprint.rs` (4) |
 | Joined things | `core/src/change/`, `core/src/flame/` | **+** `core/src/bond/{mod,load,heat}.rs` (4), `float.rs` (8), `joint.rs` (11) |
 | Small life inside bodies | `core/src/fauna/`, `core/src/chem/` (`Reaction::inhibited`) | **+** `core/src/life/lodger.rs` (9) |
@@ -661,7 +661,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2B | The group record: adults, each young, one pot (5.2), split and join, and people's own numbers in `Physics`: one set of body laws, two sets of rates. They eat what a test puts in their pot; they live, bear, grow, age and die. Then its place in the world: the list of 6.2 | **+** `core/src/life/situated.rs`, **+** `core/src/body/{mod,month,pot,young}.rs` | P2.5 and P2.7 |
 | 2C | Gathering. The adults of a group decide how long they work a day, the walk there and back included: until they have what they can use, half the day at the most (5.10). The days of a month go, one part after the other, to the cell within reach where a trip brings most an hour away, the walk counted. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves to the best place, by the same measure, among those an animal's walk of a month could reach. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,trips,tables,walk}.rs`, `core/src/fauna/{visit,sense}.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the places the walk's own measure finds best | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs`, **+** `core/src/body/site.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
-| 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as wet as the air makes it; animals and people find it as they find seeds; a flame takes it. Then **the acts**: take more than one eats, and it lies at home; take from a holding by name (`asks`: if there is too little, each gets a part by what it asked); take it along on a walk, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/contract/asks.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
+| 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as the remains on the same ground do; animals and people find it as they find seeds; a flame takes it. Then **the acts**: take more than one eats, and it lies at home; take from a holding by name (`asks`: if there is too little, each gets a part by what it asked); take it along on a walk, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/body/pile.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
@@ -674,8 +674,8 @@ Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, 2F. 2G can start then too.
 - When a group dies, its holdings lie where they are. The bodies become remains.
 - A pile rots, burns, floats off and is eaten like any other matter. It is not safe because someone owns it.
 - Use the animals' cost of walking with the load added to the mass.
-- Food kept is worth something only where it lasts longer than hunger is away. Wet and warm, it rots in weeks; dry or cold,
-  it keeps for months. Never make it last so that people save.
+- Food kept is worth something only where it lasts longer than hunger is away. Out in the open, warm and wet, it
+  rots in weeks; cold, it keeps for months. Never make it last so that people save.
 - To know more places can hurt: all go to the same best one. Judge memory by the living, not by what is known.
 
 | Trial | Set up | Passes when |
