@@ -684,6 +684,31 @@ beside 2F.
   rots in weeks; cold, it keeps for months. Never make it last so that people save.
 - To know more places can hurt: all go to the same best one. Judge memory by the living, not by what is known.
 
+**2F in four packages.** One measure for all choices: what a month in a place brings an adult over its costs, J, the pile there counted
+(`walk::worth`), over what an adult burns in a month. One way to choose: a keyed draw.
+
+1. **The choice and the memory of places.**
+   - *Choose.* Stay, a place seen, or a place remembered: each has the weight exp(k × worth), k a gene. At k = 0 all have the same
+     chance. So not all go to the one best place, and nobody is told to spread out.
+   - *See.* A group sees truly as far as now: the cells a walk of the month may look at. What lies farther it only remembers.
+   - *Remember.* Up to eight places: where, what a month there brought, what lay there when it left, when, lived or told. When full, the one
+     worth least is forgotten.
+   - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
+   - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
+     from then on.
+2. **Care.** The pot is shared by weights: an adult counts itself 1, the young it lives with c, others at the same place c × d
+   (c, d genes), and each gets so that the days of life it is left with stand as the weights. At c = 1 this is the fair pot; at
+   c = 0 the young get nothing. So `pot::shares` takes weights and the fair pot is gone. A young with no adult gets from who stands at its
+   place, or from nobody: no rule takes it in. It chooses a place as all do, and since it can gather nothing, what draws it is the
+   liking to be near others (a gene, as the animals' `CROWD`).
+3. **Leaving.** A grown member makes its own draw: with the group, or elsewhere alone. What it would leave weighs as care does. The
+   fixed chance is gone.
+4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
+   is tried; what was later eaten of it makes the habit stronger, what rotted makes it weaker. Groups at one place see each other's
+   habits and best places, and may take one over, with a small mistake.
+
+Each package is tried on seeds 1 to 5 against the one before it and with its part taken out, before the next begins.
+
 | Trial | Set up | Passes when |
 |---|---|---|
 | P2.1 · Sharing | 6 kg on the ground. Two people ask for 4 kg and 8 kg at the same time, same effort | They get 2 kg and 4 kg with its heat. The other order of ids gives the same. With an animal eating too, the sum is still 6 kg |
