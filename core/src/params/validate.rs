@@ -222,6 +222,9 @@ impl Config {
         require(p.situated_load >= 0.0 && p.situated_load.is_finite(), || {
             format!("situated_load ({}) must be at least 0", p.situated_load)
         })?;
+        require(p.misjudge >= 0.0 && p.misjudge.is_finite() && p.memory_half > 0.0 && p.memory_half.is_finite(), || {
+            format!("misjudge ({}) must be at least 0, memory_half ({}) above 0", p.misjudge, p.memory_half)
+        })?;
         require(p.situated_field > 0.0 && p.situated_store >= 0.0 && p.situated_build > 0.0, || {
             format!(
                 "situated_field ({}) and situated_build ({}) must be above 0, situated_store ({}) at least 0",

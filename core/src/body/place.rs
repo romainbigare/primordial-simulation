@@ -9,7 +9,7 @@ use super::pile::{self, Move};
 use super::plan::day_walk;
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, fresh_kg, run_on, Books, Chunk, Holding, Parts, Situated, DEATHS, NP};
+use crate::life::{book, fresh_kg, memory, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
 use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
@@ -83,7 +83,7 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
     let mut left = Vec::new();
     for (g, (given, ready, laid)) in records.iter_mut().zip(ready) {
         let mut b: Books<0> = Books::new(contract::air(w, d, i), []);
-        let (members, mut paid) = (g.members(), 0.0);
+        let (members, adults, mut paid) = (g.members(), g.adults.n, 0.0);
         let shed = |shed: f64| {
             let found = contract::liquid(w, d, i);
             let ground = found.open + found.pores;
@@ -92,6 +92,7 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
             ground - drunk
         };
         let mut out = month(w, g, &given, ready, share, shed, &mut b);
+        learn(w, g, adults, &mut out);
         let warmth = |x: &Situated| x.warmth(&w.chem, &sub, t);
         let target = warmth(g) + out.left.iter().map(warmth).sum::<f64>();
         let held = book(w, &mut d.moves, (i, t), (g.heat + given.intake.heat - paid, 0.0), target, &b);
@@ -110,6 +111,32 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
     }
     records.append(&mut left);
     *d.records(i) = records;
+}
+
+/// Record `g`, of `adults` adults as the month began, remembers the place it lived the month in by what the month truly
+/// left an adult over all it burned, and who left it in the month remembers what it does. What lay there is found once
+/// the month's loads are set down (`recall_lying`). A month that began with no adult leaves no memory.
+fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
+    if adults > 0.0 {
+        let worth = (out.digested - out.due) / adults;
+        g.places.push(Place { at: g.at, month: w.month(), worth, ..Place::default() });
+    }
+    out.left.iter_mut().for_each(|x| x.places.clone_from(&g.places));
+}
+
+/// The place each record of `all` lived this month in holds what lies there now of the holding (`pile::lying`).
+fn recall_lying(w: &World, p: &Parts, all: &mut [Situated]) {
+    let (gut, now) = (fauna::Gut::of(&w.chem, p, &w.cfg.phys), w.month());
+    let mm = fauna::mm(&w.chem, p);
+    for g in all.iter_mut().filter(|g| g.adults.n > 0.0) {
+        let (kind, held) = (g.kind(&w.cfg.phys), g.adults);
+        for place in g.places.iter_mut().filter(|x| x.month == now) {
+            let t = contract::place(w, w.cell_under(place.at)).t;
+            let adults = fauna::body(w, p, &kind, (&held, &mm), t, (gut.per_wall(), 0.0, 0.0));
+            let lies = pile::lying(w, p, &gut, &adults, place.at);
+            (place.kg, place.diet, place.chew) = (lies.kg, lies.diet, lies.chew);
+        }
+    }
 }
 
 /// What a record ate and lived in a month, for the tape and the trials; no law reads it.
@@ -229,6 +256,7 @@ fn land(w: &mut World, moves: &Moves) {
     }
     let laid = std::mem::take(&mut w.life.out.laid);
     pile::set_down_all(w, &p, &loads, laid, &mut sent);
+    recall_lying(w, &p, &mut all);
     for g in all {
         let key = (g.line, g.at[0].to_bits(), g.at[1].to_bits());
         let one = match at.remove(&key) {
@@ -240,8 +268,9 @@ fn land(w: &mut World, moves: &Moves) {
     let mut all: Vec<Situated> = at.into_values().collect();
     all.sort_by_key(|g| g.id);
     join_orphans(w, &p, &mut all, &mm, &mut sent);
-    for g in all {
+    for mut g in all {
         let i = w.cell_under(g.at);
+        memory::trim(&mut g.places, |at| w.cell_under(at), i, (w.month(), w.cfg.phys.memory_half));
         w.life.cells[i].situated.push(g);
     }
     contract::travelled(w, sent);

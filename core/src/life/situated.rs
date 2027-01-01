@@ -1,7 +1,9 @@
 //! Situated bodies (laws.md 3b): a record of members that stand at one place and pay from one pot. Its adults are held
-//! as a slot holds a group, their sums, each with the mean; each young has its own body and its month of birth. All are at
-//! one body temperature, so the record holds one heat, and all have one set of genes.
+//! as a slot holds a group, their sums, each with the mean; each young has its own body and its month of birth. All are
+//! at one body temperature, so the record holds one heat, and all have one set of genes. It remembers places
+//! (`memory`).
 
+use super::memory::Place;
 use crate::chem::Chemistry;
 use crate::fauna::{Kind, Members, Rates, KEEP, NF, NG};
 use crate::params::Physics;
@@ -15,7 +17,7 @@ pub struct Young {
 }
 
 /// A record of situated bodies.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Situated {
     /// Its number, under 2^53, never used twice (0: not yet given, `name`)
     pub id: u64,
@@ -33,6 +35,8 @@ pub struct Situated {
     pub heat: f64,
     /// Its place on the map, in squares
     pub at: [f64; 2],
+    /// The places it remembers
+    pub places: Vec<Place>,
 }
 
 impl Situated {
@@ -77,7 +81,7 @@ impl Situated {
     }
     /// `adults` of its adults and the young at the places `young` of its list leave as a record of the same line, at the
     /// same place, its number not yet given: they take their exact share of what is held, and of the heat by the heat
-    /// capacity they hold (parts the substances `sub`).
+    /// capacity they hold (parts the substances `sub`). Who leaves remembers what the record remembers.
     pub fn part(&mut self, chem: &Chemistry, sub: &[usize; NF], adults: u32, young: &[usize]) -> Situated {
         assert!(adults as f64 <= self.adults.n && young.iter().all(|&k| k < self.young.len()), "more leave than there are");
         let whole = self.cap(chem, sub);
@@ -95,11 +99,12 @@ impl Situated {
     }
     /// The record with no members and no heat.
     fn clone_bare(&self) -> Situated {
-        Situated { adults: Members::default(), young: Vec::new(), heat: 0.0, ..*self }
+        Situated { adults: Members::default(), young: Vec::new(), heat: 0.0, places: self.places.clone(), ..*self }
     }
     /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the order of
     /// their births (born in the same month, those of the lower number first). The one with adults keeps its number, its
-    /// line and its place; of two alike the one with more members, then the lower number.
+    /// line and its place; of two alike the one with more members, then the lower number. It remembers what
+    /// either did (the caller trims, `memory::trim`).
     pub fn join(a: Situated, b: Situated) -> Situated {
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
         let grown = |g: &Situated| g.adults.n > 0.0;
@@ -113,7 +118,9 @@ impl Situated {
         let mut adults = low.adults;
         adults.add(&high.adults);
         let heat = low.heat + high.heat;
+        let mut places = std::mem::take(&mut low.places);
+        places.append(&mut high.places);
         let keeper = if high_keeps { high } else { low };
-        Situated { adults, young, heat, ..keeper }
+        Situated { adults, young, heat, places, ..keeper }
     }
 }

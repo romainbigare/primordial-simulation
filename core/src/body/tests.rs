@@ -4,7 +4,7 @@
 use super::{month, needs, prepare, share_heat, Given, Intake, Lived};
 use crate::fauna::group_tests::{count, world};
 use crate::fauna::{adult, mm, sub, Gut, Members, BODY, CHILD, COAT, ENZYME, KEEP, MASS, NF, NG, REACH, REPAIR, STORE, STRENGTH};
-use crate::life::{Books, Parts, Situated, Young, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
+use crate::life::{memory, Books, Parts, Place, Situated, Young, DEATHS, FUEL, MATTER, NP, WET_TISSUE};
 use crate::mols::Mols;
 use crate::units::DAY;
 use crate::World;
@@ -45,6 +45,7 @@ pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
         young: Vec::new(),
         heat: 0.0,
         at: [1.0, 2.0],
+        places: Vec::new(),
     };
     g.name(id);
     g.heat = g.warmth(&w.chem, &sub(&p), GROUND);
@@ -227,7 +228,12 @@ fn a_record_parts_and_joins_and_nothing_is_lost() {
         assert!(close(x.heat, heat), "heat {} and {heat}", x.heat);
     };
 
+    let known = |cell: usize, month: u64| Place { at: [cell as f64, 0.0], month, worth: 1.0, ..Place::default() };
+    whole.places = (0..memory::PLACES).map(|c| known(c, 5)).collect();
     let mut two = whole.part(&chem, &sub, 1, &[1]);
+    assert_eq!(two.places, whole.places, "who leaves remembers what the record did");
+    two.places[1] = known(1, 9);
+    two.places[2] = known(30, 9);
     two.name(8);
     assert_eq!((two.members(), whole.members()), (2.0, 3.0));
     assert_eq!((two.from, two.line, two.at), (7, whole.line, whole.at));
@@ -235,6 +241,10 @@ fn a_record_parts_and_joins_and_nothing_is_lost() {
     same(&back, amounts, heat, 5.0);
     assert_eq!(back.id, 7, "the larger keeps its number");
     assert!(back.young.windows(2).all(|y| y[0].born <= y[1].born));
+    let mut places = back.places.clone();
+    memory::trim(&mut places, |at| at[0] as usize, 0, (9, 12.0));
+    assert_eq!(places.len(), memory::PLACES, "two that join keep no more than one record does");
+    assert!(places.contains(&known(1, 9)) && !places.contains(&known(1, 5)), "of one cell the later entry");
 
     // One of the three is killed, and with it goes its share.
     let mut three = whole.clone();

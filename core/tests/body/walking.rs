@@ -1,6 +1,6 @@
 //! Where records walk to (laws.md 3b).
 
-use crate::{genes, middle, next_month, place_as};
+use crate::{genes, middle, place_as};
 use pcore::body;
 use pcore::fauna;
 use worldgen::testkit;
@@ -10,6 +10,8 @@ use worldgen::testkit;
 #[test]
 fn a_record_walks_toward_the_richer_side() {
     let mut w = testkit::small_world();
+    // (It sees the cells as they are.)
+    w.cfg.phys.misjudge = 0.0;
     let cells = testkit::dry_lands(&w);
     let mean = cells.iter().map(|&i| middle(&w, i)[0]).sum::<f64>() / cells.len() as f64;
     let off = |c: usize| (middle(&w, c)[0] - mean).abs();
@@ -22,7 +24,9 @@ fn a_record_walks_toward_the_richer_side() {
     (0..2).for_each(|_| {
         place_as(&mut w, walking, at, 2, 0);
     });
-    next_month(&mut w);
+    // (A month on their bare cell first: they look for another place only after one that brought too little.)
+    pcore::step(&mut w);
+    pcore::month_start(&mut w);
     pcore::contract::ways_to_liquid(&mut w);
     let reach = body::reach(&w);
     fauna::sense(&mut w, &reach.seen);
@@ -37,6 +41,7 @@ fn a_record_walks_toward_the_richer_side() {
 fn a_record_beside_many_walks_to_a_place_left_free() {
     let walks = |many: bool| {
         let mut w = testkit::small_world();
+        w.cfg.phys.misjudge = 0.0;
         let cells = testkit::dry_lands(&w);
         let i = cells[cells.len() / 2];
         let around = w.mesh.cells().around(i).1;
@@ -49,7 +54,9 @@ fn a_record_beside_many_walks_to_a_place_left_free() {
         if many {
             place_as(&mut w, walking, at, 1000, 0);
         }
-        next_month(&mut w);
+        // (A month where they stand first: on the sward it shares with many a record gets less than it burns.)
+        pcore::step(&mut w);
+        pcore::month_start(&mut w);
         pcore::contract::ways_to_liquid(&mut w);
         let reach = body::reach(&w);
         fauna::sense(&mut w, &reach.seen);

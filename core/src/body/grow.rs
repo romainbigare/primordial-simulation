@@ -48,7 +48,7 @@ pub(super) fn grow(
         out.grown.push(y.born);
         if r.f64() < w.cfg.phys.leave_share {
             let (from, root, genes, at) = (g.id, g.root, g.genes, g.at);
-            out.left.push(Situated { id: 0, from, line: 0, root, genes, adults: grown, young: Vec::new(), heat: 0.0, at });
+            out.left.push(Situated { from, root, genes, at, adults: grown, ..Situated::default() });
         } else {
             g.adults.add(&grown);
         }

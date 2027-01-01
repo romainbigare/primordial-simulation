@@ -58,7 +58,7 @@ pub fn place_founders(w: &mut World) -> Vec<String> {
     for band in 1..=BANDS {
         let Some((cell, at)) = body::best_place(w, &who) else {
             said.push(format!(
-                "year {:.1}: band {band} of {BANDS}, {members} members, not placed: no cell with dry ground is worth living in",
+                "year {:.1}: band {band} of {BANDS}, {members} members, not placed: no cell with dry ground is free",
                 w.year()
             ));
             continue;

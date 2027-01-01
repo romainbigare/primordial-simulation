@@ -3,20 +3,20 @@
 //! the days of all records given out together (`trips`), with the holding at its place as their larder (`pile`,
 //! `larder`); liquid it cannot have cuts its working time, by the takers' law of thirst (`fauna::work_one`). The
 //! records first plan them from where they stand, each with the whole pile; what those plans eat of it is what each
-//! asks (`pile::parts`). Then each decides whether to walk as a whole (`walk`), all on one picture: what the others
-//! leave of the cells by those first plans (`others`). Where one walks or is given less of the pile than it asked, the
-//! days of all are found again, one that walks with what the walk leaves of its working time and with the load it takes
-//! along. Nothing of it is saved.
+//! asks (`pile::parts`). Then each that is short decides whether to walk as a whole (`walk`), all on one picture: what
+//! the others leave of the cells by those first plans (`others`). Where one walks or is given less of the pile than it
+//! asked, the days of all are found again, one that walks with what the walk leaves of its working time and with the
+//! load it takes along. Nothing of it is saved.
 
 use super::larder::Larder;
 use super::left::Kg;
-use super::month::{needs, Given, Intake};
+use super::month::{needs, Given, Intake, Need};
 use super::others::Others;
 use super::pile::{self, Part};
 use super::sight::Sight;
 use super::tables::Tables;
 use super::trips::{trips, Goers, Trips, Visit};
-use super::walk::moved;
+use super::walk::{choose, looks};
 use crate::contract;
 use crate::fauna::{self, Body, Thirst, Use, Visitor, COAT};
 use crate::life::holding::SORTS;
@@ -62,14 +62,15 @@ pub(super) fn tables_for<'a>(w: &World, p: &Parts, records: impl Iterator<Item =
     tables
 }
 
-/// What the plans start from: the tables, and the cells within a day's walk of the cells a walk of any record may look
-/// at. Nothing where no record lives.
+/// What the plans start from: the tables, and the cells within a day's walk of the cell of each record and of the cells
+/// a walk may look at of those that look (`walk::looks`). Nothing where no record lives.
 pub fn reach(w: &World) -> Reach {
     let records = records(w);
     let Some(p) = Parts::of(&w.chem).filter(|_| !records.is_empty()) else { return Reach { tables: None, seen: Vec::new() } };
     let tables = tables_for(w, &p, records.iter().copied());
     let grown = records.iter().filter(|(_, g)| g.adults.n > 0.0);
-    let mut walks: Vec<usize> = grown.flat_map(|&(own, g)| fauna::within(w, own, &g.genes)).collect();
+    let places = |&(own, g): &(usize, &Situated)| if looks(w, own, g) { fauna::within(w, own, &g.genes) } else { vec![own] };
+    let mut walks: Vec<usize> = grown.flat_map(places).collect();
     walks.sort_unstable();
     walks.dedup();
     let ways = crate::par::map_n(walks.len(), crate::par::UNCOUNTED, |k| tables.ways(w, walks[k]));
@@ -80,11 +81,13 @@ pub fn reach(w: &World) -> Reach {
 }
 
 /// What a record wants of a month: what one of its adults can use a day, the share of the record's burning that is its
-/// adults', the holding at its place as a larder (`pile::larder`), and what falls to it of that pile (`pile::parts`).
+/// adults', the work of all its members walking a metre an adult, J, the holding at its place as a larder
+/// (`pile::larder`), and what falls to it of that pile (`pile::parts`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Wants {
     pub(super) usable: Use,
     pub(super) theirs: f64,
+    pub(super) per_m: f64,
     pub(super) pile: Larder,
     pub(super) part: Part,
 }
@@ -149,10 +152,10 @@ pub fn plan(w: &mut World, reach: Reach) {
     all.iter_mut().zip(pile::parts(w, &p, &records, &asked)).for_each(|(one, part)| one.wants.part = part);
     let walks = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
         let one = &all[k];
-        if one.g.adults.n <= 0.0 {
+        if one.g.adults.n <= 0.0 || !looks(w, one.own, one.g) {
             return (0.0, None);
         }
-        moved(w, &p, &tables, (&others, &days[k].takes), one)
+        choose(w, &p, &tables, (&others, &days[k].takes), one)
     });
     // (One that walks still gathers from where it stands, with the hours its walk leaves. The records share the land, so
     // where the time or the larder of one changes, the days of all are found again.)
@@ -256,14 +259,19 @@ pub(super) fn adult_in(w: &World, p: &Parts, tables: &Tables, g: &Situated, know
     known.on_ground(&w.cfg.phys, g.genes[COAT], t).unwrap_or_else(|| adult(w, p, tables, g, c))
 }
 
-/// What a record's adults can use a day each, and the share of its month's burning that is theirs, with no pile.
+/// What record `g` needs in a month on ground at `t` K with its adults out `hours` s a day (`month::needs`).
+pub(super) fn out(w: &World, g: &Situated, t: f64, hours: f64) -> Need {
+    let intake = Intake { hours, ..Default::default() };
+    needs(w, g, &Given { intake, cell: 0, t, remains: 0.0, lying: 0.0 })
+}
+
+/// What a record's adults can use a day each, the share of its month's burning that is theirs and the work its members
+/// walk by, with no pile.
 pub(super) fn usable(w: &World, g: &Situated, t: f64) -> Wants {
-    let intake = Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() };
-    let given = Given { intake, cell: 0, t, remains: 0.0, lying: 0.0 };
-    let need = needs(w, g, &given);
+    let need = out(w, g, t, w.cfg.phys.busy * DAY);
     let days = w.cfg.calendar().month as f64 / DAY;
     let theirs = if need.burn > 0.0 { need.adults / need.burn } else { 0.0 };
-    Wants { usable: need.usable.scaled(1.0 / (g.adults.n * days)), theirs, ..Wants::default() }
+    Wants { usable: need.usable.scaled(1.0 / (g.adults.n * days)), theirs, per_m: need.per_m / g.adults.n, ..Wants::default() }
 }
 
 /// The share of their working time the liquid they can have allows the adults of record `g` in cell `own` (`adults`,

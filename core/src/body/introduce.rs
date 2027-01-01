@@ -45,11 +45,11 @@ pub fn introduce(w: &mut World, who: &Newcomers) -> Option<u64> {
     Some(id)
 }
 
-/// The record `who` comes as, with no number and no heat yet, its parts of molar masses `mm`.
+/// The record `who` comes as, with no number and no heat yet and no memory, its parts of molar masses `mm`.
 pub(super) fn record(who: &Newcomers, mm: &[f64; NF]) -> Situated {
     let (adults, each) = who.adults;
     let made = |n: f64, each: Each| if n > 0.0 { Members::made(n, (each.kg, each.store), mm) } else { Members::default() };
     let mut young: Vec<Young> = who.young.iter().map(|&(each, born)| Young { held: made(1.0, each), born }).collect();
     young.sort_by_key(|y| y.born);
-    Situated { id: 0, from: 0, line: 0, root: who.root, genes: who.genes, adults: made(adults as f64, each), young, heat: 0.0, at: who.at }
+    Situated { root: who.root, genes: who.genes, at: who.at, adults: made(adults as f64, each), young, ..Situated::default() }
 }

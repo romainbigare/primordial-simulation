@@ -6,6 +6,7 @@ use super::plan::adult_in;
 use super::tables::Tables;
 use crate::fauna::{self, Body};
 use crate::life::{Parts, Situated};
+use crate::rng::Rng;
 use crate::World;
 use std::sync::Arc;
 
@@ -89,6 +90,21 @@ impl Sight {
         let x = Seen::of(w, tables, c, self.seen[k].body, left, Some(&self.seen[k]));
         self.top = self.top.with(&x.gets, x.body.speed);
         self.seen[k] = x;
+    }
+
+    /// The same sight with what each cell offers judged wrong: what a second of work gets there, on both diets, times
+    /// e^(`s` z), z a standard normal of `r`, one a cell in their order. `Top` is of what is so judged.
+    pub(super) fn misjudged(mut self, s: f64, r: &mut Rng) -> Sight {
+        let mut top = Top::default();
+        for x in &mut self.seen {
+            let by = (s * r.normal()).exp();
+            let judged = |x: fauna::Got| fauna::Got { fuel: x.fuel * by, matter: x.matter * by };
+            let gets = fauna::Lone { all: judged(x.gets.all), matter: judged(x.gets.matter) };
+            top = top.with(&gets, x.body.speed);
+            *x = Arc::new(Seen { body: x.body, left: x.left.clone(), gets });
+        }
+        self.top = top;
+        self
     }
 
     fn at(&self, c: u32) -> Option<&Arc<Seen>> {

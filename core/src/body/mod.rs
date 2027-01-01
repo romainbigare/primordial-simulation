@@ -26,6 +26,8 @@ mod trips;
 #[cfg(test)]
 mod trips_tests;
 mod walk;
+#[cfg(test)]
+mod walk_tests;
 
 pub use introduce::{introduce, Each, Newcomers};
 pub use month::{month, needs, prepare, share_heat, Given, Intake, Lived, Need, Ready};

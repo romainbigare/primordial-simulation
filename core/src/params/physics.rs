@@ -196,6 +196,10 @@ pub struct Physics {
     pub situated_build: f64,
     /// Most of a holding a living adult of a situated record takes along on a move, kg fresh per kg of its living mass
     pub situated_load: f64,
+    /// The spread of the natural log of what a record judges to be had in a cell, over what is (`body::walk`)
+    pub misjudge: f64,
+    /// Months in which a record's trust in a memory of a place halves
+    pub memory_half: f64,
     /// The ground a taker of 1 kg living searches for prey a s, m², and the power of its living mass it grows as
     pub c_hunt: f64,
     pub hunt_exp: f64,

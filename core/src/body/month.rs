@@ -52,6 +52,8 @@ pub struct Need {
     pub burn: f64,
     /// The most they could use (`satiety`): burnt, built and stored
     pub usable: Use,
+    /// The work of all of them walking a metre, J
+    pub per_m: f64,
     /// What of `burn` is the adults'
     pub adults: f64,
 }
@@ -122,6 +124,7 @@ pub fn needs(w: &World, g: &Situated, given: &Given) -> Need {
     let held = std::iter::once((&g.adults, false)).chain(g.young.iter().map(|y| (&y.held, true)));
     let mut need = Need::default();
     for (one, (m, young)) in bodies(w, &p, &kind, g, given).iter().zip(held) {
+        need.per_m += one.body.n * one.body.per_m;
         need.burn += one.due(dt) / (1.0 - w.cfg.phys.feeding_heat);
         need.adults += if young { 0.0 } else { one.due(dt) / (1.0 - w.cfg.phys.feeding_heat) };
         need.usable += fauna::usable(w, (&p, &gut), &kind, (m, &one.body, young)).scaled(one.body.n * dt / DAY);

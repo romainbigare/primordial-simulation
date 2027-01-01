@@ -209,6 +209,8 @@ law of its main burning from there.
 | `situated_intake` | 0.48 | share of the intake line (`c_intake`) a situated gut takes up | 2.5 times the resting rate (Thurber et al. 2019), 15.8 MJ a day at 60 kg against 32.7 on the line | anchored |
 | `situated_store` | 0.40 kg/kg | most fuel a situated body stores per kg living | about 16% of the body as fat it can spend, × 39 MJ/kg, over 16.1 MJ a kg of the model's fuel (from memory) | anchored, from memory |
 | `situated_build` | 0.10 | share of the building cap a situated body builds at | a young each 3 to 4 years a mother and 13 to 15 years from weaning to adult size, against 0.34 and 1.3 years by the whole cap (from memory) | anchored, from memory |
+| `misjudge` | 0.108 | the spread of the natural log of what a record judges a cell's food to be, over what it is: each cell it looks at in a month has one draw | the Weber fraction of adults, 0.108, a ratio of 9 to 10 told apart (Halberda and Feigenson 2008). That food is judged as well as a number of dots is our assumption | anchored |
+| `memory_half` | 12 months | age at which a record trusts a memory of a place half | none: a year, so that a season's memory still counts when the season comes again. To anchor: how long foragers' knowledge of patches stays true | tuned |
 | `situated_load` | 0.4 kg/kg | most a living adult takes along on a move, of the pile and of what is over, kg fresh per kg of its living mass | carriers and foragers take loads of 0.3 to 0.5 of the body's mass on walks of many km (from memory) | anchored, from memory |
 | `c_hunt` | 1.7 m²/s | ground a taker of 1 kg searches for prey a s | the search rate of a consumer on land, a M^0.68 with a about 0.016 m²/s a g^0.68 (Pawar, Dell and Savage 2012, Nature 486: 485; the coefficient from memory, not checked): 1.7 for M in kg | anchored, from memory, weak |
 | `hunt_exp` | 0.68 | power of living mass it grows as | the same fit (consumer mass, two dimensions) | anchored |
@@ -297,6 +299,7 @@ slow work are left out.
 | `CONTINENTAL_MOIST_MIN` (`worldgen/src/planet.rs`) | 0.9 | least saturation ratio of the regime's moistest air | narrower moisture spread | tuned |
 | `CONTINENTAL_RAIN_TIME` (`worldgen/src/planet.rs`) | 10800 s | rain conversion time in the continental regime | faster conversion | tuned |
 | `WET_TISSUE` (`core/src/life/shared.rs`) | 0.75 | liquid share of living tissue | lean tissue 0.7 to 0.75, herbs 0.8 to 0.9 (from memory) | anchored |
+| `PLACES` (`core/src/life/memory.rs`) | 8 places | most places a record remembers, one a cell | none: a handful of places besides where it is. To anchor: how many patches foragers keep apart in memory and visit again | tuned |
 | `GAS_DIFFUSIVITY`, `GAS_DIFFUSIVITY_MM` (`units.rs`) | 2.0e-5 m²/s, 0.032 kg/mol | a gas's diffusivity in air at 293 K, for that molar mass (Graham's law for others) | 2.0e-5 to 2.1e-5 for 32 g/mol (Marrero and Mason 1972, from memory) | physical |
 | `FERMENT_YIELD` (`units.rs`) | 2/32 | energy fuel frees without the oxidising gas, over with it | 2 ATP against about 32 (Berg, Tymoczko and Stryer) | physical |
 | `T_SURF` (`units.rs`) | 290 K | typical surface temperature | as `t_cat` | anchored |

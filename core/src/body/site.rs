@@ -11,8 +11,8 @@ use crate::life::{Parts, Situated};
 use crate::World;
 
 /// Of the cells with dry ground where no record lives, the one where a month is worth most to one record of `who`, the
-/// lower of two alike, and the place on the map it stands on there; `who.at` is not read. None where no cell is worth
-/// more than nothing, or the chemistry has no life. The world must be at the start of a month (`month_start`).
+/// lower of two alike, and the place on the map it stands on there; `who.at` is not read. None where no such cell is
+/// left, or the chemistry has no life. The world must be at the start of a month (`month_start`).
 pub fn best_place(w: &mut World, who: &Newcomers) -> Option<(usize, [f64; 2])> {
     let p = Parts::of(&w.chem)?;
     // (What a month sees is of the month: the world's own is put back.)
@@ -46,11 +46,5 @@ fn search(w: &World, p: &Parts, who: &Newcomers, seen: &[u32]) -> Option<(usize,
         let wants = usable(w, &newcomer, contract::place(w, c).t);
         worth(w, p, &tables, &sight, (c, &newcomer, &adults), (0.0, &wants), (wants.stays(), 0.0))
     });
-    let mut best = (0.0, None);
-    for (value, &at) in values.into_iter().zip(&open) {
-        if value > best.0 {
-            best = (value, Some(at));
-        }
-    }
-    best.1
+    values.into_iter().zip(open).reduce(|best, x| if x.0 > best.0 { x } else { best }).map(|x| x.1)
 }

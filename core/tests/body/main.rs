@@ -185,6 +185,8 @@ fn records_that_feed_themselves_keep_the_books_the_same_on_any_threads_and_throu
 fn records_share_what_a_cell_offers_by_their_adults() {
     for adults in [[2, 4], [4, 2]] {
         let mut w = living(16, 12);
+        // (Both go to the best place they know, so they stay together.)
+        w.cfg.phys.misjudge = 0.0;
         let i = testkit::dry_lands(&w)[0];
         takers(&mut w, i, 0, (30.0, 0.2));
         let at = middle(&w, i);

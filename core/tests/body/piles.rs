@@ -55,6 +55,8 @@ fn a_record_fed_over_its_need_lays_the_rest_and_eats_it_the_next_month() {
 #[test]
 fn a_record_leaves_the_tough_of_its_pile_and_goes_out() {
     let mut w = testkit::small_world();
+    // (It sees the cells as they are, and stays where its place is the best.)
+    w.cfg.phys.misjudge = 0.0;
     let i = testkit::inland(&w);
     testkit::cover(&mut w, i, 0.5);
     let at = middle(&w, i);
@@ -100,9 +102,11 @@ fn a_record_with_a_good_pile_stays() {
             let mut w = island.clone();
             let at = middle(&w, i);
             place_as(&mut w, walking, at, 2, 0);
+            // (It looks for another place only after a month there that brought too little.)
+            pcore::step(&mut w);
             let mut tried = w.clone();
             pcore::step(&mut tried);
-            (tried.life.plans()[0].to.is_some()).then_some((w, at))
+            (records(&w)[0].at == at && tried.life.plans()[0].to.is_some()).then_some((w, at))
         })
         .expect("a cell the record walks from");
     let p = Parts::of(&w.chem).expect("life's parts");
@@ -133,9 +137,10 @@ fn a_record_takes_its_holding_along_over_a_cells_edge() {
             let at = middle(&w, i);
             place_as(&mut w, walking, at, 2, 0);
             holding::lay(&mut w, at, mol, [0.0; NP]).expect("a holding");
+            pcore::step(&mut w);
             let mut tried = w.clone();
             pcore::step(&mut tried);
-            (tried.cell_under(records(&tried)[0].at) != i).then_some((w, i, at))
+            (records(&w)[0].at == at && tried.cell_under(records(&tried)[0].at) != i).then_some((w, i, at))
         })
         .expect("a cell the record walks from");
     // (One with more to take than is worth its weight stays.)

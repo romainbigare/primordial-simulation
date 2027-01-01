@@ -29,7 +29,7 @@ Two extra tables are available from `ew cells`.
 
 **Snapshots.** Run snapshots are taken between monthly passes. They carry what the laws have already booked,
 including pending absorbed and reserved cover light if the caller saves before Cover has used it, and each cell's
-records of situated bodies and its holdings, with the last number given to one of them. Flow’s working
+records of situated bodies (with the places they remember) and its holdings, with the last number given to one of them. Flow’s working
 memory, each cell’s place, and its stand geometry are rebuilt before the laws use them. A snapshot of another
 format version is refused with both versions named.
 

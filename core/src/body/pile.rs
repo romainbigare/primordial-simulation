@@ -8,7 +8,7 @@ use super::month::{bodies, gut_most, needs, Given, Intake};
 use super::place::carry;
 use super::plan::adult;
 use super::tables::Tables;
-use crate::fauna::{self, Gut};
+use crate::fauna::{self, Body, Gut};
 use crate::life::holding::{set_down, too_little, Holding, SORTS};
 use crate::life::{breaking, fresh_kg, holding, Grant, Parts, Situated, NP, WET_TISSUE};
 use crate::mols::Mols;
@@ -47,16 +47,24 @@ fn carries(w: &World, p: &Parts, g: &Situated) -> f64 {
     w.cfg.phys.situated_load * g.adults.living(&fauna::mm(&w.chem, p)) * (1.0 - WET_TISSUE)
 }
 
-/// The holding at the place of record `g` of cell `own` as its larder: all that lies of each sort, what an adult of it
-/// digests of a kg and how long it chews it. A sort it digests nothing of is no part of it.
+/// The holding at the place of record `g` of cell `own` as its larder (`lying`).
 pub(super) fn larder(w: &World, p: &Parts, tables: &Tables, (own, g): (usize, &Situated)) -> Larder {
+    if g.adults.n <= 0.0 || holding_at(w, g.at).is_none() {
+        return Larder::default();
+    }
+    lying(w, p, &tables.gut, &adult(w, p, tables, g, own), g.at)
+}
+
+/// The holding at the place `at` as a larder of `adults`: all that lies of each sort, what an adult digests of a kg and
+/// how long it chews it. A sort it digests nothing of is no part of it.
+pub(super) fn lying(w: &World, p: &Parts, gut: &Gut, adults: &Body, at: [f64; 2]) -> Larder {
     let mut larder = Larder::default();
-    let Some(h) = holding_at(w, g.at).filter(|_| g.adults.n > 0.0) else { return larder };
-    let (adults, mm) = (adult(w, p, tables, g, own), p.mm(&w.chem));
+    let Some(h) = holding_at(w, at) else { return larder };
+    let mm = p.mm(&w.chem);
     for (sort, kg) in h.kg_sorts(&mm).into_iter().enumerate().filter(|x| x.1 > 0.0) {
         let (mol, walled) = h.sort(sort);
         let per_kg = |mol: [f64; NP]| mol.map(|a| a / kg);
-        let diet = tables.gut.diet_of_a_kg(&w.chem, p, &adults, (&per_kg(mol), &per_kg(walled)));
+        let diet = gut.diet_of_a_kg(&w.chem, p, adults, (&per_kg(mol), &per_kg(walled)));
         if diet.0 + diet.1 > 0.0 {
             let mut held = Mols::zero(w.chem.ns());
             (0..NP).for_each(|q| held[p.sub[q]] += mol[q]);

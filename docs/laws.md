@@ -2164,23 +2164,52 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   place). Then each decides on its walk (Walk). Then, where any record walks or may eat less of the pile than it asked,
   the days of all are given out once more, from the same cells: one that walks with what the walk leaves of its working
   time and with its load as its larder, every other with what it may eat of the pile.
-- **Walk** (`body::walk`, `body::others`). A place is worth what the others leave of it. Once a month the record may
-  move, whole, to the best of the cells the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the
-  spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km off). One quantity says which: what a day from the
-  cell brings that can be used, over its walks' work, and what its larder gives in that day (`larder::fed`), of the
-  working time left after the walk there in the share of it the liquid there allows, over the month's days, less the
-  work of the walk, of the load it takes along and of the way to liquid. Where it stays its larder is its part of the
-  pile, and where it walks what it takes along. The day is weighed for its own adults, in the cells within a day's walk
-  of the places it looks at, on what the outings of all other records leave: of each layer of each cell, the share that
-  the kg they take of it in the month leave, by the plans they made from where they stand. It stays unless another is
-  better, and of two others alike takes the lower cell; it goes only to a cell with dry ground. No draw, no crowd
-  weight, no room, no fear. All records decide on the same picture, none seeing what the others decide this month. It
-  walks in the month it decides in: it still gathers from where it stands, the way is taken from that month's working
-  time and paid in its work (every body walks it), and it stands on the new cell's dry ground as the month lands.
-  **Limits.** Several records may choose the same place in one month; their days then share what is there (Plan), and
-  next month they see each other there. The takers are not among the others (what they take is not known when the
-  records decide), nor is the liquid the others drink; and what each gets of a cell in the month is settled by the
-  cell's scheme among all its eaters (One pass in a cell), not by these shares.
+- **The worth of a place** (`body::walk`). Every place has one number: what a month there leaves an adult over all it
+  burns, J; at 0 it just lives. By the books of a month it lived that is what its bodies digested less what they had to
+  burn (`digested` − `due`: what they put by in their stores and kept of body matter for building, less what they drew
+  from their stores and left unpaid), over the adults it had as the month began. By the plan (`walk::worth`): what a day
+  from the cell digests and what its larder gives in that day (`larder::fed`), of the working time left after the walk
+  there in the share of it the liquid there allows, over the month's days, less the heat of digesting it, the work of the
+  days' walks, of the walk there of all its members, of the load it takes along and of the way to liquid, and less what
+  an adult's share of the record burns besides in the month on that cell's ground with its adults out for the time that
+  day is at work there. **Limit:** in the cold a body's heat of digesting can stand for what it would burn to keep warm,
+  which the plan counts twice.
+- **Walk** (`body::walk`, `body::others`). Only a record that is short looks for another place (`walk::looks`): one
+  where it lived last month in the cell it stands in and that month left it less than nothing. Who has just come, or has
+  no memory of the cell, lives a month there first: it came for what it saw, and knows no more yet. Who does not look
+  stays, weighs no cell but those of its own days and draws nothing. Who looks weighs where to end the month, whole: its
+  own cell; a cell the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene
+  gives; on cells of 2 km, at most about 8 km off) with dry ground; and each place it remembers beyond those (Memory). It
+  takes the best: it stays unless another is better, and of two alike it takes the one seen before the one remembered,
+  the lower cell before the higher. A cell in sight is weighed by what is there now: the day is weighed for its own adults, in the
+  cells within a day's walk of the places it looks at, on what the outings of all other records leave: of each layer of
+  each cell, the share that the kg they take of it in the month leave, by the plans they made from where they stand. Where
+  it stays its larder is its part of the pile, and where it walks what it takes along. **It misjudges the food:** what a
+  second of work gets in each cell, as it chooses, is e^(`misjudge` z) of what is there, z a standard normal, one for
+  each cell, record and month (`rng::Purpose::Judge`), so that places that live of the same food share the mistake, and
+  records do not all go to one place. The days it then lives are planned on what is there. What lies in its own pile and
+  what it remembers of months it lived is not misjudged. No crowd weight, no room, no fear. All records decide on the
+  same picture, none seeing what the others decide this month. It walks in the month it decides in: it still gathers from
+  where it stands, the way is taken from that month's working time and paid in its work (every body walks it), and it
+  stands on the new cell's dry ground, or on the place it remembered, as the month lands. **Limits.** Several records may
+  choose the same place in one month; their days then share what is there (Plan), and next month they see each other
+  there. The takers are not among the others (what they take is not known when the records decide), nor is the liquid the
+  others drink; and what each gets of a cell in the month is settled by the cell's scheme among all its eaters (One pass
+  in a cell), not by these shares. The parts of a cut cell have each a mistake of their own, so on a finer map the
+  mistakes of one piece of land even out a little.
+- **Memory** (`life::memory`, `Situated::places`). A record remembers at most `PLACES` places, one a cell: where on the
+  map, the month it is of, what a month there truly brought (its worth by the books of the month it lived there), and
+  what lay there of the holding as that month ended (of each sort the kg, what an adult digests of a kg and how long it
+  chews one). At the month's end the place it lived the month in takes what the month brought; when full, the place worth
+  least after doubt is forgotten, never that of the cell it stands on. **Doubt:** a memory counts as
+  m + (w − m) 2^(−age / `memory_half`), m the mean of the worths it knows; what lay there is less by half in each
+  `memory_half`. A place beyond sight that a way over land reaches (`contract::ways_within`) in the working time of a
+  month is worth what an adult digested there (the memory's worth and B) in the share of the working time the walk
+  leaves, or what it would digest in that time of the load it takes along and what lay there, less the heat of digesting
+  it, where that is more; less B and the work of the walk. B is what an adult burns in a month on its own ground with no
+  search. Seen is true: once there it finds what is there, and the month it lives corrects the memory. Who
+  leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
+  `PLACES` of both. Nobody begins with a memory. A memory holds no matter: it is in no book.
 - **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one
   for each record that goes there, its adults by the share of the parts, the working time the plan has for it (what the
   walks and the day's other outing leave) and, as what a member can use (`Use`), what the plan sets out to get there: all
@@ -2468,5 +2497,5 @@ never read a kind.
   poorly (10^−8), a mouth 1 m up, strength 1, repair 0.5 and a walk of 10^3.9 m a month. Each band stands where a month
   is worth most to one of its records, by the walk's own measure (3b) with no walk to get there, among the cells with dry
   ground where no record lives, on what the records already there leave (`body::best_place`); liquid counts as it does in
-  the walk. A band that finds no cell worth more than nothing is not placed. Booked from the outside node
+  the walk. A band for which no such cell is left is not placed. Booked from the outside node
   (`body::introduce`).

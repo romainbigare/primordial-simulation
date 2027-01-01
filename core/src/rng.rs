@@ -44,6 +44,8 @@ pub enum Purpose {
     Cut,
     /// Whether a holding lies on the land its cell's flames burn (`flame::burn`)
     Holding,
+    /// How wrong a record judges what each cell it looks at offers in a month (`body::walk`)
+    Judge,
 }
 
 /// The number of values of a 16-bit uniform.

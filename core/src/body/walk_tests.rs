@@ -1,0 +1,161 @@
+//! The choice of a place and the memory of places (laws.md 3b), within the crate: what a record goes to by what it
+//! remembers, and what it then learns there.
+
+use super::plan::{adult, usable};
+use super::sight::Sight;
+use super::tests::record;
+use super::walk::worth;
+use crate::body::{plan, reach};
+use crate::fauna::{self, group_tests};
+use crate::life::holding::SORTS;
+use crate::life::{Parts, Place};
+use crate::rng::{Purpose, Rng};
+use crate::World;
+use worldgen::testkit;
+
+/// The plans of the month of `w`.
+fn planned(w: &mut World) {
+    crate::contract::ways_to_liquid(w);
+    let found = reach(w);
+    fauna::sense(w, &found.seen);
+    plan(w, found);
+}
+
+/// A world with one record on a bare cell that remembers a great pile at a place out of its sight, that is not there:
+/// the world, in its third month, the record's cell and that place. Where `lived` is given it remembers a month on its
+/// own cell, so many months ago, that left it so much over what it burned, J. It sees the cells as they are.
+fn ready(lived: Option<(u64, f64)>) -> (World, usize, [f64; 2]) {
+    let mut w = group_tests::world();
+    w.cfg.phys.misjudge = 0.0;
+    w.mesh = std::sync::Arc::new(World::mesh_of(&w.map, &w.cfg));
+    crate::contract::stands(&mut w);
+    crate::month_start(&mut w);
+    crate::contract::ways_to_liquid(&mut w);
+    let mut one = record(&w, 1, 2.0);
+    one.genes[fauna::ROAM] = -4.0;
+    // (It has stores to live the months on, on bare ground.)
+    one.adults.mol[fauna::STORE] *= 4.0;
+    let dry: Vec<usize> = (0..w.mesh.cells().n()).filter(|&c| crate::contract::dry_place(&w, c, 0.5).is_some()).collect();
+    let own = dry[0];
+    one.at = crate::contract::dry_place(&w, own, 0.5).expect("dry ground");
+    let seen = fauna::within(&w, own, &one.genes);
+    let ways = crate::contract::ways_within(&w, own, 1e9);
+    let beyond = ways.iter().rev().map(|x| x.0 as usize).find(|c| !seen.contains(c) && dry.contains(c)).expect("a far cell");
+    let far = crate::contract::dry_place(&w, beyond, 0.5).expect("dry ground");
+    let pile = Place { at: far, month: w.month(), worth: 6e9, kg: [1e4, 0.0], diet: [(8e6, 2e6); SORTS], chew: [10.0; SORTS] };
+    one.places.push(pile);
+    w.time += 2 * w.cfg.calendar().month;
+    if let Some((ago, worth)) = lived {
+        one.places.push(Place { at: one.at, month: w.month() - ago, worth, ..Place::default() });
+    }
+    w.life.cells[own].situated.push(one);
+    w.life.numbered = 1;
+    (w, own, far)
+}
+
+/// Lays a sward of `kg` a m² on each of the cells `on` of `w`: by the kit, which is built against the other build of
+/// the crate.
+fn swards(w: &mut World, on: &[usize], kg: f64) {
+    let mut kit = testkit::small_world();
+    on.iter().for_each(|&c| testkit::cover(&mut kit, c, kg));
+    let laid: World = bincode::deserialize(&bincode::serialize(&kit).expect("a world serialises")).expect("the same layout");
+    on.iter().for_each(|&c| w.life.cells[c] = laid.life.cells[c].clone());
+    crate::contract::stands(w);
+}
+
+/// A record on a bare cell that remembers a far better place goes there where its last month on its own cell brought
+/// less than it burned; it stays where that month brought more, where it lived none there (it has just come) and where
+/// what it remembers of the cell is older.
+#[test]
+fn only_a_record_that_is_short_looks_for_another_place() {
+    for (lived, goes) in [(Some((1, -1e8)), true), (Some((1, 1e8)), false), (Some((2, -1e8)), false), (None, false)] {
+        let (mut w, _, far) = ready(lived);
+        planned(&mut w);
+        assert_eq!(w.life.gather.plans[0].to, goes.then_some(far), "a month ago and what it brought: {lived:?}");
+    }
+}
+
+/// A record on a bare cell remembers a great pile far off, out of its sight, that is no longer there: it goes, finds
+/// nothing, and what it remembers of the place is then what it found.
+#[test]
+fn a_pile_emptied_out_of_sight_is_still_gone_to_and_the_memory_corrected() {
+    let (mut w, _, far) = ready(Some((1, -3e8)));
+    let beyond = w.cell_under(far);
+    planned(&mut w);
+    assert_eq!(w.life.gather.plans[0].to, Some(far), "it goes to what it remembers");
+    crate::life::month(&mut w);
+    assert_eq!(w.life.cells[beyond].situated[0].at, far);
+    w.time += w.cfg.calendar().month;
+    crate::month_start(&mut w);
+    crate::life::month(&mut w);
+    let g = w.life.cells.iter().find_map(|c| c.situated.first()).expect("the record lives");
+    let there = g.places.iter().find(|x| w.cell_under(x.at) == beyond).expect("it remembers the place");
+    assert_eq!((there.month, there.kg), (w.month(), [0.0; SORTS]), "seen is true: {there:?}");
+    assert!(there.worth < 6e9, "{there:?}");
+}
+
+/// Two records alike on a bare cell among swards as good, each short there: seeing it as it is, both go to the one
+/// best place; misjudging it much, they go to different places.
+#[test]
+fn records_that_misjudge_the_cells_do_not_all_go_to_one_place() {
+    let places = |misjudge: f64| {
+        let (mut w, own, _) = ready(Some((1, -1e8)));
+        w.cfg.phys.misjudge = misjudge;
+        let mut one = w.life.cells[own].situated[0].clone();
+        one.genes[fauna::ROAM] = 3.5;
+        one.places.retain(|x| w.cell_under(x.at) == own);
+        let around = fauna::within(&w, own, &one.genes);
+        swards(&mut w, &around.into_iter().filter(|&c| c != own).collect::<Vec<_>>(), 0.5);
+        let mut two = one.clone();
+        two.id = 2;
+        w.life.cells[own].situated = vec![one, two];
+        w.life.numbered = 2;
+        planned(&mut w);
+        [w.life.gather.plans[0].to, w.life.gather.plans[1].to]
+    };
+    let [a, b] = places(0.0);
+    assert!(a.is_some() && a == b, "{a:?} and {b:?}");
+    let [a, b] = places(3.0);
+    assert!(a != b, "both go to {a:?}");
+}
+
+/// Two places that live of the same one cell, that cell and a bare one beside it, share the mistake made of it: however
+/// it is judged, the place on it stays the better.
+#[test]
+fn places_that_live_of_one_cell_share_its_mistake() {
+    let (mut w, own, _) = ready(None);
+    let dry = |c: &usize| crate::contract::dry_place(&w, *c, 0.5).is_some();
+    let there = w.mesh.cells().around(own).1.iter().map(|&c| c as usize).find(dry).expect("a dry cell beside it");
+    swards(&mut w, &[there], 0.5);
+    // (It walks its day out to it.)
+    w.life.cells[own].situated[0].genes[fauna::ROAM] = 3.5;
+    crate::contract::ways_to_liquid(&mut w);
+    let found = reach(&w);
+    fauna::sense(&mut w, &found.seen);
+    let (p, tables) = (Parts::of(&w.chem).expect("life's parts"), found.tables.expect("a record lives"));
+    let g = &w.life.cells[own].situated[0];
+    let adults = adult(&w, &p, &tables, g, own);
+    let wants = usable(&w, g, crate::contract::place(&w, own).t);
+    let mut cells: Vec<u32> = [own, there].iter().flat_map(|&x| tables.ways(&w, x).iter().map(|x| x.0)).collect();
+    cells.sort_unstable();
+    cells.dedup();
+    let sight = Sight::weigh(&w, &p, &tables, (g, &adults), cells, |_| [], &Sight::default());
+    let mut on_it = std::collections::BTreeSet::new();
+    for id in 0..20 {
+        let judged = sight.clone().misjudged(1.0, &mut Rng::new(7, 3, id, Purpose::Judge));
+        let of = |x: usize| worth(&w, &p, &tables, &judged, (x, g, &adults), (0.0, &wants), (wants.stays(), 0.0));
+        let (near, beside) = (of(there), of(own));
+        assert!(near >= beside, "draw {id}: {near} on it, {beside} beside it");
+        let x = judged.gets(there as u32).1;
+        eprintln!(
+            "E there {there} own {own} land {} layers {:?} seen {} cover {}",
+            crate::contract::land(&w, there),
+            (0..4).map(|l| crate::fauna::layer_kg(&w, there, l)).collect::<Vec<_>>(),
+            found.seen.contains(&(there as u32)),
+            w.life.cells[there].cover.patches.len()
+        );
+        eprintln!("D {near} {beside} gets {} {}", x.all.fuel, x.all.matter);
+        on_it.insert(near.to_bits());
+    }
+    assert!(on_it.len() > 1, "the draws move nothing");
+}
