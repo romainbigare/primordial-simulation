@@ -54,8 +54,14 @@ export class SoftTarget {
     this.laid = { rect, src, alpha: this.most, binds: { [BIND.softTex]: this.tex, [BIND.softSampler]: 'smooth' } };
   }
 
-  /** Lay the picture drawn last over the screen in `p`. */
-  over(p: Pass): void { if (this.laid) p.draw('soft', this.laid, true); }
+  /** Project the soft picture's rectangle from the plan onto the sky plane.
+   * The source coordinates stay in the original quarter-resolution texture. */
+  over(p: Pass, pitch = 1, offset = 0): void {
+    if (!this.laid) return;
+    if (pitch === 1 && !offset) return p.draw('soft', this.laid, true);
+    const [x, y, w, h] = this.laid.rect;
+    p.draw('soft', { ...this.laid, rect: [x, y * pitch + offset, w, h * pitch] }, true);
+  }
 
   /** The bindings a draw under the picture reads it by (a texel of nothing where none is laid). */
   binds(gpu: Gpu): Draw['binds'] {

@@ -133,9 +133,8 @@ const THAW_GLOSS = 0.035;
 const THAW_EDGE = 1.2;
 const DRY_GRASS_COLOUR = vec3f(0.48, 0.39, 0.22);
 const DRY_GRASS_GAIN = 0.38;
-fn seasonal_floor(ground: vec3f, z: vec4f, sn: SeasonNow, q: vec2f, cover: f32) -> vec3f {
-  if (season.info.x <= 0.0 || max(z.x, z.y) <= 0.0 || cover >= 1.0) { return ground; }
-  let change = season_change(q);
+fn seasonal_floor(ground: vec3f, z: vec4f, sn: SeasonNow, q: vec2f, cover: f32, change: vec4f) -> vec3f {
+  if (max(z.x, z.y) <= 0.0 || cover >= 1.0) { return ground; }
   // Fresh litter picks out the existing carpet only during observed loss. The standing
   // stock of remains in the cell limits the coverage as it does for the soil colour.
   let deposit = ease(0.0, FALL_LEAF_LOSS_FULL, change.x) * change.w;
@@ -167,9 +166,8 @@ fn seasonal_floor(ground: vec3f, z: vec4f, sn: SeasonNow, q: vec2f, cover: f32) 
 // the ground shows through the crown; a sparse tree's lit tips catch snow too. For the distant
 // field the ground sample itself carries the leaves. Snow follows the light and the linear reach
 // of the leafy part of a crown (the square root of its area). Leaf loss acts once, after snow.
-fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32, sn: SeasonNow) -> vec3f {
-  let cover = snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
-  var floor_ = seasonal_floor(ground, z, sn, q, cover);
+fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32, sn: SeasonNow, cover: f32, changes: vec4f) -> vec3f {
+  var floor_ = seasonal_floor(ground, z, sn, q, cover, changes);
   if (cover > 0.0) {
     // A crust on exposed surfaces, finer granulation over deep drifts. Let a thin
     // mantle follow the texture beneath it, fading both frequencies before aliasing.
@@ -229,8 +227,17 @@ const COVER_GLINT = 0.035; const CROWN_GLINT = 0.045;
 const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
 @fragment fn fs(v: PlateCell) -> @location(0) vec4f {
   let below = plate_below(v, plate_level(v));
-  let near = min(i32(floor(below)), PLATE_CHAIN - 2);
-  let share = below - f32(near);
+  // At the last entry below is integral. Read that entry directly.
+  // During zoom two levels often point to the same cached ancestor.
+  // Only collapse a blend when all its inputs including water agree.
+  let near = i32(floor(below));
+  var share = below - f32(near);
+  if (share > 0.0 && chain_k(v, near) == chain_k(v, near + 1) &&
+      chain_slot(v, near) == chain_slot(v, near + 1) &&
+      chain_water(v, near) == chain_water(v, near + 1) &&
+      chain_edge(v, near) == chain_edge(v, near + 1)) {
+    share = 0.0;
+  }
   let laid = season.info.x > 0.0;
   let q = (v.place.xy + v.local) * v.squares;
   let world_at = q * season.info.w;
@@ -254,7 +261,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   var wind_direction = vec2f(0.0);
   var wind_strength = 0.0;
   if (air_on) {
-    climate = air_climate(q);
+    climate = textureSampleLevel(season_tex, plate_colour_sampler, uv_season, 3, 0.0);
     air = air_look(world_at, uv_season, climate, seconds, screen_m);
     if (screen_m < 3.0) {
       wind = climate.xy;
@@ -325,16 +332,18 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       z += w * sample_z;
     }
     // Shift only an already covered crown. Ground, alpha, depth and water remain at their own positions.
-    let texel_m = season.info.w * v.squares / (exp2(-chain_k(v, i)) * f32(PLATE_PX));
-    let strength = 1.0 - ease(1.0, 3.0, max(screen_m, texel_m));
-    if (air_on && screen_m < 3.0 && strength > 0.0 && sample_canopy.a > 0.0 && abs(gust) > 0.0) {
-      let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
-      let moved = textureSampleLevel(plate_canopy, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
-      let snowed = snow_over(snow_line_of(sample_z), weather.x, chain_edge(v, i));
-      let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
-      let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
-      let glint = 1.0 + CROWN_GLINT * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
-      sample_canopy = vec4f(glint * mix(sample_canopy.rgb, colour, 0.85 * min(sample_canopy.a, moved.a) * leaves * (1.0 - snowed)), sample_canopy.a);
+    if (air_on && screen_m < 3.0 && sample_canopy.a > 0.0 && abs(gust) > 0.0) {
+      let texel_m = season.info.w * v.squares / (exp2(-chain_k(v, i)) * f32(PLATE_PX));
+      let strength = 1.0 - ease(1.0, 3.0, max(screen_m, texel_m));
+      if (strength > 0.0) {
+        let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
+        let moved = textureSampleLevel(plate_canopy, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
+        let snowed = snow_over(snow_line_of(sample_z), weather.x, chain_edge(v, i));
+        let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
+        let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
+        let glint = 1.0 + CROWN_GLINT * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
+        sample_canopy = vec4f(glint * mix(sample_canopy.rgb, colour, 0.85 * min(sample_canopy.a, moved.a) * leaves * (1.0 - snowed)), sample_canopy.a);
+      }
     }
     canopy += w * sample_canopy;
     ground += w * sample_c.rgb;
@@ -392,9 +401,20 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
       c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
     }
     sn = season_now(q, uv_season, weather, c.a > 0.0);
-    colour = season_laid(c, canopy, ground, z, edge, q, texel_m, sn);
-    if (air_on && screen_m < 1.0 && canopy.a > 0.0 && length(climate.xy) > 0.2) {
-      colour = falling_foliage(colour, canopy, world_at, screen_m, climate.xy, seconds, season_change(q).x);
+    let cover = snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
+    let falling = air_on && screen_m < 1.0 && canopy.a > 0.0 && length(climate.xy) > 0.2;
+    let floor_changes = max(z.x, z.y) > 0.0 && cover < 1.0;
+    // Bare water has neither a seasonal floor nor leaves. At the bank
+    // the litter and falling leaves use the same filtered season texel.
+    var changes = vec4f(0.0);
+    if (falling || floor_changes) {
+      changes = textureSampleLevel(season_tex, plate_colour_sampler, uv_season, 4, 0.0);
+    }
+    if (floor_changes || cover > 0.0 || c.a > 0.0) {
+      colour = season_laid(c, canopy, ground, z, edge, q, texel_m, sn, cover, changes);
+    }
+    if (falling) {
+      colour = falling_foliage(colour, canopy, world_at, screen_m, climate.xy, seconds, changes.x);
     }
   }
   if (air_on && screen_m < 3.0) {

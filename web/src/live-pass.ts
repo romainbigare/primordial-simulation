@@ -157,16 +157,19 @@ export class LivePass {
     this.drawn.clear();
     for (const l of layers) if (l.draw) this.painted(gpu, l.name, () => l.draw!(p, f, depth));
     if (overhead) p.draw('overhead', overhead, true);
-    this.soft.over(p);
+    if (!f.ridges) this.soft.over(p);
     for (const l of layers) if (l.above && !(into && l.label)) this.painted(gpu, l.name, () => l.above!(p, f, depth));
     p.end();
   }
 
-  /** Draw labels on the projected screen so their type remains upright. */
-  drawLabels(gpu: Gpu): void {
+  /** Smoke and storm clouds lie on the same level plane as the weather
+   * deck. The labels stand upright above both. */
+  drawSky(gpu: Gpu): void {
     const f = this.f;
-    if (!f) return;
+    if (!f?.ridges) return;
     const p = gpu.pass(null);
+    const { lens, h, field } = f.ridges.mesh;
+    this.soft.over(p, lens.sin, (h - field * lens.sin) * f.d / 2);
     for (const l of this.paintLayers ?? this.layers) if (l.label) this.painted(gpu, l.name, () => l.label!(p));
     p.end();
   }

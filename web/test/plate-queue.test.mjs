@@ -251,3 +251,19 @@ test('a version of places draws its mirror and what the screen lacks: the plates
   assert.deepEqual(new Set(out.map(q => key(q.want.at))), named);
   assert.ok(out.every(q => q.aside));
 });
+
+test('a Retina view wider than the ground atlas admits complete jobs past the live prefix', () => {
+  const room = { slots: 299, w: 2198, h: 1974 };
+  const grid = worldOf(32, 0, 320000, room);
+  const screen = screenOf(5.2, 5.2, 64, 1099, 987);
+  const fine = P.levelsAt(grid, 128).fine;
+  const cells = P.cellsInView(grid, screen, fine);
+  const live = cells.flatMap(at => P.groundUnder(grid, at, 0));
+  assert.ok(live.length > 55, String(live.length));
+  const pending = cells.slice(-4).map(at => ({ at }));
+  const need = w => [w.at, P.parentOf(w.at)];
+  const result = P.groundWanted(grid, screen, pending, need);
+  const held = new Set(result.keys.slice(0, 55).map(key));
+  for (const w of pending) assert.ok(need(w).every(t => held.has(key(t))));
+  assert.equal(new Set(result.keys.map(key)).size, result.keys.length);
+});

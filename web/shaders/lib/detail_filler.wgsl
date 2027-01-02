@@ -71,6 +71,10 @@ fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, room: f32, light: vec3f
     let count = tuft_count(index, layer);
     for (var j = 0; j < count; j++) {
       let key = lowbias(index, TUFT_DRAWS + layer + 2 * j);
+      // Occupancy and easing are bounded by one. Reject impossible plants
+      // before evaluating two fields at the foot of the stem.
+      let draw_chance = byte_of(key, 0u);
+      if (draw_chance >= room) { continue; }
       let span = mix(range.x, range.y, byte_of(key, 1u));
       let centre = (vec2f(byte_of(key, 2u), byte_of(key, 3u)) * 255.0 + 0.5) / 256.0;
       let box = (local - centre) / span + 0.5;
@@ -83,10 +87,13 @@ fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, room: f32, light: vec3f
       if (abs(uv.x - 0.5) > 0.5) { continue; }
       let foot = (vec2f(index) + centre + (TUFT_FOOT - 0.5) * span) * side;
       let colony = noise_turned(foot / GROUND_PATCH_M, GROUND_PATCH_STREAM);
+      // Even a completely open clearing cannot exceed this occupancy.
+      let colony_share = saturate(chance + 0.46 * colony);
+      if (draw_chance >= colony_share * room) { continue; }
       let stand = noise_turned(foot / CLEARING_M, GROUND_PATCH_STREAM + 1);
       let opening = smoothstep(CLEARING_EDGE.x, CLEARING_EDGE.y, stand + 0.24 * colony);
-      let occupancy = saturate(chance + 0.46 * colony) * mix(select(0.22, 0.045, tall), 1.0, opening);
-      let show = detail * ease(0.0, 0.085, occupancy * room - byte_of(key, 0u));
+      let occupancy = colony_share * mix(select(0.22, 0.045, tall), 1.0, opening);
+      let show = detail * ease(0.0, 0.085, occupancy * room - draw_chance);
       if (show <= 0.0) { continue; }
       let seam = 1.0 - smoothstep(0.1, 1.0, length(v / TUFT_CONTACT));
       let shadow = 1.0 - smoothstep(0.0, 1.0, length((v - vec2f(0.10, 0.0)) / TUFT_SHADE));
@@ -94,7 +101,7 @@ fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, room: f32, light: vec3f
       let fresh = byte_of(z, 2u) < lush;
       let row = select(STRAW_ROW, select(GREEN_ROW, FERN_ROW, tall), fresh);
       var flower = 0.0;
-      if (tall) {
+      if (tall && byte_of(z, 1u) < COLONY_SHARE.y * lush) {
         let bloom = noise_turned(foot / GROUND_PATCH_M, GROUND_PATCH_STREAM + 2);
         flower = mix(COLONY_SHARE.x, COLONY_SHARE.y, smoothstep(COLONY_EDGE.x, COLONY_EDGE.y, bloom)) * lush;
       }
@@ -119,6 +126,8 @@ const BANK_STONE_STREAM = 755;
 fn bank_stones(g: vec3f, s: Spots, light: vec3f) -> vec3f {
   let e = s.dry.e;
   let bank = s.margin;
+  let d = bank.x;
+  let reach = 1.0 - smoothstep(0.13, BANK_REACH_M, abs(d));
   var out = g;
   for (var i = 0; i < rolled(2); i++) {
     let side = BANK_STONE_M[i];
@@ -126,13 +135,15 @@ fn bank_stones(g: vec3f, s: Spots, light: vec3f) -> vec3f {
     if (show <= 0.0) { continue; }
     let cell = lat_axes(side, vec2f(0.0));
     let k = lowbias(cell.i, BANK_STONE_STREAM + i);
-    let z = lowbias_mix(k);
-    let span = mix(0.32, 1.0, byte_of(k, 1u));
-    let local = (cell.f - vec2f(byte_of(k, 2u), byte_of(k, 3u)) * (1.0 - span)) / span;
-    let d = bank.x;
-    let strength = select(0.46, 0.23, i == 1) * (1.0 - smoothstep(0.13, BANK_REACH_M, abs(d)));
+    let strength = select(0.46, 0.23, i == 1) * reach;
     let found = show * ease(-0.055, 0.055, strength - byte_of(k, 0u));
     if (found <= 0.0) { continue; }
+    let span = mix(0.32, 1.0, byte_of(k, 1u));
+    let local = (cell.f - vec2f(byte_of(k, 2u), byte_of(k, 3u)) * (1.0 - span)) / span;
+    // A cobble is never taller than its width. Outside its square
+    // there is no face or contact shadow and no atlas lookup is needed.
+    if (any(abs(local - 0.5) > vec2f(0.5))) { continue; }
+    let z = lowbias_mix(k);
     let model = sort_sprite(COBBLE_SORT, z);
     let aspect = min(0.91, thing_aspect(model));
     let q = (local - 0.5) / vec2f(1.0, aspect);
@@ -163,6 +174,7 @@ fn verge(colour: vec3f, s: Spots) -> vec3f {
   if (near <= 0.0) { return colour; }
   let d = s.margin.x;
   let bank = s.margin.y * (1.0 - smoothstep(BANK_RIM_M, BANK_REACH_M, abs(d)));
+  if (bank <= 0.0 && s.share >= 1.0) { return colour; }
   let light = relief_tint(vec3f(1.0), lit_at(p));
   var out = colour;
   if (bank > 0.0) {

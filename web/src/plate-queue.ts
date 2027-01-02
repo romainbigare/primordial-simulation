@@ -93,7 +93,8 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
   for (const group of groups) {
     for (const t of group.tiles) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
   }
-  // The view's own ground is kept whatever its plates hold: the layers drawn live over the screen read it.
+  // The live layer can read a parent tile. A plate needs every input at its
+  // requested depth before it can replace that parent on screen.
   const inView = new Set<number>();
   for (const at of cellsInView(g, sc, fine)) for (const tile of groundUnder(g, at, 0)) {
     inView.add(keyOf(tile.depth, tile.x, tile.y));
@@ -115,12 +116,23 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
     unit.tiles.push(...group.tiles);
   }
   units.sort((a, b) => +b.visible - +a.visible || (a.bundle ?? Infinity) - (b.bundle ?? Infinity) || b.score - a.score);
-  const deferred: PlateAt[][] = [];
-  for (const { tiles } of units) {
+  // Normally keep all live inputs. When the view fills the atlas, or no
+  // visible job can fit beside it, reserve whole jobs first. Otherwise the
+  // same live prefix can starve the remaining plates at a stationary camera.
+  const fits = (tiles: PlateAt[]) => {
     const extra = new Set(tiles.map(t => keyOf(t.depth, t.x, t.y)).filter(key => !seen.has(key)));
-    if (extra.size && keys.length + extra.size > capacity) deferred.push(tiles);
-    else tiles.forEach(add);
+    return keys.length + extra.size <= capacity;
+  };
+  const first = units.find(u => u.visible && u.tiles.length);
+  const tight = first && (keys.length >= capacity || !units.some(u => u.visible && u.tiles.length && fits(u.tiles)));
+  const live = tight ? keys.splice(0) : [];
+  if (tight) seen.clear();
+  const deferred: PlateAt[][] = [];
+  for (const { tiles, visible } of units) {
+    if ((!tight || visible) && fits(tiles)) tiles.forEach(add);
+    else deferred.push(tiles);
   }
+  live.forEach(add);
   for (const tiles of deferred) tiles.forEach(add);
   return { keys, dispatch };
 

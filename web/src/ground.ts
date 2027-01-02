@@ -61,6 +61,10 @@ export class GroundTiles {
   /** How many times the rock came whole (the land sends it to the GPU when this moves); and what hears of the rows of
    * samples [from, to) a build laid anew in it since (land-rock.ts `rockLaid`). */
   rockVersion = 0;
+  /** The relief follows only the permanent tiles. Detail arriving inside a view
+   * changes its material without moving ridges under the pointer. */
+  reliefVersion = 0;
+  roots(): Kept[] { return [...this.kept.values()].filter(t => t.depth === this.meta.depths[0]); }
   onRows: (rows: [number, number]) => void = () => {};
   private stale = new Set<number>();
   /** The version the preview of edits is drawn over (`previewOver`). */
@@ -263,6 +267,7 @@ export class GroundTiles {
   /** After a lost context the card's tiles are empty: forget them and ask for those last wanted again. */
   lost(): void {
     this.kept.clear();
+    this.reliefVersion++;
     this.delivery.clear();
     this.layout++;
     this.reader.changed();
@@ -298,6 +303,7 @@ export class GroundTiles {
       if (this.demanded.some(p => keyOf(p.depth, p.x, p.y) === key)) this.pinned.add(key);
       this.layout++;
       this.reader.changed();
+      if (depth === this.meta.depths[0]) this.reliefVersion++;
       this.send(layer, data);
       // The rebuild already invalidated every dependent plate, and `upload` marks those drawn since. A replacement root
       // becoming available does not change unrelated fine plates a second time.
@@ -316,7 +322,7 @@ export class GroundTiles {
   liquidAt(x: number, y: number): number | null { return this.reader.liquidAt(x, y); }
 
   /** The ground at the point (x, y) as the land program reads it (`GroundReader.groundAt`). */
-  groundAt(x: number, y: number, radius?: (sample: number) => number): GroundPoint | null { return this.reader.groundAt(x, y, radius); }
+  groundAt(x: number, y: number): GroundPoint | null { return this.reader.groundAt(x, y); }
 
   /** The ground at the point (x, y) of the coarsest tiles (`GroundReader.coarseAt`). */
   coarseAt(x: number, y: number): GroundPoint | null { return this.reader.coarseAt(x, y); }

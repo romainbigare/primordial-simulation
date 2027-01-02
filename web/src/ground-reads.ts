@@ -54,9 +54,9 @@ export class GroundReader {
   /** The ground at the point (x, y), m from the map's north-west corner, as the land program reads it (lib/land.wgsl
    * `tile_at`, `read_tile`): of the finest tile kept that holds the point (`readsOf`). Null where no tile holds the point.
    * The levels are the latest frame's: the GPU blends the two frames about the moment drawn. */
-  groundAt(x: number, y: number, radius?: (sample: number) => number): GroundPoint | null {
+  groundAt(x: number, y: number): GroundPoint | null {
     const k = this.readsOf(x, y);
-    return k ? this.blend(k, x, y, radius) : null;
+    return k ? this.blend(k, x, y) : null;
   }
 
   /** The ground at the point (x, y), m from the map's north-west corner, of the coarsest tiles (kept always), as the GPU
@@ -82,7 +82,7 @@ export class GroundReader {
   /** Of the tile kept `k` at the point (x, y), m: its height and wetness index blended between the four texels about the
    * point, and the depth of the liquid over it: the ponds' highest level over the height, times the share of the blend
    * that lies in a pond. */
-  private blend(k: Kept, x: number, y: number, radius?: (sample: number) => number): GroundPoint {
+  private blend(k: Kept, x: number, y: number): GroundPoint {
     const { cell_m, square_depth } = this.map, side = this.meta.size + 2 * this.meta.gutter, last = side - 1;
     const texel = cell_m / 2 ** (k.depth - square_depth), qx = x / texel - (k.x * this.meta.size - this.meta.gutter) - 0.5, qy = y / texel - (k.y * this.meta.size - this.meta.gutter) - 0.5;
     const ix = Math.floor(qx), iy = Math.floor(qy), fx = qx - ix, fy = qy - iy;
@@ -96,20 +96,6 @@ export class GroundReader {
       if (pond >= 0) share += weight[c];
       if (level > high) high = level;
     }
-    const p: GroundPoint = { h: height, twi, liquid: Math.max(high - height, 0) * share, ponded: share > 0 };
-    const bank = k.lie.bank;
-    if (radius && bank) {
-      let inland = 0, total = 0;
-      for (let c = 0; c < 4; c++) {
-        const sample = bank.sample[at[c]];
-        if (sample < 0) continue;
-        const r = radius(sample);
-        if (r <= 0) continue;
-        inland += weight[c] * (Math.abs(unhalf(bank.distance[at[c]])) - r);
-        total += weight[c];
-      }
-      if (total > 0) p.inland = inland / total;
-    }
-    return p;
+    return { h: height, twi, liquid: Math.max(high - height, 0) * share, ponded: share > 0 };
   }
 }

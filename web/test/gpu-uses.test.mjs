@@ -181,3 +181,15 @@ test('a cover slice clears the colour and optional tree attachments together ins
     assert.deepEqual(calls, [[[picture, trees], [0, 0, 0, 0], clip], 'draw', 'end']);
   }
 });
+
+test('a storm bank projects onto the sky plane after the ground and below the labels', () => {
+  const live = new LivePass(), draws = [];
+  const gpu = { pass: target => ({ draw: (name, d) => draws.push([target, name, d.rect]), end() {} }) };
+  live.f = { ridges: { mesh: { lens: { sin: 0.95 }, h: 400, field: 460 } }, d: 2 };
+  live.layers = [{ draw: p => p.draw('river', {}), label: p => p.draw('sign', {}) }];
+  live.soft.laid = { rect: [40, 100, 180, 160] };
+  live.drawPrepared(gpu, {}, null, 'material');
+  live.drawSky(gpu);
+  assert.deepEqual(draws, [['material', 'river', undefined], [null, 'soft', [40, 58, 180, 152]], [null, 'sign', undefined]]);
+  assert.deepEqual(live.soft.laid.rect, [40, 100, 180, 160]);
+});

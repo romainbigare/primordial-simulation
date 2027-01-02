@@ -53,3 +53,14 @@ test('the page cache remains bounded by tile windows', () => {
   for (let i = 1; i <= 8; i++) pages.for(5, [(i % 4) * 8, Math.floor(i / 4) * 8, (i % 4) * 8 + 1, Math.floor(i / 4) * 8 + 1], 0);
   assert.notEqual(pages.for(5, [0, 0, 1, 1], 0), first);
 });
+
+test('each child reads the origin and depth of the resident tile with its layer', () => {
+  const kept = new Map([[key(3, 0, 0), tile(1)], [key(4, 1, 0), tile(2)], [key(5, 3, 0), tile(3)]]);
+  const pages = new Pages(meta, map, kept, () => true);
+  const page = pages.for(5, [0, 0, 31, 31], 0);
+  const at = (x, y) => [...page.data.slice(4 * (x + (y + 1) * page.across), 4 * (x + (y + 1) * page.across + 1))];
+  assert.deepEqual(at(2, 0), [2, 4, 1, 0]);
+  assert.deepEqual(at(3, 1), [2, 4, 1, 0]);
+  assert.deepEqual(at(3, 0), [3, 5, 3, 0]);
+  assert.deepEqual(at(3, 2), [1, 3, 0, 0]);
+});

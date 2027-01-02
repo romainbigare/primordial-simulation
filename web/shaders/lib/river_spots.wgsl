@@ -103,7 +103,7 @@ fn bed_open(ch: Channel, line: f32, e: f32) -> f32 {
 // `other` (`joined`), whose water joins its own.
 // Clearance for cliff fragments beside either flowing thread.
 const OUTLET_GAP_M = 1.5; const OUTLET_EDGE_M = 1.0;
-fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, line: f32, mouth: f32, junction: Junction, edges: vec2f) -> Spots {
+fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, line: f32, mouth: f32, junction: Junction, edges: vec2f, seen_bed: BedSeen) -> Spots {
   let other = junction.profile;
   var out = s;
   let at = s.dry.at;
@@ -125,8 +125,6 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   let apart = 1.0 - select(0.0, joined(other.x, other.y), other.x > 0.0);
   let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * max(wide, other.w * (1.0 - apart)));
   out.share = r.share * cuts * seen;
-  // The bars' colour (`BAR_OF_BED`); the bed seen through the water is the same, soaked (colour_ground.wgsl `soil`).
-  let gravel = mix(s.dry.ground, bed_make_at(at, s.dry.place, e, false).soft, BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
   // On its bars the ground is that gravel, bare, rising from the water's edge, as far as they cover the pixel.
   // A shallow, broad reach leaves a strand along the same broken
   // waterline as the gravel. Keep steep cut banks exposed.
@@ -134,10 +132,19 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   let lip = smoothstep(BAR_WIDE_M.x, BAR_WIDE_M.y, ch.water) * open
     * (1.0 - smoothstep(0.0, max(e, strand), max(0.0, r.margin)));
   let bars = max(r.bars, lip) * (1.0 - ease(0.0, MOUTH_BARS, mouth)) * seen;
-  out.dry.ground = mix(out.dry.ground, bar_ground(gravel, r.edge, ch) * bar_tone(e, g.along, r), bars);
-  // The floods strand dead wood high on the bars, as much as woody crowns stand about the channel (the trees' share of
-  // the ground of its cells, lib/cover_field.wgsl `STANDS`).
-  if (bars > 0.0) { out.dry.driftwood = min(field_at(at, STANDS).a, 1.0) * bars * ease(DRIFTWOOD_UP.x, DRIFTWOOD_UP.y, r.up); }
+  // A bar and the channel through it share a bed. The soft colour is
+  // identical whether the sharp mineral boundary was also requested or not.
+  var gravel = s.dry.ground;
+  if ((out.share > 0.0 || bars > 0.0) && stone > 0.0) {
+    var soft = seen_bed.make.soft;
+    if (!seen_bed.made) { soft = bed_make_at(at, s.dry.place, e, false).soft; }
+    gravel = mix(gravel, soft, BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
+  }
+  if (bars > 0.0) {
+    out.dry.ground = mix(out.dry.ground, bar_ground(gravel, r.edge, ch) * bar_tone(e, g.along, r), bars);
+    // Floods strand dead wood high on bars near woody crowns.
+    out.dry.driftwood = min(field_at(at, STANDS).a, 1.0) * bars * ease(DRIFTWOOD_UP.x, DRIFTWOOD_UP.y, r.up);
+  }
   let bed = out.share + bars;
   out.dry.sand *= 1.0 - bed;
   out.dry.swash *= 1.0 - bed;
@@ -161,6 +168,10 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
     out.dry.ground = mix(out.dry.ground, out.dry.ground * cut.y, face);
   }
   out.dry.shade *= banks;
+  // Dry pixels still need the signed bank distance for gravel, vegetation
+  // and foam. Only pixels with a channel layer need the current and depth.
+  out.margin = vec2f(r.margin, seen * runs * ease(1.0, 3.0, ch.water / e));
+  if (out.share <= 0.0) { return out; }
   // Where the bed is drawn apart from the water and the water takes a few pixels, its depth shows: its pools and
   // riffles and its bed's shape across it; else its mean depth.
   let resolved = ease(e, 2.0 * e, ch.water) * open;
@@ -197,8 +208,6 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   out.wet.shade = hill_shade(g.slope + bank, EXAGGERATE * earth.look.x) * banks;
   // Water too narrow for its pools and riffles to show is as broken as a reach on the mean (river_water.wgsl).
   out.flow.x += (1.0 - resolved) * runs * ROUGH_FAR;
-  // Signed distance in metres, positive on land. Subpixel channels have no visible bank.
-  out.margin = vec2f(r.margin, seen * runs * ease(1.0, 3.0, ch.water / e));
   out.shaped = resolved * runs;
   return out;
 }

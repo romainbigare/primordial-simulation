@@ -156,6 +156,13 @@ fn bed_make_at(at: vec2f, place: vec2f, e: f32, crisp: bool) -> Make {
   }
   let sharp = shows_at(spacing, e);
   if (sharp <= 0.0 || !crisp) { return Make(blend, blend); }
+  // Away from a boundary all nine samples describe the same mineral.
+  // Keep the filtered value but skip comparing every pair of samples.
+  var uniform_bed = true;
+  for (var i = 1; i < B_TAPS; i++) {
+    if (any(c[i] != c[0])) { uniform_bed = false; break; }
+  }
+  if (uniform_bed) { return Make(c[0], blend); }
   // Each sample's make's weight; the leading make `a`, and the next `b` (none where all are of one make).
   var s: array<f32, B_TAPS>;
   for (var n = 0; n < B_TAPS; n++) {

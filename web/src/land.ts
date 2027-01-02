@@ -21,7 +21,7 @@ import { Fallen } from './flood-fallen';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_SHORTEST_M, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
-import { channelAt, riversReach, type Laws, type SamplesOf } from './land-laws';
+import { riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import type { Logs } from './flood-state';
@@ -72,7 +72,6 @@ export class Land {
 
   /** Planes the relief mesh and its pointer rays stand on. */
   get waterLevel(): number { return this.sea; }
-  channelRadius(sample: number): number { return channelAt(this.laws, this.flows.flowAt(sample)).width / 2; }
   /** How far a thing's shadow runs south and east a metre of its height, in the month of the frame (sun.ts `mapShadowRun` of the table's sun). */
   private run = 0;
   /** The bytes of the layer shown over which an empty point fades into a full one (`OVER_FADE`). */

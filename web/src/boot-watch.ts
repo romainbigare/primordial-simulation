@@ -21,8 +21,8 @@ const BOOT_STEPS: Record<string, BootStep> = {
 export const BOOT_MS = { core: 3000, start: 1500, open: 3000, rock: 8000, picture: 2000 };
 /** Of the step that builds the ground, the share its workers take to be ready (the rest: the tiles in view). */
 const ROCK_SHARE = 0.3;
-/** The loading screen lifts once the picture stays whole this long, ms; or this long after the map began to draw it,
- * whatever is left (a card too slow to draw it whole at the screen's pixels never keeps the page hidden). */
+/** The first complete frame can sharpen for up to PICTURE_MOST_MS. A settled picture
+ * stays steady for SETTLED_MS before the loading screen lifts. Both times are in ms. */
 const SETTLED_MS = 400, PICTURE_MOST_MS = 20000;
 /** A new world runs behind the loading screen for this many years, so its plants and its land have grown (a wood needs
  * a decade or two to close), and then the world is held at the first frame from that date. */
@@ -70,6 +70,11 @@ export class BootWatch {
     if (boot.has('grow')) boot.at('grow', growing ? year / (v.referenceYear ?? GROW_YEARS) : 1, `year ${Math.floor(year)}`);
     if (growing) return;
     if (Number.isNaN(this.pictureFrom)) this.pictureFrom = now;
+    const waiting = map.firstPictureWait();
+    if (waiting !== null) {
+      this.settledFrom = NaN;
+      return boot.wait('picture', BOOT_MS.picture, waiting);
+    }
     if (now - this.pictureFrom > PICTURE_MOST_MS) return boot.end();
     if (!map.programsMade() || tiles?.shownVersion() === null || !map.settled()) { this.settledFrom = NaN; return boot.wait('picture', BOOT_MS.picture); }
     if (Number.isNaN(this.settledFrom)) this.settledFrom = now;

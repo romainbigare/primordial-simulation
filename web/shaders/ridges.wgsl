@@ -1,5 +1,5 @@
 // uses: draw.wgsl
-// One strip per terrain quad, in order north to south. Orthographic sight
+// One strip per terrain row, in order north to south. Orthographic sight
 // lines stay in a column. Where a ridge folds across itself the nearer
 // (southern) face draws last, the same intersection as RidgeMesh.planY.
 @group(0) @binding(51) var ridge_nodes: texture_2d<f32>;
@@ -14,7 +14,7 @@ struct Ridge {
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Ridge {
   let cells = max(textureDimensions(ridge_nodes), vec2u(2u)) - 1u;
-  let index = vec2u(n % cells.x, n / cells.x) + vec2u(i & 1u, i >> 1u);
+  let index = vec2u(i >> 1u, n + (i & 1u));
   let uv = vec2f(index) / vec2f(cells);
   let node = textureLoad(ridge_nodes, vec2i(index), 0);
   // Rotate south and up about the east axis. The source is the full

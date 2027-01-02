@@ -131,12 +131,12 @@ async function fetchDetail(l: Loading): Promise<void> {
 function loadSide(set: LayerSet, side: number): void {
   trace(`${set.label}-load`, { side });
   stopLoading(set);
+  detailFailed = null;
   const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], into: 0, began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
   set.loading = l;
   fetchDetail(l).catch(e => {
     if (set.loading !== l) return;
-    // The load stops (nothing more of it is waited for: the picture settles), said on the page once and kept for the
-    // cost line: the ground is drawn without its detail, or with the set before.
+    // A live plate needs the complete texture array. Tell the loading screen and diagnostics why it stopped.
     stopLoading(set);
     if (!detailFailed) reportError(new Error(`${set.label}: ${e instanceof Error ? e.message : e}`));
     detailFailed = String(e instanceof Error ? e.message : e);

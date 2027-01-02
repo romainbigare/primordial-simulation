@@ -86,8 +86,9 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f {
   let clay = ease(CLAY_PLATES, CLAY_PLATES_FULL, p.grain.y);
   // Ferns use the existing low-plant cover; wet shade alone does not create plants.
   let fern = (canopy - needle) * clamp(p.wet, 0.0, 1.0) * clamp(p.low, 0.0, 1.0);
-  var w = array<f32, SOIL_IMAGES>(canopy - needle - fern, fern, loam * (1.0 - cracked) * p.grain.x,
-    loam * cracked * (1.0 - clay), mud, 0.0, soil * sandy * dry, 0.0, open * peat, loam * (1.0 - cracked) * (1.0 - p.grain.x),
+  let stony = mix(p.grain.x, 1.0, select(0.0, stone_soil(p), styled() && p.depth <= 0.0));
+  var w = array<f32, SOIL_IMAGES>(canopy - needle - fern, fern, loam * (1.0 - cracked) * stony,
+    loam * cracked * (1.0 - clay), mud, 0.0, soil * sandy * dry, 0.0, open * peat, loam * (1.0 - cracked) * (1.0 - stony),
     loam * cracked * clay, soil * (1.0 - sandy) * humus(p.grain.z), soil * sandy * (1.0 - dry), 0.0, 0.0, 0.0, 0.0, needle);
   laid_images(&w, p, open * (1.0 - peat), sandy);
   let sand = max(p.sand, 0.0);
@@ -107,36 +108,41 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f {
   var left = 0.0;
   for (var i = 0; i < SOIL_IMAGES; i++) { left += w[i]; }
   if (left <= 0.0) { return vec3f(1.0); }
-  // The images lie in a stack, each over those after it: image i covers, of the ground the ones before leave, the share
-  // its weight is of what is left, where its own noise falls under that share. So each holds its share of the ground
-  // on the mean, and a small share is a few small patches of its own, not a thin band between two others. `d`: how far
-  // inside its part each lies, in half widths of the edge; from `last` on, one covers all.
-  var d: array<f32, SOIL_IMAGES>;
-  for (var i = 0; i < SOIL_IMAGES; i++) { d[i] = -CLAIMS_WITHIN; }
-  var last = SOIL_IMAGES - 1;
-  for (var i = 0; i < SOIL_IMAGES; i++) {
-    if (w[i] <= 0.0) { continue; }
-    let take = w[i] / max(left, 1e-6);
-    left -= w[i];
-    if (take >= TAKES_ALL) { last = i; break; }
-    let u = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(SOIL_IMAGE_M, vec2f(0.2 + 0.31 * f32(i))), SOIL_NOISE + i).x);
-    d[i] = (take - u) / SOIL_EDGE;
-    if (d[i] >= CLAIMS_WITHIN) { last = i; break; }
-  }
-  // (Where none of the images that lie here shows, each is its mean: no change, read from no texel.)
-  var most = soil_image_m(last);
-  for (var i = last - 1; i >= 0; i--) { if (d[i] > -CLAIMS_WITHIN) { most = max(most, soil_image_m(i)); } }
+  // Past the maximum height difference even the brightest soil has zero
+  // weight under the bed. Keep the full stack through its ragged boundary.
+  let gravel_claim = bed_claim(p);
   var out = vec3f(1.0);
-  if (!unseen(most)) {
-    out = soil_image(last, p, wet);
-    for (var i = last - 1; i >= 0; i--) {
-      if (d[i] <= -CLAIMS_WITHIN) { continue; }
-      let c = soil_image(i, p, wet);
-      out = mix(out, c, height_mix(d[i], height_of(out), height_of(c)));
+  if (gravel_claim < CLAIMS_WITHIN) {
+    // The images lie in a stack, each over those after it: image i covers, of the ground the ones before leave, the share
+    // its weight is of what is left, where its own noise falls under that share. So each holds its share of the ground
+    // on the mean, and a small share is a few small patches of its own, not a thin band between two others. `d`: how far
+    // inside its part each lies, in half widths of the edge; from `last` on, one covers all.
+    var d: array<f32, SOIL_IMAGES>;
+    for (var i = 0; i < SOIL_IMAGES; i++) { d[i] = -CLAIMS_WITHIN; }
+    var last = SOIL_IMAGES - 1;
+    for (var i = 0; i < SOIL_IMAGES; i++) {
+      if (w[i] <= 0.0) { continue; }
+      let take = w[i] / max(left, 1e-6);
+      left -= w[i];
+      if (take >= TAKES_ALL) { last = i; break; }
+      let u = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(SOIL_IMAGE_M, vec2f(0.2 + 0.31 * f32(i))), SOIL_NOISE + i).x);
+      d[i] = (take - u) / SOIL_EDGE;
+      if (d[i] >= CLAIMS_WITHIN) { last = i; break; }
+    }
+    // (Where none of the images that lie here shows, each is its mean: no change, read from no texel.)
+    var most = soil_image_m(last);
+    for (var i = last - 1; i >= 0; i--) { if (d[i] > -CLAIMS_WITHIN) { most = max(most, soil_image_m(i)); } }
+    if (!unseen(most)) {
+      out = soil_image(last, p, wet);
+      for (var i = last - 1; i >= 0; i--) {
+        if (d[i] <= -CLAIMS_WITHIN) { continue; }
+        let c = soil_image(i, p, wet);
+        out = mix(out, c, height_mix(d[i], height_of(out), height_of(c)));
+      }
     }
   }
   // A channel's gravel and cobbles where the bed's stones lie (things.wgsl).
-  out = bed_photos(out, p);
+  out = bed_photos(out, p, gravel_claim);
   // Opaque paint leaves a smaller value range in the bed than on loose objects.
   // Smoothly compress dark hollows and hot glints about the tile mean of one.
   let variation = out - vec3f(1.0);

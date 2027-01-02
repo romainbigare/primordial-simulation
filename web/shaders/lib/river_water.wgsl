@@ -58,7 +58,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   // metre. Physical depth still determines emergence and the wake.
   let optical = select(p.depth, river_seen(p.depth, rel, p.e), styled());
   let beam = FORWARD_SCATTER * dot(o.k, LUMA) * max(1.0, optical / max(p.depth, 1e-3));
-  var water = seen_through(BED_FILM * soaked_bed, p.depth, vec2f(0.0), k, loaded_deep(DEEP_WATER, p.load));
+  var water: vec3f;
   var moves = 0.0;
   if (styled()) {
     // Gravel continues under water. The same column hides the bed and the tops of
@@ -72,6 +72,8 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
     let rim = smoothstep(0.68, 1.0, w.y) * shaped;
     water = mix(mix(colour, POOL_LIP, 0.59 * clear * rim) + calm * mirror, FOAM_RGB, calm * white);
     moves = calm;
+  } else {
+    water = seen_through(BED_FILM * soaked_bed, p.depth, vec2f(0.0), k, loaded_deep(DEEP_WATER, p.load));
   }
   // The stones that stand out of it.
   if (stones_seen) {

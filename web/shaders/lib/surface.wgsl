@@ -22,7 +22,8 @@ fn surface_photo(v: PlateCell, layer: i32, size: f32, coarse: f32) -> vec3f {
   let density = f32(textureDimensions(detail_tex).x) / size;
   let lod = log2(max(vec2f(surface_info.x, coarse) * density, vec2f(1.0)));
   let photo = textureSampleLevel(detail_tex, detail_sampler, uv, layer, lod.x).rgb;
-  let base = textureSampleLevel(detail_tex, detail_sampler, uv, layer, lod.y).rgb;
+  var base = photo;
+  if (lod.y != lod.x) { base = textureSampleLevel(detail_tex, detail_sampler, uv, layer, lod.y).rgb; }
   return clamp(photo / max(base, vec3f(0.01)), vec3f(SURFACE_CONTRAST.x), vec3f(SURFACE_CONTRAST.y));
 }
 
@@ -43,11 +44,11 @@ fn surface_ground(v: PlateCell, c: vec4f, z: vec4f, missing: f32, coarse: f32) -
   let land = smoothstep(surface_info.y, surface_info.y + 1.0, ground.y) * smoothstep(0.0, 0.1, max(z.x, z.y)) * (1.0 - c.a);
   if (land <= 0.0) { return c.rgb; }
   let loose = surface_sample(q, 0).x;
-  let grain = surface_sample(q, 2).x;
   let bed = 1.0 - smoothstep(0.0, SURFACE_BED_DEPTH, loose);
-  let sand = smoothstep(SURFACE_SAND_RANGE.x, SURFACE_SAND_RANGE.y, grain);
   let grass = smoothstep(SURFACE_GRASS_RANGE.x, SURFACE_GRASS_RANGE.y, c.g - max(c.r, c.b)) * (1.0 - bed);
   let soil = (1.0 - grass) * (1.0 - bed);
+  var sand = 0.0;
+  if (soil > 0.0) { sand = smoothstep(SURFACE_SAND_RANGE.x, SURFACE_SAND_RANGE.y, surface_sample(q, 2).x); }
   var change = vec3f(0.0);
   if (soil > 0.0 && sand < 1.0) { change += soil * (1.0 - sand) * surface_photo(v, LOAM_TEX, DETAIL_M[LOAM_TEX], coarse); }
   if (soil > 0.0 && sand > 0.0) { change += soil * sand * surface_photo(v, DRY_SAND_TEX, DETAIL_M[DRY_SAND_TEX], coarse); }

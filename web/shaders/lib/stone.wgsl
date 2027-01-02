@@ -172,6 +172,9 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
   if (s.density <= STONES_LEAST || s.size <= 0.0) { return out; }
   let tone = bed * STONE_TONE;
   let least = w.depth / STONE_STANDS;
+  let mean_face = vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0);
+  let specks = !speck_unseen(STONE_MOST_M);
+  let sprites = stone_sprites() && !thing_unseen(STONE_MOST_M);
   var size = s.size / pow(STONE_STEP, f32(STONE_OCTAVES - 1));
   // The smallest first, the larger over them.
   for (var o = rolled(STONE_OCTAVES) - 1; o >= 0; o--) {
@@ -183,10 +186,10 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
     // smaller, the share of the ground they cover, as a tone.
     var one = 0.0;
     var near = 0.0;
-    if (!speck_unseen(STONE_MOST_M)) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
-    if (stone_sprites() && !thing_unseen(STONE_MOST_M)) { near = as_thing(s.small * size, e); }
+    if (specks) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
+    if (sprites) { near = as_thing(s.small * size, e); }
     let mean = 2.0 * density * stands * PI * 0.25 * STONE_AREA * stone_cover(s.worn) * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
-    out = mix(out, vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0), mean);
+    out = mix(out, mean_face, mean);
     if (one > 0.0 && density > 0.0 && stone_seen(STONE_SIZES.y * s.small * size, w) > STONE_UNDER) {
       for (var l = 0; l < 2; l++) {
         let p = placed(size, density, o, l, k, vec2f(0.0));
@@ -242,10 +245,14 @@ const WAKE_LONG = 1.1; const WAKE_SPREAD = 0.45; const WAKE_EDDY = 0.8; const CU
 // the flow.
 fn wake(e: f32, s: Stony, least: f32, down: vec2f, k: i32) -> f32 {
   var white = 0.0;
-  if (least <= 0.0) { return white; }
+  if (least <= 0.0 || s.density <= STONES_LEAST) { return white; }
   var size = s.size;
   for (var o = 0; o < rolled(STONE_OCTAVES); o++) {
-    let stands = ease(least, 1.5 * least, s.small * size) * as_thing(s.small * size, e);
+    // From here on each octave is smaller. Once no stone can both
+    // emerge and resolve, none of its descendants can leave a wake.
+    let width = s.small * size;
+    if (width <= least || width <= THING_PX.x * e) { break; }
+    let stands = ease(least, 1.5 * least, width) * as_thing(width, e);
     let density = stones_held(s, o);
     if (stands > 0.0 && density > 0.0) {
       for (var l = 0; l < 2; l++) {
@@ -259,11 +266,18 @@ fn wake(e: f32, s: Stony, least: f32, down: vec2f, k: i32) -> f32 {
         let across = abs(dot(v, vec2f(-down.y, down.x))) / r;
         // Behind it: two trails at its sides that spread and fade, calm between them at first; before it: a rim.
         let reach = 2.0 * WAKE_LONG;
-        let wide = 1.0 + WAKE_SPREAD * max(along, 0.0);
+        // The rim is entirely upstream. The two trailing ripples
+        // have compact support downstream, so most cells need no cosine.
+        if (along < 0.0) {
+          let rim = (1.0 - smoothstep(1.0, CUSHION, length(v) / r)) * smoothstep(-0.2, -0.9, along);
+          white = max(white, stands * p.inside * rim);
+          continue;
+        }
+        let wide = 1.0 + WAKE_SPREAD * along;
+        if (along >= reach || across >= wide) { continue; }
         let ripples = 0.5 + 0.5 * cos(2.0 * PI * (along + 0.5 * across) / WAKE_RIPPLE);
-        let trail = (1.0 - smoothstep(0.5 * wide, wide, across)) * smoothstep(WAKE_EDDY * (1.0 - along / reach), wide, across + 0.6 * along) * (1.0 - smoothstep(0.0, reach, along)) * step(0.0, along) * ripples;
-        let rim = (1.0 - smoothstep(1.0, CUSHION, length(v) / r)) * smoothstep(-0.2, -0.9, along);
-        white = max(white, stands * p.inside * max(trail, rim));
+        let trail = (1.0 - smoothstep(0.5 * wide, wide, across)) * smoothstep(WAKE_EDDY * (1.0 - along / reach), wide, across + 0.6 * along) * (1.0 - smoothstep(0.0, reach, along)) * ripples;
+        white = max(white, stands * p.inside * trail);
       }
     }
     size /= STONE_STEP;

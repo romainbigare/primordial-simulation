@@ -16,8 +16,8 @@ import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
 import type { BlowBook } from './blow-book';
 import type { LivePass } from './live-pass';
-import { detailLost, sendDetail } from './detail';
-import { aimed } from './map-surface';
+import { detailLost, detailSent, sendDetail } from './detail';
+import { aimed, tilted } from './map-surface';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
@@ -61,8 +61,8 @@ export class MapView {
     const st = this.st = new MapState(cv, onHover, onPick, onView, () => draw(st));
     st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s), (cam, at) => {
       const mesh = st.terrain.mesh(st, cam);
-      if (!mesh) return null;
-      const x = (at.x - cam.ox) / cam.s, y = (mesh.planY(at.x, at.y) - cam.oy) / cam.s;
+      if (!tilted(st)) return null;
+      const x = (at.x - cam.ox) / cam.s, y = ((mesh?.planY(at.x, at.y) ?? at.y) - cam.oy) / cam.s;
       return (s, to) => aimed(st, x, y, s, to.x, to.y);
     });
     st.ticks = new Ticks([
@@ -371,6 +371,20 @@ export class MapView {
 
   /** The plates now, for the debug log (null before the map has any). */
   gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
+
+  /** The first picture is ready once the GPU has finished a composition of this world.
+   * A clear to the sea colour also has a fence, but has no composition. */
+  firstPictureWait(): string | null {
+    const st = this.st;
+    if (st.gpu?.lost()) return 'Waiting for the graphics device';
+    if (st.landedComposition > 0) return null;
+    if (st.land) {
+      const [sent, total, side] = detailSent();
+      if (!side) return total ? `Preparing textures · ${sent} of ${total}` : 'Loading textures';
+    }
+    const left = st.plan?.queue.length;
+    return left ? `Drawing terrain · ${left} tiles left` : 'Drawing terrain';
+  }
 
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }

@@ -57,7 +57,7 @@ export function across(meta: TileMeta, map: MapOf, depth: number): [number, numb
 /** A page of the tiles (`GroundTiles.pageFor`): the depth a draw reads and the coarsest; its window at that depth (first
  * column and row, tiles across and down); the coarsest tiles across and down; the texels a row; and its texels, four
  * numbers each, as land.wgsl `pages` reads them: a row of its head (the window, the coarsest depth and its tiles), then
- * of each tile of the window, then under them of each coarsest tile, the layer (the first number). */
+ * of each tile of the window, then under them of each coarsest tile, the layer, resident depth, column and row. */
 export interface Page { depth: number; d0: number; window: [number, number, number, number]; coarse: [number, number]; across: number; data: Float32Array }
 
 /** A tile kept: its depth, column and row, its layer of the atlas, the
@@ -67,8 +67,8 @@ export interface Kept { depth: number; x: number; y: number; layer: number; aske
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land_tile.wgsl `read_tile` adds them), its wetness index (the first plane's third
  * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none), whether any texel lies in a pond, and for each block of `CHANNEL_BLOCK` texels square (ground-near.ts) the samples its texels name and how near the line of their channel a point of the block may lie, m. The wetness index stays as the half the tile holds it as (`unhalf`
- * reads it). The ground uses eight bytes per texel plus six for the banks on tiles with a channel. */
-export interface Lie { bank: Bank | null; h: Float32Array; twi: Uint16Array; pond: Int16Array; ponded: boolean; near: Float32Array; sample: Int32Array }
+ * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
+export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; ponded: boolean; near: Float32Array; sample: Int32Array }
 /** What a plate's draw reads of the ground, for the parts its program may leave out (ground-parts.ts): the tiles it reads and the window of the map it draws, m from the map's north-west corner (west, north, east, south). */
 export interface Reads { tiles: PlateAt[]; window: number[] }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
@@ -78,7 +78,7 @@ export interface Reads { tiles: PlateAt[]; window: number[] }
 export interface NavLie { x: number; y: number; texel: number; h: Float32Array; sd: Float32Array; code: Uint16Array; pond: Int16Array }
 /** The ground at a point as the page reads it on the CPU (`groundAt`): its height, m, its wetness index, the depth of the
  * liquid standing over it, m, and whether it lies in a pond at all (its depth then follows the ponds' levels). */
-export interface GroundPoint { inland?: number; h: number; twi: number; liquid: number; ponded: boolean }
+export interface GroundPoint { h: number; twi: number; liquid: number; ponded: boolean }
 /** The relief the world built its samples from, and the version of those samples (wasm/src/world.rs `relief`,
  * `ground_version`). */
 export interface Built { relief: Uint8Array; version: number }
@@ -88,6 +88,3 @@ export interface Built { relief: Uint8Array; version: number }
  * row how far each moved, m, and the depth of its loose ground once the samples are built again, m (`dh` and `loose`
  * are two views of one buffer: neither's `.buffer` is its own). */
 export interface Preview { window: [number, number, number, number]; over: number; part: boolean; dh: Float32Array; loose: Float32Array }
-
-/** Channel sample and signed half-float distance at each texel where a stream crosses a tile. */
-export interface Bank { sample: Int32Array; distance: Uint16Array }

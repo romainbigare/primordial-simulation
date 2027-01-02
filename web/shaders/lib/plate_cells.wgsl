@@ -87,8 +87,11 @@ fn chain_k(v: PlateCell, i: i32) -> f32 { return select(v.ks[min(i, 3)], v.ks_de
 
 // The point of the content of the plate of chain entry `i` that the pixel shows (0..1 across it).
 fn chain_point(v: PlateCell, i: i32) -> vec2f {
-  let size = exp2(-chain_k(v, i));
-  return fract(v.place.xy * size) + v.local * size;
+  // A rounded exp2 followed by fract can send an entire boundary cell to
+  // the opposite gutter. Split the integer tile index before adding local UV.
+  let span = 1u << u32(chain_k(v, i));
+  let child = vec2u(v.place.xy) & vec2u(span - 1u);
+  return (vec2f(child) + v.local) / f32(span);
 }
 
 // The point `uv` of a plate's content (0..1 across it) in the plate as it is stored, 0..1 across its content and gutter: a texel's

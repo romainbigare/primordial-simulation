@@ -300,11 +300,11 @@ fn coast_openness(at: vec2f) -> vec2f {
 }
 
 // The bed's colour where it shows or stones of it lie, and the shore's waves, sand and swash.
-fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen: BedSeen) -> Spot {
+fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen: ptr<function, BedSeen>) -> Spot {
   var p = p0;
   let look = earth.look;
-  var make = seen.make;
-  var made = seen.made;
+  var make = (*seen).make;
+  var made = (*seen).made;
   let loose = lg.loose;
   // The bed's colour where it shows or stones of it lie: a channel's, and the scree's and the lag's on thin loose
   // ground.
@@ -329,9 +329,12 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   }
   // A beach of pebbles takes their colour from the bed they are worn from (colour_spot.wgsl `shore_grain`).
   if (p.sand > 0.0 && p.rock <= 0.0 && p.stony <= 0.0 && !stones_of_bed) {
-    if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); }
+    if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); made = true; }
     p.bed = make.sharp;
   }
+  // The channel needs the soft blend of exactly these nine samples.
+  (*seen).make = make;
+  (*seen).made = made;
   return p;
 }
 
@@ -365,7 +368,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let ch = w.ch;
   var p = liquid_spot(at, w);
   p = wet_ground_spot(p, at, e, lg, w);
-  let bed = soil_of_bed(p.ground, at, e, lg);
+  var bed = soil_of_bed(p.ground, at, e, lg);
   p.ground = bed.ground;
   // How lush the ground is (lush.wgsl `lush_of`): on the tiles' slope and in its gullies, as the marks read it, and
   // lower in the hollows of its relief's noise.
@@ -376,7 +379,7 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let shore_over = over_water(g, ch, p.over, fringe);
   p = cover_spot(p, at, e, lg, w, shore_over, lush);
   let stones = channel_stones(p, lg, lc, w);
-  p = bed_and_shore(stones.p, at, e, lg, w, bed);
+  p = bed_and_shore(stones.p, at, e, lg, w, &bed);
   p = place_spot(p, at, e, lg);
   // The depth less the film, signed (under the ground drawn: minus its height over the level, as the share of the point
   // that is the ponds' weighs it), over the depth's change across a pixel.
@@ -387,5 +390,5 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)
   p = blown(p);
   let out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0, vec2f(0.0));
-  return rivers_on(out, lg, lc, w, shore_over, stones, at, e);
+  return rivers_on(out, lg, lc, w, shore_over, stones, at, e, bed);
 }

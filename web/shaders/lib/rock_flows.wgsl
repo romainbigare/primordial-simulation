@@ -55,7 +55,7 @@ fn coarse_ground(at: vec2f) -> vec3f {
   let page = coarse_page(at);
   if (page.x < 0.0) { return vec3f(blended(GROUND, corners(at / land.map.x)).x, 0.0, 0.0); }
   let layer = i32(page.x);
-  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let t = page.yzw;
   let texel = land.map.x / exp2(t.x - land.map.w);
   let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
   let i = vec2i(floor(q));

@@ -22,7 +22,7 @@ fn fall_turn(at: vec2f) -> f32 {
   let page = coarse_page(at);
   if (page.x < 0.0) { return 0.0; }
   let layer = i32(page.x);
-  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let t = page.yzw;
   let texel = land.map.x / exp2(t.x - land.map.w);
   let none = array<vec4f, 4>(vec4f(0.0), vec4f(0.0), vec4f(0.0), vec4f(0.0));
   var n: array<vec2f, 3>;
@@ -44,15 +44,14 @@ fn flat_ground(at: vec2f) -> Tiled {
 fn ground_at(at: vec2f, spline: bool) -> Tiled {
   let page = page_at(at);
   if (page.x < 0.0) { return flat_ground(at); }
-  let row = textureLoad(tile_of, vec2i(i32(page.x), 0), 0);
-  return with_moved(read_tile(i32(page.x), row, at, spline), i32(page.x), at);
+  return with_moved(read_tile(i32(page.x), page.yzw, at, spline), i32(page.x), at);
 }
 
 // The ground at `at` from its tile alone (`ground_at` without what edits moved since): for what reads no more of the flows (cover_patch.wgsl `patch_of`, herd_marks.wgsl).
 fn tile_at(at: vec2f) -> Tiled {
   let page = page_at(at);
   if (page.x < 0.0) { return flat_ground(at); }
-  return read_tile(i32(page.x), textureLoad(tile_of, vec2i(i32(page.x), 0), 0), at, false);
+  return read_tile(i32(page.x), page.yzw, at, false);
 }
 
 // The height of the ground at `at`, m, and its slope east and south, from its tile alone (`tile_at`).

@@ -72,7 +72,7 @@ fn land_channel(at: vec2f, e: f32, g: Tiled) -> LandChannel {
 
 // The spots of a point (`out`) with its channel's marks on them: the damp of its riparian strip, the height over the water of its banks,
 // and where it is drawn its water, bars and banks (river_spots.wgsl).
-fn rivers_on(out0: Spots, lg: LandGround, lc: LandChannel, w: LandWater, shore_over: f32, stones: Stones, at: vec2f, e: f32) -> Spots {
+fn rivers_on(out0: Spots, lg: LandGround, lc: LandChannel, w: LandWater, shore_over: f32, stones: Stones, at: vec2f, e: f32, bed: BedSeen) -> Spots {
   var out = out0;
   let g = lg.g;
   let ch = w.ch;
@@ -81,8 +81,9 @@ fn rivers_on(out0: Spots, lg: LandGround, lc: LandChannel, w: LandWater, shore_o
   if (ch.water <= 0.0 || w.mouth >= 1.0) { return out; }
   if (out.dry.depth <= 0.0) { out.dry.over = shore_over; }
   if (!lc.near) { return out; }
-  var r = river_spots(out, g, ch, lc.q, stones.moved, stones.fall, lc.line, w.mouth, lc.other, lc.edges);
+  var r = river_spots(out, g, ch, lc.q, stones.moved, stones.fall, lc.line, w.mouth, lc.other, lc.edges, bed);
   // The riparian strip shades exposed soil only.
+  if (r.share <= 0.0) { return r; }
   r.damp *= 1.0 - r.share;
   // A channel's water carries its sample's load, grown along it as its discharge is.
   r.wet.load = max(mix(load_of(lg.reach), load_of(lc.next.s), lc.next.share), land.reach.w * out.dry.mud);

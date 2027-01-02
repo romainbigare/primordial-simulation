@@ -32,12 +32,14 @@ export interface Made { slot: number; at: PlateAt; version: number }
 export interface Drew { version: number; aside: boolean; px: number; whole: boolean }
 /** What a batch holds besides the screen: whether its plates are awaited and the least plate pixels it may hold (job-budget.ts), its plate pixels (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up;
  * and for the log (batch-log.ts) the pixels drawn into plates, the plates begun and how many of them as a copy, the cells of marks decided, and the ground tiles and bytes sent; `draws` says which plates the pixels went to. */
-export interface Work { awaited: boolean; least: number; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
+export interface Work { awaited: boolean; zoomingWater: boolean; least: number; px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean; drawn: number; begun: number; copied: number; cells: number; tiles: number; groundBytes: number; draws: Drew[] }
 /** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms its frame is in time within, the ms the page's thread took to make it (its wait in the submit is the card's time), whether it holds a screen, and the log's note of it. */
 export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; due: number; thread: number; screen: boolean; note: BatchNote }
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
 const SLIVER_ROWS = 8;
+/** Close terrain in metres per CSS pixel, where the banks and their vegetation resolve. */
+const WATER_DETAIL_M_PX = 2;
 /** What a plate begun as a copy adds to a batch besides its part, counted as drawn pixels: the copy of its layers and the passes it starts. So a batch of many small parts stays about as long as one of whole plates. */
 const COPIED_PX = 16 * PLATE_SIDE;
 
@@ -52,9 +54,22 @@ export function monthStep(st: MapState): void {
 
 /** Send the work that waits in the frame of `now`, at the camera's speed `speed`, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
 export function sendWork(st: MapState, gpu: HeldGpu, speed: number, now: number): Work {
-  const { soft, far } = lacking(st), awaited = soft > 0;
-  const least = st.budget.least(awaited, framesFirst(speed, far, monthTurn(false, st.versions.waited(between.epoch, now))));
-  const work: Work = { awaited, least, px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, copied: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
+  const { soft, far } = lacking(st);
+  const overdue = monthTurn(false, st.versions.waited(between.epoch, now));
+  const first = framesFirst(speed, far, overdue);
+  // A costly river screen and its incoming plates share one fence. Once the
+  // water clock has backed off, give refinements the regular frame deadline.
+  // Leave startup, overdue months and cards keeping up at 30 Hz alone.
+  const beat = st.beat;
+  const pressured = !overdue && !!st.submittedView && beat.visible.size > 0 &&
+    st.cellM / st.cam.s < WATER_DETAIL_M_PX && (beat.pace.fps() < 30 || beat.pace.stopped(now));
+  const zoomingWater = pressured && st.cam.s !== st.submittedView!.s;
+  const awaited = soft > 0 && !pressured;
+  const floor = st.budget.least(soft > 0, first);
+  // Still finish a plate at rest. During a zoom allow the existing row
+  // slicer to yield between uploads, even on a very soft frame.
+  const least = zoomingWater ? st.budget.least(false, first) : pressured ? Math.min(floor, PLATE_SIDE ** 2) : floor;
+  const work: Work = { awaited, zoomingWater, least, px: 0, whole: [], kinds: [], groundSeen: false, drawn: 0, begun: 0, copied: 0, cells: 0, tiles: 0, groundBytes: 0, draws: [] };
   gpu.begin();
   uploads(st, gpu, speed, work);
   const began = performance.now(), read = readJob(st, gpu);
@@ -222,7 +237,10 @@ function drew(st: MapState, work: Work, d: PlateDrawing, px: number, whole: bool
 function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, speed: number, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
-  const began = performance.now(), target = st.budget.targetMs(speed), room = st.budget.holds(work.least);
+  const began = performance.now(), target = st.budget.targetMs(speed);
+  const held = st.budget.holds(work.least);
+  // The previous view can have left room for eight cheap distant plates.
+  const room = work.zoomingWater ? Math.min(held, PLATE_SIDE ** 2) : held;
   while (room - work.px >= PLATE_SIDE) {
     // (The first plate of a batch is drawn past its beginning, however long that took.)
     if ((work.drawn || work.cells) && performance.now() - began >= target) break;

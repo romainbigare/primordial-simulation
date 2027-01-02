@@ -520,7 +520,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    depth under that grown by the zoom out that shows it one level soft, and each finer depth up to the predicted scale under the destination screen; a zoom out faster than an octave a second passes through its levels and asks only for the
    level it settles at, its parent and the coarser depths. A plate wanted ranks by the levels the screen lacks at its place (the depth shown less the depth of the source of its parent, `sourceOf`; the softest place first; every plate under the screen has it, so a place with a gap above it is filled from the gap down), then by its depth (the coarser first, so each level is
    drawn over the whole place before the next), then by its distance from where the camera is going. A plate not wanted has no rank, and the store gives it up first. The coarsest depths (the base) are never given up.
-   A tile takes the workers time, so it is asked for where the camera will be when it lands. Ground requests (`plate-queue.ts` `groundWanted`) start with the tiles under the view, which the live layers read. Then come the plates needed now: those in view, the base and the pending version's mirror. Of the other wanted plates, ground is asked for those under the places the camera sweeps, and while it zooms out for those round them too. Each tile gains priority from the visible area of each plate it helps, divided by that plate’s total input count and the estimated worker time at that depth. Keep each plate’s inputs together when pinning so completing an input preserves the group’s rank. Workers skip ready tiles. After pinning, worker dispatch takes first the admitted tiles under the view or of a plate needed now, and ranks them by the visible detail they help finish per millisecond of work remaining. Each level coarser contributes a quarter of the samples per visible pixel. Groups that cannot fit give no priority. `GroundDelivery` follows each request to the first plate on the screen that reads it. The debug sampler reports the oldest missing dependency, its stage and how many plates are ready to draw.
+   A tile takes the workers time, so it is asked for where the camera will be when it lands. Ground requests (`plate-queue.ts` `groundWanted`) give the live layers the tiles under the view first when space permits. When the view fills the atlas or leaves too little room to finish a visible job, complete visible groups take priority. Live layers can use a resident parent while their own tiles arrive. A page keeps the depth and origin of that parent beside its layer. A child selects its part of the parent with the low bits of its tile coordinates. Then come the plates needed now: those in view, the base and the pending version's mirror. Of the other wanted plates, ground is asked for those under the places the camera sweeps, and while it zooms out for those round them too. Each tile gains priority from the visible area of each plate it helps, divided by that plate’s total input count and the estimated worker time at that depth. Keep each plate’s inputs together when pinning so completing an input preserves the group’s rank. Workers skip ready tiles. After pinning, worker dispatch takes first the admitted tiles under the view or of a plate needed now, and ranks them by the visible detail they help finish per millisecond of work remaining. Each level coarser contributes a quarter of the samples per visible pixel. Groups that cannot fit give no priority. `GroundDelivery` follows each request to the first plate on the screen that reads it. The debug sampler reports the oldest missing dependency, its stage and how many plates are ready to draw.
 2. **Screen composition** (`plate-compose.ts`). The first picture waits for coverage within one level of the requested
    detail. Each cell uses its plate or the nearest available ancestor. For each sampled level the screen combines
    ground or relit water with the matching premultiplied canopy, then blends the levels and applies the season.
@@ -529,16 +529,20 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    **Rounded ridges** on a live island use one ground patch shared by these passes and the hand
    (`ridge-mesh.ts`, `map-surface.ts`, `ridges.wgsl`). The plan extends north and south to cover the
    tilted view. The plates, roots, stones, running water and cast shadows share its texture coordinates.
-   The mesh samples the finest resident ground tile at each vertex. Two softened height fields lift ridge
-   shoulders and shade hollows. Pond depth raises the submerged bed to its water level. The distance from
-   a channel and its width at the current flow shape its banks. These heights only affect drawing.
-   The island view frames the shoreline from a sight plane 800 m above the sea. Folds fixed to the
-   mountain surface fade into the foothills. Steep faces shed snow and show warmer stone.
-   The camera turns from 62° above the island to 53° at the outlet and 46° at the bend, smoothly over
-   log view width. The key light rises towards the closer views. Vertices rotate about the point in focus.
-   Quads draw from north to south. Pointer rays test the same two triangles from south to north so the
-   nearest slope wins. Living animals stand upright at the projected foot. Their shadows remain on
-   the slope. The last pass places herd labels at the projected anchors. Layers, globes and tapes use
+   The mesh reads a cubic spline through the permanent ground tiles with lake beds raised to the
+   current water level. The height field changes with those tiles and water levels. A finer material
+   tile can arrive without moving a ridge under the pointer. The wide view frames the shoreline
+   from 520 m above sea level. The ground shader lights rock joints at two scales between the
+   gullies and the small ledges. Their gradients shape rock and snow without shifting water.
+   The camera reaches overhead at 14 km across, or earlier on a dense screen so every
+   individual crown draws in its native projection. The grid budgets the guard rows per level.
+   Crossing the overhead point retains its focus and the source pixel centres. A new pivot
+   translates the bounded surface without changing its slopes. Isolated high samples stop at
+   the height of their highest neighbour before the spline is evaluated. Closer views draw
+   directly at the screen resolution. The oblique view draws one strip per row from
+   north to south. Pointer rays test the same triangles from south to north. The nearest slope wins.
+   Living animals stand at their projected feet. Shadows follow the surface. The cloud deck draws
+   above the rotated terrain on a level plane and herd labels draw last. Layers, globes and tapes use
    the plan projection.
    **Its sharpness is one continuous field, in space and in time** (`plate-focus.ts`). A *level* is a depth of the quadtree, a real number (13.4: 60 % of depth 13 under 40 % of
    depth 14). The field holds a shown level for each of `FIELD_SUB` x `FIELD_SUB` field cells across a plate's place. A cell moves toward the level of the plates it holds
@@ -636,6 +640,10 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      two plates to a quarter of a plate's rows. A version shown that has waited `MONTH_WAIT_MS` is waited for as at rest.
      What the plates may add falls to a quarter of a frame by the pace alone. The room starts at two plates and is at most
      eight.
+     A close view with water that has already fallen below 30 Hz uses the regular frame deadline for
+     refinement. While zooming it can upload a slice up to one plate per batch. At rest the minimum for
+     awaited work is capped at one plate and the measured room can grow again. This does not affect the
+     first picture or overdue months. The queue and the requested level stay the same.
      The screen's time is smoothed over the batches with no plates, and starts at one frame. While plates always wait,
      a late batch of about the least says it too (a frame less than its time: it could not hold less), and any batch that
      landed sooner than it lowers it. An effect that begins (clouds) makes it old: batches are late, the room falls to its
@@ -695,7 +703,9 @@ sample rebuild the workers first clear the links on the old graph and then insta
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, the field has come to focus, no month is being made, no upload or plate is
 in flight, and no read is asked. The loading screen, the picture tool, the gauges and the
-device report read it by its names. What lives in real time (the light of moving water, the animals, the fires) keeps the map
+device report read it by its names. The loading screen waits for the GPU to finish a map composition
+for this world. A clear to open sea does not count. After 20 seconds the first finished picture can show
+while detail continues to sharpen. The loading screen reports texture progress and any failed texture load. What lives in real time (the light of moving water, the animals, the fires) keeps the map
 composing and is no part of it.
 
 The live layer (water, fire, animals, signs, lines: 10.9) is drawn over the plates at every composed frame, on its own clock.
@@ -749,7 +759,9 @@ understands what they see without reading, and what is drawn is **what is really
 
 ### 10.2 The Earth view and its layers
 
-The **Earth view** uses Summer gouache. A north-west sun lights the terrain, plants and animals. Broad strokes follow the relief and material of the ground. The colours of open soil
+The **Earth view** uses Summer gouache. A north-west sun lights the terrain, plants and animals. Broad strokes follow the relief and material of the ground. Wet flats take darker silt,
+foothills show ochre beneath dry grass, and thin soil on steep alpine slopes shows grey stone.
+The slope and height that set those pigments also select the stony fraction of the loam texture. The colours of open soil
 and the understory follow clay, moisture, temperature and cover. The smaller strokes fade as they shrink
 below a pixel. The painted textures and their recipes are in `web/textures/SOURCES.md`. The shared colours
 are in `web/shaders/lib/style.wgsl` and `web/src/style.ts`. **Layers** show one number of the model at a

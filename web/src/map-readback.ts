@@ -43,8 +43,8 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   if (!view) return null;
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
   const mesh = st.terrain.mesh(st, st.cam);
-  compose.screen(gpu, arrays.colour, currentOf(st), arrays.snow, arrays.canopy, view, sc, 1, mesh ? st.terrain.paint(gpu, sc) : t, st.season.binds(gpu, st.layer, shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion), surfaceOf(st, gpu, shown));
-  if (mesh) st.terrain.draw(gpu, st.terrain.view(gpu, mesh), sc.dpr, t);
+  const overhead = compose.screen(gpu, arrays.colour, currentOf(st), arrays.snow, arrays.canopy, view, sc, 1, mesh ? st.terrain.paint(gpu, sc) : t, st.season.binds(gpu, st.layer, shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion), surfaceOf(st, gpu, shown), !!mesh);
+  if (mesh) st.terrain.draw(gpu, st.terrain.view(gpu, mesh), sc.dpr, t, overhead);
   gpu.submit();
   const data = await gpu.read(t);
   gpu.drop(t);

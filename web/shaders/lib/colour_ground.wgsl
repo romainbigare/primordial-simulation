@@ -131,17 +131,41 @@ const MEADOW_SHADE = vec2f(0.55, 0.62); const MEADOW_WASH = 0.82;
 const DAB_M = 0.29; const DAB_STREAM = 759;
 const FLECK = mat2x2f(6.0, 3.5, -2.0, 13.0);
 const DAB_COOL = vec3f(0.39, 0.83, 1.09); const DAB_HOT = vec3f(1.52, 1.22, 0.78);
+// At altitude the loose mantle thins and fragments of the local bed show
+// through. Use the underlying slope for drainage and the smaller folds for
+// broken edges. The same fraction selects stony ground at walking scale.
+const SOIL_GRADE = vec2f(0.075, 0.57);
+const SOIL_FOOT_M = vec2f(90.0, 820.0);
+const SILT_PAINT = vec3f(0.178, 0.129, 0.077);
+const SOIL_OCHRE = vec3f(0.54, 0.30, 0.139);
+const SOIL_SHALE = vec3f(0.307, 0.310, 0.362);
+fn stone_soil(p: Spot) -> f32 {
+  let peak = alpine_height(p.z, earth.view.z);
+  let ledge = mix(p.shore_slope, p.slope / max(earth.look.x, 0.001), 0.32);
+  let drain = smoothstep(SOIL_GRADE.x, SOIL_GRADE.y, ledge + 0.11 * peak);
+  return drain * (0.48 + 0.52 * peak) * (1.0 - 0.72 * saturate(p.wet)) * (1.0 - saturate(p.sand));
+}
+
 fn ground_wash(p: Spot, soil_rgb: vec3f, running: bool) -> vec3f {
   let earth_colour = mix(LOAM_PAINT, CLAY_PAINT, smoothstep(SOIL_CLAY_SHARE.x, SOIL_CLAY_SHARE.y, p.grain.y));
   let low = 1.0 - smoothstep(APRON_M.x, APRON_M.y, max(0.0, p.z - earth.view.z));
   let sun = low * (1.0 - saturate(p.canopy + p.low)) * (1.0 - humus(p.grain.z)) * (1.0 - p.wet);
   let exposed = mix(soil_rgb, earth_colour, SOIL_WASH * (1.0 - dry_ground(p)));
-  let base = mix(exposed, APRON_PAINT, 0.67 * sun * (1.0 - p.rock));
-  let meadow = mix(GRASS_PAINT, SHADE_PAINT, saturate(dot(MEADOW_SHADE, vec2f(p.canopy, p.wet))));
+  let foot = smoothstep(SOIL_FOOT_M.x, SOIL_FOOT_M.y, p.z - earth.view.z);
+  let peak = alpine_height(p.z, earth.view.z);
+  let rock = stone_soil(p);
+  let damp = (1.0 - foot) * (1.0 - rock) * saturate(p.wet + 0.47 * p.filled);
+  let deposit = mix(exposed, SILT_PAINT, 0.72 * damp);
+  let base = mix(deposit, APRON_PAINT, 0.67 * sun * (1.0 - p.rock));
+  let bed = select(p.ground, p.bed, dot(p.bed, p.bed) > 0.0);
+  let mineral = mix(mix(SOIL_OCHRE, SOIL_SHALE, peak), bed, 0.34);
+  let talus = mix(base, mineral, rock);
+  let turf = mix(GRASS_PAINT, vec3f(0.49, 0.421, 0.188), foot * (0.35 + 0.65 * peak));
+  let meadow = mix(turf, SHADE_PAINT, saturate(dot(MEADOW_SHADE, vec2f(p.canopy, p.wet))));
   let living = saturate(p.low + p.canopy);
   let site = smoothstep(MEADOW_COVER.x, MEADOW_COVER.y, living) * smoothstep(MEADOW_K.x, MEADOW_K.y, p.t);
   let cleared = select(max(p.trail, p.sand), 1.0, running || p.depth > 0.0);
-  let flat = mix(base, meadow, site * (1.0 - cleared) * MEADOW_WASH);
+  let flat = mix(talus, meadow, site * (1.0 - cleared) * MEADOW_WASH * (1.0 - 0.57 * rock));
   let shows = shows_at(DAB_M, p.e);
   if (shows <= 0.0) { return flat; }
   let pool = noise_l(lat_turned(DAB_M, vec2f(0.0)), DAB_STREAM).x;

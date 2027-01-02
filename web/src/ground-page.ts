@@ -24,7 +24,12 @@ function buildPage(meta: TileMeta, map: MapOf, kept: Map<number, Kept>, usable: 
   const chain = (d: number, x: number, y: number, at: number) => {
     for (; d >= d0; d--, x >>= 1, y >>= 1) {
       const k = kept.get(keyOf(d, x, y));
-      if (k && usable(k)) { data[at] = k.layer; return; }
+      if (k && usable(k)) {
+        // A page selects both the atlas layer and its coordinate system. An
+        // ancestor has its own origin even when just one child needs it.
+        data.set([k.layer, d, x, y], at);
+        return;
+      }
     }
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) chain(depth, x0 + x, y0 + y, 4 * ((1 + y) * wide + x));

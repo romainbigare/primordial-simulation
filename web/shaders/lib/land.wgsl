@@ -48,7 +48,7 @@ fn shadow_run() -> f32 { return land.sun.x; }
 @group(0) @binding(13) var areas: texture_2d_array<f32>;
 // The page of the tiles (web/src/ground.ts `makePage`): in its first row its window at the view's depth (first column
 // and row, tiles across and down) and the coarsest depth with its tiles across and down; then, of each tile of the
-// window, row by row, and under them of each of the coarsest tiles: the layer drawn there (-1: none).
+// window, row by row, and under them of each of the coarsest tiles: the layer drawn there (-1: none), its depth, column and row.
 @group(0) @binding(10) var pages: texture_2d<f32>;
 // Of each layer: its tile's depth, column and row; in the second row, 1 where its tile is made of
 // the samples edits have moved since (`moved_at`).

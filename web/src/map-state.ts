@@ -1,7 +1,8 @@
 // What the map holds between frames: the camera, the world it draws, the plates the slow layer is drawn into and the versions
 // they are of, the one job in flight, the timers of what is under way. Every part of the map (map-*.ts) reads and sets it;
 // each field has the one part that writes it named in its comment.
-import { MapSurface, groundHeight, type Projection } from './map-surface';
+import { fieldPixels, overheadWidth } from './ridge-mesh';
+import { MapSurface, tilted, type Projection } from './map-surface';
 import { coastMode } from './coast-mode';
 import { HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
@@ -195,6 +196,7 @@ export class MapState {
   /** Drop work for the old grid. A batch in flight stays in flight until the card reaches its fence. */
   resetWork(contextLost = false): void {
     this.submittedView = null;
+    this.landedComposition = 0;
     this.overlayDirty = true;
     if (contextLost) this.sent = null;
     else if (this.sent) Object.assign(this.sent, { whole: [], px: 0 });
@@ -232,7 +234,11 @@ export class MapState {
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
   /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and the visible canvas in planning pixels. */
-  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: this.cv.clientWidth * d, h: groundHeight(this) * d }; }
+  room(): Room {
+    const d = this.drawnDpr(), w = this.cv.clientWidth * d, h = this.cv.clientHeight * d;
+    const oblique = tilted(this) && w ? { height: fieldPixels(h), threshold: overheadWidth(w) / w } : undefined;
+    return { slots: this.arrays?.slots ?? Infinity, w, h, oblique };
+  }
 
   /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {

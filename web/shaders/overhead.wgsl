@@ -2,7 +2,12 @@
 // Live water can cover a plate. Reuse its cells, weather and projection to put
 // the deck above both in the live pass. The plate still receives the shadow.
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> PlateCell {
-  return plate_corner(i, n);
+  var v = plate_corner(i, n);
+  // The cells span the padded ground. Project the deck at constant height.
+  if (draw.src.y > 0.0) {
+    v.pos.y = (v.pos.y + (draw.src.z / draw.size.y - 1.0) * draw.flip) * draw.src.y;
+  }
+  return v;
 }
 
 @fragment fn fs(v: PlateCell) -> @location(0) vec4f {

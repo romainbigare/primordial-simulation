@@ -302,10 +302,12 @@ const BED_COARSE = vec2f(0.06, 0.25); const BED_ROUND = 0.5;
 const BED_PATCHES = 99; const BED_SIZES = 197;
 
 // The change the bed's stones of spot p give the soil's colour change `under`.
-fn bed_photos(under: vec3f, p: Spot) -> vec3f {
-  if (p.stony <= 0.02) { return under; }
+fn bed_claim(p: Spot) -> f32 {
+  if (p.stony <= 0.02) { return -CLAIMS_WITHIN; }
   let m = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(SOIL_IMAGE_M, vec2f(0.7)), BED_PATCHES).x);
-  let near = (sqrt(min(p.stony, 1.0)) - m) / SOIL_EDGE;
+  return (sqrt(min(p.stony, 1.0)) - m) / SOIL_EDGE;
+}
+fn bed_photos(under: vec3f, p: Spot, near: f32) -> vec3f {
   if (near <= -CLAIMS_WITHIN) { return under; }
   let coarse = ease(BED_COARSE.x, BED_COARSE.y, p.moved);
   let fine = select(GRAVEL_TEX, ROUND_PEBBLE_TEX, p.worn > BED_ROUND);

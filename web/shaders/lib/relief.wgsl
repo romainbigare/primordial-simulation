@@ -41,12 +41,39 @@ fn rough_of(bare: f32, loose: f32) -> f32 { return max(bare, 1.0 - ease(0.0, SMO
 // How low the octaves' sum `n` of weights whose squares sum to `w2` lies, even over 0..1 (0.5 for none).
 fn rank_of(n: f32, w2: f32) -> f32 { return smoothstep(-EVEN_ONE, EVEN_ONE, NOISE_GAIN * n / sqrt(max(w2, 1e-12))); }
 
+// Bedrock joints between the drainage network and metre-scale ledges.
+// Each band has a rounded crest. Its analytical gradient lights the two
+// faces, and its height only changes the rock and snow, never the shore.
+const JOINT_SPAN_M = 432.0;
+const JOINT_GRADE = vec2f(0.08, 0.19);
+const JOINT_SLOPE = vec2f(0.07, 0.54);
+fn rock_joints(e: f32, gg: GullyGround, cut: ptr<function, Gullies>) {
+  let steep = smoothstep(JOINT_SLOPE.x, JOINT_SLOPE.y, length(gg.slope));
+  let show = steep * smoothstep(2.0, 36.0, gg.over_level) * shows_at(JOINT_SPAN_M, e);
+  if (show <= 0.0) { return; }
+  let gain = show * mix(JOINT_GRADE.x, JOINT_GRADE.y, rough_of(gg.bare, gg.loose));
+  // Fractures are elongated along a common strike with shorter cross joints.
+  var axes = mat2x2f(0.84, 0.95, -0.54, 1.48);
+  var wave = JOINT_SPAN_M;
+  for (var j = 0; j < rolled(2); j++) {
+    let weight = gain * shows_at(wave * 0.65, e);
+    if (weight <= 0.0) { break; }
+    let grain = gradient_noise(lat(axes * (1.0 / wave), vec2f(0.0)), 843 + j);
+    let rounded = length(vec2f(grain.x, 0.042 + e / wave));
+    (*cut).rock_h += weight * wave * (0.21 - rounded);
+    (*cut).slope -= weight * grain.x / rounded * (transpose(axes) * grain.yz);
+    axes = OCTAVE_TURN * axes;
+    wave /= RELIEF_STEP;
+  }
+}
+
 // The relief at the pixel's place, seen at `e` m a pixel, on ground `gg` (gullies.wgsl `GullyGround`).
 fn relief(e: f32, gg: GullyGround) -> Relief {
   var fall = Fall(false, vec2f(0.0));
   var cut = gullies(e, gg, &fall);
+  rock_joints(e, gg, &cut);
   cut.wash = max(cut.wash, braids(e, gg, &fall));
-  // No octave of the noise shows: none of it is read (the fitted view pays nothing).
+  // Stop before the metre-scale octaves when even the largest is unresolved.
   if (shows_at(RELIEF_LONGEST_M, e) <= 0.0) { return Relief(cut.h, cut.slope, vec2f(0.0), 0.5, 0.5, cut.spur, cut.fold, cut.rill, cut.wash, vec3f(0.0, cut.slope), cut.rock_h); }
   // The noise's crags are as steep as the ground the gullies leave.
   let steep = length(gg.slope + cut.slope);

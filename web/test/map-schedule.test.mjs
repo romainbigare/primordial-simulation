@@ -312,7 +312,7 @@ test('a viewport change keeps the pending screen intact and the overlay at devic
   assert.deepEqual(st.gpuCv, { width: 1170, height: 2532 });
   assert.deepEqual([st.cv.width, st.cv.height], [1170, 2025]);
   st.arrays = { slots: 248 };
-  assert.deepEqual(st.room(), { w: 780, h: 1350, slots: 248 });
+  assert.deepEqual(st.room(), { w: 780, h: 1350, slots: 248, oblique: undefined });
 });
 
 test('a focus level change retargets pending terrain without camera motion or arrivals', () => {

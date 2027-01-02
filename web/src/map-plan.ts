@@ -1,7 +1,7 @@
 // What the map draws next: the screen as the camera puts it (`screenOf`), the plates its versions want in the order to draw them
 // and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
-import { groundHeight } from './map-surface';
+import { groundHeight, tilted } from './map-surface';
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, softness, type Screen, type Softness } from './plate-choice';
 import { orderSources } from './plate-sources';
@@ -33,7 +33,7 @@ export function screenOf(st: MapState, g: Grid): Screen {
   const then = st.motion.ahead(cam, w, st.cv.clientHeight, st.gesture.focal);
   cam.oy += pad;
   // The viewport can change independently of the device screen. Keep resident plates and live versions.
-  if (g.room.w !== w * dpr || g.room.h !== h * dpr || st.plan?.sc.dpr !== dpr) {
+  if (g.room.w !== w * dpr || g.room.h !== st.cv.clientHeight * dpr || !!g.room.oblique !== tilted(st) || st.plan?.sc.dpr !== dpr) {
     if (resizeGrid(g, st.room(), mostScale(st))) {
       st.planDue = st.dirty = true;
       st.focusRevision = -1;

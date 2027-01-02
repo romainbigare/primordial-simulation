@@ -77,7 +77,7 @@ fn on_piece(layer: i32, place: u32, hit: vec4f, down: vec2f, texel: f32) -> Segm
 
 // Of the four surrounding texels, try each distinct piece once. At a junction, never borrow a piece
 // of the other line merely because its centre distance happens to be close.
-fn line_at(layer: i32, a4: array<vec4f, 4>, held: vec4f, pt: vec2f, texel: f32, t: vec4f, channel: vec2i, corner: i32) -> SegmentHit {
+fn line_at(layer: i32, a4: array<vec4f, 4>, held: vec4f, pt: vec2f, texel: f32, t: vec3f, channel: vec2i, corner: i32) -> SegmentHit {
   var best = vec4f(NO_LINE_M * 2.0, 0.0, 0.0, 0.0);
   var down = vec2f(0.0);
   var winner = 0u;
@@ -106,8 +106,8 @@ fn line_at(layer: i32, a4: array<vec4f, 4>, held: vec4f, pt: vec2f, texel: f32, 
 
 // The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
 // slope that blend's); with `spline`, its height and slope through them as a Catmull-Rom spline (so light on a slope
-// drawn over many pixels a texel shows no creases). `t` is the layer's row of `tile_of`.
-fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
+// drawn over many pixels a texel shows no creases). `t` is the page's resident depth and origin.
+fn read_tile(layer: i32, t: vec3f, at: vec2f, spline: bool) -> Tiled {
   let texel = land.map.x / exp2(t.x - land.map.w);
   let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
   let i = vec2i(floor(q));

@@ -132,7 +132,7 @@ host.onmessage = e => {
     return;
   }
   const { strip, first, cutOut, numbers, side, cut } = e.data;
-  const c = new OffscreenCanvas(side, side), g = c.getContext('2d')!;
+  const c = new OffscreenCanvas(side, side), g = c.getContext('2d', { willReadFrequently: true })!;
   for (let y = 0, layer = first; y < strip.height; y += side, layer++) {
     g.clearRect(0, 0, side, side);
     g.drawImage(strip, 0, -y);

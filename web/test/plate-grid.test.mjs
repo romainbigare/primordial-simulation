@@ -128,3 +128,23 @@ test('the final depth comes into focus at closest zoom without changing the coar
   const start = 2 ** (grid.top - 1) * P.FINAL_TEXEL_PX;
   assert.ok(Math.abs(P.levelsAt(grid, start + 0.01).zoom - P.levelsAt(grid, start - 0.01).zoom) < 1e-5);
 });
+
+test('zoom across the overhead boundary retains continuous focus in both directions', () => {
+  const room = { slots: 299, w: 2198, h: 1974 };
+  const map = worldOf(32, 0, 320000, { ...room, oblique: { height: 2290, threshold: 8 } });
+  const plan = worldOf(32, 0, 320000, room);
+  let last;
+  const samples = [];
+  for (let n = 0; n < 900; n++) {
+    const mpp = 16 / 2 ** (n / 300), s = 2000 / mpp;
+    const z = P.levelsAt(map, s);
+    if (last) {
+      assert.ok(z.zoom >= last.zoom);
+      assert.ok(z.zoom - last.zoom <= 1 / (300 * P.ZOOM_BAND) + 1e-10);
+    }
+    if (mpp <= 5) assert.deepEqual(z, P.levelsAt(plan, s));
+    samples.push([s, z]);
+    last = z;
+  }
+  for (const [s, z] of samples.reverse()) assert.deepEqual(P.levelsAt(map, s), z);
+});

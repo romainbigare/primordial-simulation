@@ -243,7 +243,7 @@ class WebGl2 implements Back {
           gl.blendEquation(blend === 'max' ? gl.MAX : gl.FUNC_ADD);
           gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         } else gl.disable(gl.BLEND);
-        if (d.instances === undefined) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.instances);
+        if (d.instances === undefined) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, d.stripVertices ?? 4, d.instances);
         called(began, { context: CONTEXT, op: 'draw', name: use, first });
       },
       end: () => {},

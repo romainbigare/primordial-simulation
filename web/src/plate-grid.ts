@@ -27,7 +27,14 @@ export const BASE_DEPTHS = 3;
 
 /** What the device gives the plates: the slots of its arrays and the size of its screen in drawn pixels. `levelsAt` keeps the field to the depth at which a version
  * shown and a version pending, side by side, fit the slots. */
-export interface Room { slots: number; w: number; h: number }
+export interface Room { slots: number; w: number; h: number; oblique?: { height: number; threshold: number } }
+
+/** Reserve tilt margins per level at the widest view that can display it.
+ * A wheel crossing the overhead point never resizes the grid or invalidates focus. */
+function roomHeight(g: Grid, depth: number): number {
+  const { h, oblique } = g.room;
+  return oblique && 2 * texelM(g, depth) / limitAt(g, depth) > oblique.threshold ? oblique.height : h;
+}
 
 /** The plates' grid: the ground's tiles, the map, the finest depth of a plate, how many depths coarser than a plate
  * the ground it reads is (a ground texel spans 2^groundStep plate texels), and the room the device gives the plates. */
@@ -44,7 +51,7 @@ export function gridOf(meta: TileMeta, map: MapOf, mostPxPerSquare: number, grou
 export function resizeGrid(g: Grid, room: Room, mostPxPerSquare: number): boolean {
   if (room.w <= 0 || room.h <= 0) return false;
   const top = gridOf(g.meta, g.map, mostPxPerSquare, g.groundStep, room).top;
-  if (g.room.w === room.w && g.room.h === room.h && g.room.slots === room.slots && g.top === top) return false;
+  if (g.room.w === room.w && g.room.h === room.h && g.room.slots === room.slots && !!g.room.oblique === !!room.oblique && g.top === top) return false;
   Object.assign(g.room, room);
   g.top = top;
   scalesByGrid.delete(g);
@@ -108,7 +115,7 @@ export function groundTiles(g: Grid, depth: number, under: Squares, reachM: numb
  * at each depth above them the parents of those (a run of `c` places has at most `c / 2` + 1 parents), and the roots. */
 export function mirrorMost(g: Grid, depth: number, pxPerSquare: number): number {
   const side = squaresOf(g.meta, g.map, depth) * pxPerSquare, d0 = g.meta.depths[0];
-  let cols = Math.ceil(g.room.w / side) + 1, rows = Math.ceil(g.room.h / side) + 1, total = 0;
+  let cols = Math.ceil(g.room.w / side) + 1, rows = Math.ceil(roomHeight(g, depth) / side) + 1, total = 0;
   for (let d = depth; d > d0; d--) {
     const [nx, ny] = across(g.meta, g.map, d);
     cols = Math.min(cols, nx); rows = Math.min(rows, ny);
@@ -135,7 +142,7 @@ function switchScale(g: Grid, depth: number): number {
   let scales = scalesByGrid.get(g);
   if (!scales) { scales = []; scalesByGrid.set(g, scales); }
   if (scales[depth] !== undefined) return scales[depth];
-  const { w, h, slots } = g.room, side = squaresOf(g.meta, g.map, depth), base = baseCount(g);
+  const { w, slots } = g.room, h = roomHeight(g, depth), side = squaresOf(g.meta, g.map, depth), base = baseCount(g);
   let span = PLATE_PX * limitAt(g, depth) / 2;
   while (2 * mirrorMost(g, depth, span / side) + base > slots) {
     const cols = Math.ceil(w / span), rows = Math.ceil(h / span);

@@ -26,7 +26,7 @@ const ROLL_TRAVEL = vec2f(0.18, 0.5);
 // A quarter turn between them prevents alignment at particular speeds. Unit length
 // weights keep the variance of independent waves steady through the crossing.
 const RIPPLE_AXIS = vec2f(0.38, 1.62);
-fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32) -> vec3f {
+fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32, basis: mat2x2f) -> vec3f {
   let scale = exp2(k);
   let wave = ROLL_SHORTEST_M * scale * scale;
   let side = WAVE_PEAK * wave;
@@ -45,10 +45,7 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32)
   // Stretch stream reflections along the current. Apply the same basis
   // to position and travel, then turn the light back into world space.
   let turn = mat2x2f(axis, vec2f(-axis.y, axis.x));
-  let flow = velocity / max(length(velocity), 1e-5);
-  let stretch = (1.0 - open) * smoothstep(0.0, 0.34, length(velocity));
-  let axes = mix(vec2f(1.0), RIPPLE_AXIS, stretch);
-  let r = turn * (mat2x2f(axes.y, 0.0, 0.0, axes.y) + (axes.x - axes.y) * mat2x2f(flow * flow.x, flow * flow.y));
+  let r = turn * basis;
   let cell = lat(r * (1.0 / side), vec2f(0.0));
   // Keep the fractional position precise even on a large map. These coordinates
   // wrap only where the noise itself wraps. The two travelling samples share
@@ -120,12 +117,20 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, dir
   let share = fract(level);
   let weight = normalize(vec2f(1.0 - share, share));
   let clock = fract(t / REAL_WRAP_S);
-  let fine = current_band(k, e, velocity, open, clock, dt);
-  let broad = current_band(k + 1.0, e, velocity, open, clock, dt);
+  // Both wavelengths travel through the same current. Compute its
+  // anisotropy once. The open sea has an identity transform.
+  let speed = length(velocity);
+  let flow = velocity / max(speed, 1e-5);
+  let stretch = (1.0 - open) * smoothstep(0.0, 0.34, speed);
+  let axes = mix(vec2f(1.0), RIPPLE_AXIS, stretch);
+  let basis = mat2x2f(axes.y, 0.0, 0.0, axes.y) + (axes.x - axes.y) * mat2x2f(flow * flow.x, flow * flow.y);
+  let fine = current_band(k, e, velocity, open, clock, dt, basis);
+  var broad = vec3f(0.0);
+  if (share > 0.0) { broad = current_band(k + 1.0, e, velocity, open, clock, dt, basis); }
   let g = weight.x * fine + weight.y * broad;
   var slope = g.xy;
   if (open > 0.0) {
-    let wind = velocity / max(length(velocity), 1e-6);
+    let wind = velocity / max(speed, 1e-6);
     slope = mix(slope, wind * dot(slope, wind), open * WIND_SLOPE_ALIGN);
   }
   let sunward = normalize(LIGHT.xy);

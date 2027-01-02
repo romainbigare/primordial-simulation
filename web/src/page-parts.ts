@@ -57,6 +57,7 @@ import { Inspector } from './inspect';
 import { LayerTiles } from './layer-tiles';
 import { Numbers } from './numbers';
 import { Boot } from './boot';
+import { detailFailure } from './detail';
 import { BootWatch } from './boot-watch';
 import { SeaMasks } from './sea-mask';
 import { pageOverlay } from './page-overlay';
@@ -217,7 +218,11 @@ export const numbers = new Numbers($('meta'), $('state'), $('cost'), $('costs'),
 export const layerTiles = new LayerTiles($('layers'), n => setLayer(page.layer === n ? null : n));
 export const charts = new Charts($('charts'), year => page.world && setFrame(nearestFrame(page.world.meta, year)));
 /** The loading screen, over the page till the map first stands whole. */
-export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing, referenceYear: page.referenceYear }));
+export const boot = new Boot($('boot'), () => {
+  const error = page.land && detailFailure();
+  if (error) return fail(`Could not load terrain textures (${error}). Reload the page to try again.`);
+  bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing, referenceYear: page.referenceYear });
+});
 export const bootWatch = new BootWatch(boot, map);
 export const panels = new Panels($('cv'), p => {
   if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea);

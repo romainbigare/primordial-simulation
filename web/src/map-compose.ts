@@ -90,11 +90,11 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const next = incoming ? inFrame('compose cells', () => shownOf(st, g, incoming)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
   const current = currentOf(st);
-  const liveWater = st.live.need.water;
+  const deferClouds = !!mesh || st.live.need.water;
   const into = mesh ? st.terrain.paint(gpu, sc) : null;
   const overhead = inFrame('compose plates', () => {
-    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, into, season(shown.cover), surfaceOf(st, gpu, shown), liveWater);
-    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, into, season(pending!.cover), surfaceOf(st, gpu, pending!), liveWater);
+    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, into, season(shown.cover), surfaceOf(st, gpu, shown), deferClouds);
+    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, into, season(pending!.cover), surfaceOf(st, gpu, pending!), deferClouds);
     return deck;
   });
   const seen = next && share >= versions.half() ? next : kept;
@@ -107,10 +107,10 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   spend(BOOK.drawCalls, gpu.draws - draws);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   const beforeLive = gpu.draws;
-  st.live.drawPrepared(gpu, trees, overhead, into);
+  st.live.drawPrepared(gpu, trees, view ? null : overhead, into);
   if (view) {
-    st.terrain.draw(gpu, view, sc.dpr, null);
-    st.live.drawLabels(gpu);
+    st.terrain.draw(gpu, view, sc.dpr, null, overhead);
+    st.live.drawSky(gpu);
   }
   if (st.terrain.shown !== mesh) st.overlayDirty = true;
   st.terrain.shown = mesh;
