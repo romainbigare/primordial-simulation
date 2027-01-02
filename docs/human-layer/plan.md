@@ -756,7 +756,7 @@ Each package is tried on seeds 1 to 5 against the one before it and with its par
 | P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the `place_at` of the core |
 | P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 | P2.6 · Groups or single (pairs) | The same world; groups as in 5.2, and every group kept at one member | Births, deaths and kg eaten per person are the same within the noise. If not, say what the shared memory changes, and ask the owner |
-| P2.8 · The families live | Four bands of 25, as families, on seeds 11 to 20, beside all the animals, 100 years after they are placed. No memory, no choice yet | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
+| P2.8 · The families live | Four bands of 25, as families, on ten seeds nobody has looked at, beside all the animals, 100 years after they are placed | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
 | P2.9 · Care (pairs) | After 2F. Care as given; care at zero; null run | More of the born grow up with care. We say what came by itself: who feeds whom, how many live together, when the young leave, how long they work. None of these has a wanted number |
 | P2.7 · Split and join | Five split into two and three, walk apart, one is killed, they meet again | Members, matter and heat add up at every step; the page can follow one body through it |
 
