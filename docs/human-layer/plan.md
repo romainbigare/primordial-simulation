@@ -183,8 +183,8 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
    When two groups become one the amounts add, and of two memories of one place the newer stays.
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
-6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
-   number). The card says "one of 5 of this family". A god tool that hits one body hits one member. To look at a person
+6. **The page draws single bodies.** A group of five is five bodies, each at its own place by the group's timetable (5.4) and the member's
+   number. The card says "one of 5 of this family". A god tool that hits one body hits one member. To look at a person
    or to follow one never splits a group.
 
 What this gives up: two people of one group know the same things until they part. P2.6 measures what that changes.
@@ -230,11 +230,12 @@ The rules:
    result is booked once.
 2. **Every walk ends inside its month.** A month of walking is longer than an island. So a group always stands at one
    place when the month ends, and no half walk is saved.
-3. **One function says where a member is at a moment of its group's plan**: **+** `place_at(plan, member, moment)` in
-   Rust. The page plays the same trips as straight legs with times, as it does for animals (`MotionKey` in `web/src/walk/walk-types.ts`).
-4. **A stroke carries its moment.** When the player hits the map, the page sends the moment of its clock. The core uses
-   `place_at` with that moment to know who stands there. So what the player sees is what is hit. The moment is recorded
-   with the stroke, so the run can be repeated.
+3. **One timetable says where a member is at a moment**: the one the animals walk by (`web/src/walk/`, `Timetables`), widened to
+   people. Of a group of people the core says more than of a herd: where it lives, to which cells its days went, how far, for how long, with
+   what load (`view::people`, from the month's plan). The timetable turns that into legs, around liquid and steep ground as the animals'
+   do. There is no second way to say where a body is.
+4. **A stroke names who it hits**, as with the animals: the page tells the core which members stand under it, and the event records
+   them, so the run can be repeated. What the player sees is what is hit.
 5. **The page never adds facts.** It may show one trip of the ten made this month. The card then says so: "one of 10 trips
    this month". If the shown trip ends later than the world's month, the world's facts stay true and the walk on the
    screen just finishes.
@@ -660,7 +661,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2D | The first people of a world, printed in the log, on the places the walk's own measure finds best | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs`, **+** `core/src/body/site.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
 | 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as the remains on the same ground do; animals and people find it as they find seeds; a flame takes it. It holds two foods: what lies open (flesh, fat) and what is shut in cells with walls (leaves, stems). Then **the acts**: what is taken over the need lies at home; the pile is one more food of the day, at no walk and no search, and each of its foods is eaten only where it pays more an hour than going out; if there is too little, each gets a part by what it asked; who walks takes some along, the best first, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/body/pile.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
 | 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
-| 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
+| 2G | The real people take the place of the made-up ones of phase 1, in three parts. **First the list:** what the core says of each group and each pile, sent with the frame like the animals'. **Then the day:** their timetable (5.4), close by. **Then the rest:** piles and loads, the card of a person, signs far away | **+** `view/src/people.rs`, `web/src/source-people.ts`, `web/src/walk/` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more, because the laws of food change in it. After that
 yes: 2F, then P2.8 once more on new seeds, because who lives where changes in it. 2G can start beside 2F.
@@ -753,7 +754,7 @@ Each package is tried on seeds 1 to 5 against the one before it and with its par
 | P2.1 · Sharing | 6 kg on the ground. Two people ask for 4 kg and 8 kg at the same time, same effort | They get 2 kg and 4 kg with its heat. The other order of ids gives the same. With an animal eating too, the sum is still 6 kg |
 | P2.2 · One place | A group takes a holding along over a cell's edge, the world is saved, the cell is cut, the group dies | Always one record, one holding, each at one place; nothing lost, nothing double |
 | P2.3 · Coming back (pairs) | No store and no orders at the start. Memory on; memory off; null run | More kg eaten later per person, after effort and loss, with memory. A pile emptied out of sight: the person still comes, finds nothing, and changes its mind |
-| P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the `place_at` of the core |
+| P2.4 · Seen is true | Follow, move the camera, change gear, skip frames | The world does not change. The place on the page is the same function of the clock whatever the camera does; the cells they go to are those of the plan |
 | P2.5 · Lives | One band for 60 years, food placed by hand | Births, growth and deaths; no free birth, no lost month; the books close |
 | P2.6 · Groups or single (pairs) | The same world; groups as in 5.2, and every group kept at one member | Births, deaths and kg eaten per person are the same within the noise. If not, say what the shared memory changes, and ask the owner |
 | P2.8 · The families live | Four bands of 25, as families, on ten seeds nobody has looked at, beside all the animals, 100 years after they are placed | The rule in [the food trial](phase-0/README.md#food-trial), in at least 8 of 10. **A no stops phase 2** |
@@ -776,12 +777,12 @@ first thing to play.
 
 **What is there already.** `core/src/edit/caught.rs` works out who gets away from a flood: who sees the water, runs, swims
 or drowns. Flames have a flight too. Use them. Do not write a second one. Animals under a boot or a finger are picked by
-the page and sent to the core. **People are not**: the core finds them with `place_at` and the moment of the stroke (5.4).
+the page and sent to the core, and so are people, by the same way (5.4).
 
 | Package | Do | Files | Done when |
 |---|---|---|---|
 | 3A | Each stroke reaches members at their own place, and their loads and piles | `core/src/edit/`, `core/src/flame/`, `core/src/life/situated.rs` | P3.1 and P3.2 in small worlds |
-| 3B | The moment of the stroke goes from the page to the core and into the record | `web/src/stroke.ts`, `wasm/src/edit/` | The person under the finger is the one that is hit |
+| 3B | The page names the people under a stroke to the core, as it names the animals, and the record holds them | `web/src/stroke.ts`, `wasm/src/edit/` | The person under the finger is the one that is hit |
 | 3C | A way that is shut wakes people; they look for another | `core/src/choose/` | P3.3 on seeds 1 to 5 |
 | 3D | The scene: people run, fall, wait, come back; the result card | `web/src/{source-people,events,event-result}.ts` | P3.4; pictures |
 | 3E | The player places a band of new people, or a herd of one of the starting kinds of animals, at any time, also when all of them have died. One tool and one edit from outside, booked and recorded as the first ones are, never by itself | `worldgen/src/life/{founders,takers}.rs`, `core/src/edit/`, `web/src/god-tools.ts` | The books close; the run repeats; Undo takes them away |
