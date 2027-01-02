@@ -174,16 +174,14 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
 2. **Split.** Each member picks a trip by its own draw, with the same weights. Those who pick the same trip go as one
    group; the others stay. A stroke, a death or a birth that touches one member touches one member. Who leaves takes
    their exact share of body, fuel and heat, and a copy of the memory. No other rule splits a group.
-3. **One pot.** What the members of a group take in a month is theirs together. It is shared so that each is left with
-   the same days of life: what it holds and gets, over what it must burn. So it goes first to who has least, and the
-   young live by the work of their elders. What is over builds: the young grow, each by the same part of what it could,
-   then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared. The
-   fair pot is a stand-in: care takes its place in 2F (5.10).
+3. **One pot.** What the members of a group take in a month is theirs together. It is shared by care: each body is left with days of life,
+   what it holds and gets over what it must burn, as it weighs to the adults (2F, package 2). So it goes first to who has least, and the
+   young live by the work of their elders. Groups at one place give to each other by the same weights. What is over builds: the young grow, each
+   by the same part of what it could, then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared.
 4. **Leave home, and join.** A young that is grown may leave and start a family of its own, by the animals' chance
-   (`Physics::leave_share`). Groups of one family that end a month at the same place are one again: amounts add, and of two
-   memories of one place the newer stays. Young left with no adult join the nearest group within a day's walk, and take
-   its family. The rules for the exact split and join are in roadmap 6. The chance to leave and the rule for the young
-   left alone are stand-ins too: care and choice take their place in 2F (5.10).
+   (`Physics::leave_share`): a stand-in, choice takes its place (2F, package 3). Groups of one family that end a month at the same place are one
+   again: amounts add, and of two memories of one place the newer stays. Young left with no adult go to the nearest adult within a
+   day's walk, and live with who feeds them (2F, package 2). The rules for the exact split and join are in roadmap 6.
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
 6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
@@ -350,14 +348,8 @@ The strengths are genes. People differ a little at the start. Who starts a new f
 one generation's small change, as an animal's newborn does (`life::kin::mutate`). Over a few hundred years this changes
 little. It lets families differ; it does not make them clever.
 
-**Stand-ins.** Three things about the family are written until 2F, because P2.8 asks only if the land can feed people. 2F
-deletes each of them whole; none stays beside what replaces it (`CLAUDE.md` 2.12).
-
-| Written now | What takes its place |
-|---|---|
-| The fair pot: all are left with the same days of life | Care. Each adult weighs its own hunger against the hunger of the others. What it gives, it does not have |
-| Young with no adult join the nearest group | Care again. Someone near feeds them, or nobody does. No rule of its own |
-| A grown young leaves by a fixed chance | Choice: is life better here or there? |
+**Stand-in.** One thing about the family is written until 2F is done: a grown young leaves by a fixed chance. Choice takes its place
+whole: is life better here or there? (`CLAUDE.md` 2.12.) Who gets food, and who feeds a child left alone, is care already.
 
 **How long they work is theirs to decide**, from the start. The body sets the most: half the day, as for the animals
 (`busy`), for a body must sleep. Within it they stop when they have what they can use, and do not go where a trip costs
@@ -669,7 +661,7 @@ Nobody told them to. The code knows go, take, put down, eat, rest, watch. It doe
 | 2C | Gathering. The adults of a group decide how long they work a day, the walk there and back included: until they have what they can use, half the day at the most (5.10). The days of a month go, one part after the other, to the cell within reach where a trip brings most an hour away, the walk counted. The young stay, and eat from the pot. In a cell, animals and people share its food in one scheme (`take::Table`). A group drinks as animals do. Its home moves to the best place, by the same measure, among those an animal's walk of a month could reach. Hunters do not take people yet: that is meeting (6A) | **+** `core/src/body/{plan,trips,tables,walk}.rs`, `core/src/fauna/{visit,sense}.rs` | P2.1 for eating; a walk costs its hours and joules; the animals alone keep their worlds bit for bit |
 | 2D | The first people of a world, printed in the log, on the places the walk's own measure finds best | **+** `worldgen/src/life/founders.rs`, `worldgen/src/schedule.rs`, **+** `core/src/body/site.rs` | They stand on land with food and water on seeds 1 to 5. **Then P2.8** |
 | 2E | **The holding**: matter that lies at a place. It rots by the one rate of Change, as the remains on the same ground do; animals and people find it as they find seeds; a flame takes it. It holds two foods: what lies open (flesh, fat) and what is shut in cells with walls (leaves, stems). Then **the acts**: what is taken over the need lies at home; the pile is one more food of the day, at no walk and no search, and each of its foods is eaten only where it pays more an hour than going out; if there is too little, each gets a part by what it asked; who walks takes some along, the best first, its weight paid | **+** `core/src/life/holding.rs`, **+** `core/src/body/pile.rs`, `core/src/body/{plan,month,place,walk}.rs` | P2.1 and P2.2. Hours and joules of a load are what the sum on paper says |
-| 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the three stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
+| 2F | Memory of places, the choice, care, learning, copying by watching (5.5, steps 9 and 10). They take the place of the weights of 2C and of the stand-ins of 5.10, whole. The strengths are genes, and a new family's genes change a little | **+** `core/src/choose/{see,value}.rs`, `core/src/body/{pot,place}.rs` | P2.3 and P2.9 on seeds 1 to 5; no stand-in is left in the code |
 | 2G | `place_at` (5.4). The real people take the place of the made-up ones of phase 1: rows, load, pile, the card of a person | **+** `view/src/people.rs`, `web/src/source-people.ts` | P2.4, and pictures the lead would show |
 
 Order: 2A, 2B, 2C, 2D, then P2.8. After a yes: 2E, then P2.8 once more, because the laws of food change in it. After that

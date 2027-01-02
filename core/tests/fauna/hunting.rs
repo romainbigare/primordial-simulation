@@ -168,7 +168,7 @@ fn an_animal_keeps_away_from_situated_bodies_that_take_prey() {
     let [west, north, east, south] = w.map.bounds(danger);
     let each = body::Each { kg: fauna::adult(&hunting), store: 0.0 };
     let at = [(west + east) / 2.0, (north + south) / 2.0];
-    let record = body::Newcomers { at, genes: hunting, root: 6, adults: (20, each), young: &[] };
+    let record = body::Newcomers { at, genes: hunting, care: [1.0, 0.4], root: 6, adults: (20, each), young: &[] };
     assert!(body::introduce(&mut w, &record).is_some());
     let books = Books::now(&w);
     pcore::step(&mut w);

@@ -14,7 +14,7 @@ use crate::World;
 use std::collections::BTreeMap;
 
 /// The test world with its mesh, which a copy read back does not hold.
-fn world() -> World {
+pub(super) fn world() -> World {
     let mut w = group_tests::world();
     w.mesh = std::sync::Arc::new(World::mesh_of(&w.map, &w.cfg));
     crate::contract::stands(&mut w);
@@ -23,18 +23,18 @@ fn world() -> World {
 }
 
 /// The cells of dry land of `w`.
-fn dry(w: &World) -> Vec<usize> {
+pub(super) fn dry(w: &World) -> Vec<usize> {
     (0..w.mesh.cells().n()).filter(|&c| w.life.env[c][1] < 1e-3 && crate::contract::dry_place(w, c, 0.5).is_some()).collect()
 }
 
 /// Puts record `id` of `adults` adults at the place `at` of cell `i`.
-fn put(w: &mut World, i: usize, at: [f64; 2], id: u64, adults: f64) {
+pub(super) fn put(w: &mut World, i: usize, at: [f64; 2], id: u64, adults: f64) {
     let mut g = record(w, id, adults);
     g.at = at;
     w.life.cells[i].situated.push(g);
 }
 
-fn middle(w: &World, i: usize) -> [f64; 2] {
+pub(super) fn middle(w: &World, i: usize) -> [f64; 2] {
     let [west, north, east, south] = w.map.bounds(i);
     [(west + east) / 2.0, (north + south) / 2.0]
 }

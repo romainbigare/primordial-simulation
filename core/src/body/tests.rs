@@ -41,6 +41,7 @@ pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
         line: 0,
         root: 6,
         genes: genes(),
+        care: [1.0, 0.4],
         adults: grown(w, adults),
         young: Vec::new(),
         heat: 0.0,

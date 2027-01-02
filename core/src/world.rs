@@ -54,6 +54,9 @@ pub struct Counters {
     /// What each record of situated bodies ate and lived in the last month
     #[serde(skip)]
     pub record_meals: Vec<crate::body::Meal>,
+    /// Who gave what to whom among the records in the last month (`body::Gift`); no law reads it
+    #[serde(skip)]
+    pub record_gifts: Vec<crate::body::Gift>,
     /// What each slot of takers did in the last month, cell by cell (`fauna::TakerDay`), for the page; no law reads it
     #[serde(skip)]
     pub taker_days: Vec<crate::fauna::TakerDay>,
@@ -135,6 +138,7 @@ impl Counters {
             taker_meals,
             record_slain,
             record_meals,
+            record_gifts,
             taker_days,
             taker_slain,
             grown,
@@ -169,6 +173,7 @@ impl Counters {
         self.taker_meals.extend(taker_meals);
         self.record_slain.extend(record_slain);
         self.record_meals.extend(record_meals);
+        self.record_gifts.extend(record_gifts);
         self.taker_days.extend(taker_days);
         self.taker_slain.extend(taker_slain);
         self.grown.extend(grown);

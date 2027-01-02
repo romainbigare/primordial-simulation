@@ -3,7 +3,7 @@
 
 use super::month::{Lived, One};
 use crate::fauna::{self, Growth, Members};
-use crate::life::{Books, Parts, Situated, Young};
+use crate::life::{kin, Books, Parts, Situated, Young, CARE_RANGE};
 use crate::rng::Rng;
 use crate::World;
 
@@ -48,7 +48,8 @@ pub(super) fn grow(
         out.grown.push(y.born);
         if r.f64() < w.cfg.phys.leave_share {
             let (from, root, genes, at) = (g.id, g.root, g.genes, g.at);
-            out.left.push(Situated { from, root, genes, at, adults: grown, ..Situated::default() });
+            let care = kin::mutate(&g.care, &CARE_RANGE, w.cfg.phys.mut_size, r);
+            out.left.push(Situated { from, root, genes, care, at, adults: grown, ..Situated::default() });
         } else {
             g.adults.add(&grown);
         }

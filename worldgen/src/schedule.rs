@@ -127,7 +127,7 @@ impl Job for Founding {
             Found::Soil => self.said.push(life::soil(w, &crate::chemistry0().1.soil)),
             Found::Kinds(rows) => self.said.extend(life::seed_together(w, rows, &self.seeding)),
             Found::Takers(after) => self.said.extend(life::place_takers(w, *after)),
-            Found::Founders => self.said.extend(life::place_founders(w)),
+            Found::Founders => self.said.extend(life::place_founders(w, life::FOUNDER_CARE)),
             Found::Edits(due) => {
                 let done = w.edit(due);
                 self.said

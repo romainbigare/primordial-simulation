@@ -4,7 +4,7 @@ use pcore::body::{self, Each, Newcomers};
 use pcore::fauna;
 use pcore::life::Situated;
 use pcore::World;
-use worldgen::life::{founder_genes, place_founders, FOUNDER_ROOT};
+use worldgen::life::{founder_genes, place_founders, FOUNDER_CARE, FOUNDER_ROOT};
 use worldgen::testkit::{self, Books};
 
 fn records(w: &World) -> Vec<(usize, Situated)> {
@@ -27,7 +27,7 @@ fn four_bands_stand_on_four_cells_of_dry_ground_with_the_books_kept() {
     let place = || {
         let mut w = swards();
         let books = Books::now(&w);
-        place_founders(&mut w);
+        place_founders(&mut w, FOUNDER_CARE);
         books.assert_kept(&w, 1e-9);
         assert_eq!(pcore::check::broken(&w), None);
         w
@@ -52,7 +52,8 @@ fn looking_for_a_place_leaves_the_month_that_follows_as_it_was() {
     let mut looked = testkit::copy(&plain);
     let genes = founder_genes();
     let kg = fauna::adult(&genes);
-    let who = Newcomers { at: [0.0; 2], genes, root: FOUNDER_ROOT, adults: (2, Each { kg, store: 0.3 * kg }), young: &[] };
+    let who =
+        Newcomers { at: [0.0; 2], genes, care: [1.0, 0.4], root: FOUNDER_ROOT, adults: (2, Each { kg, store: 0.3 * kg }), young: &[] };
     // (Both at the start of a month, as for any placing from outside.)
     pcore::month_start(&mut plain);
     pcore::month_start(&mut looked);

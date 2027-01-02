@@ -33,12 +33,14 @@ pub(crate) struct Grant {
 
 /// What the chunks of a pass wrote for the records: what they took, the liquid they fetched from far cells (the cell
 /// it is taken from, the cell it is carried to, mol; `contract::fetched`), and what they lay down, for the landing to set
-/// down (the cell it comes from, the holding at the place it is to lie, not yet numbered).
+/// down (the cell it comes from, the holding at the place it is to lie, not yet numbered); and of each record with no
+/// adult that was given something, its number and that of who gave it the most (`body::care`), for the landing.
 #[derive(Debug, Default)]
 pub struct Outbox {
     pub takes: Vec<Take>,
     pub fetch: Vec<(usize, usize, f64)>,
     pub(crate) laid: Vec<(usize, Holding)>,
+    pub(crate) fed: Vec<(u64, u64)>,
 }
 
 impl Outbox {
@@ -46,6 +48,7 @@ impl Outbox {
         self.takes.append(&mut other.takes);
         self.fetch.append(&mut other.fetch);
         self.laid.append(&mut other.laid);
+        self.fed.append(&mut other.fed);
     }
 }
 

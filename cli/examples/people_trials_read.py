@@ -92,7 +92,8 @@ UNITS = {f'P2.8.{name}': unit for name, unit in [
     ('adults', 'members'), ('young', 'members'), ('records', 'records'), ('cells', 'cells'),
     ('members_at_start', 'members'), ('mean_members', 'members'), ('plants', 'kg'), ('prey', 'kg'), ('digested', 'J'),
     ('due', 'J'), ('births', 'members'), ('born_grown', 'members'), ('born_died', 'members'),
-    ('large_plant_eaters', 'members'), *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
+    ('large_plant_eaters', 'members'), ('mean_young', 'members'), ('gifts', 'kg'), ('gifts_alone', 'kg'),
+    ('alone_records', 'records'), ('alone_members', 'members'), ('alone_deaths', 'members'), ('alone_grown', 'members'), *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
     *[(f'kind{k}', 'members') for k in range(KINDS)]]}
 
 
@@ -137,12 +138,19 @@ def show_seed(rows, seed, variant, after):
     for first, last in zip([0, *ends], ends):
         years = range(first + 1, last + 1)
         due = over('due', years)
+        young = over('mean_young', years)
         print(f'  year {last}: {members(last):g} members ({at("adults", last):g} adults, {at("young", last):g} young),'
               f' {at("records", last):g} records in {at("cells", last):g} cells')
         print(f'    plants {over("plants", years):.4g} kg, prey {over("prey", years):.4g} kg,'
               f' digested / due {over("digested", years) / max(due, 1e-300):.3f}')
         print(f'    born {over("births", years):g}, of the born {over("born_grown", years):g} grew up and'
               f' {over("born_died", years):g} died young')
+        dead_young = sum(dead('young', c, years) for c in CAUSES)
+        print(f'    care: {over("gifts", years):.4g} kg given, {over("gifts_alone", years):.4g} kg to records with no adult;'
+              f' young deaths {1000 * dead_young / max(young, 1e-300):.3g} per 1000 young a year')
+        print(f'    no adult: {over("alone_records", years) / len(years):.3g} records of'
+              f' {over("alone_members", years) / len(years):.3g} members in the mean,'
+              f' {over("alone_deaths", years):g} died, {over("alone_grown", years):g} grew up')
         for age in AGES:
             found = [(c, dead(age, c, years)) for c in CAUSES]
             print(f'    {age} deaths: ' + (', '.join(f'{c} {n:g}' for c, n in found if n > 0) or 'none'))

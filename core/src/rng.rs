@@ -46,6 +46,8 @@ pub enum Purpose {
     Holding,
     /// How wrong a record judges what each cell it looks at offers in a month (`body::walk`)
     Judge,
+    /// How a placed record's care differs from the start (`worldgen`)
+    Care,
 }
 
 /// The number of values of a 16-bit uniform.

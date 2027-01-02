@@ -292,6 +292,9 @@ slow work are left out.
 
 | name (where) | value | meaning | anchor | mark |
 |---|---|---|---|---|
+| `CARE` (`worldgen/src/life/founders.rs`), c | 1 | what every young at a founder's place weighs to it as it shares what it took, its adults 1 | in poor households children get as much of what they need as adults do (reviews of food shared in households, from memory) | anchored, from memory |
+| `CARE` (`worldgen/src/life/founders.rs`), d | 0.4 | what another record's adult at a founder's place weighs to it, its own 1 | who may share a sum with a stranger gives 28.3% of it in the mean (Engel 2011), 0.283 / 0.717 of what they keep; that food is shared as money is our assumption | anchored |
+| `CARE_RANGE` (`core/src/life/situated.rs`) | step 0.05 for c and d, times `mut_size`; c 0 to 2, d 0 to 1 | how c and d change as a young leaves | none | tuned |
 | `SOURCE_HEIGHT_M` (`worldgen/src/planet.rs`) | 3000 m | height of the distant ground crossed by the source air | an idealised high barrier | tuned |
 | `SOURCE_LAPSE`, `SOURCE_DRY_LAPSE` (`worldgen/src/planet.rs`) | 0.0065, 0.0098 K/m | cooling on ascent and warming on descent over the distant ground | representative moist and dry lapse rates | tuned |
 | `SOURCE_BELT` (`worldgen/src/planet.rs`) | 10°, 20°, 30°, 45° | latitude shoulders of the continental source's blend | an idealised subtropical belt | tuned |

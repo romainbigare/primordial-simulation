@@ -2101,19 +2101,31 @@ over. The core holds no place of a member inside its cell, so its members stand 
   member's height, `stand_lengths` of its length, is one ratio for every size: a small body stands lower than that.
 
 **Situated bodies** (`life::Situated`, `body::month`; only an edit or a test places any, `body::introduce`). A record of
-members that stand at one place: its grown members held as sums, each young its own body and month of birth, one heat and one set of genes for
-all. Their bodies follow the laws above at their own rates (`fauna::Rates::situated`): their strength and gut cost no
+members that stand at one place: its grown members held as sums, each young its own body and month of birth, one heat, one
+set of genes and one care (c and d below) for all. Their bodies follow the laws above at their own rates (`fauna::Rates::situated`): their strength and gut cost no
 upkeep of their own, they burn the share `situated_field` of the field line, their gut takes up the share
 `situated_intake` of the intake line (2.5 times the resting rate: Thurber et al. 2019), they store up to
 `situated_store` of their living mass and build at the share `situated_build` of the cap; their count is whole. In a month:
 
-- **One pot.** What the record took is shared by the energy a gut digests of it, so that each body that gets any is left
-  with the same days of life, what it holds and gets over what it must burn; a body with more days than that gets none.
-  Each digests its part with its own gut and dies by what it could not pay, by wear and by frost. No body is food for
-  another.
+- **One pot.** What the record has of the month's take is shared by the energy a gut digests of it, by weights
+  (`body::care`): an adult weighs 1 to its record and each young c (`care`, each record's own; 0 to 2); in a record with
+  no adult all weigh 1. Each body that gets any is left with the same days of life over its weight, days being what it
+  holds and gets over what it must burn; a body with more than that, or of weight 0, gets none. Each digests its part
+  with its own gut and dies by what it could not pay, by wear and by frost. No body is food for another.
+- **Gifts** (`body::care`; before anything is laid down or eaten). All records at one place (the same point) offer at
+  the same moment, each on what it took. By the same weights a record counts every body at the place: its own adults 1,
+  every young c whoever bore it, another record's adults d (0 to 1). Its offers are the one sharing of the energy its
+  guts digest of its take over all of them, its own with what they have in store, the others with what they hold and
+  what their own record's pot gives them; the energy of an offer is what the giver's guts would digest, whatever the
+  taker's make of it. A body offered more than once gets what the largest offer holds, and each who offered gives it in
+  the part of its offer over all offers to it: nobody is filled twice. What a record gives to the bodies of another over
+  what it offered at all is the part of its take, with its heat and what of it is walled, that goes to that record; the
+  rest stays with it. Nobody passes on what it gets, and the order of the records counts for nothing. Each record with no
+  adult that is given something notes who gave it the most, for the landing (Part and join).
 - **Growth.** The share `YOUNG` of the fuel each body's store gained is put by, with all the body matter the bodies took
   and did not burn; the young grow from them, each by the same part of what
-  it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line; the adults
+  it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line, with the
+  record's c and d after one generation's change of each (`life::kin::mutate`, `mut_size`, step 0.05); the adults
   build their unborn and bear; what is left fills the stores of all by the same part of their room.
 - **Place.** A record stands at a place on the map (`at`, squares); the cell under it holds it (`life::Cell`), as it holds
   its takers, so a cut of the cells, a save and every harm to a cell reach it. It covers and shades nothing. Its mass
@@ -2225,15 +2237,21 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   own cell (its potential energy is booked). Then, on the chunks of life, the records of a cell in the order of their
   numbers, each with what it took, the liquid of the ground and its member's share of the remains; then the books with
   the ground. Then, one by one: who left takes a number; who walked stands at
-  its new place, and its load with it; what was laid down is set down (The pile of a place); records of one line at one
-  place are one; young with no adult join the nearest record with an adult within a day's walk of the young (the least
-  among them, there and back) and take its line; the empty are gone.
+  its new place, and its load with it; what was laid down is set down (The pile of a place); a record with young and
+  still no adult that was given something joins who gave it the most (Part and join); the other young with no adult go to
+  where the nearest record with an adult stands, within a day's walk of the young (the least among them, there and back),
+  and stay a record of their own line until one feeds them; records of one line at one place are one; the empty are gone.
+  Young with no adult gather nothing: who stands there gives to them, or nobody does.
 - **Liquid.** Each body thirsts by the takers' law in its own cell: the records of a cell get the same share of what they
   ask of its open liquid, after the takers had theirs; what a body lacks it fetches from the nearest open liquid, paying
   the way, and works less for what the way costs it; what is still missing kills by the lack. Its vapour is paid from
   the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
-  heat capacity; the sums add, and the one with adults keeps its number, line and place.
+  heat capacity; the sums add, and the one with adults keeps its number, its line, its place, its c and d; of two alike
+  the one with more members, then the lower number. A record with no adult is one of who lives from its pot with it: at
+  the landing it joins the record that gave it the most J in the month (of two alike the lower number), where that one
+  now stands, if it has an adult still; several may join one, in the order of their numbers, and the mass that changes
+  cell is booked. Given nothing, or its giver left with no adult, it stays a record of its own.
 - **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
   height and pace, kills the same share of the records' members as of the takers', adults and each young, whole and drawn
   from the record's own stream. A boot or a finger names members of the takers only.
@@ -2497,7 +2515,8 @@ never read a kind.
   year's start, after the takers (`worldgen::life::place_founders`): four bands of five records of 2 adults and 3 young
   (4, 8 and 12 years; 0.27, 0.43 and 0.67 of an adult's mass), each member with half of the most it can store, of one
   kind with a starting label after those of the takers: the genes of the 60 kg prey takers with a gut that splits walls
-  poorly (10^−8), a mouth 1 m up, strength 1, repair 0.5 and a walk of 10^3.9 m a month. Each band stands where a month
+  poorly (10^−8), a mouth 1 m up, strength 1, repair 0.5 and a walk of 10^3.9 m a month; each record cares with c = 1 and
+  d = 0.4 after one generation's change of each, drawn for it (`rng::Purpose::Care`). Each band stands where a month
   is worth most to one of its records, by the walk's own measure (3b) with no walk to get there, among the cells with dry
   ground where no record lives, on what the records already there leave (`body::best_place`); liquid counts as it does in
   the walk. A band for which no such cell is left is not placed. Booked from the outside node

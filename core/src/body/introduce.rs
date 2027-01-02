@@ -12,12 +12,13 @@ pub struct Each {
     pub store: f64,
 }
 
-/// Who comes: the place on the map, in squares; the genes and the starting kind; so many adults, each as `adult`; and the
-/// young, each with its month of birth.
+/// Who comes: the place on the map, in squares; the genes, the care and the starting kind; so many adults, each as
+/// `adult`; and the young, each with its month of birth.
 #[derive(Clone, Copy, Debug)]
 pub struct Newcomers<'a> {
     pub at: [f64; 2],
     pub genes: [f32; NG],
+    pub care: [f32; 2],
     pub root: u32,
     pub adults: (u32, Each),
     pub young: &'a [(Each, u64)],
@@ -51,5 +52,13 @@ pub(super) fn record(who: &Newcomers, mm: &[f64; NF]) -> Situated {
     let made = |n: f64, each: Each| if n > 0.0 { Members::made(n, (each.kg, each.store), mm) } else { Members::default() };
     let mut young: Vec<Young> = who.young.iter().map(|&(each, born)| Young { held: made(1.0, each), born }).collect();
     young.sort_by_key(|y| y.born);
-    Situated { root: who.root, genes: who.genes, at: who.at, adults: made(adults as f64, each), young, ..Situated::default() }
+    Situated {
+        root: who.root,
+        genes: who.genes,
+        care: who.care,
+        at: who.at,
+        adults: made(adults as f64, each),
+        young,
+        ..Situated::default()
+    }
 }

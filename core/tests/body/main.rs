@@ -45,10 +45,15 @@ fn place(w: &mut World, at: [f64; 2], adults: u32, young: u32) -> u64 {
 
 /// `place`, of the genes `genes`.
 fn place_as(w: &mut World, genes: [f32; fauna::NG], at: [f64; 2], adults: u32, young: u32) -> u64 {
+    place_with_care(w, (genes, [1.0, 0.4]), at, adults, young)
+}
+
+/// `place`, of the genes and the care `of`.
+fn place_with_care(w: &mut World, (genes, care): ([f32; fauna::NG], [f32; 2]), at: [f64; 2], adults: u32, young: u32) -> u64 {
     let kg = fauna::adult(&genes);
     let each = |kg: f64| Each { kg, store: STORE * kg };
     let young: Vec<(Each, u64)> = (0..young).map(|k| (each(CHILD_SHARE * kg), w.month().saturating_sub(k as u64))).collect();
-    let who = Newcomers { at, genes, root: 6, adults: (adults, each(kg)), young: &young };
+    let who = Newcomers { at, genes, care, root: 6, adults: (adults, each(kg)), young: &young };
     body::introduce(w, &who).expect("a record")
 }
 
@@ -80,11 +85,12 @@ fn feed_by(w: &mut World, times: f64) -> Intakes {
     let joules = [frees(p.burn, FUEL), frees(w.chem.matter_roles().expect("matter burns").1, MATTER)];
     let mut intakes = Intakes::new();
     for i in 0..w.mesh.cells().n() {
-        for g in w.life.cell_at(i).situated.clone() {
+        // (Young with no adult gather nothing.)
+        for g in w.life.cell_at(i).situated.clone().iter().filter(|g| g.adults.n > 0.0) {
             let t = pcore::contract::place(w, i).t;
             let mut intake = Intake { hours: w.cfg.phys.busy * DAY, ..Default::default() };
             let given = Given { intake, cell: i, t, remains: 0.0, lying: 0.0 };
-            let energy = times * body::needs(w, &g, &given).burn;
+            let energy = times * body::needs(w, g, &given).burn;
             let mut took = [0.0; NP];
             (took[FUEL], took[MATTER]) = (0.5 * energy / joules[0], 0.5 * energy / joules[1]);
             let amounts: Vec<(usize, f64)> = (0..NP).map(|q| (p.sub[q], took[q])).filter(|x| x.1 > 0.0).collect();
@@ -318,36 +324,50 @@ fn a_harm_names_whom_each_record_lost() {
     assert_eq!(dead.all(), before.members() - held[0].members());
 }
 
-/// Young left with no adult join the nearest record that has one, within a day's walk, and take its line; not a farther
-/// one, and none out of reach.
+/// Young left with no adult go to the nearest record that has one, within a day's walk, and stay a record of their own
+/// line; not to a farther one, and none out of reach. Fed there, they are one of who fed them; where its care for the
+/// young is none, they are fed nothing and stay alone.
 #[test]
-fn young_left_alone_join_the_nearest_within_a_days_walk() {
-    let mut w = living(32, 12);
-    let side = w.map.length(w.map.square_depth());
-    let cells = testkit::dry_lands(&w);
-    // Two places farther apart than a young walks and comes back in a day.
-    let (i, far) = cells
-        .iter()
-        .flat_map(|&i| cells.iter().map(move |&j| (i, j)))
-        .find(|&(i, j)| (middle(&w, i)[0] - middle(&w, j)[0]).abs() * side > 40e3)
-        .expect("two cells far apart");
-    let [x, y] = middle(&w, i);
-    let alone = place(&mut w, [x, y], 0, 2);
-    let off = middle(&w, far);
-    let beyond = place(&mut w, off, 0, 2);
-    let farther = place(&mut w, [x - 0.3, y], 2, 0);
-    let near = place(&mut w, [x + 0.2, y], 2, 0);
-    let books = Books::now(&w);
-    next_month(&mut w);
-    let intakes = feed(&mut w);
-    body::live(&mut w, &intakes);
-    let all = records(&w);
-    let mut ids: Vec<u64> = all.iter().map(|g| g.id).collect();
-    ids.sort_unstable();
-    assert_eq!(ids, [beyond, farther, near], "young beyond a day's walk stay alone");
-    let keeper = all.iter().find(|g| g.id == near).expect("the near record");
-    assert!(keeper.young.len() == 2 && keeper.line == near, "the young did not join the near record");
-    assert!(all.iter().all(|g| g.id != alone));
-    books.assert_kept(&w, 1e-9);
-    assert_eq!(pcore::check::broken(&w), None);
+fn young_left_alone_go_to_the_nearest_within_a_days_walk_and_join_who_feeds_them() {
+    for care in [[1.0, 0.4], [0.0, 0.4]] {
+        let mut w = living(32, 12);
+        let side = w.map.length(w.map.square_depth());
+        let cells = testkit::dry_lands(&w);
+        // Two places farther apart than a young walks and comes back in a day.
+        let (i, far) = cells
+            .iter()
+            .flat_map(|&i| cells.iter().map(move |&j| (i, j)))
+            .find(|&(i, j)| (middle(&w, i)[0] - middle(&w, j)[0]).abs() * side > 40e3)
+            .expect("two cells far apart");
+        let [x, y] = middle(&w, i);
+        let alone = place(&mut w, [x, y], 0, 2);
+        let off = middle(&w, far);
+        let beyond = place(&mut w, off, 0, 2);
+        let farther = place(&mut w, [x - 0.3, y], 2, 0);
+        let near = place_with_care(&mut w, (genes(), care), [x + 0.2, y], 2, 0);
+        let books = Books::now(&w);
+        let month = |w: &mut World| {
+            next_month(w);
+            let intakes = feed_by(w, 3.0);
+            w.counts.record_gifts.clear();
+            w.counts.record_meals.clear();
+            body::live(w, &intakes);
+        };
+        month(&mut w);
+        let all = records(&w);
+        let ids: Vec<u64> = all.iter().map(|g| g.id).collect();
+        assert_eq!(ids, [alone, beyond, farther, near], "each stays a record of its own");
+        assert_eq!((all[0].at, all[0].line), (all[3].at, alone), "the young did not go to the near record");
+        assert_eq!(all[1].at, off, "young beyond a day's walk stay where they are");
+        // (In the next month they are fed where they stand; unfed they may not live it.)
+        month(&mut w);
+        let fed = w.counts.record_gifts.iter().any(|g| g.from == near && g.to == alone);
+        assert_eq!(fed, care[0] > 0.0, "care {care:?}: {:?}", w.counts.record_gifts);
+        let all = records(&w);
+        let young = all.iter().find(|g| g.id == near).expect("the near record").young.len();
+        assert_eq!(young, if fed { 2 } else { 0 }, "care {care:?}");
+        assert!(!fed || all.iter().all(|g| g.id != alone), "fed, they are still a record of their own");
+        books.assert_kept(&w, 1e-9);
+        assert_eq!(pcore::check::broken(&w), None);
+    }
 }

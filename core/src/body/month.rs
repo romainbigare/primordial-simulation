@@ -3,6 +3,7 @@
 //! wear and frost, and then all grow from one pot: the young, those that are grown joining the adults or leaving, the
 //! unborn and the newborns, and the stores.
 
+use super::care;
 use super::grow::{bury, grow};
 use super::pot::shares;
 use crate::contract;
@@ -138,20 +139,31 @@ pub(super) fn gut_most(w: &World, ones: &[One]) -> f64 {
     ones.iter().map(|o| o.body.gut * o.body.n * dt).sum()
 }
 
-/// The part of the pot each body gets, mol of each of life's parts: of what the record `took`, by its share of the energy
-/// its guts digest of it (`shares`, of what each must take, its store counted as the energy of what would pay it). The
-/// last that gets any takes what is left, so nothing is lost. None where nothing of it can be digested.
-fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Given) -> Option<Vec<[f64; NP]>> {
+/// The energy the guts of the bodies `ones` digest of what was taken (`intake`), J.
+pub(super) fn digestible(w: &World, p: &Parts, gut: &Gut, ones: &[One], intake: &Intake) -> f64 {
+    gut.digestible(&w.chem, p, (&intake.took, &intake.walled), gut_most(w, ones))
+}
+
+/// What each body of record `g` (its bodies `ones`) must burn in the month and holds in store, both as the energy of
+/// what would pay it, J.
+pub(super) fn burden(w: &World, gut: &Gut, ones: &[One], g: &Situated) -> (Vec<f64>, Vec<f64>) {
     let dt = w.cfg.calendar().month as f64;
     let net = 1.0 - w.cfg.phys.feeding_heat;
-    let total = gut.digestible(&w.chem, p, (&given.intake.took, &given.intake.walled), gut_most(w, ones));
+    let need = ones.iter().map(|o| o.due(dt) / net).collect();
+    let held = std::iter::once(&g.adults).chain(g.young.iter().map(|y| &y.held));
+    (need, held.map(|m| m.mol[STORE] * gut.fuel() / net).collect())
+}
+
+/// The part of the pot each body gets, mol of each of life's parts: of what the record `took`, by its share of the energy
+/// its guts digest of it (`shares`, of what each must take and holds, by what each weighs, `care::weights`). The
+/// last that gets any takes what is left, so nothing is lost. None where nothing of it can be digested.
+fn parts(w: &World, p: &Parts, gut: &Gut, ones: &[One], g: &Situated, given: &Given) -> Option<Vec<[f64; NP]>> {
+    let total = digestible(w, p, gut, ones, &given.intake);
     if total <= 0.0 {
         return None;
     }
-    let need: Vec<f64> = ones.iter().map(|o| o.due(dt) / net).collect();
-    let held = std::iter::once(&g.adults).chain(g.young.iter().map(|y| &y.held));
-    let store: Vec<f64> = held.map(|m| m.mol[STORE] * gut.fuel() / net).collect();
-    let f = shares(&need, &store, total);
+    let (need, store) = burden(w, gut, ones, g);
+    let f = shares(&need, &store, &care::weights(g, g).collect::<Vec<_>>(), total);
     let sum: f64 = f.iter().sum();
     let last = f.iter().rposition(|&x| x > 0.0)?;
     let mut left = given.intake.took;

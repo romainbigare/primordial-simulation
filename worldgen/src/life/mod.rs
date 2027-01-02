@@ -9,7 +9,7 @@ mod seeding;
 mod soil;
 mod takers;
 
-pub use founders::{genes as founder_genes, place_founders, ROOT as FOUNDER_ROOT};
+pub use founders::{genes as founder_genes, place_founders, CARE as FOUNDER_CARE, ROOT as FOUNDER_ROOT};
 pub use kinds::{Kind, COLD_ROSTER, KINDS, LIGHT_ROW, ONE, ROSTER};
 pub(crate) use seeding::seed_together;
 pub use seeding::{seed, seed_kind, seed_with, Seeding, FIXERS, FIX_GENE};

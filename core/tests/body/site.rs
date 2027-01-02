@@ -11,7 +11,7 @@ fn newcomers() -> Newcomers<'static> {
     let mut genes = genes();
     genes[fauna::ROAM] = 3.9;
     let kg = fauna::adult(&genes);
-    Newcomers { at: [0.0; 2], genes, root: 6, adults: (2, Each { kg, store: 0.3 * kg }), young: &[] }
+    Newcomers { at: [0.0; 2], genes, care: [1.0, 0.4], root: 6, adults: (2, Each { kg, store: 0.3 * kg }), young: &[] }
 }
 
 /// A bare island with a sward on two dry cells far apart, at the start of a month.

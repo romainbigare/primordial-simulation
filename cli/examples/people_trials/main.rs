@@ -64,11 +64,16 @@ fn island(seed: u64) -> Island {
     Island { w, plan, start }
 }
 
-/// One month of `w`: what the plan has due, then the laws.
-fn month(w: &mut World, plan: &Schedule, variant: &str) {
+/// Place what the plan has due in `w` this month.
+fn place(w: &mut World, plan: &Schedule, variant: &str) {
     for line in plan.place(w) {
         eprintln!("{} {variant}: {line}", w.seed);
     }
+}
+
+/// One month of `w`: what the plan has due, then the laws.
+fn month(w: &mut World, plan: &Schedule, variant: &str) {
+    place(w, plan, variant);
     pcore::step(w);
 }
 

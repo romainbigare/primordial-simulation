@@ -2,6 +2,7 @@
 use pcore::fauna::{adult, STRENGTH};
 use pcore::life::DEATHS;
 use pcore::World;
+use std::collections::HashSet;
 use worldgen::life::{FOUNDER_ROOT, TAKER_KINDS};
 
 /// The causes of death in the order of the core's constants (`life::LACK` to `life::CRUSHED`).
@@ -26,6 +27,19 @@ pub struct Year {
     born_died: f64,
     adult_deaths: [f64; DEATHS],
     young_deaths: [f64; DEATHS],
+    /// Young living as each month ended, summed
+    young_months: f64,
+    /// Kg given among records (`body::Gift`), and of that to records with no adult
+    gifts: f64,
+    gifts_alone: f64,
+    /// The records with no adult as the month under way began
+    alone: HashSet<u64>,
+    /// Summed over the months: those records and their members; of them the members that died and the young that grew
+    /// up
+    alone_records: f64,
+    alone_members: f64,
+    alone_deaths: f64,
+    alone_grown: f64,
 }
 
 impl Year {
@@ -43,6 +57,24 @@ impl Year {
             born_died: 0.0,
             adult_deaths: [0.0; DEATHS],
             young_deaths: [0.0; DEATHS],
+            young_months: 0.0,
+            gifts: 0.0,
+            gifts_alone: 0.0,
+            alone: HashSet::new(),
+            alone_records: 0.0,
+            alone_members: 0.0,
+            alone_deaths: 0.0,
+            alone_grown: 0.0,
+        }
+    }
+
+    /// Note who has no adult in `w`, about to run a month.
+    pub fn before(&mut self, w: &World) {
+        self.alone.clear();
+        for g in (0..w.mesh.cells().n()).flat_map(|i| &w.life.cell_at(i).situated).filter(|g| g.adults.n <= 0.0) {
+            self.alone.insert(g.id);
+            self.alone_records += 1.0;
+            self.alone_members += g.members();
         }
     }
 
@@ -56,6 +88,10 @@ impl Year {
             self.digested += meal.digested;
             self.due += meal.due;
             self.born += meal.born as f64;
+            if self.alone.contains(&meal.id) {
+                self.alone_deaths += meal.died.iter().sum::<f64>();
+                self.alone_grown += meal.grown.len() as f64;
+            }
             self.born_grown += meal.grown.iter().filter(|&&born| born >= self.placed).count() as f64;
             let mut young = [0.0; DEATHS];
             for (born, died) in &meal.young_died {
@@ -73,7 +109,13 @@ impl Year {
             self.young_deaths[*cause as usize] += lost.young.len() as f64;
             self.born_died += lost.young.iter().filter(|&&born| born >= self.placed).count() as f64;
         }
-        self.member_months += Living::of(w).members();
+        for gift in &w.counts.record_gifts {
+            self.gifts += gift.kg;
+            self.gifts_alone += if self.alone.contains(&gift.to) { gift.kg } else { 0.0 };
+        }
+        let living = Living::of(w);
+        self.member_months += living.members();
+        self.young_months += living.young;
     }
 
     /// The year's rows (measure, value, unit), with who lives in `w` at its end.
@@ -94,6 +136,13 @@ impl Year {
             ("born_grown", self.born_grown, "members"),
             ("born_died", self.born_died, "members"),
             ("large_plant_eaters", large_plant_eaters(w), "members"),
+            ("mean_young", self.young_months / w.cfg.months_per_year as f64, "members"),
+            ("gifts", self.gifts, "kg"),
+            ("gifts_alone", self.gifts_alone, "kg"),
+            ("alone_records", self.alone_records / w.cfg.months_per_year as f64, "records"),
+            ("alone_members", self.alone_members / w.cfg.months_per_year as f64, "members"),
+            ("alone_deaths", self.alone_deaths, "members"),
+            ("alone_grown", self.alone_grown, "members"),
         ]
         .map(|(name, value, unit)| (name.to_string(), value, unit))
         .into();

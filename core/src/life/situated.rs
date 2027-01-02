@@ -16,6 +16,13 @@ pub struct Young {
     pub born: u64,
 }
 
+/// The places of a record's care (`Situated::care`): what every young at its place weighs to it as it shares what it
+/// took, its own adults 1 (c), and what another record's adult there weighs (d).
+pub const CARE_YOUNG: usize = 0;
+pub const CARE_OTHER: usize = 1;
+/// Mutation step (times `Physics::mut_size`) and range of each (`life::kin::mutate`).
+pub const CARE_RANGE: [(f32, f32, f32); 2] = [(0.05, 0.0, 2.0), (0.05, 0.0, 1.0)];
+
 /// A record of situated bodies.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Situated {
@@ -28,6 +35,8 @@ pub struct Situated {
     /// The starting kind it descends from (a label, as `Fauna::root`)
     pub root: u32,
     pub genes: [f32; NG],
+    /// Its care (`CARE_YOUNG`, `CARE_OTHER`)
+    pub care: [f32; 2],
     pub adults: Members,
     /// In order of birth
     pub young: Vec<Young>,
@@ -101,10 +110,10 @@ impl Situated {
     fn clone_bare(&self) -> Situated {
         Situated { adults: Members::default(), young: Vec::new(), heat: 0.0, places: self.places.clone(), ..*self }
     }
-    /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the order of
-    /// their births (born in the same month, those of the lower number first). The one with adults keeps its number, its
-    /// line and its place; of two alike the one with more members, then the lower number. It remembers what
-    /// either did (the caller trims, `memory::trim`).
+    /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the
+    /// order of their births (born in the same month, those of the lower number first). The one with adults keeps its
+    /// number, its line, its place and its care; of two alike the one with more members, then the lower number. It
+    /// remembers what either did (the caller trims, `memory::trim`).
     pub fn join(a: Situated, b: Situated) -> Situated {
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
         let grown = |g: &Situated| g.adults.n > 0.0;
