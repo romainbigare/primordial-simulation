@@ -1,14 +1,15 @@
 //! The choice of a place and the memory of places (laws.md 3b), within the crate: what a record goes to by what it
 //! remembers, and what it then learns there.
 
-use super::plan::{adult, usable};
+use super::pile;
+use super::plan::{adult, ones, records, usable};
 use super::sight::Sight;
 use super::tests::record;
-use super::walk::worth;
+use super::walk::{recalled, worth};
 use crate::body::{plan, reach};
 use crate::fauna::{self, group_tests};
-use crate::life::holding::SORTS;
-use crate::life::{Parts, Place, CARE_YOUNG};
+use crate::life::holding::{self, SORTS};
+use crate::life::{Parts, Place, CARE_YOUNG, FUEL, NP};
 use crate::rng::{Purpose, Rng};
 use crate::World;
 use worldgen::testkit;
@@ -209,4 +210,52 @@ fn only_a_gain_over_its_own_mistake_moves_a_record() {
     assert!(goes(0.0, small), "told exactly, any gain moves it");
     assert!(!goes(0.108, small), "it went for a gain under its own mistake");
     assert!(goes(0.108, large), "it stayed with a gain over its own mistake");
+}
+
+/// A load counts at a remembered place as each adult's part of it over the days: one of two days of its need adds no
+/// more than those two days to what a month there left, and the record does not go; one of more than a month of it feeds
+/// the whole month there.
+#[test]
+fn a_load_feeds_a_remembered_place_no_longer_than_it_lasts() {
+    // (With a pile of `days` days of its adults' need at its own place: what a month at the remembered place is worth,
+    // whether the record goes there, and what an adult needs a day.)
+    let with = |days: f64| {
+        let (mut w, own, far) = ready(Some((1, -1e8)));
+        w.cfg.phys.situated_load = 1000.0;
+        // (Where it stands a sward feeds it better than the remembered place did.)
+        let there = w.life.cells[own].situated.clone();
+        swards(&mut w, &[own], 0.5);
+        w.life.cells[own].situated = there;
+        let now = w.month();
+        w.life.cells[own].situated[0].places[0] = Place { at: far, month: now, worth: -3e8, ..Place::default() };
+        let g = &w.life.cells[own].situated[0];
+        let (at, adults) = (g.at, g.adults.n);
+        let need = usable(&w, g, crate::contract::place(&w, own).t).usable.energy;
+        if days > 0.0 {
+            let p = Parts::of(&w.chem).expect("life's parts");
+            let (mm, mut mol) = (p.mm(&w.chem), [0.0; NP]);
+            mol[FUEL] = 1.0 / mm[FUEL];
+            holding::lay(&mut w, at, mol, [0.0; NP]).expect("a holding");
+            let g = &w.life.cells[own].situated[0];
+            let tables = reach(&w).tables.expect("a record lives");
+            let (energy, _) = pile::lying(&w, &p, &tables.gut, &adult(&w, &p, &tables, g, own), at).diet[0];
+            mol[FUEL] *= days * adults * need / energy - 1.0;
+            holding::lay(&mut w, at, mol, [0.0; NP]).expect("a holding");
+        }
+        crate::contract::ways_to_liquid(&mut w);
+        let found = reach(&w);
+        fauna::sense(&mut w, &found.seen);
+        let (p, tables) = (Parts::of(&w.chem).expect("life's parts"), found.tables.as_ref().expect("a record lives"));
+        let records = records(&w);
+        let mut all = ones(&w, &p, tables, &records);
+        all[0].wants.part = pile::parts(&w, &p, &records, &[[0.0; SORTS]])[0];
+        let worth = recalled(&w, &all[0], &[own])[0].0;
+        plan(&mut w, found);
+        (worth, w.life.gather.plans[0].to, need)
+    };
+    let (none, short, long) = (with(0.0), with(2.0), with(45.0));
+    let (two, month) = (short.0 - none.0, long.0 - none.0);
+    assert!(two <= 2.0 * none.2, "a load of two days adds {two} J, its need a day is {} J", none.2);
+    assert_eq!(short.1, None, "it went for a load of two days");
+    assert!(month > 10.0 * none.2, "a load of a month and a half adds {month} J, its need a day is {} J", none.2);
 }

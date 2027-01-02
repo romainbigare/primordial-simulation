@@ -2234,10 +2234,10 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   m + (w − m) 2^(−age / `memory_half`), m the mean of the worths it knows; what lay there is less by half in each
   `memory_half`. A place beyond sight that a way over land reaches (`contract::ways_within`) in the working time of a
   month is worth what an adult digested there (the memory's worth and B) in the share of the working time the walk
-  leaves, or what it would digest in that time of the load it takes along and what lay there, less the heat of digesting
-  it, where that is more; less B and the work of the walk. B is what an adult burns in a month on its own ground with no
-  search. Seen is true: once there it finds what is there, and the month it lives corrects the memory. Who
-  leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
+  leaves, or what it would digest in that time of the load it takes along and what lay there (of each, the part that
+  falls to each of its adults a day of the month), less the heat of digesting it, where that is more; less B and the
+  work of the walk. B is what an adult burns in a month on its own ground with no search. Seen is true: once there it
+  finds what is there, and the month it lives corrects the memory. Who leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
   `PLACES` of both. Nobody begins with a memory. A memory holds no matter: it is in no book.
 - **Lack** (`body::place`, `body::land`, `Situated::lack`). A record remembers what it lacked, in shares of a month's
   burning: at the end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part
