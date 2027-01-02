@@ -1,7 +1,7 @@
 // How the page names a herd's animal on the map and in the Animals panel: its colour, and a count in few characters.
 
 /** The colours of the animals' marks, by the animal's number in the baked order (`colourOf`). */
-export const COLOURS = ['#f4a340', '#4fd1e8', '#f472b6', '#a78bfa', '#7dd36f', '#f87171'];
+export const COLOURS = ['#f8b95d', '#64d6c8', '#f89a94', '#bca3db', '#c3dc73', '#f27b52'];
 
 /** The colour animal `k` (its number in the baked order) is marked in, on the map and in the Animals panel. */
 export const colourOf = (k: number): string => COLOURS[((k % COLOURS.length) + COLOURS.length) % COLOURS.length];

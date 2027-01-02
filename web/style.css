@@ -2,7 +2,7 @@
    spacing on an 8 px grid. Beyond the world's edge the window is the open sea's colour
    (`--sea`), into which the map fades towards its edges (live_map.wgsl `edge_kept`), so the sea looks endless. */
 :root {
-  --sea: #243c72;
+  --sea: #325f8a;
   --map-bg: #0f1214; --glass: rgba(27, 31, 35, .78); --solid: #1b1f23; --ink: #e6e8ea; --muted: #959ca3;
   --line: rgba(230, 232, 234, .1); --chip: rgba(230, 232, 234, .07); --hover: rgba(230, 232, 234, .1);
   --accent: #6fb2e3; --on-accent: #0c1217; --play-hi: #62bcff; --play-lo: #2a72dc; --on-play: #fff; --on-ink: #10161a; --tile: #262b30; --warn: #f0a070; --good: #7fd08a; --shadow: 0 8px 28px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .3);

@@ -1,6 +1,7 @@
 // What the map holds between frames: the camera, the world it draws, the plates the slow layer is drawn into and the versions
 // they are of, the one job in flight, the timers of what is under way. Every part of the map (map-*.ts) reads and sets it;
 // each field has the one part that writes it named in its comment.
+import { MapSurface, groundHeight, type Projection } from './map-surface';
 import { coastMode } from './coast-mode';
 import { HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
@@ -48,6 +49,7 @@ export class MapState {
   layer: GpuLayer | null = null;
   /** The live layer drawn over the picture shown (animals, flames: live-pass.ts). */
   readonly live = new LivePass();
+  readonly terrain = new MapSurface();
   /** Fire on the live map (null: none drawn). */
   fire: Fire | null = null;
   /** The trails the ground wears (null: none drawn). */
@@ -56,7 +58,7 @@ export class MapState {
   shake: () => [number, number] = () => [0, 0];
   /** The marks of the small god tools on the ground (null: none drawn). */
   blows: BlowBook | null = null;
-  overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) => void) | null = null;
+  overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, mesh: Projection | null) => void) | null = null;
   /** A tool that acts with the pointer (god mode; null: none, map-pointer.ts). `how` says what a pointer of `type` down
    * on the map does: `stroke`, a brush (a finger's waits a moment for a second one); `lift`, the pointer itself aims and
    * acts when it is lifted, and two fingers move the map; `pan`, it moves the map. `start` (squares) takes a press of the
@@ -230,7 +232,7 @@ export class MapState {
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
   /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and the visible canvas in planning pixels. */
-  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: this.cv.clientWidth * d, h: this.cv.clientHeight * d }; }
+  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: this.cv.clientWidth * d, h: groundHeight(this) * d }; }
 
   /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {

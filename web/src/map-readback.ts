@@ -39,14 +39,16 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   const gpu = st.gpu, g = st.grid, shown = st.versions.shown, { compose, arrays } = st;
   if (!gpu || !g || !shown || !compose || !arrays) return null;
   const sc = screenOf(st, g);
-  const w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), view = shownOf(st, g, shownSlots(st, g));
+  const w = Math.round(sc.w * sc.dpr), h = Math.round(st.cv.clientHeight * sc.dpr), view = shownOf(st, g, shownSlots(st, g));
   if (!view) return null;
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
-  compose.screen(gpu, arrays.colour, currentOf(st), arrays.snow, arrays.canopy, view, sc, 1, t, st.season.binds(gpu, st.layer, shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion), surfaceOf(st, gpu, shown));
+  const mesh = st.terrain.mesh(st, st.cam);
+  compose.screen(gpu, arrays.colour, currentOf(st), arrays.snow, arrays.canopy, view, sc, 1, mesh ? st.terrain.paint(gpu, sc) : t, st.season.binds(gpu, st.layer, shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion), surfaceOf(st, gpu, shown));
+  if (mesh) st.terrain.draw(gpu, st.terrain.view(gpu, mesh), sc.dpr, t);
   gpu.submit();
   const data = await gpu.read(t);
   gpu.drop(t);
-  return { w, h, data, box: [0, 0, sc.w, sc.h] };
+  return { w, h, data, box: [0, 0, sc.w, st.cv.clientHeight] };
 }
 
 /**

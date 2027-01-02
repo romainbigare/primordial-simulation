@@ -1,5 +1,6 @@
 // The slots of cover of the cells in view, from the list the core hands out when the map is close (view/src/things.rs):
 // hovering a cell shows each slot's numbers (handover 10.8). The cover itself is drawn as a texture (vegetation.ts).
+import type { Projection } from './map-surface';
 
 interface Slot { root: number; kg: number; leaf: number; genes: number[]; full: boolean; patch: number }
 /** A patch of a cell's cover: its share of the cell and its age, years since it was made (the core's `cover::Patch`). */
@@ -39,13 +40,13 @@ export class CoverSlots {
   /** The index of the cell under the pointer, if it has cover. */
   private over: number | null = null;
   /** The map's corner and scale (ox, oy, s) last drawn, or none. */
-  private drawnAt: [number, number, number] | null = null;
+  private drawnAt: [number, number, number, Projection | null] | null = null;
 
   /** The list of slots the core sent (none: nothing to show). */
   set(data: Uint8Array | null): void { ({ genes: this.genes, cells: this.cells } = data ? readSlots(data) : { genes: [], cells: [] }); }
 
   /** Keep where the map was last drawn: its corner at (ox, oy), a square `s` pixels; below `THINGS_PX`, nowhere. */
-  seen(ox: number, oy: number, s: number): void { this.drawnAt = s >= THINGS_PX && this.cells.length ? [ox, oy, s] : null; }
+  seen(ox: number, oy: number, s: number, mesh: Projection | null): void { this.drawnAt = s >= THINGS_PX && this.cells.length ? [ox, oy, s, mesh] : null; }
 
   /** Follow the pointer on `cv`; `changed` redraws the panel. */
   listen(cv: HTMLCanvasElement, changed: () => void): void {
@@ -63,7 +64,7 @@ export class CoverSlots {
   private at(x: number, y: number): number | null {
     const v = this.drawnAt;
     if (!v) return null;
-    const X = (x - v[0]) / v[2], Y = (y - v[1]) / v[2];
+    const X = (x - v[0]) / v[2], Y = ((v[3]?.planY(x, y) ?? y) - v[1]) / v[2];
     const c = this.cells.filter(c => c.slots.length && X >= c.box[0] && X < c.box[2] && Y >= c.box[1] && Y < c.box[3]).sort((a, b) => a.area - b.area)[0];
     return c ? c.index : null;
   }

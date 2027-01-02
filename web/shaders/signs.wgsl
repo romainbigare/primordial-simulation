@@ -1,4 +1,4 @@
-// uses: draw.wgsl rows.wgsl live_time.wgsl live_view.wgsl
+// uses: draw.wgsl ridge_point.wgsl rows.wgsl live_time.wgsl live_view.wgsl
 // The signs of the live map (web/src/signs.ts): over the map, an animal's icon with its members under it for a herd that is too small to
 // see (a badge), the icon alone that walks a trek (a rider: one row for each straight leg of the trek's way, web/src/treks.ts), or a dashed ring about the range of a herd with its icon and members above it. One quad an
 // instance, one draw: the instance's numbers are read from the signs' rows (web/src/sign-list.ts writes only the rows that change), their places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom costs the page nothing.
@@ -35,8 +35,10 @@ const RIDER_PX = 16.0;
 // A badge's icon is this opaque, and a sign of an animal not chosen keeps this share of its opacity where one is chosen.
 const GHOST_ALPHA = 0.78;
 const UNCHOSEN_ALPHA = 0.3;
-// The edge of the icons and words: black this opaque.
-const EDGE_ALPHA = 0.55;
+// Warm paper on cool ink keeps the badge legible over forest, snow and water.
+const SIGN_PAPER = vec3f(1.0, 0.95, 0.81);
+const SIGN_INK = vec3f(0.105, 0.11, 0.18);
+const EDGE_ALPHA = 0.80;
 // The space between an icon and its members, css px, and how high the members' words are.
 const COUNT_GAP_PX = 6.0;
 const COUNT_HIGH_PX = 14.0;
@@ -130,7 +132,8 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   let d = live_view.scale.y;
   let per_m = live_view.scale.x / d;
   let at0 = to_screen(a.xy, metres) / d;
-  let at = round(at0 * d) / d;
+  let row = select(at0.y, draw.size.y / (2.0 * d) + ridge_row(at0), draw.src.x > 0.0);
+  let at = round(vec2f(at0.x, row) * d) / d;
   let ring = select(0.0, c.x * per_m + RING_OUT_PX, style == f32(SIGN_RING));
   let g = select(glyphs_of(c.y), vec4f(f32(SIGN_GLYPHS)), rider);
   let wide = glyphs_width(g);
@@ -165,34 +168,36 @@ fn over(under: vec4f, top: vec4f) -> vec4f { return top + under * (1.0 - top.a);
 // The coverage of a line `half` css px each side of distance `dist` from its centre, over a device pixel.
 fn line_cover(dist: f32, half: f32) -> f32 { return saturate((half - abs(dist)) * live_view.scale.y + 0.5); }
 
-// The share of animal `animal`'s icon at `uv` (0..1 over its cell), read at mip level `lod`; none outside the cell.
-fn icon_alpha(uv: vec2f, animal: f32, lod: f32) -> f32 {
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return 0.0; }
+// The colour and coverage of animal `animal`'s icon at `uv` (0..1 over its cell), read at mip level `lod`; none outside the cell.
+fn icon_texel(uv: vec2f, animal: f32, lod: f32) -> vec4f {
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return vec4f(0.0); }
   let edge = 0.5 / f32(SIGN_ICON_SIDE);
   let u = (animal + clamp(uv.x, edge, 1.0 - edge)) / signs.look.y;
-  return textureSampleLevel(sign_icons, sign_icons_sampler, vec2f(u, clamp(uv.y, edge, 1.0 - edge)), lod).a;
+  return textureSampleLevel(sign_icons, sign_icons_sampler, vec2f(u, clamp(uv.y, edge, 1.0 - edge)), lod);
 }
 
-// The icon of `animal` in `tint`, with its soft dark edge, at `p` css px from the icon's centre, `side` css px a side.
+// The icon of `animal` with its rim in `tint`, at `p` css px from the icon's centre, `side` css px a side.
 fn icon_over(p: vec2f, animal: f32, side: f32, tint: vec3f) -> vec4f {
   let d = live_view.scale.y;
   let uv = p / side + 0.5;
   let lod = max(log2(f32(SIGN_ICON_SIDE) / (side * d)) - ICON_SHARP_LODS, 0.0);
   let texel = 1.0 / (side * d);
   if (max(abs(p.x), abs(p.y)) > 0.5 * side + SHADOW_RADII.y / d + 1.0) { return vec4f(0.0); }
-  var edge = SHADOW_WEIGHTS.x * icon_alpha(uv, animal, lod);
+  let badge = icon_texel(uv, animal, lod);
+  var edge = SHADOW_WEIGHTS.x * badge.a;
   for (var k = 0; k < 8; k++) {
     let t = 0.78539816 * f32(k);
     let dir = vec2f(cos(t), sin(t));
-    edge += SHADOW_WEIGHTS.y * icon_alpha(uv + dir * SHADOW_RADII.x * texel, animal, lod);
-    edge += SHADOW_WEIGHTS.z * icon_alpha(uv + dir * SHADOW_RADII.y * texel, animal, lod);
+    edge += SHADOW_WEIGHTS.y * icon_texel(uv + dir * SHADOW_RADII.x * texel, animal, lod).a;
+    edge += SHADOW_WEIGHTS.z * icon_texel(uv + dir * SHADOW_RADII.y * texel, animal, lod).a;
   }
-  let shadow = vec4f(0.0, 0.0, 0.0, EDGE_ALPHA * GHOST_ALPHA * edge);
-  let ink = GHOST_ALPHA * icon_alpha(uv, animal, lod);
-  return over(shadow, vec4f(tint * ink, ink));
+  let rim = GHOST_ALPHA * smoothstep(0.0, 0.40, edge);
+  let outline = mix(SIGN_INK, tint, smoothstep(0.14, 0.40, edge));
+  let ink = badge.a * mix(GHOST_ALPHA, 1.0, badge.a);
+  return over(vec4f(outline * rim, rim), vec4f(badge.rgb * ink, ink));
 }
 
-// The members' words at `p` css px from the middle of the words: white, with a dark edge.
+// The members' words at `p` css px from the middle of the words: cream, with a dark edge.
 fn words_over(p: vec2f, g: vec4f, wide: f32) -> vec4f {
   let d = live_view.scale.y;
   var fill = 0.0;
@@ -212,7 +217,7 @@ fn words_over(p: vec2f, g: vec4f, wide: f32) -> vec4f {
     x += adv;
   }
   let dark = EDGE_ALPHA * edge;
-  return over(vec4f(0.0, 0.0, 0.0, dark), vec4f(vec3f(fill), fill));
+  return over(vec4f(SIGN_INK * dark, dark), vec4f(SIGN_PAPER * fill, fill));
 }
 
 @fragment fn fs(v: Sign) -> @location(0) vec4f {
@@ -220,7 +225,7 @@ fn words_over(p: vec2f, g: vec4f, wide: f32) -> vec4f {
   let style = v.look.y;
   let tint = signs.colour[u32(animal) % 6u].rgb;
   let chosen = signs.look.x == animal;
-  let hue = select(vec3f(1.0), tint, chosen);
+  let hue = select(SIGN_PAPER, tint, chosen);
   let ring = v.look.w;
   let radius = length(v.local);
   let beat = fract(view_now() / PULSE_S);

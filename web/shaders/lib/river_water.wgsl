@@ -32,13 +32,17 @@ const MEAN_REL = 0.69;
 // coloured by what it holds and how it runs (style.wgsl `channel_optics`) and by its bed's shape (`river_seen`); its surface's waves
 // and foam (`current_light`); its frozen cover lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
 // shades its bed as far as it shows (`Shaded.m`).
+const POOL_CORE = vec3f(0.010, 0.144, 0.322); const POOL_SHOAL = vec3f(0.077, 0.425, 0.486);
+const POOL_LIP = vec3f(0.38, 0.77, 0.71);
 fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32) -> Shaded {
   let lit = light(1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.ice), p.slope);
   let soaked_bed = soil(g, 1.0, lit);
   // White water: over its steps and cascades, where its riffles break, and in the wakes of the stones that stand out
   // of it.
   var white = max(flow.y, RIFFLE_FOAM * ease(RIFFLE_WHITE, 1.0, flow.x) * (1.0 - ease(0.0, RIFFLE_SHALLOW, w.x)) * shaped);
-  let s = Stony(p.stony, p.stone, p.small, p.worn, BED_SUNK, 0.0, 1.0);
+  // Gravel shows at the sides. In the thread it lies under the moving surface.
+  let gravel = 1.0 - 0.79 * shaped * smoothstep(0.32, 0.92, w.x);
+  let s = Stony(p.stony * gravel, p.stone, p.small, p.worn, BED_SUNK, 0.0, 1.0);
   let fallen = Stony(p.blocks, SCREE_STONE_M, 1.0, 0.0, BED_SUNK, STONE_RARE, 1.0);
   let least = p.depth / STONE_STANDS;
   let stones_seen = styled() && p.stony > 0.0 && !thing_unseen(STONE_MOST_M);
@@ -50,16 +54,23 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   let k = loaded_k(RUNNING_CLEAR, p.load);
   let rel = mix(MEAN_REL, clamp(w.x, 0.0, 1.0), shaped);
   let o = channel_optics(p.t, p.grain.z, p.load, rel, flow.x);
-  let beam = FORWARD_SCATTER * dot(o.k, LUMA);
+  // Give the bed and its submerged stones the same optical path per
+  // metre. Physical depth still determines emergence and the wake.
+  let optical = select(p.depth, river_seen(p.depth, rel, p.e), styled());
+  let beam = FORWARD_SCATTER * dot(o.k, LUMA) * max(1.0, optical / max(p.depth, 1e-3));
   var water = seen_through(BED_FILM * soaked_bed, p.depth, vec2f(0.0), k, loaded_deep(DEEP_WATER, p.load));
   var moves = 0.0;
   if (styled()) {
     // Gravel continues under water. The same column hides the bed and the tops of
     // submerged stones. Reflection and foam ride above the bed, fading under ice.
     let bed = wet_gravel(soaked_bed) * (1.0 + EDGE_LIGHT * w.y);
-    let transmission = exp(-2.0 * o.k * river_seen(p.depth, rel, p.e));
+    let transmission = exp(-2.0 * o.k * optical);
     let mirror = painted_reflection(vec2f(0.0), mix(0.008, 0.032, flow.x));
-    water = mix(mix(o.deep, bed, transmission) + calm * mirror, FOAM_RGB, calm * white);
+    let clear = calm * (1.0 - mud_share(p.load));
+    let pool = mix(POOL_SHOAL, POOL_CORE, smoothstep(0.03, 0.84, rel));
+    let colour = mix(mix(o.deep, bed, transmission), pool, 0.84 * clear);
+    let rim = smoothstep(0.68, 1.0, w.y) * shaped;
+    water = mix(mix(colour, POOL_LIP, 0.59 * clear * rim) + calm * mirror, FOAM_RGB, calm * white);
     moves = calm;
   }
   // The stones that stand out of it.

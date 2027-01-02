@@ -10,19 +10,12 @@ struct Pick { k: vec4f }
 @group(0) @binding(3) var<uniform> pick: Pick;
 
 // What the clouds reflect, linear: dust, a body's fresh smoke, its old smoke, white spray and steam.
-const DUST_RGB = vec3f(0.2, 0.16, 0.12); const TRAIL_RGB = vec3f(0.26, 0.24, 0.21);
-const TRAIL_OLD_RGB = vec3f(0.36, 0.36, 0.37); const SPRAY_RGB = vec3f(0.8, 0.82, 0.84); const STEAM_RGB = vec3f(0.72, 0.74, 0.77);
+const DUST_RGB = vec3f(0.29, 0.163, 0.084); const TRAIL_RGB = vec3f(0.23, 0.195, 0.22);
+const TRAIL_OLD_RGB = vec3f(0.36, 0.36, 0.37); const SPRAY_RGB = vec3f(0.61, 0.88, 0.87); const STEAM_RGB = vec3f(0.75, 0.8, 0.84);
 // The ionised streak and the flash, linear.
 const ION_RGB = vec3f(0.55, 0.75, 1.0); const FLASH_RGB = vec3f(1.0, 0.85, 0.65);
 // Light under this, linear, shows as under half a step of the screen's 8 bits (`srgb`'s toe): a quad need not reach it.
 const LIGHT_UNSEEN = 1.0 / (510.0 * 12.92 * EXPOSURE);
-
-// The light a cloud of reflectance `albedo` sends back where its surface's normal is `n` (a unit vector, east, south,
-// up), linear: the sun's (Lambert, 1 on flat ground) and the sky's.
-fn lit(albedo: vec3f, n: vec3f) -> vec3f {
-  let sun = clamp(dot(n, LIGHT) / LIGHT.z, 0.0, 2.6);
-  return albedo * (SUN_RGB * sun * (1.0 - SKY_SHARE) + SKY_RGB * SKY_SHARE * (0.75 + 0.25 * n.z));
-}
 
 // A cloud's normal where it is a dome of radius 1 at `d` (east, south, from its middle) whose surface is bumped by its
 // billows' slope `slope` (per radius) by `bumps`.

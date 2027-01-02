@@ -25,6 +25,7 @@ const ROLL_TRAVEL = vec2f(0.18, 0.5);
 // half a cycle apart (Vlachos 2010). Each fades with zero derivative before resetting.
 // A quarter turn between them prevents alignment at particular speeds. Unit length
 // weights keep the variance of independent waves steady through the crossing.
+const RIPPLE_AXIS = vec2f(0.38, 1.62);
 fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32) -> vec3f {
   let scale = exp2(k);
   let wave = ROLL_SHORTEST_M * scale * scale;
@@ -41,7 +42,13 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32)
 
   let angle = ROLL_TURN * k;
   let axis = vec2f(cos(angle), sin(angle));
-  let r = mat2x2f(axis, vec2f(-axis.y, axis.x));
+  // Stretch stream reflections along the current. Apply the same basis
+  // to position and travel, then turn the light back into world space.
+  let turn = mat2x2f(axis, vec2f(-axis.y, axis.x));
+  let flow = velocity / max(length(velocity), 1e-5);
+  let stretch = (1.0 - open) * smoothstep(0.0, 0.34, length(velocity));
+  let axes = mix(vec2f(1.0), RIPPLE_AXIS, stretch);
+  let r = turn * (mat2x2f(axes.y, 0.0, 0.0, axes.y) + (axes.x - axes.y) * mat2x2f(flow * flow.x, flow * flow.y));
   let cell = lat(r * (1.0 / side), vec2f(0.0));
   // Keep the fractional position precise even on a large map. These coordinates
   // wrap only where the noise itself wraps. The two travelling samples share
@@ -66,24 +73,24 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32)
   // Long, sheltered troughs separate groups of steeper, glinting waves.
   let group = smoothstep(-0.22, 0.24, field.g + 0.55 * field.b);
   let strength = mix(1.0, mix(0.57, 1.14, group), open);
-  return shown * strength * vec3f((transpose(r) * slopes) * (2.0 * WAVE_RANGE), focus);
+  return shown * strength * vec3f((transpose(turn) * slopes) * (2.0 * WAVE_RANGE), focus);
 }
 
 // Display contrast of the reflected sky, from a quiet pool to a riffle, and the
 // extra sun on steep facets. Subtract the mean highlight from unit rms slopes.
-const ROLL_SKY = vec2f(0.023, 0.048); const ROLL_SUN = 0.075;
+const ROLL_SKY = vec2f(0.013, 0.032); const ROLL_SUN = 0.131;
 // The wind aligns the slopes of open-water wavelets with its own direction.
-const WIND_SLOPE_ALIGN = 0.43;
-const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.0, 2.4); const ROLL_GLINT_MEAN = 0.056;
+const WIND_SLOPE_ALIGN = 0.55;
+const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.37, 2.04); const ROLL_GLINT_MEAN = 0.039;
 // Slopes in the moving texture are normalized. Scale them to the facing of a steep
 // wavelet, then give the aligned facets a narrow sun disc inside a softer rim.
 const FACET_SLOPE = 0.46;
-const FACET_WIDTH = vec2f(1.08, 0.78);
-const FACET_RIM = 0.082; const FACET_CORE = 0.49; const FACET_MEAN = 0.013;
+const FACET_WIDTH = vec2f(0.89, 0.52);
+const FACET_RIM = 0.082; const FACET_CORE = 0.395; const FACET_MEAN = 0.018;
 const FACET_LAST_E = vec2f(1.8, 10.0);
 // Contrast of foam in a breaking wave and inside a white patch. Converging
 // wavelets gather the bubbles. The plate supplies the mean coverage of each wake.
-const BREAK_CONTRAST = 0.54; const WHITE_CONTRAST = 0.045; const FOAM_TILT = 0.2;
+const BREAK_CONTRAST = 0.39; const WHITE_CONTRAST = 0.045; const FOAM_TILT = 0.2;
 
 // The sun shows where a facet reflects it up toward the map's eye. Convergence
 // in the same wave field clusters the brightest points along moving crests.
@@ -127,7 +134,11 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, dir
   var sun = ROLL_SUN * (smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN);
   let facets = open * (1.0 - smoothstep(FACET_LAST_E.x, FACET_LAST_E.y, air_scale(e)));
   if (facets > 0.0 && season.air.w > 0.0) { sun = mix(sun, wave_sun(slope, sunward, facing, g.z), facets); }
-  let reflection = SKY * sky + SUN * (direct * sun);
+  // The moving wave bands supply both the illuminated lip and its cool
+  // underside. Only small areas where the bands agree catch a pale stroke.
+  let lip = smoothstep(0.82, 1.62, facing) * smoothstep(0.67, 1.22, g.z);
+  let glint = mix(sun, max(sun, 0.31), lip) * mix(1.31, 1.0, open);
+  let reflection = SKY * sky + SUN * (direct * glint);
   let lace = clamp(g.z + FOAM_TILT * facing, -1.0, 1.0);
   let foam = white * (WHITE_CONTRAST + BREAK_CONTRAST * (1.0 - white)) * lace;
   return shown * ((1.0 - white) * reflection + foam);

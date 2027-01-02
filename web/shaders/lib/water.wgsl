@@ -13,9 +13,9 @@ const DEEP_WATER = vec3f(0.0044, 0.027, 0.107);
 // and darkest overhead and paler towards the horizon: Rayleigh scattering over a longer path), and the sun's (linear,
 // over the light of sunlit flat ground).
 const REFLECT_UP = 0.02;
-const SKY = vec3f(0.61, 0.73, 0.87);
-const SKY_ZENITH = vec3f(0.42, 0.58, 0.86); const SKY_HORIZON = vec3f(0.78, 0.84, 0.90);
-const SUN = vec3f(1.0, 0.96, 0.83);
+const SKY = vec3f(0.53, 0.74, 0.94);
+const SKY_ZENITH = vec3f(0.30, 0.57, 0.88); const SKY_HORIZON = vec3f(0.78, 0.84, 0.90);
+const SUN = vec3f(1.0, 0.945, 0.73);
 // The sun shows in a wave as sharply as this power of the cosine between its slope and the half-way light, at most
 // this share of its light (the sun's disc is small: a glint is a sparkle, not a sheet).
 const GLINT_POWER = 150.0;
@@ -153,7 +153,7 @@ fn waves_of(sea: f32, fetch: f32) -> vec2f {
 }
 // The light a liquid's waves focus on its bed (tex.wgsl `waves_read`) shows by up to `CAUSTICS` in the shallows, fading
 // out to none where it is `CAUSTIC_DEEP_M` deep (the waves' focus lies within a few of their lengths).
-const CAUSTICS = 0.6; const CAUSTIC_DEEP_M = 0.8;
+const CAUSTICS = 0.4; const CAUSTIC_DEEP_M = 0.8;
 // The mean square slope of the sea's surface in a wind of `WIND_M_S` (Cox and Munk 1954: 0.003 + 0.00512 U), and of
 // standing liquid `sea` of it the sea's, of fetch `fetch` m (`waves_of`): a lake's as much less as its waves are lower
 // than the sea's, no less than `LAKE_MSS_LEAST` of it (a pond's surface still ripples).

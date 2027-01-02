@@ -50,7 +50,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 function sizeCanvas(st: MapState, sc: Screen): void {
   const cv = st.gpuCv;
   if (!cv) return;
-  const width = Math.round(sc.w * sc.dpr), height = Math.round(sc.h * sc.dpr);
+  const width = Math.round(sc.w * sc.dpr), height = Math.round(st.cv.clientHeight * sc.dpr);
   if (cv.width === width && cv.height === height) return;
   timed(BOOK.frame.resize, () => {
     if (cv.width !== width) cv.width = width;
@@ -141,7 +141,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: made - began, screen, note: batchNote(st, at - now, screen) };
   if (!screen || !versions.shown) return false;
   if (moved) {
-    st.submittedView = { ox, oy, s };
+    st.submittedView = { ...st.cam };
     st.overlayDirty = true;
   }
   return true;
@@ -196,12 +196,24 @@ export function draw(st: MapState): void {
     st.overlayDirty = false;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    st.overlay?.(ctx, ox, oy, s);
+    const mesh = st.terrain.shown;
+    st.overlay?.(ctx, ox, oy, s, mesh);
     if (st.globe) latitudeLines(st, ox, oy, xs.length * shownSpan, s);
     for (const [i, col] of [[st.pick, '#fff'], [st.hover, '#000']] as const) {
       if (i < 0 || !st.looking || st.paint?.on()) continue;
       ctx.lineWidth = 1.5; ctx.strokeStyle = col;
-      for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
+      for (const x of xs) {
+        const left = x + (i % w) * s, top = oy + Math.floor(i / w) * s;
+        if (!mesh) { ctx.strokeRect(left - 0.5, top - 0.5, s + 1, s + 1); continue; }
+        ctx.beginPath();
+        for (const edge of [0, 1]) {
+          for (let j = 0; j <= mesh.cols; j++) {
+            const px = left + s * (edge ? 1 - j / mesh.cols : j / mesh.cols);
+            ctx.lineTo(px, mesh.row(px, top + edge * s));
+          }
+        }
+        ctx.closePath(); ctx.stroke();
+      }
     }
     scaleBar(st, s);
   });

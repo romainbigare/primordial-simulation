@@ -43,7 +43,7 @@ const PACK_PX = 8.0; const PACK_LINE_PX = vec2f(1.5, 3.0);
 // Sea ice's colours (reflectances): old ice under snow, cooler and greyer than the land's snow and lit flat (it lies
 // level); grey new ice; refrozen leads; a ridge's lit face. Along the shore a tide crack: ice over liquid shallower than
 // `ICE_TIDE_M` is dark new ice, so a coast stays readable under the ice.
-const ICE_OLD = vec3f(0.74, 0.80, 0.86); const ICE_NEW = vec3f(0.30, 0.37, 0.43); const ICE_REFROZEN = vec3f(0.58, 0.65, 0.71);
+const ICE_OLD = vec3f(0.685, 0.84, 0.875); const ICE_NEW = vec3f(0.175, 0.36, 0.485); const ICE_REFROZEN = vec3f(0.409, 0.65, 0.73);
 const ICE_RIDGE = vec3f(0.90, 0.93, 0.96); const ICE_TIDE_M = 1.5;
 
 // The share of liquid `depth` m deep at `at`, seen at `e` m a pixel, under ice where its cells hold `share` of theirs

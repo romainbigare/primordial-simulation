@@ -25,14 +25,14 @@ const SUNK_WET = 0.35;
 // Wet fur is darker, and the silt of a flood browner, by these shares of the colour, on a body in or just out of the flood.
 const WET_DARK = 0.30;
 const SILT_STAIN = 0.22;
-const SILT_COLOUR = vec3f(0.12, 0.085, 0.05);
+const SILT_COLOUR = vec3f(0.20, 0.11, 0.073);
 // What a blast leaves on a body: the share of the ground's dust, and its colour (linear).
 const DUST_SHARE = 0.18;
-const DUST_COLOUR = vec3f(0.20, 0.17, 0.13);
+const DUST_COLOUR = vec3f(0.36, 0.22, 0.14);
 // A burnt body's colour (linear, a charred hide), how its brightness follows the hide's own (base, gain: no fur colour is left, the form shows), the glow of
 // its embers (colour, strength at first, and the seconds they dim over: e^-1 at the second) and the ground's soot about it (the
 // shade at its darkest and the lengths of the body it reaches from its middle: full, none).
-const CHAR_COLOUR = vec3f(0.020, 0.018, 0.016);
+const CHAR_COLOUR = vec3f(0.027, 0.015, 0.033);
 const CHAR_FORM = vec2f(0.55, 2.6);
 const EMBER_COLOUR = vec3f(1.0, 0.30, 0.05);
 const EMBER_GAIN = 0.9;
@@ -69,7 +69,7 @@ const STAIN_STREAM = 91;
 // A decaying body: how flat it goes at most (the share of its height left), the colour its hide dries to (linear) and how much of
 // it shows by the end, and the part of the decay (0..1) over which it fades to nothing.
 const FLAT_LEFT = 0.3;
-const DRIED_COLOUR = vec3f(0.17, 0.13, 0.09);
+const DRIED_COLOUR = vec3f(0.19, 0.095, 0.087);
 const DRIED_SHARE = 0.6;
 const GONE_BY = vec2f(0.5, 0.97);
 
@@ -78,7 +78,7 @@ const APPEAR_S = 0.8;
 
 // A body in the air is lifted its height times `MAP_VIEW.y` up the screen and its picture rolls about its middle (half its thickness up from its foot); its
 // shadow stays on the ground, shifted along the sun by its height times `shadow_run()` and its edge as soft as the sun's disc makes it, this many metres
-// wide a metre of height (a texel `z` m up blurs its shadow over about 0.036 z under a 15 degree sun: models.wgsl).
+// wide a metre of height (a texel `z` m up blurs its shadow over about 0.036 z under the map sun).
 const AIR_SOFT = 0.036;
 // A body that lies in the liquid carries its shadow dimly. The share of its shadow that stays on the water.
 const AFLOAT_SHADOW = 0.35;

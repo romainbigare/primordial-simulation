@@ -6,7 +6,7 @@
 // is lit by its normal's turn toward the light about its mean over the dome (Lambert), -1 (its side away from the sun)
 // .. 1 (its side toward it), and a crown's colour moves by up to `DOME_LIT` of itself either way with it; its rim is
 // darker by up to `DOME_RIM` (its leaves thin out there and show the shade inside it), about none on the mean.
-const DOME_LIT = 0.66; const DOME_RIM = 0.35;
+const DOME_LIT = 0.53; const DOME_RIM = 0.27;
 fn dome_lit(d: vec2f) -> f32 { return dome_lambert(d) - DOME_MEAN; }
 // What a crown's colour is multiplied by at point `d` of it (`dome_lit`).
 fn dome_tone(d: vec2f) -> f32 { return 1.0 + DOME_LIT * dome_lit(d) - DOME_RIM * (min(dot(d, d), 1.0) - 0.5); }
@@ -74,15 +74,15 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
 // neighbouring world lattices are fixed in metres. Each keeps its own seed across levels, so only its
 // weight changes as the ground's mean crown width or the zoom changes. The sprites take over the
 // lighting at GRAIN_NEAR_PX. Use the same grain on both sides of the transition to individual trees.
-const GRAIN_PX = 1.6; const GRAIN_NEAR_PX = vec2f(3.0, 6.0); const GRAIN_STREAM = 250;
-const GRAIN = 0.9; const GRAIN_BLEND = 0.45;
+const GRAIN_PX = 2.3; const GRAIN_NEAR_PX = vec2f(3.0, 6.0); const GRAIN_STREAM = 250;
+const GRAIN = 0.96; const GRAIN_BLEND = 0.62;
 // Linear light. Darken the gaps, keeping the mean over the lattice's covered fraction GRAIN_ON.
 const GRAIN_GAP = 0.45; const GRAIN_ON = 0.65;
-const GRAIN_TREE_TONE = 0.22; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
+const GRAIN_TREE_TONE = 0.18; const GRAIN_TREE_HUE = 0.16; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
 
 // In warm closed stands the light returning through overlapping crowns is cooler and darker
 // than over a single open crown. The same light falls on the standing models and the far canopy.
-const FOREST_LIGHT = vec3f(0.54, 0.83, 0.95);
+const FOREST_LIGHT = vec3f(0.68, 0.90, 1.06);
 // Rain catches on real wet-forest crowns. Fine glints fade to their mean as they fall below a pixel.
 const CROWN_RAIN_GLINT = 0.12; const CROWN_GLINT_M = 3.0; const CROWN_GLINT_STREAM = 253;
 fn forest_light(at: vec2f, e: f32) -> vec3f {
@@ -102,7 +102,10 @@ fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
   let light = forest_light(at, e);
   if (w >= GRAIN_NEAR_PX.y * e) { return light; }
   let size = max(w, GRAIN_PX * e);
-  let contrast = sqrt(w / size) * (1.0 - ease(GRAIN_NEAR_PX.x * e, GRAIN_NEAR_PX.y * e, w));
+  // A group retains its own north-west face even when all the
+  // individual leaf and bark marks are below a pixel.
+  let stand = smoothstep(0.03, 0.24, w);
+  let contrast = mix(sqrt(w / size), 1.0, 0.52 * stand) * (1.0 - ease(GRAIN_NEAR_PX.x * e, GRAIN_NEAR_PX.y * e, w));
   let octave = log2(size / SPECK_BASE_M);
   let low = floor(octave);
   let f = smoothstep(0.5 - 0.5 * GRAIN_BLEND, 0.5 + 0.5 * GRAIN_BLEND, octave - low);
@@ -113,7 +116,9 @@ fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
     let level = low + f32(n);
     let crown = speck_lattice(at, SPECK_BASE_M * exp2(level), SPECK_TURN * level, 0.25 * PI, e, GRAIN_STREAM);
     let own = vec2f(crown.own, fract(crown.own * 61.7)) * 2.0 - 1.0;
-    let tree = GRAIN_TREE_TONE * own.x + GRAIN_TREE_HUE * own.y * GRAIN_HUE;
+    let leading = smoothstep(1.01, 1.42, crown.tone);
+    let tree = GRAIN_TREE_TONE * own.x + GRAIN_TREE_HUE * own.y * GRAIN_HUE
+      + stand * mix(vec3f(-0.15, -0.07, 0.03), vec3f(0.85, 0.39, -0.24), leading);
     tone += GRAIN * contrast * weight * (crown.tone - 1.0 + GRAIN_GAP * (crown.on - GRAIN_ON) + crown.on * tree);
   }
   return max(tone, vec3f(0.0)) * light;

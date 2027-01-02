@@ -1,6 +1,7 @@
 // What god mode draws over the map with the 2D canvas (god.ts `draw`): the brush at its true size with the reason over it
 // where its tool cannot act, and the aim of a wave and of a throw. And the place and progress of the fire of the heat the brush holds, which the map's layer
 // draws (air-fire.ts).
+import type { Projection } from './map-surface';
 import { drawArrow, drawArrowTag, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
 import type { WaveAim } from './god-wave';
 import { ASHORE_RADII, FULL_SHARE } from './layout';
@@ -31,24 +32,26 @@ export interface BrushLook {
 
 export class GodView {
   /** The map's corner and the pixels a square takes, as last drawn. */
-  drawnAt: [number, number, number] | null = null;
+  drawnAt: [number, number, number, Projection | null] | null = null;
   /** When the size of the brush picked last stops showing on the map (ms). */
   sizeShownTill = 0;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
 
   /** A ring about a finger that aims tool `tool` at `at` (squares), so the aim shows round the finger: never less than
    * `FINGER_RING_PX` across. */
-  ring(ctx: CanvasRenderingContext2D, at: [number, number], tool: GodTool, ox: number, oy: number, s: number): void { drawRing(ctx, ox + at[0] * s, oy + at[1] * s, FINGER_RING_PX / 2, tool.ink); }
+  private point(x: number, y: number): [number, number] { return [x, this.drawnAt?.[3]?.row(x, y) ?? y]; }
+
+  ring(ctx: CanvasRenderingContext2D, at: [number, number], tool: GodTool, ox: number, oy: number, s: number): void { drawRing(ctx, ...this.point(ox + at[0] * s, oy + at[1] * s), FINGER_RING_PX / 2, tool.ink); }
 
   /** The aim of a wave of the brush of radius `radius` m at `at` (squares) that the core says comes ashore as `shore`:
    * an arrow by the brush the way the wave will travel with about how far inland it may run, and on the map the shore
    * it breaks on (where it stands at its full height) and, dashed, the line through where the core says it may run to. */
   wave(ctx: CanvasRenderingContext2D, at: [number, number], shore: WaveAim, radius: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
     const [sx, sy] = shore.seaward, pxM = s / squareM, off = Math.min(radius * pxM, ARROW_OFF_PX);
-    const by = (d: number): [number, number] => [ox + at[0] * s + sx * d, oy + at[1] * s + sy * d];
+    const by = (d: number): [number, number] => this.point(ox + at[0] * s + sx * d, oy + at[1] * s + sy * d);
     const half = radius * ASHORE_RADII * FULL_SHARE * pxM;
-    drawLine(ctx, [-half, half].map((a): [number, number] => [ox + shore.at[0] * s - sy * a, oy + shore.at[1] * s + sx * a]), ink);
-    drawLine(ctx, shore.inland.map(([x, y]): [number, number] => [ox + x * s, oy + y * s]), ink, true);
+    drawLine(ctx, [-half, half].map((a): [number, number] => this.point(ox + shore.at[0] * s - sy * a, oy + shore.at[1] * s + sx * a)), ink);
+    drawLine(ctx, shore.inland.map(([x, y]): [number, number] => this.point(ox + x * s, oy + y * s)), ink, true);
     const tail = by(off + 6 + ARROW_PX), head = by(off + 6);
     drawArrow(ctx, tail, head, ink);
     drawArrowTag(ctx, tail, head, `about ${roughly(shore.inlandM)} inland`);
@@ -60,10 +63,10 @@ export class GodView {
   brush(ctx: CanvasRenderingContext2D, b: BrushLook, page: GodPage): void {
     const { tool, now, why } = b, ink = why ? NO_INK : tool.ink;
     // (A blow has no brush: only the shadow of what will strike lies on the map, which the effects draw; a phone's sight stays.)
-    if (blowOf(tool)) { if (b.aim) drawSight(ctx, b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s); return; }
-    const [cx, cy] = [b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s];
+    if (blowOf(tool)) { if (b.aim) drawSight(ctx, ...this.point(b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s)); return; }
+    const [cx, cy] = this.point(b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s);
     const r = (b.radius / page.squareM()) * b.s;
-    drawBrush(ctx, cx, cy, r, ink, b.stroke !== null, rimOnly(tool), b.stroke?.progress ?? -1);
+    drawBrush(ctx, cx, cy, r, ink, b.stroke !== null, rimOnly(tool), b.stroke?.progress ?? -1, this.drawnAt?.[3], b.oy + b.at[1] * b.s);
     if (b.aim) drawSight(ctx, cx, cy);
     // (A brush whose rim lies wholly out of the view says so, and its size, in place of the size picked.)
     const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;

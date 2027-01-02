@@ -108,10 +108,23 @@ test('the depth shown never falls as the scale grows, and a texel is stretched b
 test('the level the zoom asks is in (fine - 1, fine], is fine outside its band and continuous through a zoom', () => {
   let last = P.levelsAt(g, SCALES[0]);
   for (const s of SCALES) {
-    const lv = P.levelsAt(g, s), octaves = Math.log2(s / P.PLATE_SOFTEST_PX), since = octaves - Math.ceil(octaves) + 1;
+    const lv = P.levelsAt(g, s), limit = lv.fine === g.top ? P.FINAL_TEXEL_PX : P.PLATE_SOFTEST_PX;
+    const since = Math.log2(s / limit) - (lv.fine - 1);
     assert.ok(lv.zoom <= lv.fine && lv.zoom > lv.fine - 1 - 1e-9);
     if (since >= P.ZOOM_BAND) assert.equal(lv.zoom, lv.fine);
     if (lv.fine > d0 && lv.fine < g.top && last.fine > d0 && last.fine < g.top) assert.ok(Math.abs(lv.zoom - last.zoom) < 0.1, `jump at ${s}`);
     last = lv;
   }
+});
+
+test('the final depth comes into focus at closest zoom without changing the coarser thresholds', () => {
+  const last = 2000 / 0.0125;
+  const grid = worldOf(32, 0, last);
+  const full = P.levelsAt(grid, last);
+  assert.equal(full.fine, grid.top);
+  assert.ok(full.zoom > grid.top - 0.25);
+  const near = P.levelsAt(grid, last / 2);
+  assert.equal(near.zoom, grid.top - 2);
+  const start = 2 ** (grid.top - 1) * P.FINAL_TEXEL_PX;
+  assert.ok(Math.abs(P.levelsAt(grid, start + 0.01).zoom - P.levelsAt(grid, start - 0.01).zoom) < 1e-5);
 });

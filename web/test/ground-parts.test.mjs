@@ -16,7 +16,7 @@ const half = x => { const f = new Float32Array([x]), i = new Uint32Array(f.buffe
 const unhalf = h => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15); return h & 0x8000 ? -v : v; };
 const keyOf = (d, x, y) => d * 1e6 + x * 1e3 + y;
 const N = new Function('unhalf', 'keyOf', 'CHANNEL_BLOCK', 'CHANNEL_SLOTS', 'PLANE_A', 'PLANE_B', 'PLANE_C', `${plain('ground-near')}\nreturn { channelBlocks, channelNear };`)(unhalf, keyOf, 8, 4, 4, 4, 2);
-const R = new Function('unhalf', 'keyOf', 'PLANE_A', 'PLANE_B', 'squaresOf', 'channelBlocks', `${plain('ground-reads')}\nreturn { lieOf };`)(unhalf, keyOf, 4, 4, () => 1, N.channelBlocks);
+const R = new Function('unhalf', 'keyOf', 'PLANE_A', 'PLANE_B', 'squaresOf', 'channelBlocks', `${plain('ground-reads')}\nreturn { lieOf, GroundReader };`)(unhalf, keyOf, 4, 4, () => 1, N.channelBlocks);
 
 const ready = (...names) => ({ ready: n => names.includes(n) });
 
@@ -88,4 +88,18 @@ test('the plate keeps the second channel when the first is dry', () => {
   const sees = reach => N.channelNear(kept(data), meta, map, tiles, [10, 10, 20, 20], 30, k => k === 6 ? reach : 0);
   assert.equal(sees(4), true);
   assert.equal(sees(3), false);
+});
+
+test('the channel lip follows discharge without changing tile elevations', () => {
+  const data = tile();
+  name(data, 1, 1, -2);
+  name(data, 2, 1, -4);
+  const tiles = kept(data);
+  Object.assign(tiles.get(keyOf(2, 0, 0)), { depth: 2, x: 0, y: 0 });
+  const ground = new R.GroundReader(meta, map, tiles);
+  const initial = ground.groundAt(20, 15);
+  assert.equal(ground.groundAt(20, 15, () => 2).inland, 1);
+  assert.equal(ground.groundAt(20, 15, () => 4).inland, -1);
+  assert.equal(ground.groundAt(20, 15, () => 0).inland, undefined);
+  assert.deepEqual(ground.groundAt(20, 15), initial);
 });

@@ -66,7 +66,7 @@ fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32) -> Seen {
     if (band > BAND_LEAST) {
       let a = (1.0 - exp(-2.0 * band)) * BAND_OPAQUE * seen * exp(-age / SETTLE_S);
       let n = normalize(vec3f(-0.25 * lump.yz, 1.0));
-      out.cover = vec4f(lit(BAND_RGB, n) * a, a);
+      out.cover = vec4f(air_light(BAND_RGB, n) * a, a);
     }
   }
   out.light = vec3f(0.85, 0.88, 0.9) * MIST_FAINT * exp(-x * x) * exp(-age / MIST_S) * clamp(0.5 + 0.9 * lump.x, 0.0, 1.0);

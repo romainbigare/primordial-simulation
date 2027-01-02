@@ -19,7 +19,6 @@ const SPRAY_DUST = 0.5; const DUST_S = 1.4;
 const LANDING_PUFF = 0.3; const LANDING_DUST = 0.5;
 // A splash's ring reaches this many times the body's half length at most; its width is `RING_WIDE` of its radius and 1.5 pixels more; a quad `RING_TAIL` widths past it holds it all.
 const SPLASH_RING = 2.5; const RING_WIDE = 0.1; const RING_TAIL = 3.0;
-const WATER_RGB = vec3f(0.35, 0.42, 0.48);
 
 // A puff or a ring: its middle on the screen, m from the origin, and its radius, m; its age and life, s; its billow and number; the share of a puff's density it has (below 0: a ring).
 struct Puff { at: vec2f, rad: f32, age: f32, life: f32, v: i32, seed: i32, weight: f32 }
@@ -127,7 +126,7 @@ fn dust_puff(rel: vec2f, puff: Puff) -> vec4f {
 // The ring a splash sends out over the water at `rel` m from where it fell: a thin ring that widens and fades.
 fn splash_ring(rel: vec2f, r: f32, age: f32) -> vec4f {
   let a = exp(-pow((length(rel) - r) / (RING_WIDE * r + 1.5 * blow.frame.z), 2.0)) * exp(-age / 1.1) * 0.5;
-  return vec4f(lit(WATER_RGB, vec3f(0.0, 0.0, 1.0)) * a, a);
+  return vec4f(air_light(SPLASH_WATER, vec3f(0.0, 0.0, 1.0)) * a, a);
 }
 
 struct DustVertex {

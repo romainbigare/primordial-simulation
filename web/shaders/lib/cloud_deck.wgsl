@@ -81,9 +81,9 @@ fn air_deck(at: vec2f, offset: vec2f, storm: f32, flash: f32, phase: f32, far: f
   let shadow = shown * cloud_column(at, LIGHT.xy / LIGHT.z, offset, phase, storm, fine, e, true).x;
   // The sun lights the faces and thin edges. Scattered skylight reaches higher
   // shelves better than low ones. Deep rain clouds absorb most of that light.
-  let base = mix(vec3f(0.19, 0.26, 0.39), vec3f(0.052, 0.082, 0.16), storm);
-  let sky = mix(vec3f(0.64, 0.68, 0.71), vec3f(0.36, 0.41, 0.55), storm);
-  let sun = mix(vec3f(1.07, 0.95, 0.77), vec3f(0.84, 0.84, 0.93), storm);
+  let base = mix(vec3f(0.184, 0.258, 0.443), vec3f(0.052, 0.082, 0.16), storm);
+  let sky = mix(vec3f(0.595, 0.715, 0.80), vec3f(0.36, 0.41, 0.55), storm);
+  let sun = mix(vec3f(1.08, 0.93, 0.728), vec3f(0.84, 0.84, 0.93), storm);
   let lit = base * cloud.r + sky * cloud.b + sun * cloud.g;
   // Compress the brightest sunlit rims together so their texture and hue
   // survive the display ceiling, even in the opaque cores.

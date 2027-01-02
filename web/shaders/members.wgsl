@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl rows.wgsl keys.wgsl placed.wgsl bodies.wgsl live_time.wgsl detail_names.wgsl
+// uses: draw.wgsl ridge_point.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl rows.wgsl keys.wgsl placed.wgsl bodies.wgsl live_time.wgsl detail_names.wgsl
 // The living bodies over the live map (web/src/sprite-layer.ts): the members of the groups in view, the hunters and prey of the
 // kills' scenes, people and huts (a hut is a body that does not move). The live layer draws them over the slow layer's picture at
 // every frame (web/src/live-pass.ts), after the bodies that lie (lying.wgsl), each in a quad of its own placed by its vertex
@@ -59,7 +59,10 @@ fn member_vs(i: u32, n: u32) -> Walking {
   if (!cell_loaded(k.ent, cell.k)) { return walking_none(); }
   let fill = animal_fill(k.ent, cell.k, cell.mirror, k.len);
   let dip = sway_dip(k) * k.len;
-  let q = body_quad(i, st.foot, Fill(fill.lo - vec2f(0.0, dip), fill.hi + vec2f(0.0, dip)), ground, dry_of(ground) * k.alpha * single * herds.look.y);
+  // Allow room for the projected silhouette over a bank. Only its foot
+  // follows the terrain. The shadow is evaluated in ground metres.
+  let padding = dip + select(0.0, k.len, draw.src.x > 0.0);
+  let q = body_quad(i, st.foot, Fill(fill.lo - vec2f(0.0, padding), fill.hi + vec2f(0.0, padding)), ground, dry_of(ground) * k.alpha * single * herds.look.y);
   var v: Walking;
   v.pos = q.pos;
   v.px = q.px;
@@ -74,9 +77,14 @@ fn member_vs(i: u32, n: u32) -> Walking {
 
 @fragment fn fs(v: Walking) -> @location(0) vec4f {
   let p = v.px * view_mpp();
-  var q = p - v.foot.xy;
+  let ground = p - v.foot.xy;
+  var q = ground;
+  if (draw.src.x > 0.0) {
+    let per = live_view.scale.x / live_view.scale.y;
+    q.y = (ridge_row(p * per) - ridge_row(v.foot.xy * per)) / per;
+  }
   // (The head end dips: the sprite is read from the body's place pitched about its rump, a shear down the screen that grows toward the head.)
   q.y -= v.sway.z * clamp(dot(q, v.sway.xy) / v.foot.z + 0.5, 0.0, 1.0);
-  let seen = animal_seen(q, v.foot.z, view_mpp(), i32(v.cell.x), Cell(i32(v.cell.y), v.cell.z > 0.5));
+  let seen = animal_seen(q, ground, v.foot.z, view_mpp(), i32(v.cell.x), Cell(i32(v.cell.y), v.cell.z > 0.5));
   return body_over(seen, v.foot.y, v.light, p, v.px);
 }

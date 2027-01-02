@@ -101,7 +101,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
 // closed grove (its crowns cover `CANOPY_FILL` of its ground), lighter as its crowns are sparser (a clump of a few
 // seedlings casts the shade of a few seedlings), its edge eased over half a crown (it is the edge crowns' shadows) or a
 // pixel.
-const CANOPY_RIM = 0.2; const CANOPY_RIM_CROWNS = 1.5;
+const CANOPY_RIM = 0.28; const CANOPY_RIM_CROWNS = 1.15;
 fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, hold: f32, leafy: f32, dst: vec4f, clumps: Clumps, closed: f32, canopy: f32) -> vec4f {
   if (cover_look.sides[l] <= 0.0 || f.a <= 0.0) { return dst; }
   let w = wide[l];

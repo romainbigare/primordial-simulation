@@ -34,6 +34,9 @@ fn live_map(v: Varying) -> Mapped {
     motion_final.a = mix(motion_final.a, motion_out.a, share);
     motion_final.b = mix(motion_final.b, motion_out.b, share);
   }
+  if (styled() && models_ready() && spots.dry.depth <= 0.0) {
+    c.rgb = verge(c.rgb, spots);
+  }
   var shown = 0.0;
   if (earth.view.x == 1.0) { shown = layer_at(at, spots.dry); }
   var rgb = in_view_of(c, shown);
@@ -55,11 +58,18 @@ struct Mapped { colour: vec4f, snow: vec4f }
 // High steep hollows receive less sky light, especially where a ridge toward the sun casts shade. The same broad
 // terrain and cast shade shape the snow and the exposed ground, with no extra terrain or water geometry.
 const ALPINE_HOLLOW_SHADE = 0.45;
+const ALPINE_FACE_LIGHT = vec2f(0.74, 1.14);
 fn alpine_ridge_shade(spots: Spots) -> f32 {
   let p = spots.dry;
   let steep = ease(0.15, 0.7, p.slope);
   let shadow = cast_unlit(spots.horizon, spots.knob);
-  return 1.0 - ALPINE_HOLLOW_SHADE * alpine_of(p) * steep * (1.0 - spots.fold) * (0.5 + 0.5 * shadow);
+  let high = alpine_of(p);
+  let hollow = ALPINE_HOLLOW_SHADE * high * steep * (1.0 - spots.fold) * (0.5 + 0.5 * shadow);
+  // Read the actual light-facing slope. Even in a snowfield the far wall
+  // of a valley sees less direct light than the shoulder facing the key.
+  let face = mix(ALPINE_FACE_LIGHT.x, ALPINE_FACE_LIGHT.y, smoothstep(0.44, 1.34, p.shade));
+  let wall = high * smoothstep(0.036, 0.29, p.slope);
+  return (1.0 - hollow) * mix(1.0, face, wall);
 }
 fn season_at(rgb: vec3f, spots: Spots) -> Mapped {
   let p = spots.dry;

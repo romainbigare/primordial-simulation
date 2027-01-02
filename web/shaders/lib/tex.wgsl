@@ -73,8 +73,8 @@ fn photo_light(t: i32, uv: vec2f, g: f32) -> f32 {
 // ground from above, things standing up `STAND` of their height), repeating: green grass, straw, leaf litter with
 // sticks and bark, a shaded floor of ferns and herbs on leaves, dry stony soil with dry tufts, cracked dry mud, sand,
 // snow rippled by the wind with stones and dry stalks in it (layer 7, which nothing draws: the compose lays the snow,
-// season.wgsl), tall wet grass and reeds; and the petals of a meadow's
-// flowers alone, grey on black (their lightness: the world gives their colour); short turf and tussocks with bare
+// season.wgsl), tall wet grass and reeds; and six clumps of meadow
+// flowers with their stems and basal leaves on black; short turf and tussocks with bare
 // ground between them, green and dry.
 // The snags' strip (web/textures/snags.png, after the water's): `SNAG_LAYERS` layers of sprites with their cover, a
 // charred trunk a whole layer, a charred stump a quarter of one (snag_sprites.wgsl, snag.wgsl).
@@ -107,11 +107,12 @@ const LEAF_GREEN = vec2f(0.345, 0.39);
 
 // The texel of model sprite s at `uv` in its content (0..1, y down), at `g` of its content a pixel: linear, with cover.
 // Each stands on the bottom middle of its layer or quarter, two texels over its edge.
+const TREE_FOOT = 2.0 / 512.0;
 fn model_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   let size = vec2f(model_w(s), model_h(s));
   var t: vec4f;
   if (s < TREES) {
-    let at = vec2f(0.5 - 0.5 * size.x, 1.0 - size.y - 2.0 / f32(textureDimensions(detail_tex).x)) + uv * size;
+    let at = vec2f(0.5 - 0.5 * size.x, 1.0 - size.y - TREE_FOOT) + uv * size;
     let sharp = select(1.0, THIN_SHARP, size.y > THIN_ASPECT * size.x);
     t = textureSampleGrad(detail_tex, detail_sampler, at, TREES_FROM + s, vec2f(g * size.x * sharp, 0.0), vec2f(0.0, g * size.y * sharp));
   } else {

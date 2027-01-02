@@ -5,7 +5,7 @@
 // slop, which that first move holds all at once; the gesture begins anew there, and where a pointer comes or goes.
 
 /** The camera: css px a square, and the map's corner, css px. */
-export interface Camera { s: number; ox: number; oy: number }
+export interface Camera { s: number; ox: number; oy: number; pivot?: [number, number] }
 export interface Point { x: number; y: number }
 /** A pointer down on the map: where it is, css px, and whether it moved since it went down. */
 interface Pointer extends Point { live: boolean }
@@ -16,14 +16,15 @@ const SPREAD_LEAST_PX = 1;
 export class Gesture {
   private ptrs = new Map<number, Pointer>();
   /** The pointers' middle and their mean distance from it, and the camera, as the gesture began (null: no pointer). */
-  private from: { mid: Point; spread: number; cam: Camera } | null = null;
+  private from: { mid: Point; spread: number; cam: Camera; place?: ((s: number, to: Point) => Camera) | null } | null = null;
   /** Whether a pointer moved since the camera was last set. */
   private due = false;
   /** How far the pointers moved since the first went down, css px (a second pointer counts as far). */
   moved = 0;
 
   /** The camera now and its setter, and the scale a camera may take nearest `s` (`limit`). */
-  constructor(private cam: () => Camera, private set: (c: Camera) => void, private limit: (s: number) => number) {}
+  constructor(private cam: () => Camera, private set: (c: Camera) => void, private limit: (s: number) => number,
+    private anchor?: (cam: Camera, at: Point) => ((s: number, to: Point) => Camera) | null) {}
 
   /** The pointers down. */
   get size(): number { return this.ptrs.size; }
@@ -72,13 +73,15 @@ export class Gesture {
     this.due = false;
     const { mid, spread, cam } = this.from, now = this.shape();
     const s = this.limit(spread >= SPREAD_LEAST_PX && now.spread >= SPREAD_LEAST_PX ? (cam.s * now.spread) / spread : cam.s);
-    this.set({ s, ox: now.mid.x - ((mid.x - cam.ox) / cam.s) * s, oy: now.mid.y - ((mid.y - cam.oy) / cam.s) * s });
+    this.set(this.from.place?.(s, now.mid) ?? { s, ox: now.mid.x - ((mid.x - cam.ox) / cam.s) * s, oy: now.mid.y - ((mid.y - cam.oy) / cam.s) * s });
   }
 
   /** Begin the gesture anew from where the pointers and the camera are now. */
   private begin(): void {
     this.due = false;
-    this.from = this.ptrs.size ? { ...this.shape(), cam: { ...this.cam() } } : null;
+    if (!this.ptrs.size) { this.from = null; return; }
+    const shape = this.shape(), cam = { ...this.cam() };
+    this.from = { ...shape, cam, place: this.anchor?.(cam, shape.mid) };
   }
 
   /** The pointers' middle and their mean distance from it, css px. */

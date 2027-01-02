@@ -2,6 +2,10 @@
 import math
 from PIL import Image, ImageDraw
 
+# Cloth albedo before the bake's lighting. coats.py identifies this material
+# by its chromaticity, which stays constant as a sleeve turns in the light.
+CLOTH = {'woman': (137,100,68), 'man': (103,113,94), 'child': (165,135,82)}
+
 # Points are metres, x right, y forward, z up. Camera is 35 degrees above the horizon.
 def render(kind, act, phase, heading, side, frame, foot, stationary=False):
     image = Image.new('RGBA', (frame, frame))
@@ -51,7 +55,7 @@ def render(kind, act, phase, heading, side, frame, foot, stationary=False):
     if kind.startswith('human-') and kind not in ('human-wall','human-roof','human-pile','human-path'):
         variant=kind.split('-')[1]; h={'woman':1.62,'man':1.75,'child':1.12}[variant]; s=h/1.75
         skin={'woman':(169,116,83),'man':(186,136,101),'child':(173,119,85)}[variant]
-        cloth={'woman':(137,100,68),'man':(103,113,94),'child':(165,135,82)}[variant]
+        cloth=CLOTH[variant]
         hair=(48,37,29); leg=(91,76,56); tau=2*math.pi*phase
         def P(x,y,z):return (x*s,y*s,(z + (.65 if act=='ride' else 0))*s)
         def L(a,b,r0,r1,c):limb(P(*a),P(*b),r0*s,r1*s,c)

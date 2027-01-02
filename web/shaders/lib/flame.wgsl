@@ -51,8 +51,8 @@ const BACK_DIM = 0.55; const SOOT = 0.6; const FLAME_ADD = 0.45; const FLAME_HID
 // The heat of a flame, 0 (out) to 1.2 (white), as its colour, the screen's shares: the glow of an ember, dark red, red
 // orange, yellow and a white-yellow core, as a flame of burning wood glows at about 1400 K at its foot and cools to
 // 1000 K in its tip (Drysdale 2011, read).
-const FLAME_EMBER = vec3f(0.30, 0.025, 0.0); const FLAME_RED = vec3f(0.80, 0.14, 0.01); const FLAME_ORANGE = vec3f(1.0, 0.38, 0.04);
-const FLAME_YELLOW = vec3f(1.0, 0.66, 0.16); const FLAME_WHITE = vec3f(1.0, 0.95, 0.70);
+const FLAME_EMBER = vec3f(0.39, 0.025, 0.04); const FLAME_RED = vec3f(0.86, 0.105, 0.032); const FLAME_ORANGE = vec3f(1.0, 0.38, 0.04);
+const FLAME_YELLOW = vec3f(1.0, 0.73, 0.225); const FLAME_WHITE = vec3f(1.0, 0.95, 0.70);
 fn flame_rgb(heat: f32) -> vec3f {
   var c = FLAME_EMBER * ease(0.0, 0.1, heat);
   c = mix(c, FLAME_RED, ease(0.1, 0.28, heat));
@@ -212,7 +212,7 @@ fn sparks(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, time
 // start at `SMOKE_NOISE`.
 const SMOKE_STEPS = 6; const SMOKE_Z = vec2f(0.7, 14.0); const SMOKE_LEAN = 0.25; const SMOKE_LEAN_MOST = 1.2;
 const SMOKE_BILLOW = 1.5; const SMOKE_SPREAD = 0.3; const SMOKE_RISE = 3.0; const SMOKE_OPAQUE = 0.9; const SMOKE_LIT_Z = 1.2; const SMOKE_NOISE = 61;
-const SMOKE_NEAR_RGB = vec3f(0.10, 0.09, 0.085); const SMOKE_HIGH_RGB = vec3f(0.34, 0.32, 0.31); const SMOKE_LIT_RGB = vec3f(0.55, 0.2, 0.04);
+const SMOKE_NEAR_RGB = vec3f(0.106, 0.086, 0.135); const SMOKE_HIGH_RGB = vec3f(0.364, 0.345, 0.418); const SMOKE_LIT_RGB = vec3f(0.63, 0.244, 0.11);
 fn smoke_volume(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, time: f32) -> vec4f {
   let lean = clamp(SMOKE_LEAN * wind, vec2f(-SMOKE_LEAN_MOST), vec2f(SMOKE_LEAN_MOST));
   let view = vec2f(lean.x, lean.y - MAP_VIEW.y);

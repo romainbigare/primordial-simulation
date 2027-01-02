@@ -9,7 +9,7 @@
 
 // The relief: the light's departure from flat ground's this many times stronger at full strength, held between the
 // shade's soft ambient light and the brightest lit side; the shaded side cool, the lit side warm.
-const RELIEF = 2.0; const AMBIENT = 0.30; const LIT_TOP = 1.7;
+const RELIEF = 2.16; const AMBIENT = 0.25; const LIT_TOP = 1.72;
 // Steep ground is darker whichever way it faces, by up to `STEEP_SHADE` from a slope of `STEEP_SLOPES.x` (rise over
 // run) to `STEEP_SLOPES.y`: a ridge that runs along the light, whose two sides it lights alike, still shows its sides.
 // Ground the light does not reach, in the shade of higher ground toward it, is lit by the sky alone, `CAST_SHADE` of the
@@ -20,13 +20,13 @@ const RELIEF = 2.0; const AMBIENT = 0.30; const LIT_TOP = 1.7;
 // its height over `CAST_REACH_M`, so a knob rises out of the shade before the ground about it and the shade's edge
 // breaks into lit knobs and dark hollows. The edge widens by the knobs' change over `CAST_KNOB_PX` pixels: a knob of a
 // few pixels would break it into a pixel's steps.
-const STEEP_SHADE = 0.5; const STEEP_SLOPES = vec2f(0.03, 0.7);
-const CAST_SHADE = 0.65; const CAST_EDGE = vec2f(-0.10, 0.06); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
+const STEEP_SHADE = 0.58; const STEEP_SLOPES = vec2f(0.03, 0.7);
+const CAST_SHADE = 0.63; const CAST_EDGE = vec2f(-0.17, 0.12); const CAST_REACH_M = 60.0; const CAST_KNOB_PX = 3.0;
 // Ground of one colour over kilometres is not of one tone: the Earth view lightens and darkens it by up to `TONE_SWAY`
 // either way over the noise of the samples' places (rock.wgsl `sample_place`, from hundreds of metres to a kilometre),
 // as a painted map's wash is uneven.
-const TONE_SWAY = 0.04;
-const SHADE_TINT = vec3f(0.80, 0.88, 1.08); const LIT_TINT = vec3f(1.06, 1.02, 0.92);
+const TONE_SWAY = 0.06;
+const SHADE_TINT = vec3f(0.70, 0.85, 1.36); const LIT_TINT = vec3f(1.15, 1.035, 0.85);
 // Bare ground is drawn by its grain (a painted map's earth): its colour times a tint at full strength, the tints of its
 // grains by their shares. Coarse grain (sand) pale and warm: quartz grains bare of coatings; middle grain (silt) warm;
 // fine grain (clay) darker and redder, as the iron oxides that coat it stain it (Schwertmann 1993). Organic matter
@@ -34,17 +34,17 @@ const SHADE_TINT = vec3f(0.80, 0.88, 1.08); const LIT_TINT = vec3f(1.06, 1.02, 0
 // solid volume, all of it from `HUMUS_FULL` (about 1.5 % of its mass), evenly in the logarithm of the share between: a
 // soil's lightness falls about with the logarithm of its organic carbon, and a few per cent make it dark (Schulze and
 // others 1993; Konen and others 2003).
-const SAND_TINT = vec3f(1.9, 1.62, 1.08);
-const SILT_TINT = vec3f(1.25, 1.08, 0.82);
-const CLAY_TINT = vec3f(1.0, 0.5, 0.36);
-const HUMUS_TINT = vec3f(0.22, 0.16, 0.11); const HUMUS_FROM = 0.002; const HUMUS_FULL = 0.02;
+const SAND_TINT = vec3f(1.58, 1.25, 0.95);
+const SILT_TINT = vec3f(1.17, 0.95, 0.86);
+const CLAY_TINT = vec3f(1.16, 0.60, 0.49);
+const HUMUS_TINT = vec3f(0.43, 0.49, 0.35); const HUMUS_FROM = 0.002; const HUMUS_FULL = 0.02;
 
 // Water seen through: the attenuation of the clearest coastal water, its green and blue drawn stretched (Jerlov 1976,
 // type 1 and clearer), so the bed shows to tens of metres, its red half as much as water itself takes it (Pope and
 // Fry 1997), so clear shallows over sand turn a little turquoise; beyond the bed's last light the open water's colour, darkening from `OPEN_M` to
 // `DEEP_M` deep (linear reflectances).
-const CLEAR_ATTENUATION = vec3f(0.19, 0.05, 0.034);
-const OPEN_WATER = vec3f(0.006, 0.07, 0.20); const DEEP_WATER_PAINT = vec3f(0.004, 0.022, 0.10);
+const CLEAR_ATTENUATION = vec3f(0.26, 0.085, 0.065);
+const OPEN_WATER = vec3f(0.022, 0.19, 0.286); const DEEP_WATER_PAINT = vec3f(0.012, 0.075, 0.18);
 const OPEN_M: f32 = 30.0; const DEEP_M: f32 = 600.0;
 // Inland water by what it holds: one law for every stream and lake (Kirk 1994). Light is attenuated by the water itself
 // (`INLAND_CLEAR`, stretched as the clear sea's is), by the organic matter dissolved from organic soils, which takes
@@ -93,8 +93,8 @@ fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
 // A river's water: the grey-green of the fines it washes from its banks, turned to the mud's brown as its load grows
 // (water.wgsl `water_body`). Broken water scatters more light than a calm pool. Only the fine rock of meltwater has an icy
 // blue return.
-const THREAD_SHALLOW = vec3f(0.169, 0.218, 0.21); const THREAD_DEEP = vec3f(0.087, 0.132, 0.141);
-const MELT_SHALLOW = vec3f(0.106, 0.33, 0.354); const MELT_DEEP = vec3f(0.051, 0.149, 0.209);
+const THREAD_SHALLOW = vec3f(0.116, 0.39, 0.34); const THREAD_DEEP = vec3f(0.019, 0.109, 0.215);
+const MELT_SHALLOW = vec3f(0.14, 0.46, 0.50); const MELT_DEEP = vec3f(0.026, 0.18, 0.31);
 // A riffle lifts up to this share of the thread toward its shallows.
 const RIFFLE_LIFT = 0.35;
 // The attenuation of an ordinary river's suspended fines, 1/m, keeps the bed visible near the edge while the deep water
@@ -117,7 +117,7 @@ fn clear_inland() -> Optics { return inland_optics(WHITING_K.x, 0.0, 0.0); }
 // send the green back with the blue, darkening from `LAKE_OPEN_M` to `LAKE_DEEP_M` deep (as the colour reads its depth)
 // into `LAKE_DEEP`, the dark blue green of a deep lake; turbid with its load as the sea is (water.wgsl `loaded_deep`).
 const LAKE_CLEAR = 0.85;
-const LAKE_WATER = vec3f(0.008, 0.17, 0.24); const LAKE_DEEP = vec3f(0.006, 0.045, 0.08);
+const LAKE_WATER = vec3f(0.023, 0.27, 0.30); const LAKE_DEEP = vec3f(0.015, 0.102, 0.20);
 const LAKE_OPEN_M: f32 = 6.0; const LAKE_DEEP_M: f32 = 60.0;
 // High terrain's share from its height above the sea, m, shared by the ground and plant programs.
 const ALPINE_HEIGHT_M = vec2f(500.0, 1800.0);
@@ -126,7 +126,7 @@ fn alpine_height(z: f32, sea: f32) -> f32 { return ease(ALPINE_HEIGHT_M.x, ALPIN
 const MASS_BAND_M = 140.0;
 fn alpine_detail(z: f32, sea: f32, e: f32) -> f32 { return alpine_height(z, sea) * shows_at(MASS_BAND_M, e); }
 // Clear high lakes have a blue-green shelf and a deep blue centre. Suspended load still clouds either colour.
-const ALPINE_LAKE = vec3f(0.012, 0.24, 0.30); const ALPINE_LAKE_DEEP = vec3f(0.004, 0.025, 0.105);
+const ALPINE_LAKE = vec3f(0.049, 0.32, 0.39); const ALPINE_LAKE_DEEP = vec3f(0.018, 0.114, 0.24);
 // Foam at the sea's edge: white, at most this share, over the water shallower than `FOAM_M`. Close up it is the swash's
 // lines, which follow the shore (lines of the bed's depth): one at the water's edge and `FOAM_LINES` more, each
 // `FOAM_LINE_M` of depth farther out and `FOAM_LINE_FALL` as strong as the last, `FOAM_LINE_W` of that spacing wide to
@@ -135,20 +135,20 @@ const ALPINE_LAKE = vec3f(0.012, 0.24, 0.30); const ALPINE_LAKE_DEEP = vec3f(0.0
 // line by `FOAM_WANDER` of the spacing over `FOAM_WANDER_M`, its width varies by half over that, and it breaks where two
 // octaves of noise (`FOAM_BREAK_M` and a third of it) fall, into patches with no two alike. Where the lines lie under `FOAM_LINE_PX` pixels apart they are one rim, `FOAM_RIM` of
 // the foam.
-const FOAM = 0.55; const FOAM_M = 0.4; const FOAM_RGB = vec3f(0.85, 0.92, 0.95);
-const FOAM_LINES = 2.0; const FOAM_LINE_M = 0.05; const FOAM_LINE_FALL = 0.55; const FOAM_LINE_W = 0.25;
-const FOAM_BREAK_M = 6.0; const FOAM_LINE_PX = vec2f(1.5, 4.0); const FOAM_RIM = 0.6; const FOAM_EDGE_KEPT = 0.4;
+const FOAM = 0.46; const FOAM_M = 0.4; const FOAM_RGB = vec3f(0.86, 0.97, 0.88);
+const FOAM_LINES = 2.0; const FOAM_LINE_M = 0.05; const FOAM_LINE_FALL = 0.55; const FOAM_LINE_W = 0.36;
+const FOAM_BREAK_M = 6.0; const FOAM_LINE_PX = vec2f(1.5, 4.0); const FOAM_RIM = 0.39; const FOAM_EDGE_KEPT = 0.4;
 const FOAM_WANDER = 0.3; const FOAM_WANDER_M = 4.0;
 // The pixels across the foam's band over which it fades in.
 const FOAM_PX = vec2f(0.5, 1.5);
 // The bed under standing water is drawn this far towards pale sand (`BEACH_SAND` times `BED_TONE`), so shallows read a
 // little light over a dark soaked bed too, and the bed's own stones and sand still show.
-const BED_LIGHTEN = 0.35; const BED_TONE = 0.85;
+const BED_LIGHTEN = 0.28; const BED_TONE = 0.85;
 // A stream's bed under clear shallow water is wet gravel: darker, `GRAVEL_DARK` of its dry colour, and richer in colour,
 // `GRAVEL_SAT` times its dry colour's distance from grey (wet stones take on their own hue as a film of water fills the
 // pores that scatter white light: Lekner and Dorf 1988), under a film of algae and fine dead matter that coats its stones
 // grey-green, `GRAVEL_FILM` times its colour (from memory).
-const GRAVEL_DARK = 0.7; const GRAVEL_SAT = 1.6; const GRAVEL_FILM = vec3f(0.85, 1.1, 0.95);
+const GRAVEL_DARK = 0.62; const GRAVEL_SAT = 1.13; const GRAVEL_FILM = vec3f(0.85, 1.1, 0.95);
 fn wet_gravel(c: vec3f) -> vec3f { return GRAVEL_DARK * GRAVEL_FILM * max(mix(vec3f(dot(c, LUMA)), c, GRAVEL_SAT), vec3f(0.0)); }
 // Lakes and rivers are metres deep where the sea is tens: each is coloured as if `LAKE_SCALE` times as deep, and by
 // one law (`river_seen`): lighter towards its shore, where it is less than a rim's depth deep (`LAKE_RIM_M`): a band
@@ -173,15 +173,15 @@ fn tropics(band: vec2f, south: f32) -> f32 {
 // own, lifted this many times (washed and dry, a ground is lighter).
 // From a sandy shore to a cliff by its slope (rise over run), for the beach and the trees behind it.
 const BEACH_SLOPE = 0.15; const ROCK_SLOPE = 0.35;
-const BEACH_SAND = vec3f(0.62, 0.53, 0.36);
-const BEACH_OWN = 0.3; const BEACH_LIFT = 1.8;
+const BEACH_SAND = vec3f(0.77, 0.54, 0.275);
+const BEACH_OWN = 0.3; const BEACH_LIFT = 1.48;
 
 // The weights of red, green and blue in a colour's lightness (Rec. 601).
 const LUMA = vec3f(0.299, 0.587, 0.114);
 
 // How many times steeper than it is the ground is shaded: under the low light (`LIGHT`) a gentle slope already
 // departs far from flat ground's light, and a steep one must still read steeper.
-const EXAGGERATE = 2.0;
+const EXAGGERATE = 3.4;
 
 // The light from the north-west on ground of slope (gx, gy) (east, south), made `k` times steeper, over the light on
 // flat ground.
@@ -259,17 +259,17 @@ fn tone_of(n: f32) -> f32 { return 1.0 + TONE_SWAY * clamp(n, -1.0, 1.0); }
 // The broad hollows of the gullies are darker and their tops lighter by up to `HOLLOW_TONE`: less of the sky reaches a
 // hollow, and its soil is damper (a painted map's shading of its valleys). What the colour of dry ground is multiplied
 // by where it stands `fold` high in them (gullies.wgsl `Gullies.fold`, 0 a floor .. 1 a top).
-const HOLLOW_TONE = 0.35;
+const HOLLOW_TONE = 0.235;
 fn hollow_tone(fold: f32) -> f32 { return 1.0 + HOLLOW_TONE * (2.0 * fold - 1.0); }
 // So are a rill's floor and its crests, by up to `RILL_TONE` (`Gullies.rill`): the shade of a groove in any light, so a
 // slope the sun lights whole still shows its grain.
-const RILL_TONE = 0.12;
+const RILL_TONE = 0.09;
 fn rill_tone(rill: f32) -> f32 { return 1.0 + RILL_TONE * (2.0 * rill - 1.0); }
 
 // Ground turned from the low sun is lit by the sky's light alone, which lights it the more the more it faces the sky
 // opposite the sun: a fill light from the south-west, `FILL.z` up (a unit vector), adds `FILL_SHARE` of the ambient
 // light in the shade (none on lit ground), so a shaded wall still shows its gullies, not a flat dark stain.
-const FILL = vec3f(-0.612, 0.612, 0.5); const FILL_SHARE = 0.5;
+const FILL = vec3f(-0.612, 0.612, 0.5); const FILL_SHARE = 0.37;
 // The light on ground lit `lit` (`relief_light`) whose fill light is `fill` (style.wgsl `fill_shade`).
 fn filled(lit: f32, fill: f32) -> f32 { return lit + ease(1.0, AMBIENT, lit) * AMBIENT * FILL_SHARE * fill; }
 
@@ -289,7 +289,10 @@ fn humus(organic: f32) -> f32 { return ease(log(HUMUS_FROM), log(HUMUS_FULL), lo
 // Linear colour `c` lit by `lit` (`relief_light`), tinted cool in the shade and warm in the light.
 fn relief_tint(c: vec3f, lit: f32) -> vec3f {
   let tint = select(mix(vec3f(1.0), SHADE_TINT, ease(1.0, AMBIENT, lit)), mix(vec3f(1.0), LIT_TINT, ease(1.0, LIT_TOP, lit)), lit >= 1.0);
-  return c * lit * mix(vec3f(1.0), tint, STYLE);
+  // A blue sky contributes its own diffuse light in deep shade. The
+  // reflected light keeps shaded cliffs distinct from the trunks below.
+  let sky = vec3f(0.012, 0.024, 0.052) * ease(1.0, AMBIENT, lit);
+  return c * lit * mix(vec3f(1.0), tint, STYLE) + STYLE * sky;
 }
 
 // How far from its shore standing liquid `depth` m deep lies, 0 at its edge to 1 where it is as deep as its rim: its
@@ -312,7 +315,7 @@ fn rim_depth(slope: f32, e: f32, rim_m: f32) -> f32 { return max(rim_m, slope * 
 // its bed's stones through clear water, and a river a metre deep or more is
 // drawn as from afar (a stream 5 cm deep coloured by the far rule would read as flat, bright, opaque cyan close up).
 const RIVER_SEEN_M = 5.0; const RIVER_SEEN_POW = 1.6; const STANDING_SEEN_M = 8.0;
-const RIVER_SEEN_FULL_M = 1.0; const RIVER_TRUE_E = vec2f(0.05, 0.3);
+const RIVER_SEEN_FULL_M = 0.64; const RIVER_TRUE_E = vec2f(0.05, 0.3);
 // The depth a channel's water `depth` m deep is coloured as, `rel` of the depth of its middle by the channel law, seen
 // at `e` m a pixel.
 fn river_seen(depth: f32, rel: f32, e: f32) -> f32 {
@@ -341,7 +344,7 @@ fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
 }
 // Painted light returned over pale tropical sand (linear) and its attenuation per metre.
 // Red fades first. The cyan return builds as the wet bed fades from view.
-const SHOAL_WATER = vec3f(0.023, 0.51, 0.52);
+const SHOAL_WATER = vec3f(0.078, 0.52, 0.45);
 const SHOAL_ATTENUATION = vec3f(0.62, 0.26, 0.23);
 // A mineral or muddy sea bed keeps most of its own colour. Shell-rich shoals
 // receive the full painted lightening; lakes keep their existing bed treatment.
@@ -448,7 +451,7 @@ fn foam(depth: f32, slope: f32, e: f32, at: vec2f) -> f32 {
 
 // The marks (cover.wgsl): each mark differs a little from its kind in hue and tone. A mark's hue turns from its kind's
 // by up to this many radians either way, and its tone by up to this share.
-const HUE_JITTER = 0.31; const TONE_JITTER = 0.36;
+const HUE_JITTER = 0.2; const TONE_JITTER = 0.2;
 
 // Colour `c` (linear) of a mark turned in hue and tone by its own random numbers `r` (0..1 each): a turn about the grey
 // axis keeps its lightness.

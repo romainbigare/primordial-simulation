@@ -39,7 +39,9 @@ const BRAID_UP = 0.4;
 const BRAID_SOFT = 0.06;
 // Across the last centimetres the bed and the water each meet the shore over at least
 // one pixel. The damp transition is a distance on the ground, independent of river width.
-const WATER_SOFT_M = 0.065; const BED_SOFT_M = 0.18;
+const BANK_LOBE_M = 0.53; const BANK_CHIP_M = 0.14; const BANK_STREAM = 673;
+const BANK_INDENT_M = 0.23; const BANK_WIDTH_SHARE = 0.32; const BANK_CHIP = 0.44;
+const WATER_SOFT_M = 0.032; const BED_SOFT_M = 0.18;
 
 // Where two channels meet, the water is the union of their waters: of the other channel near the point (rock_channel.wgsl
 // `other_of`), its water's half width, m, the point's distance to its line, m, the depth of its middle, m and its bed's
@@ -72,7 +74,7 @@ fn braid_bar(along: f32, x: f32, braids: f32) -> f32 {
 // reach reads, 0..1 (`steep`); how far out of the water the point lies on the bed, m (`edge`), and that as a share of
 // the way to the bed's edge (`up`); how far outside the bed's edge it lies, m, negative inside (`bank`); and the share
 // of its water's depth left over a braid bar's flank (`flank`, 1 off them).
-struct Reach { share: f32, bars: f32, across: f32, steep: f32, edge: f32, up: f32, bank: f32, flank: f32 }
+struct Reach { share: f32, bars: f32, across: f32, steep: f32, edge: f32, up: f32, bank: f32, flank: f32, margin: f32 }
 
 // The reach at the pixel, seen at `e` m a pixel, on ground `g` of the channel `c` (rock_channel.wgsl `channel_at`), drawn no
 // thinner than `line` m half wide (`line_of`), `open` of its bed drawn apart from its water, whose flow moves stones
@@ -82,11 +84,21 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
   r.steep = ease(STEEP_STONE.x, STEEP_STONE.y, stone);
   r.flank = 1.0;
   let other = junction.profile;
-  let half = edges.x;
-  let banks = edges.y;
+  // The water, exposed gravel and vegetation meet on the same broken line.
+  // Limit the indent to a share of the channel so a rill stays connected.
+  var lip = 0.0;
+  if (open > 0.0 && !unseen(BANK_LOBE_M)) {
+    let lobe = noise_l(lat_turned(BANK_LOBE_M, vec2f(0.0)), BANK_STREAM).x;
+    let chip = noise_l(lat_axes(BANK_CHIP_M, vec2f(0.0)), BANK_STREAM + 1).x;
+    lip = open * min(BANK_INDENT_M, BANK_WIDTH_SHARE * edges.x) * shows_at(BANK_LOBE_M, e)
+      * (lobe + BANK_CHIP * chip * shows_at(BANK_CHIP_M, e));
+  }
+  let half = max(edges.x + lip, 1e-5);
+  let banks = max(half, edges.y + lip);
   let thread = abs(g.sd - c.middle);
   r.across = clamp((g.sd - c.middle) * c.outer / max(half, 1e-6), -1.0, 1.0);
-  r.edge = max(thread - half, 0.0);
+  r.margin = thread - half;
+  r.edge = max(r.margin, 0.0);
   r.bank = g.d - banks;
   r.up = clamp(r.edge / max(r.edge - r.bank, 1e-3), 0.0, 1.0);
   let reach = max(banks, line);
@@ -105,6 +117,7 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
     water *= 1.0 - open * ease(-1.0, 1.0, rise / max(BRAID_SOFT, water_px / max(half, 1e-6)));
     if (rise > 0.0) {
       r.edge = rise * half;
+      r.margin = r.edge;
       r.up = BRAID_UP * ease(0.0, 1.0 - BRAID_FROM.y, rise);
     }
   }
@@ -129,6 +142,7 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
     let other_bed = tent(-junction.bank / bed_px) - tent((-2.0 * other.w - junction.bank) / bed_px);
     let theirs = min(other_bed, tent((mouth - bank) / water_px) - tent((-other.x - other.y) / water_px));
     let joined_water = max(theirs, min(in_bed, tent((half - thread + mouth) / water_px)) * joined(other.x, other.y));
+    r.margin = min(r.margin, bank) - mouth;
     water = max(water, joined_water);
     in_bed = max(in_bed, other_bed);
   }

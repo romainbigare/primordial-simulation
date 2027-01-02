@@ -316,7 +316,7 @@ export class GroundTiles {
   liquidAt(x: number, y: number): number | null { return this.reader.liquidAt(x, y); }
 
   /** The ground at the point (x, y) as the land program reads it (`GroundReader.groundAt`). */
-  groundAt(x: number, y: number): GroundPoint | null { return this.reader.groundAt(x, y); }
+  groundAt(x: number, y: number, radius?: (sample: number) => number): GroundPoint | null { return this.reader.groundAt(x, y, radius); }
 
   /** The ground at the point (x, y) of the coarsest tiles (`GroundReader.coarseAt`). */
   coarseAt(x: number, y: number): GroundPoint | null { return this.reader.coarseAt(x, y); }

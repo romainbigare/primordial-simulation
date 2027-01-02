@@ -48,6 +48,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   let share = 0;
   const st = {
     w: 1, h: 1, cellM: 1, look: {}, composed: 0, sharp: { field }, live,
+    terrain: { mesh: () => null, shown: null },
     compose: new PlateCompose({ meta: {}, map: {} }),
     versions: { shown: { cover: 1 }, pending: { cover: 2 }, fading: () => share > 0, faded: () => share, half: () => 0.5 },
     store: { best: () => 1 },

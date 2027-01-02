@@ -25,9 +25,6 @@ struct Shower {
 @group(0) @binding(2) var<uniform> shower: Shower;
 
 const NOISE_K = 1301;
-// The light of the sun and of the sky on a cloud lit flat (`LIGHT`, as the map lights flat ground), linear.
-const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
-
 // Octaves of gradient noise at `q` (cells), each twice finer and half as strong, turned from the last, `oct` of them:
 // its value (-1..1 about) and its slope (per cell of `q`). No warp and no threshold: billows soft at every size.
 const TURN = mat2x2f(1.6, -1.2, 1.2, 1.6);

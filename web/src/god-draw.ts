@@ -1,9 +1,21 @@
 // What god mode draws over the map (god.ts `draw`): the round brush at its true size, the sight on a phone, the heat
 // it holds as a ring that fills (its fire is air-fire.ts's), a lake's water as it is dug, the brush's size beside it,
 // and the reason a tool cannot act there.
+import type { Projection } from './map-surface';
 
 /** The width of the ring that shows the heat held under the brush, css px. */
 const PROGRESS_PX = 5;
+
+/** Subdivide a ground circle at the mesh spacing. Angles and radius stay in the plan. */
+function groundArc(ctx: CanvasRenderingContext2D, mesh: Projection | null | undefined, cx: number, y: number, radius: number, start: number, end: number): void {
+  if (!mesh) { ctx.arc(cx, y, radius, start, end); return; }
+  const steps = Math.max(24, Math.min(512, Math.ceil(radius * (end - start) / 5)));
+  for (let i = 0; i <= steps; i++) {
+    const a = start + (end - start) * i / steps;
+    const x = cx + radius * Math.cos(a), py = mesh.row(x, y + radius * Math.sin(a));
+    if (i) ctx.lineTo(x, py); else ctx.moveTo(x, py);
+  }
+}
 /** A dug lake's water fills its ring over this long, ms, as strong as this; then a ripple runs out every this long, ms. */
 const FILL_MS = 450, FILL_ALPHA = 0.55, RIPPLE_MS = 1100;
 /** The widest line of the box that says why a tool cannot act, css px, and its gap to the brush. */
@@ -15,9 +27,9 @@ const SIGHT_PX = 11, SIGHT_GAP_PX = 4;
 /** The brush at (cx, cy), `r` css px: a disc of `ink` (`held`: while a stroke is under way, stronger; `rim`: none,
  * its rim alone), its rim, its centre; the heat it holds (`progress`, 0 to 1; less than 0: none asked) as a ring that
  * fills, glowing hotter as it does (`HEAT_GLOW_PX` blur at the full ring, whitening) and a disc that reddens under it. */
-export function drawBrush(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ink: string, held: boolean, rim: boolean, progress: number): void {
+export function drawBrush(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ink: string, held: boolean, rim: boolean, progress: number, mesh?: Projection | null, y = cy): void {
   ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+  ctx.beginPath(); groundArc(ctx, mesh, cx, y, r, 0, 2 * Math.PI);
   ctx.globalAlpha = rim ? 0 : held ? 0.3 : 0.15; ctx.fillStyle = ink; ctx.fill();
   if (progress > 0) {
     const p = Math.min(progress, 1), heat = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -30,7 +42,7 @@ export function drawBrush(ctx: CanvasRenderingContext2D, cx: number, cy: number,
     const p = Math.min(progress, 1);
     ctx.lineWidth = PROGRESS_PX * (1 + 0.5 * p); ctx.strokeStyle = `rgb(255,${Math.round(138 + 100 * p * p)},${Math.round(61 + 150 * p * p)})`; ctx.lineCap = 'round';
     ctx.shadowColor = 'rgba(255,120,30,.9)'; ctx.shadowBlur = HEAT_GLOW_PX * p;
-    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * p); ctx.stroke();
+    ctx.beginPath(); groundArc(ctx, mesh, cx, y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * p); ctx.stroke();
     ctx.shadowBlur = 0;
   }
   ctx.fillStyle = ink; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1;
@@ -44,25 +56,25 @@ const HEAT_GLOW_PX = 16;
 /** The water of a lake dug, at (cx, cy) in a ring of `r` css px, `ms` after the tap: it rises from the centre to the
  * ring over `FILL_MS`, then ripples softly while the world builds its ground (the map shows the lake once its tiles
  * come). */
-export function drawFill(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ink: string, ms: number): void {
+export function drawFill(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ink: string, ms: number, mesh?: Projection | null): void {
   const t = Math.min(ms / FILL_MS, 1), grown = r * (1 - (1 - t) ** 3);
   ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, grown, 0, 2 * Math.PI);
+  ctx.beginPath(); groundArc(ctx, mesh, cx, cy, grown, 0, 2 * Math.PI);
   ctx.globalAlpha = FILL_ALPHA; ctx.fillStyle = ink; ctx.fill();
   if (t >= 1) {
     const ripple = (ms / RIPPLE_MS) % 1;
     ctx.globalAlpha = FILL_ALPHA * (1 - ripple); ctx.lineWidth = 2; ctx.strokeStyle = '#fff';
-    ctx.beginPath(); ctx.arc(cx, cy, r * ripple, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); groundArc(ctx, mesh, cx, cy, r * ripple, 0, 2 * Math.PI); ctx.stroke();
   }
   ctx.restore();
 }
 
 /** The trail of a stroke whose making waits for its end (a planting): a disc of `ink` at each of `at` (css px) of its
  * radius `r` (css px), drawn as one shape, so where they overlap it is no stronger. */
-export function drawTrail(ctx: CanvasRenderingContext2D, at: [number, number][], r: number[], ink: string): void {
+export function drawTrail(ctx: CanvasRenderingContext2D, at: [number, number][], r: number[], ink: string, mesh?: Projection | null): void {
   ctx.save();
   ctx.beginPath();
-  at.forEach(([x, y], k) => { ctx.moveTo(x + r[k], y); ctx.arc(x, y, r[k], 0, 2 * Math.PI); });
+  at.forEach(([x, y], k) => { if (!mesh) ctx.moveTo(x + r[k], y); groundArc(ctx, mesh, x, y, r[k], 0, 2 * Math.PI); });
   ctx.globalAlpha = TRAIL_ALPHA; ctx.fillStyle = ink; ctx.fill('nonzero');
   ctx.restore();
 }

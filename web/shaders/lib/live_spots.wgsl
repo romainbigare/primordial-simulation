@@ -37,7 +37,7 @@ const SOIL_OF_BED = 0.9; const SOIL_OF_BED_M = 3.0; const SOIL_SMEAR_M = 0.3; co
 // across a pixel, m (relief.wgsl `Relief.knob`), its tone (style.wgsl `tone_of`), and how high it stands in the broad
 // hollows of its gullies and in its rills (gullies.wgsl `Gullies.fold`, `rill`), and how far it lies in a channel's
 // riparian strip (river_spots.wgsl `riparian`).
-struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: vec2f, down: vec2f, shaped: f32, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32, damp: f32 }
+struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: vec2f, down: vec2f, shaped: f32, horizon: f32, knob: vec2f, tone: f32, fold: f32, rill: f32, damp: f32, margin: vec2f }
 
 // The spot `s` with its channel's stones: on the bed of channel `ch` (of discharge `q`, on ground `g`), and beside it
 // where the reach is steep, with the walls and the fallen blocks of a steep reach. The largest drawn takes its size

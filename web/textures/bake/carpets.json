@@ -547,35 +547,12 @@
   "sun": 3.0
  },
  "flowers": {
-  "L": 1.5,
-  "px": 1024,
+  "L": 1.8,
+  "px": 512,
   "seed": 12,
-  "sky": 1.6,
-  "sun": 2.6,
-  "ground": {
-   "none": true
-  },
-  "items": [
-   {
-    "model": "flower_ursinia",
-    "n": 170,
-    "scale": [
-     0.6,
-     1.0
-    ],
-    "petals": true
-   },
-   {
-    "model": "dandelion_01",
-    "parts": "_a_|_b_",
-    "n": 170,
-    "scale": [
-     0.7,
-     1.1
-    ],
-    "petals": true
-   }
-  ]
+  "procedural": "flowers.py",
+  "ground": {},
+  "items": []
  },
  "turf": {
   "L": 2.0,

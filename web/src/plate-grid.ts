@@ -9,9 +9,16 @@ import { PLATE_GUTTER, PLATE_PX } from './layout';
 // with the compose's shader: layout.ts.)
 /** Texels a side of a plate as stored. */
 export const PLATE_SIDE = PLATE_PX + 2 * PLATE_GUTTER;
-/** The most a plate is stretched on screen, drawn pixels a texel: past it the next finer depth is shown. Shrunk, a plate
- * shows at no less than half of it (the finer depth shows from there). */
+/** The normal stretch limit in drawn pixels per texel. Past it the next finer depth is shown. Shrunk, a plate
+ * shows at half its parent's limit or more. */
 export const PLATE_SOFTEST_PX = 1.25;
+/** The last level has no finer successor. Start its blend while the parent
+ * still has almost one texel per pixel, so thin leaves resolve before zoom stops.
+ * The room bound in switchScale applies equally to this transition. */
+export const FINAL_TEXEL_PX = 1.04;
+function limitAt(g: Grid, depth: number): number {
+  return depth === g.top ? FINAL_TEXEL_PX : PLATE_SOFTEST_PX;
+}
 /** Octaves of zoom, from a switch of depth, over which the zoom's level rises from the parent's depth to the finer depth (a mip level
  * by the scale alone, so a crown comes in as the fingers move and stops when they stop). */
 export const ZOOM_BAND = 0.3;
@@ -129,7 +136,7 @@ function switchScale(g: Grid, depth: number): number {
   if (!scales) { scales = []; scalesByGrid.set(g, scales); }
   if (scales[depth] !== undefined) return scales[depth];
   const { w, h, slots } = g.room, side = squaresOf(g.meta, g.map, depth), base = baseCount(g);
-  let span = PLATE_PX * PLATE_SOFTEST_PX / 2;
+  let span = PLATE_PX * limitAt(g, depth) / 2;
   while (2 * mirrorMost(g, depth, span / side) + base > slots) {
     const cols = Math.ceil(w / span), rows = Math.ceil(h / span);
     const next = Math.min(cols > 1 ? w / (cols - 1) : Infinity, rows > 1 ? h / (rows - 1) : Infinity);
@@ -140,13 +147,14 @@ function switchScale(g: Grid, depth: number): number {
   return scales[depth] = span / side;
 }
 
-/** Ask for a new depth as a texel reaches PLATE_SOFTEST_PX. When the device
+/** Ask for a new depth when the parent reaches its stretch limit. When the device
  * limit defers it, begin its blend at the scale that can actually hold it.
  * The same threshold applies on the way out, independent of the camera path. */
 export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; zoom: number; cut: number } {
   const [d0] = g.meta.depths, sq = g.map.square_depth;
-  const octaves = Math.log2(Math.max(pxPerSquare, 1e-9) * (g.meta.size / PLATE_PX) / PLATE_SOFTEST_PX);
-  const asked = Math.min(Math.max(sq + Math.ceil(octaves), d0), g.top);
+  const scale = Math.max(pxPerSquare, 1e-9) * (g.meta.size / PLATE_PX);
+  let asked = Math.min(Math.max(sq + Math.ceil(Math.log2(scale / PLATE_SOFTEST_PX)), d0), g.top);
+  if (asked === g.top - 1 && scale > FINAL_TEXEL_PX * 2 ** (asked - sq)) asked = g.top;
   let fine = asked;
   while (fine > d0 && pxPerSquare < switchScale(g, fine)) fine--;
   const since = fine === d0 ? ZOOM_BAND : Math.log2(pxPerSquare / switchScale(g, fine));

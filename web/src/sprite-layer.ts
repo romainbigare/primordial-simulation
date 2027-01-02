@@ -10,6 +10,7 @@
 //    a frame sends no more than `BYTES_MOST` of the rows that did.
 //  - What the layer needs of the map (`LiveNeed`) comes from the keys told: that it moves where legs, heads or sways show at this zoom or a body goes
 //    fast enough to move a pixel at every frame, else when the soonest key, frame of a grazing round or pixel of a slow body is due.
+import { standOn } from './map-surface';
 import { BIND, CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import type { AnimalStore } from './animal-store';
@@ -164,6 +165,7 @@ export class SpriteLayer implements LiveLayer {
     this.liesShow = this.lies && !missing.includes('lying');
     if (!this.shows) return;
     herdDraw(this.drawn, view.herd, view.laws, f.binds, this.block.write(view.herd.animals, view.slope, view.alpha), rows.texture, rows.reach);
+    standOn(this.drawn, f.ridges, rows.texture);
     this.trees.prepare(f.gpu, this.drawn, f.waiting);
   }
 

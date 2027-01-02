@@ -393,11 +393,6 @@
           "kind": "carpet-model",
           "item": "grass",
           "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
-        },
-        {
-          "kind": "carpet-model",
-          "item": "flowers",
-          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
         }
       ]
     },
@@ -710,26 +705,6 @@
           "kind": "sprite",
           "item": "fir_tree_01",
           "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
-        }
-      ]
-    },
-    "polyhaven:flower_ursinia": {
-      "title": "Flower Ursinia",
-      "creators": [
-        "Jenelle van Heerden",
-        "Rico Cilliers"
-      ],
-      "source": "https://polyhaven.com/a/flower_ursinia",
-      "creator_evidence": "https://api.polyhaven.com/info/flower_ursinia",
-      "license": "CC0-1.0",
-      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "license_evidence": "https://polyhaven.com/license",
-      "credit": "Jenelle van Heerden, Rico Cilliers / Poly Haven",
-      "uses": [
-        {
-          "kind": "carpet-model",
-          "item": "flowers",
-          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
         }
       ]
     },
@@ -3514,6 +3489,63 @@
           "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
         }
       ]
+    },
+    "project:palm_mesh.py": {
+      "title": "Summer gouache palms",
+      "creators": null,
+      "source": "web/textures/bake/palm_mesh.py",
+      "creator_evidence": "web/textures/bake/palm_mesh.py",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite-procedural",
+          "item": "palm, young palm and coconut",
+          "modifications": "Original folded fronds, root flares and ringed trunks rendered with gouache_palms.py into 14 views."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:cobbles.py": {
+      "title": "Summer gouache river stones",
+      "creators": null,
+      "source": "web/textures/bake/cobbles.py",
+      "creator_evidence": "web/textures/bake/cobbles.py",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite-procedural",
+          "item": "rock, shore rock and cobble",
+          "modifications": "Original meshes, pigments and moss rendered in Cycles as 33 orthographic sprites."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:flowers.py": {
+      "title": "Understory plants and meadow flowers",
+      "creators": null,
+      "source": "web/textures/bake/flowers.py",
+      "creator_evidence": "web/textures/bake/flowers.py",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "carpet-procedural",
+          "item": "flowers",
+          "modifications": "Sixteen painted clusters of grass, ferns, flowers and dry stems, with separate alpha."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
     }
   }
 }

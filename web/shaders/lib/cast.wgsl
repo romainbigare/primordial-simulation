@@ -2,8 +2,7 @@
 // layers of leaves or of a coat, and the cast shadow of a sprite.
 // The share of `dense` layers of a texel's cover `a` that a ray meets.
 fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0), dense); }
-// A ray through a crown's whole depth, not down through its top as the map sees it, meets `SHADOW_LAYERS` times as many leaves (for a small crown and for a big one).
-const SHADOW_LAYERS = vec2f(2.0, 3.0);
+
 
 // A thing standing up from its foot (a plant, a dead tree) casts its sprite on the ground away from the sun
 // (south-east): each of its texels over its foot, at a height on it, laid `shadow_run` (land.wgsl: the month's sun) times that height

@@ -44,18 +44,14 @@ struct Blow {
 @group(0) @binding(2) var<uniform> blow: Blow;
 
 const MAP_VIEW_K = 0.8192;
-// A shadow is laid south and east by this many m for each m of height, on each axis (the sun 38 degrees up in the north-west).
-const SHADOW_RUN = 0.905;
+// The map sun projects each metre of height this far south and east, in metres.
+const SHADOW_RUN = LIGHT_SIDE / LIGHT_UP;
 // The darkness of the shadow a thing casts on the ground where it is whole.
 const SHADOW_DARK = 0.58;
-const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
+// Droplets and the rings they leave share the turquoise of aerated water.
+const SPLASH_WATER = vec3f(0.22, 0.59, 0.61);
 // The most that what lies over the ground covers a pixel.
 const COVER_MOST = 0.95;
-
-fn lit(albedo: vec3f, n: vec3f) -> vec3f {
-  let sun = clamp(dot(n, LIGHT) / LIGHT.z, 0.0, 2.6);
-  return albedo * (SUN_RGB * sun * (1.0 - SKY_SHARE) + SKY_RGB * SKY_SHARE * (0.75 + 0.25 * n.z));
-}
 
 fn dir_of(a: f32) -> vec2f { return vec2f(cos(a), sin(a)); }
 fn rot(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(v.x * c - v.y * s, v.x * s + v.y * c); }

@@ -5,6 +5,7 @@
 // it stands at a sight in the middle of the map (`GodPage.aim`) and a stroke lasts while the tool's big button is held. A
 // tool the finger itself works (`GodTool.touch`) acts under the finger on the map (map-pointer.ts): a tap at its lift, a swipe while it moves.
 
+import type { Projection } from './map-surface';
 import { blowOf, type Editor, type GodClass, type GodPage, type GodTool, type Probe } from './god-types';
 import { holdButton } from './god-controls';
 import { GodMenu } from './god-menu';
@@ -195,11 +196,11 @@ export class God {
 
   /** Over the map, with its corner at (ox, oy) and a square `s` pixels: the brush at its true size (god-view.ts), the place
    * under it asked of the core as the map moves, at the sight (a phone). */
-  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number): void {
+  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, mesh: Projection | null): void {
     const aim = this.page.aim(), now = performance.now(), stroke = this.events.stroke;
     if (this.tool && aim && !stroke && (!this.pointer.at || this.pointer.at[0] !== aim[0] || this.pointer.at[1] !== aim[1])) { this.pointer.at = aim; this.pointer.ask(); }
     if (aim && stroke) this.pointer.at = aim;
-    this.view.drawnAt = [ox, oy, s];
+    this.view.drawnAt = [ox, oy, s, mesh];
     if (this.finger?.ring && this.tool) this.view.ring(ctx, this.finger.at, this.tool, ox, oy, s);
     if (!this.tool || !this.pointer.at) return;
     this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, now, ox, oy, s }, this.page);

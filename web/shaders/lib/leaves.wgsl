@@ -9,7 +9,7 @@ const LEAF_FALL = 0.8;
 const LEAF_WIND = 0.9;
 const LEAF_TRAIL_S = 3.5;
 const LEAF_STREAM = 131;
-const LEAF_DRY = vec3f(0.11, 0.075, 0.035);
+const LEAF_DRY = vec3f(0.255, 0.118, 0.045);
 // A bunch's outline reaches this many of its sizes from its middle at most (`leaf_bunch`: the noise breaks its edge by 0.3).
 const LEAF_EDGE = 1.43;
 

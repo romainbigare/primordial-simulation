@@ -23,6 +23,37 @@ const SHOAL_BREAK = 0.75;
 // High lakes keep more of their real shallow depth in the painted shore transition.
 const ALPINE_RIM_SHARE = 0.6;
 
+// Wide patches of reflected sky over the long swell. Like the ripples,
+// they keep their phase in metres. Where a low shore meets open water the
+// bottom sends diffuse green-blue light up through a band of broken foam.
+const SHELF_GLOW = vec3f(0.094, 0.518, 0.515);
+const SHELF_BREAK = vec3f(0.60, 0.79, 0.67);
+const SHELF_SPAN_M = vec2f(9.0, 82.0);
+const SKY_STREAK_M = vec2f(990.0, 157.0);
+const SKY_STREAK_STREAM = 803;
+fn shelf_light(rgb: vec3f, p: Spot, calm: f32) -> vec3f {
+  let open = calm * (1.0 - p.mud) * (1.0 - mud_share(p.load));
+  if (open <= 0.0) { return rgb; }
+  let fetch = smoothstep(110.0, 840.0, p.fetch);
+  let lift = max(p.sea, fetch);
+  let coast = lift * (1.0 - smoothstep(0.33, 0.85, p.shore_slope));
+  let span = mix(SHELF_SPAN_M.x, SHELF_SPAN_M.y, p.sea);
+  let deep = rim_depth(max(p.shore_slope, 0.012), p.e, span * max(p.shore_slope, 0.012));
+  let shoal = coast * (1.0 - smoothstep(0.0, deep, p.depth));
+  let breaker = coast * (1.0 - smoothstep(0.0, 0.27 * deep, p.depth));
+  var reflected = mix(mix(rgb, SHELF_GLOW, 0.65 * shoal), SHELF_BREAK, 0.55 * breaker);
+  let reach = max(fetch, p.sea) * smoothstep(31.0, 195.0, p.depth);
+  if (reach > 0.0) {
+    let broad = noise_turned(p.at / 1860.0, SKY_STREAK_STREAM);
+    let chop = noise(p.at / SKY_STREAK_M, SKY_STREAK_STREAM + 1).x;
+    let glint = smoothstep(0.87, 1.06, chop + 0.36 * broad);
+    let grain = shows_at(2.0 * SKY_STREAK_M.y, p.e);
+    reflected *= 1.0 + reach * (0.089 * broad + 0.056 * grain * chop);
+    reflected += 0.17 * SKY * glint * grain * reach;
+  }
+  return mix(rgb, reflected, open);
+}
+
 // The colour of standing liquid over its bed in the style: clear water deepening to the open water, its foam, its waves
 // and the share of the pixel whose surface moves (motion.wgsl), with the code of the surface it is drawn from.
 struct StyledWater { water: vec3f, moves: f32, surface: vec2f }
@@ -49,6 +80,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32, shell: f32) -> StyledW
   let crest = 1.0 + shoal.x * SHOAL_BREAK * (2.0 * p.hollow - 1.0);
   let foam_share = saturate(waves * (1.0 - p.mouth) * broken * crest);
   var water = mix(standing_painted(BED_SHOWN * bed, seen, shoal, hidden, p.sea, o, p.load, high), FOAM_RGB, foam_share);
+  water = shelf_light(water, p, calm);
   if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
   // (A pool of a few centimetres on the land, of no lake's fetch, is turbid with the mud it stands on, as a puddle is.)
   let pool = (1.0 - ease(POOL_DEEP_M.x, POOL_DEEP_M.y, p.depth)) * (1.0 - ease(POOL_FETCH_M.x, POOL_FETCH_M.y, p.fetch)) * (1.0 - p.sea);

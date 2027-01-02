@@ -2,8 +2,6 @@
 // The lumps and drops of Stomp and Flick (web/src/air-blow.ts, lib/lumps.wgsl), each its own quad, over what lies on the
 // ground (their shadows: blow_soil_shadow.wgsl).
 
-const WATER_RGB = vec3f(0.35, 0.42, 0.48);
-
 fn drop_look(p: vec2f, l: Lump) -> vec4f {
   let e = blow.frame.z;
   let rel = p - (l.g - vec2f(0.0, MAP_VIEW_K * l.z));
@@ -12,7 +10,7 @@ fn drop_look(p: vec2f, l: Lump) -> vec4f {
   let rr = length(q);
   let h = sqrt(max(1.0 - rr * rr, 0.02));
   let a = (1.0 - ease(1.0 - 0.8 * e / l.rc, 1.0 + 0.4 * e / l.rc, rr)) * l.gone * 0.7;
-  return vec4f(srgb(lit(WATER_RGB, normalize(vec3f(-q * 0.9 / max(h + 0.4, 0.4), 1.0)))) * a, a);
+  return vec4f(srgb(air_light(SPLASH_WATER, normalize(vec3f(-q * 0.9 / max(h + 0.4, 0.4), 1.0)))) * a, a);
 }
 
 // The box of the lump, m from the origin (lo, hi).

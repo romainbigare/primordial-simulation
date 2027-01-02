@@ -526,6 +526,20 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    ground or relit water with the matching premultiplied canopy, then blends the levels and applies the season.
    One instanced draw covers the view. A version change draws the incoming view over it. Only live objects that
    need tree occlusion trigger a screen depth pass. Each version supplies its own fields throughout the fade.
+   **Rounded ridges** on a live island use one ground patch shared by these passes and the hand
+   (`ridge-mesh.ts`, `map-surface.ts`, `ridges.wgsl`). The plan extends north and south to cover the
+   tilted view. The plates, roots, stones, running water and cast shadows share its texture coordinates.
+   The mesh samples the finest resident ground tile at each vertex. Two softened height fields lift ridge
+   shoulders and shade hollows. Pond depth raises the submerged bed to its water level. The distance from
+   a channel and its width at the current flow shape its banks. These heights only affect drawing.
+   The island view frames the shoreline from a sight plane 800 m above the sea. Folds fixed to the
+   mountain surface fade into the foothills. Steep faces shed snow and show warmer stone.
+   The camera turns from 62° above the island to 53° at the outlet and 46° at the bend, smoothly over
+   log view width. The key light rises towards the closer views. Vertices rotate about the point in focus.
+   Quads draw from north to south. Pointer rays test the same two triangles from south to north so the
+   nearest slope wins. Living animals stand upright at the projected foot. Their shadows remain on
+   the slope. The last pass places herd labels at the projected anchors. Layers, globes and tapes use
+   the plan projection.
    **Its sharpness is one continuous field, in space and in time** (`plate-focus.ts`). A *level* is a depth of the quadtree, a real number (13.4: 60 % of depth 13 under 40 % of
    depth 14). The field holds a shown level for each of `FIELD_SUB` x `FIELD_SUB` field cells across a plate's place. A cell moves toward the level of the plates it holds
    (`r`: the depth of its source, `sourceOf`: the deepest plate resident with the `PLATE_CHAIN` - 1 plates above it resident too (all of them where fewer lie above it); the same source depth the rank counts the levels the screen lacks against. A plate with a gap in that window shows nothing yet: two neighbours would meet on plates of two depths at one level, and an edge would show. The window is what a cell's chain reads, so a version that holds the chains and the roots has the same sources. Plates go leaves first (`PlateStore.take` never gives up a plate with a plate below it, nor the parent of the one it takes), so outside a version just swapped in a plate held has its parent held) by at most one level in `FOCUS_MS`, up or down, never above `r`: it falls at once only where its plate is lost, and eviction never
@@ -735,11 +749,39 @@ understands what they see without reading, and what is drawn is **what is really
 
 ### 10.2 The Earth view and its layers
 
-The **Earth view** is the map in one hand-painted style over the physical colours (`web/shaders/lib/style.wgsl`,
-`web/src/style.ts`); every look still means what the model holds. **Layers** show one number of the model at a time
-as a colour ramp (`tape/src/layers.rs`).
+The **Earth view** uses Summer gouache. A north-west sun lights the terrain, plants and animals. Broad strokes follow the relief and material of the ground. The colours of open soil
+and the understory follow clay, moisture, temperature and cover. The smaller strokes fade as they shrink
+below a pixel. The painted textures and their recipes are in `web/textures/SOURCES.md`. The shared colours
+are in `web/shaders/lib/style.wgsl` and `web/src/style.ts`. **Layers** show one number of the model at a
+time as a colour ramp (`tape/src/layers.rs`).
 
-In the Earth view, streams are grey-green. Only ground near the melting point gives them an icy blue.
+The Earth view draws the understory at two scales. Short grasses and taller clumps of
+ferns and wildflowers have separate positions fixed in the landscape. The same patches favour
+both, with yellow straw in dry places and green growth beside a channel. A broad field opens
+glades across the two layers. Smaller colonies favour either flowers or ferns. All three fields
+are read at the root so each plant stays together. Cells index zero to four uniformly placed candidates each. A large plant has
+the same freedom of placement as a small one. The search covers all neighbouring cells
+a plant could reach, so leaves and contact shadows can cross cell edges. Each card leans
+about its foot. Paths, bare rock, frost
+and burns leave gaps. The plant field uses the same flower artwork for its flowering herbs.
+The decorative clumps, loose stones and larger outcrops have no effect on biomass, erosion or saves.
+
+A tree's projected area and height set the number of stems in a stand. The amount of paint
+within its silhouette determines the opacity of those stems. The trunk flares into roots at the
+foot used to cast its shadow. A fallen stone casts its own shadow. Where it sinks into the soil
+the visible projection shortens, preserving the irregular shape of its base.
+
+One signed distance from the running water sets the line where the bed meets the bank,
+including the bites out of its edge, the damp sand, the submerged toes of the cobbles and
+the line where grasses take root. A wide meander leaves pale silt along the same margin.
+As water rises the visible cap of each stone narrows and shifts toward the back of the stone.
+Its submerged surface passes the moving sky reflection. The stone and bed use the same optical
+depth per metre, while the physical depth determines which stones break the surface and leave
+a wake. Fine details fade as they shrink below a pixel.
+
+Shallow water tends toward turquoise, deep water toward blue. The bed slope determines
+the width of the turquoise shelf. On deep, open water broad reflections stay fixed in world
+coordinates as the moving wavelets below the pixel scale fade. Meltwater is icy blue.
 Temperature stands in for rock flour in meltwater. Organic matter and sediment mute the colour.
 The gravel of a bar continues under the water. Depth and suspended grains hide it toward the deepest
 part of the bend. Stone models keep their own outlines and surface grain. Rough water looks lighter
@@ -1255,7 +1297,11 @@ each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `w
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
-cover it, the shadows laid there). Shadows follow the sun of the frame's month: the core's sun gives its noon height (`view/src/table.rs` `sun_elevation`, sent with the table), and a thing's shadow runs south-east as far as its cotangent says, long in winter and short in summer (`web/src/sun.ts`, `lib/land.wgsl` `shadow_run`). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
+cover it, the shadows laid there). Shadows follow the sun of the frame's month. The table supplies the noon elevation
+(`view/src/table.rs` `sun_elevation`). The map places its vertical component between the painted
+northwest light and the zenith (`web/src/sun.ts` `mapShadowRun`). The field and the individual
+trees project the same southeast shadow. It grows longer in winter. The brightest leaf sprays
+transmit more light, while contact at the roots stays dark. A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
 trees whose foot lies as far south as its own. A live layer asks for depth when it has prepared a draw that reads it.
 The screen then composes the trees from the version with the larger share, switching to the new version at half
 of the fade. Depth encodes the position of the tree, so blending it would put the tree in the wrong place. The live layer runs

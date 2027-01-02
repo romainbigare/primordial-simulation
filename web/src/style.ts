@@ -1,6 +1,6 @@
 // The Earth view's style for the plant cover (web/shaders/lib/style.wgsl holds the style of each pixel): the colours a
-// kind of cover is drawn in, pushed apart from one another, in the olive and dark greens leaves show from a plane (not
-// a painted map's bright greens), and turning with the season; and the design its plants are drawn with (the form of
+// kind of cover is drawn in, from the sward's yellow greens to the taller crowns' jade, turning with the season,
+// and the design its plants are drawn with (the form of
 // a tree's crown is form.ts's). Each is a function of the kind's numbers alone (view/src/stands.rs), so the same
 // numbers always give the same look and a kind that evolves drifts smoothly from its parent. The marks near (cover.wgsl) and the field far away (cover_field.wgsl) draw the same colours
 // (`seenFar`). Colours are worked in OKLab (Ottosson 2020), whose distances follow the eye's, and handed on as
@@ -51,21 +51,20 @@ const SOFT_STANDS_M = [2, 4];
 // departure from the starting cover's.
 /** Hue at the starting cover's numbers, degrees, and its change per decade of capture area, per K of frost gene, per
  * decade of moisture gene. */
-const HUE_MID = 135, HUE_PER_LEAF = -55, HUE_PER_FROST = -2, HUE_PER_MOIST = 50;
-/** The greens' hues stay living greens, from yellow-green to blue-green, degrees: a kind of thick hardy leaves is the
- * bluest green of the palette, not a teal. */
-const HUE_GREENS = [106, 150];
+const HUE_MID = 148, HUE_PER_LEAF = -39, HUE_PER_FROST = -1.35, HUE_PER_MOIST = 47;
+/** Leaf hues in degrees. Grass takes warmer light in clearings, and palm crowns keep more blue. */
+const HUE_GREENS = [112, 165], SWARD_HUE = -12, EVERGREEN_HUE = 11;
 /** Lightness at the starting cover's numbers, and its change per decade of capture area and per share of walls. */
-const L_MID = 0.61, L_PER_LEAF = 0.14, L_PER_WOOD = -0.2;
+const L_MID = 0.616, L_PER_LEAF = 0.108, L_PER_WOOD = -0.159;
 /** Chroma at the starting cover's numbers, and its share lost per decade of moisture gene below theirs. */
-const C_MID = 0.11, C_DRY = 0.3;
+const C_MID = 0.132, C_DRY = 0.38;
 /** The starting cover's numbers (worldgen/src/life/kinds.rs `COVER_GENES`): capture area, log10 m²/kg; walls' share;
  * moisture gene; frost gene, K; seeds' share. */
 const LEAF_0 = 0.4, WOOD_0 = 0.5, MOIST_0 = -0.3, FROST_0 = 258, SEED_0 = 0.1;
 /** A herb is the ground's sward under the trees and bushes: its lightness is drawn toward `SWARD_L` (keeping this share
  * of its departure from it) and its chroma is this share of a plant's, so the ground does not outshine what stands on it
  * and the plants stand out on it by shape and shadow. */
-const SWARD_L = 0.6, SWARD_L_KEEP = 0.5, SWARD_CHROMA = 0.85;
+const SWARD_L = 0.655, SWARD_L_KEEP = 0.43, SWARD_CHROMA = 0.82;
 /** The physical leaf's lightness (kind_row.ts `foliage`) counts this much over that of a green leaf (`LEAF_PHYS`), so a
  * kind short of fuel still shows paler. */
 const PHYSICAL_L = 0.3;
@@ -192,18 +191,20 @@ export function grownWalls(walls: number): number {
 }
 
 /** Needle crowns are darker, less bright and cooler than broad crowns of the same leaf. */
-const NEEDLE_L = 0.84, NEEDLE_CHROMA = 0.8, NEEDLE_HUE = 12;
+const NEEDLE_L = 0.88, NEEDLE_CHROMA = 0.77, NEEDLE_HUE = 9;
 /** Needle colour strengthens toward high latitudes and high ground, above the sea. */
 export function needleSite(latitude: number, aboveSea: number): number {
   return Math.max(smooth(50, 65, Math.abs(latitude)), smooth(900, 1800, aboveSea));
 }
 /** The green of kind `k` (OKLab), its lightness drawn in part from its physical leaf `phys` (linear); a herb's as the
  * sward's (`SWARD_L`). */
-function green(k: Leafy, phys: Rgb, needle: number): Rgb {
-  const hue = Math.min(Math.max(HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0), HUE_GREENS[0]), HUE_GREENS[1]) + NEEDLE_HUE * needle;
+function green(k: Leafy, phys: Rgb, needle: number, evergreen: number): Rgb {
+  const sward = k.design === DESIGN.herb;
+  const base = HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0);
+  const shift = sward ? SWARD_HUE : NEEDLE_HUE * needle + EVERGREEN_HUE * evergreen;
+  const hue = Math.min(Math.max(base + shift, HUE_GREENS[0]), HUE_GREENS[1]);
   const lightness = L_MID + L_PER_LEAF * (k.leaf - LEAF_0) + L_PER_WOOD * (k.wood - WOOD_0) + PHYSICAL_L * (oklab(phys)[0] - LEAF_PHYS_L);
   const chroma = C_MID * clamp(1 - C_DRY * Math.max(MOIST_0 - k.moist, 0));
-  const sward = k.design === DESIGN.herb;
   return fromLch([sward ? SWARD_L + SWARD_L_KEEP * (lightness - SWARD_L) : lightness * (1 - (1 - NEEDLE_L) * needle), sward ? SWARD_CHROMA * chroma : chroma * (1 - (1 - NEEDLE_CHROMA) * needle), hue]);
 }
 
@@ -224,7 +225,7 @@ function turned(g: Rgb, s: number, reach: number): Rgb {
 /** A herb cures as it dries. A woody plant keeps its leaves green outside local autumn,
  * darker in frost and duller in drought. The core supplies its actual leaf cover all year. */
 export function kindLook(k: Leafy, phys: Rgb): KindLook {
-  const shares = crownShares(k), g = green(k, phys, shares.needle * k.needleSite), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
+  const shares = crownShares(k), g = green(k, phys, shares.needle * k.needleSite, shares.evergreen), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
   const herb = k.design === DESIGN.herb, seasons = 1 - shares.evergreen;
   const cold = seasons * Math.max((1 - k.act) * frozenGround, k.frozen);
   const drought = seasons * (1 - k.act) * (1 - frozenGround);

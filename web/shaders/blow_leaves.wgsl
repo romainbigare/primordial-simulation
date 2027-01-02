@@ -4,7 +4,7 @@
 // ground as the fingertip passes it, is lifted by the wind, stops in the air in a moment (`LEAF_DRAG_S`), falls `LEAF_FALL` m/s,
 // drifts with the wind and thins over `LEAF_TRAIL_S`.
 
-const LEAF_RGB = vec3f(0.09, 0.1, 0.03);
+const LEAF_RGB = vec3f(0.086, 0.25, 0.104);
 
 struct LeafVertex {
   @builtin(position) pos: vec4f,

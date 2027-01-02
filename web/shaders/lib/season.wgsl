@@ -52,12 +52,12 @@ fn snow_light_of(t: vec4f) -> f32 { return mix(SNOW_LIGHT_RANGE.x, SNOW_LIGHT_RA
 fn snow_over(line: f32, now: f32, edge: f32) -> f32 { return smoothstep(-edge, edge, now - line); }
 
 // Fresh snow's reflectance (red, green, blue; about 0.9: Warren 1982, from memory).
-const SNOW = vec3f(0.90, 0.92, 0.95);
+const SNOW = vec3f(0.96, 0.915, 0.88);
 // Snow reaches display white sooner than soil. Compress the top of its lighting range
 // before applying the map contrast, preserving the hue of the original illumination.
 // This leaves space for crust highlights across both bright shelves and steep faces.
-const SNOW_KNEE = 0.52;
-const SNOW_HEADROOM = 0.40;
+const SNOW_KNEE = 0.58;
+const SNOW_HEADROOM = 0.355;
 fn snow_tint(light: f32) -> vec3f {
   let above = max(0.0, light - SNOW_KNEE);
   let soft = light - above + above / (1.0 + above / SNOW_HEADROOM);

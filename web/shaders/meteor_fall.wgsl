@@ -94,7 +94,7 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
     // (A trail wider than a fraction of the view passes about the eye: thin, `TRAIL_NEAR_COVER` of its cover at most.)
     let a = (1.0 - exp(-TRAIL_OPAQUE * dens)) * mix(TRAIL_NEAR_COVER, 1.0, clamp(shower.wind.z / (TRAIL_NEAR * wide), 0.0, 1.0));
     let near_fire = exp(-length(rel) / (1.5 * rh)) * exp(-age / 0.15);
-    let rgb = lit(albedo, nrm) + flame_rgb(0.7) * near_fire * 1.5;
+    let rgb = air_light(albedo, nrm) + flame_rgb(0.7) * near_fire * 1.5;
     out.cover = over(vec4f(rgb * a, a), out.cover);
   }
   // The fire in the wake right behind the head.

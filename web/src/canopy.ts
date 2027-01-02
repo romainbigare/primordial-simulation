@@ -69,7 +69,7 @@ function drawnLeft(left: number, before: Kinds | null, i: number, slot: number):
   return left;
 }
 /** A plant `width` m across darkens this many times the square of its width of ground with its shadow: the marks cast
- * their sprite, which covers as much as its crown, `run` (the sun's: sun.ts `shadowRun`) times their height as far south and from 1 (a crown 3 m wide
+ * their sprite, which covers as much as its crown, `run` (the sun's: sun.ts `mapShadowRun`) times their height as far south and from 1 (a crown 3 m wide
  * and narrower) to 1.5 (8 m and wider) its width across the light's way, sqrt 2 of that along a row (models.wgsl
  * `model_cast`, `SHADOW_WIDE`, `crown_big`, `cast_uv`), so the field far away is as dark as the marks near; as much of it
  * as the crown is closed and in leaf (`closed`, the leaves drawn: a bare crown casts a thin shadow), as its cover. */

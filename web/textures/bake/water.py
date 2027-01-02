@@ -25,10 +25,10 @@ SIDE = 512
 # shortest, texels; the seed of the random phases.
 PEAK = 5.0
 FALL = 3.3
-SHORTEST = 3.0
+SHORTEST = 8.0
 SEED = 7
 # How far each crest is sharpened (a share of the displacement that would fold the surface on itself).
-CHOP = 0.8
+CHOP = 0.62
 # The slope stored either way of flat, in units of the slopes' spread (the shader's `WAVE_RANGE` times it).
 SLOPE_RANGE = 3.0
 # The depth of the bed the caustics fall on, texels per unit of the slopes' spread, and the caustics' range stored.
@@ -47,6 +47,8 @@ def wave_layer():
     shortest = SIDE / SHORTEST
     # Elevation amplitude ~ k^-FALL past a peak (Pierson and Moskowitz 1964 in the wave number), rolled off at the short end.
     amp = k ** -FALL * np.exp(-0.625 * (PEAK / k) ** 2) * np.exp(-(k / shortest) ** 2)
+    # Long crests with fewer cross waves give the reflected light room to form strokes.
+    amp *= 0.32 + 0.68 * (ky / k) ** 2
     amp[0, 0] = 0.0
     h = amp * (rng.normal(size=k.shape) + 1j * rng.normal(size=k.shape))
     sx = np.real(np.fft.ifft2(1j * kx * h))
@@ -127,4 +129,5 @@ def main():
     Image.fromarray(np.floor(255 * np.clip(layers, 0, 1) + 0.5).astype(np.uint8), 'RGB').save(out, optimize=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

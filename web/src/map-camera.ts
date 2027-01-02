@@ -1,5 +1,6 @@
 // The camera: what part of the map the screen shows, where a pointer lands on it, and the moves that set it (fit, zoom, a
 // flight to a place).
+import { aimed, groundHeight, tilted } from './map-surface';
 import { schedule } from './schedule';
 import { ownMotion, setOwnMotion } from './view-rest';
 import type { MapState } from './map-state';
@@ -31,15 +32,18 @@ export type Place = readonly [number, number] | (() => readonly [number, number]
 
 /** The part of the map in view. */
 export function viewOf(st: MapState): View {
-  const { cam, w, h } = st, x0 = Math.max(0, -cam.ox / cam.s), y0 = Math.max(0, -cam.oy / cam.s);
-  const x1 = Math.min(w, (st.cv.clientWidth - cam.ox) / cam.s), y1 = Math.min(h, (st.cv.clientHeight - cam.oy) / cam.s);
+  const { cam, w, h } = st, box = wholeScreen(st);
+  const x0 = Math.max(0, box.x), y0 = Math.max(0, box.y);
+  const x1 = Math.min(w, box.x + box.w), y1 = Math.min(h, box.y + box.h);
   return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), s: cam.s, zoom: cam.s / st.fitScale() };
 }
 
 /** The whole screen in squares, past the map's edges too (its corner and size). */
 export function wholeScreen(st: MapState): { x: number; y: number; w: number; h: number } {
   const { cam } = st;
-  return { x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: st.cv.clientWidth / cam.s, h: st.cv.clientHeight / cam.s };
+  const h = st.land ? groundHeight(st) : st.cv.clientHeight;
+  const pad = (h - st.cv.clientHeight) / 2;
+  return { x: -cam.ox / cam.s, y: -(cam.oy + pad) / cam.s, w: st.cv.clientWidth / cam.s, h: h / cam.s };
 }
 
 /** The part of the map the controls over it leave free, css px of its canvas. */
@@ -80,7 +84,7 @@ export function setCovered(st: MapState, covered: [number, number, number, numbe
 
 /** Place one sample of a camera path on the canvas, in CSS pixels. */
 export function framePlace(st: MapState, x: number, y: number, s: number, px: number, py: number): void {
-  st.cam = { s, ox: px - x * s, oy: py - y * s };
+  st.cam = st.land && tilted(st) ? aimed(st, x, y, s, px, py) : { s, ox: px - x * s, oy: py - y * s };
   st.fitted = false; viewMoved(st); st.invalidate();
 }
 
@@ -126,7 +130,10 @@ export function sightAt(st: MapState): [number, number] {
 }
 
 /** The place under css px (x, y) of the map's canvas, squares. */
-export function placeUnder(st: MapState, x: number, y: number): [number, number] { return [(x - st.cam.ox) / st.cam.s, (y - st.cam.oy) / st.cam.s]; }
+export function placeUnder(st: MapState, x: number, y: number): [number, number] {
+  const mesh = st.land && st.terrain.mesh(st, st.cam);
+  return [(x - st.cam.ox) / st.cam.s, ((mesh ? mesh.planY(x, y) : y) - st.cam.oy) / st.cam.s];
+}
 
 export function resize(st: MapState): void {
   // After the first picture the frame that draws sizes the GPU canvas (map-frame.ts `sizeCanvas`).
@@ -141,8 +148,9 @@ export function resize(st: MapState): void {
 }
 
 export function cellAt(st: MapState, px: number, py: number): number {
-  let x = Math.floor((px - st.cam.ox) / st.cam.s);
-  const y = Math.floor((py - st.cam.oy) / st.cam.s);
+  const at = placeUnder(st, px, py);
+  let x = Math.floor(at[0]);
+  const y = Math.floor(at[1]);
   if (st.globe && !st.fitted) x = ((x % st.w) + st.w) % st.w; // the map repeats east and west
   return x >= 0 && y >= 0 && x < st.w && y < st.h ? y * st.w + x : -1;
 }
@@ -159,6 +167,7 @@ export function limit(st: MapState, s: number): number { return Math.min(Math.ma
 export function zoomAt(st: MapState, px: number, py: number, k: number): void {
   cameraLetGo(st);
   const c = st.cam, s = limit(st, c.s * k);
-  c.ox = px - ((px - c.ox) / c.s) * s; c.oy = py - ((py - c.oy) / c.s) * s; c.s = s;
+  const [x, y] = placeUnder(st, px, py);
+  st.cam = st.land && tilted(st) ? aimed(st, x, y, s, px, py) : { s, ox: px - x * s, oy: py - y * s };
   st.fitted = false; viewMoved(st); st.invalidate();
 }

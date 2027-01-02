@@ -9,7 +9,7 @@ import { World } from './data';
 import type { Kinds } from './canopy';
 import type { KindsShot } from './season';
 import { CoverMaker } from './cover-made';
-import { shadowRun } from './sun';
+import { mapShadowRun } from './sun';
 import { part, type Steps } from './month-stage';
 import { BOOK } from './cost';
 import type { CellTable } from './cell-table';
@@ -72,7 +72,7 @@ export class Vegetation implements GpuLayer {
   *steps(w: World | null, table: CellTable | null): Steps<FrameCover> {
     const t = w?.meta.tiles;
     if (!w || !table || !t) return { map: null, read: yield* this.marks.steps(null) };
-    const m = w.meta, run = shadowRun(table.sun);
+    const m = w.meta, run = mapShadowRun(table.sun);
     return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m, table, t.kind_row, t.walls, run)), sceneSeed(m.seed)) };
   }
 

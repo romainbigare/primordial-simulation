@@ -96,9 +96,9 @@ export const SNOW_PATCHY = 2.5;
 /** A square's snow line is held within this either way: none or all (lib/season.wgsl, season.ts). */
 export const SNOW_LINE_MOST = 8.0;
 /** The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts). */
-export const LIGHT_SIDE = 0.683;
-/** The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`). */
-export const LIGHT_UP = 0.259;
+export const LIGHT_SIDE = 0.6061;
+/** The map's sun: this much of its way is up, 31 degrees over the horizon (lib/draw.wgsl `LIGHT`). */
+export const LIGHT_UP = 0.515;
 /** A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts). */
 export const CLOUD_CAP_FIRST = 0.8;
 /** The crater radii the cap swells by (lib/blast.wgsl, air-meteor.ts). */
@@ -286,7 +286,7 @@ export const TREE_M = 3.0;
 /** The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts). */
 export const CROWN_FIRST_PX = 2.0;
 /** The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts). */
-export const CROWN_SHADOW = 0.42;
+export const CROWN_SHADOW = 0.55;
 /** A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl). */
 export const SURE_PACK = 0.5;
 /** A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl). */
@@ -350,11 +350,11 @@ export const SNOW_RAMP = 256;
 /** How far the Earth view's style goes, 0 (the physical colours) to 1 (lib/style.wgsl `painted`, season-mix.ts `storedColour`). */
 export const STYLE = 0.7;
 /** The style's saturation at full strength: a colour's departure from its grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`). */
-export const PAINT_SATURATE = 0.35;
+export const PAINT_SATURATE = 0.18;
 /** The style's contrast at full strength: a colour's departure from the middle grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`). */
-export const PAINT_CONTRAST = 0.15;
+export const PAINT_CONTRAST = 0.06;
 /** The share of the way to white the style lifts a colour at full strength (lib/style.wgsl `painted`, season-mix.ts `storedColour`). */
-export const PAINT_LIFT = 0.06;
+export const PAINT_LIFT = 0.075;
 /** The exposure the screen's colours are encoded at: sunlit flat ground of reflectance `1 / EXPOSURE` is full white (lib/draw.wgsl `srgb`, season-mix.ts `storedColour`). */
 export const EXPOSURE = 1.0;
 /** The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts). */
@@ -382,4 +382,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudLight: 17, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, fallen: 37, fallenTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, logTex: 48, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shadeTex: 50, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treeRows: 49, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudLight: 17, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, fallen: 37, fallenTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, logTex: 48, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, ridgeNodes: 51, ridgePaint: 2, ridgeSampler: 3, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shadeTex: 50, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treeRows: 49, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

@@ -79,7 +79,7 @@ fn splash(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32, time: f32) -> Seen {
   if (spray > 0.002) {
     let a = 0.92 * spray;
     let n = normalize(vec3f(-shade * 0.6 * LIGHT.xy / length(LIGHT.xy), 0.7));
-    out.cover = over(vec4f(lit(SPRAY_RGB, n) * a, a), out.cover);
+    out.cover = over(vec4f(air_light(SPRAY_RGB, n) * a, a), out.cover);
   }
   // The steam: billows rising from the strike, leaning with the wind, lit on their sunward side.
   let near = clamp(shower.wind.z / (NEAR_RADII * rc), 0.0, 1.0);
@@ -94,7 +94,7 @@ fn splash(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32, time: f32) -> Seen {
   let dens = ease(0.0, 0.6, body) * ease(0.2, 1.2, clock) * (1.0 - ease(0.3 * CLOUD_S, CLOUD_S, clock));
   if (dens > 0.0) {
     let a = 0.85 * dens * mix(NEAR_COVER, 1.0, near);
-    out.cover = over(vec4f(lit(STEAM_RGB, dome_normal(q, n.yz * (rs / cell), 0.15)) * a, a), out.cover);
+    out.cover = over(vec4f(air_light(STEAM_RGB, dome_normal(q, n.yz * (rs / cell), 0.15)) * a, a), out.cover);
   }
   return out;
 }

@@ -23,7 +23,7 @@ export class CoverMaker {
   private last: { made: Made; kinds: Kinds; slot: number } | null = null;
 
   /** The kinds of the table `t` of a map `w` x `h` squares, the cover's walls `walls`
-   * and the shadows' run `run` (sun.ts `shadowRun`): those made before where `t` and the run are as they were. A step is a square made (yields 1); nothing of the set shown or
+   * and the shadows' run `run` (sun.ts `mapShadowRun`): those made before where `t` and the run are as they were. A step is a square made (yields 1); nothing of the set shown or
    * of the kinds last made is taken up before the last step, so a stage that is let go leaves them whole, and the set it was making is made again. */
   *steps(meta: Meta, t: CellTable, kindRow: number, walls: Rgb, run: number): Steps<Kinds> {
     const { w, h } = meta, month = Math.round(meta.frames[0].year * YEAR_MONTHS) % YEAR_MONTHS, sea = seaLevel(t.levels);

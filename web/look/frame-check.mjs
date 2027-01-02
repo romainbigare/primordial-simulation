@@ -36,7 +36,7 @@ export const CHECK = {
   /** A small pixel is wrong where a channel of it is this far (of 255) outside the range of the other picture's 3 x 3 pixels round it, and the other's outside this one's (above the step between neighbouring levels, 1 to 2 in the mean). */
   PIXEL_DIFF: 3,
   /** The texel of the plates' view takes at most this many drawn pixels (the map's softest stretch of a texel: web/src/plate-grid.ts `PLATE_SOFTEST_PX`). */
-  SOFTEST_PX: 1.25,
+  SOFTEST_PX: 1.25, FINAL_TEXEL_PX: 1.04,
   /** A frame is wrong where more of its small pixels are wrong than this share of the share of the screen one plate of the finest depth takes (at most all of it); a plate part wrong shows, and the noise of a right frame (about 0.1 % of pixels) is far under a quarter of a plate. */
   PLATE_SHARE: 0.25,
   /** A plate is wrong where its texels, halved to its parent's size, differ from the parent's quarter of the same version by more than this (of 255) in more than `LEVEL_SHARE` of them (a bare or wrong-month plate); a plate that differs by more than `PIXEL_DIFF` in that many but is not wrong has a colour step between levels. */
@@ -119,7 +119,7 @@ export function frameCheck(map, K) {
   const plateView = (grid, sc, slotOf, small) => {
     const { meta, map } = grid, [d0] = meta.depths, k = sc.cam.s;
     let depth = d0;
-    while (depth < grid.top && (k * sc.dpr * squaresOf(meta, map, depth)) / PLATE_PX > K.SOFTEST_PX) depth++;
+    while (depth < grid.top && (k * sc.dpr * squaresOf(meta, map, depth)) / PLATE_PX > (depth + 1 === grid.top ? K.FINAL_TEXEL_PX : K.SOFTEST_PX)) depth++;
     const side = squaresOf(meta, map, depth), [nx, ny] = across(meta, map, depth), cells = [], none = { slot: -1, k: 0, at: null }, held = new Map();
     const x0 = Math.max(Math.floor(-sc.cam.ox / k / side), 0), x1 = Math.min(Math.ceil((sc.w - sc.cam.ox) / k / side), nx) - 1;
     const y0 = Math.max(Math.floor(-sc.cam.oy / k / side), 0), y1 = Math.min(Math.ceil((sc.h - sc.cam.oy) / k / side), ny) - 1;

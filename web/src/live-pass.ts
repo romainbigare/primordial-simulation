@@ -18,6 +18,7 @@
 // The screen is drawn in one pass: each layer's `draw` (what stands on the ground and what lives on it), then the one soft
 // picture of the clouds and smoke (soft-target.ts), then each layer's `above` (what is in the air over the clouds, and
 // the marks of the hand).
+import type { RidgeView } from './map-surface';
 import type { Moment } from './between';
 import { Draw, Gpu, Pass, Target, Texture } from './gpu';
 import type { Point } from './gesture';
@@ -40,6 +41,7 @@ export interface CoverTargets { picture: Target; trees: Target | null }
 /** What the map says of a frame: the map's corner (css px) and a square's size (css px), the target's pixels a css px (the screen's), the view's size (css px), the
  * map's squares across and down and a square's metres, whether the view is a layer's (no fire), and the page's clock now. */
 export interface LiveSight {
+  ridges?: RidgeView;
   gpu: Gpu; ox: number; oy: number; s: number; d: number; w: number; h: number;
   map: { w: number; h: number; cellM: number }; layerView: boolean; moment: Moment;
   seasonBinds?: () => Draw['binds'] | null;
@@ -65,6 +67,7 @@ export interface LiveLayer {
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided: under the soft picture (`draw`), over it (`above`). */
   draw?(pass: Pass, f: LiveFrame, trees: Texture): void;
+  label?(pass: Pass): void;
   above?(pass: Pass, f: LiveFrame, trees: Texture): void;
   /** What it has at the point (x, y) css px of the map's canvas, if it takes a tap there. */
   tapAt?(x: number, y: number): Tap | null;
@@ -145,17 +148,26 @@ export class LivePass {
   readonly drawn = new Set<string>();
 
   /** Draw the prepared layers in one pass, with the depth for this picture or a blank. */
-  drawPrepared(gpu: Gpu, trees: Texture | null, overhead?: Draw | null): void {
+  drawPrepared(gpu: Gpu, trees: Texture | null, overhead?: Draw | null, into: Texture | null = null): void {
     const f = this.f;
     if (!f || !this.layers.length) return;
     const depth = trees ?? this.blankTrees(gpu);
-    const p = gpu.pass(null);
+    const p = gpu.pass(into);
     const layers = this.paintLayers ?? this.layers;
     this.drawn.clear();
     for (const l of layers) if (l.draw) this.painted(gpu, l.name, () => l.draw!(p, f, depth));
     if (overhead) p.draw('overhead', overhead, true);
     this.soft.over(p);
-    for (const l of layers) if (l.above) this.painted(gpu, l.name, () => l.above!(p, f, depth));
+    for (const l of layers) if (l.above && !(into && l.label)) this.painted(gpu, l.name, () => l.above!(p, f, depth));
+    p.end();
+  }
+
+  /** Draw labels on the projected screen so their type remains upright. */
+  drawLabels(gpu: Gpu): void {
+    const f = this.f;
+    if (!f) return;
+    const p = gpu.pass(null);
+    for (const l of this.paintLayers ?? this.layers) if (l.label) this.painted(gpu, l.name, () => l.label!(p));
     p.end();
   }
 
@@ -176,7 +188,7 @@ export class LivePass {
   private setFrame(sight: LiveSight, rect: number[]): LiveFrame {
     const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {}, soft: this.soft, budget: this.budget };
     f.gpu = sight.gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
-    f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment; f.seasonBinds = sight.seasonBinds;
+    f.ridges = sight.ridges; f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment; f.seasonBinds = sight.seasonBinds;
     f.waiting.length = 0;
     const cellM = sight.map.cellM, v = this.view;
     f.lod = lodOf((sight.s * sight.d) / cellM, this.phone());

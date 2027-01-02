@@ -1,3 +1,5 @@
+// A cast ray crosses the two sides of the coat.
+const COAT_LAYERS = 2.0;
 // The animals of the live map (web/src/sprite-layer.ts), drawn over the slow picture by the live layer (members.wgsl the living, lying.wgsl the dead): each a sprite of
 // a real animal (web/src/animal-form.ts picks which, from the kind's genes; web/textures/bake/animals.cjs makes them with the
 // plants' camera and light: the animal as the map sees it, from the south and above, in the heading it goes, standing, grazing and
@@ -23,7 +25,11 @@ const HIDDEN_M = vec2f(0.02, 0.12);
 const ANIMAL_STAND = STAND;
 // An animal's shadow blurs over this much of its cell at its foot to this much at its tip, at least a pixel (models.wgsl
 // `SHADOW_BLUR`, `SHADOW_SOFT`).
-const ANIMAL_SOFT = vec2f(0.03, 0.08);
+const ANIMAL_SOFT = vec2f(0.017, 0.095);
+// The ground blocks skylight in a narrow band at the foot. Its width is a share of the sprite box,
+// its depth a share of the body's length, and its opacity falls off towards the edge.
+const CONTACT_AXES = vec2f(0.46, 0.095);
+const CONTACT_DARK = 0.35;
 // How far behind its foot an animal's shadow goes on, in lengths of the shadow (it fades out over it), and the share of its length
 // from which its far end fades out: neither end is a straight cut.
 const SHADOW_NEAR = 0.3;
@@ -76,24 +82,35 @@ fn animal_texel(b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
 // view (water.wgsl `MAP_VIEW`); its shadow is the cell's cover cast on the ground away from the sun as a plant's is
 // (models.wgsl `cast_of`, `cast_uv`), from `ANIMAL_STAND` of the animal's height.
 struct AnimalSeen { rgb: vec3f, a: f32, shade: f32 }
-fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
-  let t = animal_sprite(q, len, e, ent, cell);
-  return AnimalSeen(t.rgb, t.a, animal_shadow(q, len, e, ent, cell, 0.0));
+fn animal_seen(q: vec2f, ground: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
+  let sprite = sprite_at(q, len, ent, cell);
+  let t = sprite_of(sprite, e);
+  let projection = animal_shadow(ground, len, e, ent, cell, 0.0);
+  let across = (sprite.uv.x * sprite.box.frame - sprite.box.lo.x) / max(sprite.box.size.x, 1.0) - 0.5;
+  let under = vec2f(across, ground.y / len) / CONTACT_AXES;
+  let contact = CONTACT_DARK * (1.0 - smoothstep(0.0, 1.0, dot(under, under)));
+  return AnimalSeen(t.rgb, t.a, max(projection, contact));
 }
 
 // Where the pixel `q` m east and south of an animal's foot falls in its cell: the cell's box, the place across its frame (0..1,
 // y down) and the metres the frame's side covers.
-struct SpriteAt { box: CellBox, uv: vec2f, side: f32 }
+struct SpriteAt { box: CellBox, uv: vec2f, side: f32, flip: f32 }
 fn sprite_at(q: vec2f, len: f32, ent: i32, cell: Cell) -> SpriteAt {
   let side = animal_side(ent) * len / animal_len(ent);
   let flip = select(1.0, -1.0, cell.mirror);
-  return SpriteAt(cell_box(ent, cell.k), vec2f(flip * q.x / side + 0.5, animal_foot(ent) + q.y / side), side);
+  return SpriteAt(cell_box(ent, cell.k), vec2f(flip * q.x / side + 0.5, animal_foot(ent) + q.y / side), side, flip);
 }
 
 // The sprite's colour and cover at `s`, `e` m a pixel. (A cell whose pack is not loaded shows nothing.)
 fn sprite_of(s: SpriteAt, e: f32) -> vec4f {
   if (s.box.frame <= 0.0) { return vec4f(0.0); }
-  return animal_texel(s.box, s.uv, e / s.side, true);
+  let pixel = animal_texel(s.box, s.uv, e / s.side, true);
+  // The bake lights the top of the silhouette. Light across its width follows the map's sun,
+  // so turning a sprite around does not mirror the warm shoulder and the cool underside.
+  let box = (s.uv * s.box.frame - s.box.lo) / s.box.size - 0.5;
+  let facing = dot(box * vec2f(s.flip, 1.0), LIGHT.xy);
+  let light = mix(SHADE_TINT, LIT_TINT, smoothstep(-0.43, 0.32, facing));
+  return vec4f(pixel.rgb * light, pixel.a);
 }
 
 // The sprite of an animal seen at `q` m east and south of its foot: its colour and cover.
@@ -120,7 +137,7 @@ fn animal_shadow(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, soft_m: f32) 
     let at = vec2f(flip * (lay.x - 0.5) + 0.5, foot - up * high * MAP_VIEW.y / side);
     let blur = max(e, soft_m) / side;
     let soft = max(blur, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
-    return CROWN_SHADOW * layered_cover(animal_texel(box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
+    return CROWN_SHADOW * layered_cover(animal_texel(box, at, soft, false).a, COAT_LAYERS) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
   }
   return 0.0;
 }
@@ -170,5 +187,8 @@ fn animal_fill(ent: i32, k: i32, mirror: bool, len: f32) -> Fill {
   // Invert cast_uv across the light. Only the packed columns can cast a shadow. The centre line has x = y.
   let shadow_x = sprite_x * (c.w / (side * ACROSS_LIGHT));
   let back = SHADOW_NEAR * c.long;
-  return Fill(min(vec2f(sprite_x.x, sprite_y.x), vec2f(shadow_x.x - back, -back)), max(vec2f(sprite_x.y, sprite_y.y), vec2f(c.long + shadow_x.y, c.long)));
+  let depth = CONTACT_AXES.y * len;
+  let lo = min(vec2f(sprite_x.x, min(sprite_y.x, -depth)), vec2f(shadow_x.x - back, -back));
+  let hi = max(vec2f(sprite_x.y, max(sprite_y.y, depth)), vec2f(c.long + shadow_x.y, c.long));
+  return Fill(lo, hi);
 }

@@ -36,3 +36,24 @@ fn under_edge(v: f32, edge: f32, spread: f32, u: f32) -> bool { return v + sprea
 const ROUND = 0; const CONE = 1; const COLUMN = 2; const UMBRELLA = 3; const TIERED = 4; const LOBED = 5; const PALM = 6;
 // A plant stands up `STAND` of its height on the map; a bush is as deep as `BUSH_DEEP` of its width.
 const BUSH_DEEP = 0.45;
+
+// Baked foliage uses the same material boundary in upright trees, cast shadows and fallen crowns.
+fn leaf_fraction(rgb: vec3f) -> f32 {
+  return smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, rgb.g / max(rgb.r + rgb.g + rgb.b, 1e-4));
+}
+
+// As a spray turns to the light, its upper planes take the yellow of direct sun.
+// The underside sees cool skylight through the canopy. Keep the luminance of the
+// kind in both tints so the mass of leaves reads like the distant field.
+const LEAF_SKY = vec3f(0.14, 1.08, 2.15);
+const LEAF_SUN = vec3f(1.19, 0.95, 0.45);
+const LEAF_SHADOW_RANGE = vec2f(0.32, 0.95);
+const LEAF_SUN_RANGE = vec2f(1.08, 1.94);
+fn spray_light(base: vec3f, strength: f32) -> vec3f {
+  let shade = 1.0 - smoothstep(LEAF_SHADOW_RANGE.x, LEAF_SHADOW_RANGE.y, strength);
+  let sun = smoothstep(LEAF_SUN_RANGE.x, LEAF_SUN_RANGE.y, strength);
+  // Ochre autumn leaves and dark bare twigs retain their seasonal pigments.
+  let fresh = max(base.g - base.r, 0.0);
+  let tint = (LEAF_SKY - 1.0) * shade + (LEAF_SUN - 1.0) * sun;
+  return strength * max(base + tint * fresh, vec3f(0.0));
+}

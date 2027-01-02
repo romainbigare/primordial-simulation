@@ -179,7 +179,7 @@ fn air_precip(uv: vec2f, at: vec2f, flow: vec2f, dir: vec2f, wind: vec2f, phase:
   let ceiling = ease(0.0, 0.68, snow) * mix(0.12, 0.36, distant);
   let powder_veil = ceiling + (1.0 - ceiling) * 0.30 * powder;
   let haze = rain_veil + (1.0 - rain_veil) * powder_veil;
-  let rain_tint = mix(vec3f(0.50, 0.61, 0.68), vec3f(0.22, 0.31, 0.41), thunder);
+  let rain_tint = mix(vec3f(0.42, 0.65, 0.72), vec3f(0.18, 0.29, 0.45), thunder);
   let snow_tint = mix(vec3f(0.13, 0.22, 0.34), vec3f(0.91, 0.94, 1.0), powder);
   let tint = rain_tint * rain_veil + snow_tint * (powder_veil * (1.0 - rain_veil));
   // Wind picks up grains even between the dense cores of a squall.
@@ -218,7 +218,7 @@ fn air_covering(air: AirLook, crowns: f32) -> vec4f {
   // Keep the ground legible in low mist and reserve some contrast for drops and flakes.
   let cap = AIR_MAX - 0.12 * max(air.fall.x, air.fall.y);
   let veil = cover * min(1.0, cap / max(cover.a, 1e-4));
-  let shade = min(0.36 * air.deck.shadow * (1.0 - veil.a), cap - veil.a);
+  let shade = min(0.29 * air.deck.shadow * (1.0 - veil.a), cap - veil.a);
   return veil + shade * vec4f(0.038, 0.072, 0.14, 1.0);
 }
 

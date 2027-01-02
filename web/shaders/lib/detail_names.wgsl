@@ -21,7 +21,7 @@ const GRASS_CARPET = 0; const STRAW_CARPET = 1; const LITTER_CARPET = 2; const F
 const CRACKED_CARPET = 5; const SAND_CARPET = 6; const NEEDLE_CARPET = 7; const REED_CARPET = 8; const FLOWER_CARPET = 9;
 const TURF_CARPET = 10; const TUSSOCK_CARPET = 11; const DRY_TURF_CARPET = 12; const DRY_TUSSOCK_CARPET = 13;
 // Each tile's side in the world, m.
-const CARPET_M = array<f32, CARPETS>(1.5, 1.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.0, 0.8, 2.0, 2.0, 2.0, 2.0);
+const CARPET_M = array<f32, CARPETS>(1.5, 1.5, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.0, 1.8, 2.0, 2.0, 2.0, 2.0);
 fn carpet_m(c: i32) -> f32 { return CARPET_M[c]; }
 
 // A mip level past the last of any layer's side (512 texels at most): the sampler reads the last, of one texel.

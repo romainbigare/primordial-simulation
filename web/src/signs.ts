@@ -9,6 +9,7 @@
 // signs made for a nearer view never stand on each other. A herd's sign needs only the takers (herd-places.ts `coarseHerds`), so an icon is never
 // missing while the ground loads. The kind chosen in the Animals panel takes its colour and pulses, the others fade (signs.wgsl). A tap on a
 // sign picks its herd (`under`).
+import { standOn } from './map-surface';
 import { between } from './between';
 import { iconCount } from './animal-form';
 import { Draw, HeldGpu, Pass, notMade } from './gpu';
@@ -67,6 +68,7 @@ export class Signs implements LiveLayer {
   private applied: Layout | null = null;
   private readonly stage = new Stage();
   /** The view of the last frame: the map's corner and a square's side, css px; and when it moved and when its zoom did last. */
+  private projection: LiveFrame['ridges'];
   private view = { ox: 0, oy: 0, s: 0, w: 0, h: 0 };
   private rest = viewRest();
   private zoomRest = viewRest();
@@ -141,7 +143,9 @@ export class Signs implements LiveLayer {
     for (let i = this.list.signs.length - 1; i >= 0; i--) {
       const s = this.list.signs[i];
       if (s.gone >= 0) continue;
-      const sx = v.ox + s.x * per, sy = v.oy + s.y * per, ring = s.style === SIGN_RING ? s.radius * per + RING_OUT_PX : 0;
+      const sx = v.ox + s.x * per, mesh = this.projection?.mesh;
+      const at = v.oy + s.y * per, sy = mesh ? mesh.row(sx, at - (mesh.field - mesh.h) / 2) : at;
+      const ring = s.style === SIGN_RING ? s.radius * per + RING_OUT_PX : 0;
       const top = s.style === SIGN_RING ? sy - ring - SIGN_PX - COUNT_GAP_PX - COUNT_HIGH_PX / 2 : sy - high;
       const bottom = s.style === SIGN_RING ? sy - ring : sy + (s.style === SIGN_BADGE ? high + COUNT_GAP_PX + COUNT_HIGH_PX / 2 : high);
       if (x >= sx - high - m && x <= sx + high + m && y >= top - m && y <= bottom + m) return { kind: 'sign', id: s.id, at: { x: sx, y: sy } };
@@ -198,6 +202,7 @@ export class Signs implements LiveLayer {
   // ---- the live layer
 
   frame(f: LiveFrame): LiveNeed {
+    this.projection = f.ridges;
     const v = this.view;
     const zoomed = f.s !== v.s, moved = f.ox !== v.ox || f.oy !== v.oy || zoomed, now = performance.now();
     if (moved) this.rest.moved(now);
@@ -232,13 +237,15 @@ export class Signs implements LiveLayer {
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
     d.instances = count;
     Object.assign(d.binds, f.binds);
+    standOn(d, f.ridges, rows.texture);
     d.binds[BIND.signs] = this.buffer;
     d.binds[BIND.signData] = rows.texture;
     d.binds[BIND.signIcons] = this.art.icons!; d.binds[BIND.signIconsSampler] = 'smooth';
     d.binds[BIND.signGlyphs] = this.art.glyphs!; d.binds[BIND.signGlyphsSampler] = 'smooth';
   }
 
-  above(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
+  above(p: Pass): void { this.label(p); }
+  label(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
 
   /** The riders' legs are now `legs` (treks.ts): the layer moves while a rider walks or fades. */
   ride(legs: Rider[]): void {

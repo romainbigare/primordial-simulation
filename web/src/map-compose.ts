@@ -1,5 +1,6 @@
 // Putting the plates on the screen: the cells of the plates kept (and, while a refresh fades in, of the plates it shows) composed from the plates' arrays in two instanced draws (plate-compose.ts), the live layer drawn over them with the
 // trees' depth the plates hold, so what stands in front of an animal hides it.
+import type { RidgeView } from './map-surface';
 import { coastMode } from './coast-mode';
 import type { HeldGpu } from './gpu';
 import { BOOK, inFrame, spend } from './cost';
@@ -82,15 +83,18 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const kept = inFrame('compose cells', () => shownOf(st, g, best));
   if (!kept) return;
   inFrame('compose warm', () => gpu.warmCanvas());
-  const needsTrees = prepareLive(st, gpu, g, sc);
+  const mesh = st.terrain.mesh(st, st.cam);
+  const view = mesh ? st.terrain.view(gpu, mesh) : undefined;
+  const needsTrees = prepareLive(st, gpu, g, sc, view);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = incoming ? inFrame('compose cells', () => shownOf(st, g, incoming)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
   const current = currentOf(st);
   const liveWater = st.live.need.water;
+  const into = mesh ? st.terrain.paint(gpu, sc) : null;
   const overhead = inFrame('compose plates', () => {
-    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown), liveWater);
-    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!), liveWater);
+    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, into, season(shown.cover), surfaceOf(st, gpu, shown), liveWater);
+    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, into, season(pending!.cover), surfaceOf(st, gpu, pending!), liveWater);
     return deck;
   });
   const seen = next && share >= versions.half() ? next : kept;
@@ -103,7 +107,13 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   spend(BOOK.drawCalls, gpu.draws - draws);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   const beforeLive = gpu.draws;
-  st.live.drawPrepared(gpu, trees, overhead);
+  st.live.drawPrepared(gpu, trees, overhead, into);
+  if (view) {
+    st.terrain.draw(gpu, view, sc.dpr, null);
+    st.live.drawLabels(gpu);
+  }
+  if (st.terrain.shown !== mesh) st.overlayDirty = true;
+  st.terrain.shown = mesh;
   spend('live draws', gpu.draws - beforeLive);
   spend('map screen pixels', Math.round(sc.w * sc.dpr) * Math.round(sc.h * sc.dpr));
   // Record contributing slots once. Dry views need no animation tick.
@@ -127,10 +137,10 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
 export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 1]).end(); }
 
 /** Prepare the live layer for this view and say whether it reads the screen's tree depth. */
-function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
+function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, ridges?: RidgeView): boolean {
   const { s, ox, oy } = sc.cam, d = sc.dpr;
   if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, sc); }
-  const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now(),
+  const frame = { gpu, ridges, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now(),
     seasonBinds: () => st.versions.shown ? st.season.binds(gpu, st.layer, st.versions.shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion).bindings : null };
   return st.live.prepare(frame, [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], source => spend('tree request ' + source, 1));
 }

@@ -29,12 +29,10 @@ const NOISE_K = 2111;
 // No pixel is covered more than this: the ground shows through; a view inside the rain (no taller than `NEAR_VIEW_RADII`
 // of the cell's radius) is covered no more than the second.
 const COVER_MOST = STORM_MAX; const NEAR_MOST = 0.26; const NEAR_VIEW_RADII = 0.45;
-// The light of the sun and of the sky on a cloud lit flat, linear.
-const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
 // The light of a bolt: its channel's core and its glow, linear.
 const BOLT_RGB = vec3f(1.0, 0.96, 0.9); const GLOW_RGB = vec3f(0.5, 0.6, 1.0);
 // What the rain's veil reflects in the cloud's dark and where the sun reaches it, linear.
-const VEIL_DARK = vec3f(0.09, 0.1, 0.13); const VEIL_LIT = vec3f(0.36, 0.38, 0.44);
+const VEIL_DARK = vec3f(0.077, 0.12, 0.19); const VEIL_LIT = vec3f(0.39, 0.435, 0.57);
 
 // The cell's shape, in m: its base's height and its top's, at the most and as grown; the radius of its wide base and of
 // its core; how far the core leans downwind at the top, the anvil's length and width, the thickness of the base.

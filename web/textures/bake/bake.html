@@ -53,10 +53,9 @@ function materialOf(m, item) {
   out.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-        diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(${tint.map(v => v.toFixed(3)).join(',')}) * 1.6, ${dry.toFixed(3)}) * ${dark.toFixed(3)};
-        ${item.petals ? 'diffuseColor.rgb = (max(diffuseColor.r, diffuseColor.b) - diffuseColor.g > 0.1 && l > 0.15) ? vec3(0.8) : vec3(0.0);' : ''} }`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(${tint.map(v => v.toFixed(3)).join(',')}) * 1.6, ${dry.toFixed(3)}) * ${dark.toFixed(3)}; }`);
   };
-  out.customProgramCacheKey = () => `${dry}|${tint}|${dark}|${!!item.petals}`;
+  out.customProgramCacheKey = () => `${dry}|${tint}|${dark}`;
   return out;
 }
 

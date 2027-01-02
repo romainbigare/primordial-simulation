@@ -42,7 +42,7 @@ test('the marks of a square seen in part hold its members: the groups that exist
   }
 });
 
-// The signs cut animal k's icon from the sheet at k times its side (shaders/signs.wgsl `icon_alpha`): the sheet holds one icon for each
+// The signs cut animal k's icon from the sheet at k times its side (shaders/signs.wgsl `icon_texel`): the sheet holds one icon for each
 // animal baked, in the baked order, or each animal from a missing one on is drawn as another's.
 test('the icon sheet holds one square per declared icon', () => {
   const icons = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8')).icon_count;

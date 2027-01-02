@@ -44,9 +44,9 @@ const SNOW_PATCHY = 2.5;
 // A square's snow line is held within this either way: none or all (lib/season.wgsl, season.ts).
 const SNOW_LINE_MOST = 8.0;
 // The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts).
-const LIGHT_SIDE = 0.683;
-// The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`).
-const LIGHT_UP = 0.259;
+const LIGHT_SIDE = 0.6061;
+// The map's sun: this much of its way is up, 31 degrees over the horizon (lib/draw.wgsl `LIGHT`).
+const LIGHT_UP = 0.515;
 // A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts).
 const CLOUD_CAP_FIRST = 0.8;
 // The crater radii the cap swells by (lib/blast.wgsl, air-meteor.ts).
@@ -234,7 +234,7 @@ const TREE_M = 3.0;
 // The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts).
 const CROWN_FIRST_PX = 2.0;
 // The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).
-const CROWN_SHADOW = 0.42;
+const CROWN_SHADOW = 0.55;
 // A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).
 const SURE_PACK = 0.5;
 // A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl).
@@ -298,11 +298,11 @@ const SNOW_RAMP = 256;
 // How far the Earth view's style goes, 0 (the physical colours) to 1 (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
 const STYLE = 0.7;
 // The style's saturation at full strength: a colour's departure from its grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
-const PAINT_SATURATE = 0.35;
+const PAINT_SATURATE = 0.18;
 // The style's contrast at full strength: a colour's departure from the middle grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
-const PAINT_CONTRAST = 0.15;
+const PAINT_CONTRAST = 0.06;
 // The share of the way to white the style lifts a colour at full strength (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
-const PAINT_LIFT = 0.06;
+const PAINT_LIFT = 0.075;
 // The exposure the screen's colours are encoded at: sunlit flat ground of reflectance `1 / EXPOSURE` is full white (lib/draw.wgsl `srgb`, season-mix.ts `storedColour`).
 const EXPOSURE = 1.0;
 // The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).

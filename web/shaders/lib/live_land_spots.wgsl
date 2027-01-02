@@ -386,6 +386,6 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p = burnt_spot(trodden(p));
   // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)
   p = blown(p);
-  let out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0);
+  let out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0, vec2f(0.0));
   return rivers_on(out, lg, lc, w, shore_over, stones, at, e);
 }

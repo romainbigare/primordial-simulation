@@ -11,7 +11,7 @@
 // Conifer silhouettes are narrower at their projected height; the fit keeps their leaf area and reach.
 const CONIFER_SLENDER = 0.8;
 // A tree's shadow darkens the ground by `CROWN_SHADOW` (draw.wgsl); a bush's by this share of that.
-const BUSH_SHADOW = 0.3;
+const BUSH_SHADOW = 0.39;
 // A crown's leaves are lit as a dome (crowns.wgsl `dome_tone`, as its speck far away is) whose middle lies `CROWN_MID`
 // of its sprite's height down from its top and which reaches `CROWN_HALF` of that height up and down and the sprite's
 // half width across (measured on the sprites: the crown takes their upper four fifths).
@@ -19,6 +19,11 @@ const CROWN_MID = 0.42; const CROWN_HALF = 0.42;
 // A crown's own leaves show from this many pixels across, fully from the second (`model_plant`).
 const LEAF_GRAIN_PX = vec2f(5.0, 10.0);
 const CROWN_DOME_PX = vec2f(4.0, 8.0);
+// The topmost leaf sprays face the warm key. Inner sprays see the sky
+// through the crown. The baked palm already contains its folded faces.
+const CROWN_SKY = vec3f(0.42, 0.68, 0.90);
+const CROWN_KEY = vec3f(1.57, 1.35, 0.88);
+const CROWN_TIP = vec3f(0.19, 0.148, 0.041);
 
 // A plant draws a family from its genes (form.ts `formOf`), its growing site and its own stable draws
 // (plant.wgsl). Height sets the growth stage. A tree whose grown walls hold less than SOFT_WOOD
@@ -186,7 +191,7 @@ fn fit_sprite(q: Plant, s: i32, choices: vec2i) -> ModelFit {
   let room = q.reach - max(0.5 * w + tilt, foot_rise(s) * (h + clump_rise(h, k, q.up)));
   let spread = select(0.0, clamp(room, 0.0, sqrt(boxes / PI)), k > 1.0);
   // Layers account for both the width needed by a sparse tree and crowns at the reach limit.
-  let layers = boxes / max(w * h, 1e-6);
+  let layers = area / max(ink_fill(s) * w * h, 1e-6);
   let most = select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT);
   return ModelFit(s, choices, w, h, min(layers, k * most), k, spread);
 }
@@ -206,7 +211,7 @@ fn clump_rise(h: f32, k: f32, up: f32) -> f32 {
 // Stagger the stems across the clump by the golden ratio. Each has its own light,
 // facing, size and sprite. Each draw's three shares use ten bits each.
 const CLUMP_DRAW_MASK = 1023u;
-const CLUMP_PLANT_STEP = 0.61803398875; const CLUMP_LIGHT = 0.22;
+const CLUMP_PLANT_STEP = 0.61803398875; const CLUMP_LIGHT = 0.14;
 // The narrowest crown as a share of its fitted width.
 const CLUMP_NARROW = 0.72;
 
@@ -240,7 +245,7 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   // The top leans at most as far as the clump's box allows.
   one.lean.x *= (2.0 * u.x - 1.0) * fit.h / max(h, 1e-6);
   // Preserve each stem's fitted leaf area as its box and sprite fill change.
-  let dense = fit.dense / fit.k * fit.w * fit.h * model_fill(fit.s) / max(w * h * model_fill(s), 1e-6);
+  let dense = fit.dense / fit.k * fit.w * fit.h * ink_fill(fit.s) / max(w * h * ink_fill(s), 1e-6);
   return ClumpOne(one, ModelFit(s, fit.choices, w, h, dense, 1.0, 0.0));
 }
 
@@ -292,9 +297,6 @@ fn facing(uv: vec2f, q: Plant) -> vec2f {
 
 // Without a separate winter sprite, only the leafy part of each texel can
 // fall. Use the same material boundary for its colour and its cast.
-fn leaf_fraction(rgb: vec3f) -> f32 {
-  return smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, rgb.g / max(rgb.r + rgb.g + rgb.b, 1e-4));
-}
 fn retained(s: i32, green: f32, left: f32) -> f32 {
   if (s < TREES && bare_of(s) < 0) { return mix(1.0, left, green); }
   return left;
@@ -316,8 +318,11 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   var bare = vec4f(0.0);
   if (kept < 1.0) { bare = bare_texel(s, uv, e / w); if (bare.a > 0.0) { bare.a = min(bare.a * thin_twigs(s, e / w), 1.0); } }
   var t = model_texel(s, uv, e / w);
-  let feet = wide_feet(q, s);
-  if (feet > 0.0) { t = flared_foot(t, s, uv, e / w, feet); }
+  // Folded palms carry their own mesh roots down to the anchor.
+  let palm = in_set(s, PALM_FROM, PALM_N) || in_set(s, COCO_FROM, COCO_N) || in_set(s, PALM_YOUNG_FROM, PALM_YOUNG_N);
+  if (q.design == TREE && q.wades <= 0.0 && s < TREES && !palm) {
+    t = buttress(t, uv, w, h, e, q.r, foot_rise(s));
+  }
   let leafy = leaf_fraction(t.rgb);
   let a = dense_cover(s, t.a, fit.dense, w / e) * retained(s, leafy, kept);
   if (a + bare.a <= 0.0) { return vec4f(0.0); }
@@ -330,7 +335,18 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   // of crowns alone (crowns.wgsl `canopy_grain`), as one sprite lit and shaded in a few pixels reads as speckle.
   let dome = 1.0 + ease(CROWN_DOME_PX.x * e, CROWN_DOME_PX.y * e, w) * (dome_tone(vec2f(2.0 * pose.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF)) - 1.0);
   // Sunlit sprays take warm direct light and the shaded side takes the blue of the open sky.
-  let leaf = q.rgb * leaf_lum / max(model_leaf(s), 1e-4) * relief_tint(vec3f(1.0), dome);
+  let direct = spray_light(q.rgb, leaf_lum / max(model_leaf(s), 1e-4) * dome);
+  // Keep the cool underside and the yellow leading edge of a folded frond.
+  // The seasonal field controls the mean colour and the distant crown.
+  let summer = smoothstep(0.0, 0.06, q.rgb.g - q.rgb.r);
+  let close = ease(LEAF_GRAIN_PX.x * e, LEAF_GRAIN_PX.y * e, w);
+  let paint = select(0.56, 0.94, palm);
+  let local = leaf_lum / max(model_leaf(s), 1e-4);
+  let lit = smoothstep(0.57, 1.57, dome * (0.56 + 0.44 * local));
+  let tip = smoothstep(1.58, 2.55, local * dome);
+  let side = select(close * summer, 0.0, palm);
+  let pigment = mix(direct, t.rgb * mix(dome, 1.0, paint), paint * summer * close);
+  let leaf = mix(pigment, pigment * mix(CROWN_SKY, CROWN_KEY, lit) + CROWN_TIP * tip, side);
   // The leafy sprite's sprays over the bare twin, its part under the liquid at its foot seen through it.
   let under = bare.a * (1.0 - a);
   let own = t.rgb * (OWN_LEAF / max(model_leaf(s), 1e-4));
@@ -342,11 +358,23 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
 // Where a stem meets the ground, the sky's light is shut out on every side but one: the ground under and about its foot
 // is darker than its cast shadow (ambient occlusion): `CONTACT_SHADE` dark under the stem's round base, the ground point
 // `v` m from its foot, fading out from half the stem's reach `most` m to it.
-const CONTACT_SHADE = 0.6;
+const CONTACT_SHADE = 0.8;
 fn contact_shade(v: vec2f, most: f32) -> f32 { return CONTACT_SHADE * (1.0 - smoothstep(0.5 * most, most, length(v))); }
 // A tree's stem reaches at most this share of its height from its foot (a stem is about 1/40 of its height across, and
 // its root flare twice that: from memory).
 const STEM_REACH = 0.03;
+// The foot has a narrow dark seam and a wider cool hollow under the crown.
+// Both follow the stem even where the projected canopy is several metres away.
+const ROOT_HALO = vec2f(0.36, 0.21);
+const ROOT_OFFSET = vec2f(0.046, 0.012);
+const ROOT_DEPTH = 0.42;
+fn root_shadow(v: vec2f, w: f32, h: f32, e: f32) -> f32 {
+  let size = max(1e-5, min(w, h));
+  let hollow = length((v / size - ROOT_OFFSET) / ROOT_HALO);
+  let seam = length(v / vec2f(0.19, 0.072)) / size;
+  let depth = ROOT_DEPTH * (1.0 - smoothstep(0.0, 1.0, hollow));
+  return as_thing(size, e) * mix(depth, CONTACT_SHADE, 1.0 - smoothstep(0.24, 1.0, seam));
+}
 
 // The shadow of plant q drawn from its model sprite `fit` at p, e m a pixel: its sprite cast on the ground (`cast_of`)
 // from where its stem meets what it falls on: the ground at its foot, or the surface of the liquid it stands in, where
@@ -356,15 +384,17 @@ const STEM_REACH = 0.03;
 // Its edge is soft, the softer the higher the texel it falls from: the sun is a disc half a degree across, so a texel `z`
 // m up blurs its shadow over about 0.036 z under a 15 degree sun, and a crown's edge lets light through between its
 // leaves. Blurred over `SHADOW_BLUR` of its sprite at its foot to `SHADOW_SOFT` at its top, at least a pixel, and laid
-// as the share of its layers a ray meets (`layered_cover`), not edged as a crown is seen, so it fades out. A low sun's
-// ray runs through a crown's whole depth, not down through its top as the map sees it: it meets `SHADOW_LAYERS` times
-// as many leaves, so the blurred crown stays dark inside and its soft edge spreads out.
+// as the share of its layers a ray meets (`layered_cover`), not edged as a crown is seen, so it fades out. Filtered cards already preserve leaf coverage. Limit how many layers can close
+// their gaps, and let light through the thinner, sunlit sprays. The trunk and roots stay opaque.
 // A big crown is a cloud of leafy sprays, wider than the sprite's outline of it, and lit through from a low sun its
 // shadow spreads: it is laid `SHADOW_WIDE` times its sprite's width (canopy.ts `shadowWidths`). A small tree's shadow
 // keeps its own shape. Each pair: for a small crown, `SMALL_CROWN_M` wide and narrower, and for a big one,
 // `BIG_CROWN_M` and wider; between them as `crown_big`.
-const SHADOW_BLUR = 0.03;
-const SHADOW_SOFT = vec2f(0.08, 0.2); const SHADOW_WIDE = vec2f(1.0, 1.5);
+const CROWN_LAYERS = vec2f(1.02, 1.46);
+const CROWN_LAYER_LIMIT = 1.78;
+const LEAF_TRANSMISSION = 0.37;
+const SHADOW_BLUR = 0.016;
+const SHADOW_SOFT = vec2f(0.053, 0.15); const SHADOW_WIDE = vec2f(1.0, 1.5);
 const SMALL_CROWN_M = 3.0; const BIG_CROWN_M = 8.0;
 // How big a crown `w` m wide is, 0 (small) to 1 (big).
 fn crown_big(w: f32) -> f32 { return smoothstep(SMALL_CROWN_M, BIG_CROWN_M, w); }
@@ -382,7 +412,7 @@ fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
   let uv = facing(plant_cast_uv(c, v), q);
   let big = crown_big(fit.w);
   let height = saturate(1.0 - uv.y);
-  let g = max(max(e / max(c.w, 1e-6), e / max(c.long, 1e-6)), mix(SHADOW_BLUR, by_crown(SHADOW_SOFT, big), height));
+  let g = max(max(e / max(c.w, 1e-6), e * ACROSS_LIGHT / max(c.long, 1e-6)), mix(SHADOW_BLUR, by_crown(SHADOW_SOFT, big), height));
   // Across a filtered texel the part outside the image sees open sky.
   // Apply this fraction after layering so even a dense crown ends softly.
   let pad = 0.5 * min(g, SHADOW_SOFT.y);
@@ -391,32 +421,24 @@ fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
     let weight = smoothstep(vec2f(-pad), vec2f(pad), edge);
     let at = vec2f(saturate(uv.x), clamp(uv.y * (1.0 - foot), 0.0, 1.0 - foot - BASE_ROW));
     let t = model_texel(fit.s, at, g);
-    var kept = layered_cover(t.a, by_crown(SHADOW_LAYERS, big) * fit.dense);
+    let leafy = leaf_fraction(t.rgb);
+    let spray = dot(t.rgb, LUMA) / max(model_leaf(fit.s), 1e-4);
+    let through = LEAF_TRANSMISSION * leafy * smoothstep(0.48, 1.62, spray);
+    let layers = min(CROWN_LAYER_LIMIT, by_crown(CROWN_LAYERS, big) * fit.dense);
+    var kept = layered_cover(t.a, layers) * (1.0 - through);
     if (q.left < 1.0) {
-      kept *= retained(fit.s, leaf_fraction(t.rgb), q.left);
+      kept *= retained(fit.s, leafy, q.left);
       kept += bare_texel(fit.s, at, g).a * (1.0 - kept);
     }
     dark = CROWN_SHADOW * kept * weight.x * weight.y;
   }
-  let most = STEM_REACH * fit.h;
   if (q.wades <= 0.0) {
-    dark = max(dark, contact_shade(v, most));
+    dark = max(dark, root_shadow(v, fit.w, fit.h, e));
   }
   return select(BUSH_SHADOW, 1.0, q.design == TREE) * dark;
 }
 
-// How wide the feet tree q drawn from sprite s stands on, 0..1: a woody tree's as wet as its kind's ground (form.ts
-// `Form.wet`), drawn as a flare at the trunk's foot (`flared_foot`); a palm's, a fern's, a cabbage tree's, a cycad's, a
-// bamboo's or a succulent's none (soft stems grow no buttresses), nor a swamp tree's (its sprite stands on its own feet).
-fn wide_feet(q: Plant, s: i32) -> f32 {
-  let own = in_set(s, COCO_FROM, COCO_N) || in_set(s, PALM_FROM, PALM_N) || in_set(s, PALM_YOUNG_FROM, PALM_YOUNG_N) || in_set(s, FERN_FROM, FERN_N) || in_set(s, CORDYLINE_FROM, CORDYLINE_N) || in_set(s, CYCAD_FROM, CYCAD_N) || in_set(s, BAMBOO_FROM, BAMBOO_N) || in_set(s, SUCCULENT_FROM, SUCCULENT_N) || in_set(s, CYPRESS_FROM, CYPRESS_N) || in_set(s, MANGROVE_FROM, MANGROVE_N);
-  return select(0.0, q.wet, q.design == TREE && s < TREES && !own);
-}
-
-// How much a sprite's leaves take its kind's colour, 0..1: a cactus's or a euphorbia's skin and a yucca's blades are
-// evergreen and keep their own, whatever season turns the kind's leaves.
-// The lightness (linear) a sprite that keeps its own colour is scaled to: its leaves' mean in the sprite is the same dark
-// value for every kind, and a kind's own leaves are lighter than it (`model_leaf`).
+// Scale evergreen leaves to the mean light of their species.
 const OWN_LEAF = 0.11;
 
 fn tinted(s: i32) -> f32 {
@@ -426,33 +448,28 @@ fn tinted(s: i32) -> f32 {
 // Whether sprite s is of the set of `n` sprites from `first`.
 fn in_set(s: i32, first: i32, n: i32) -> bool { return s >= first && s < first + n; }
 
-// A tree of wet ground stands on a flared foot: buttresses and the tops of its roots spread its trunk at the ground, to
-// `FOOT_FLARE` times its width at most (the kind of wettest ground), over the lowest `FOOT_RISE` of its trunk's
-// height on the sprite, the more the nearer the ground (as a cube: a buttress swells at its foot); the trunk is
-// `FOOT_TRUNK` of the sprite's width across where the flare starts (measured on the sprites), and the flare takes the
-// bark of the trunk's foot in the sprite, read across the trunk as it lies across the flare (`FOOT_BARK` where the
-// sprite shows none there), its buttresses `FOOT_FINS` fins across, each `FIN_SHADE` darker on one side (trees of
-// swamps and floodplains grow buttresses and knees that hold them in soft wet ground: from memory). The flare is round
-// as the trunk is: lit on its side toward the sun, darker on the other, by up to `FOOT_LIT` of its colour, and darker
-// by up to `FOOT_DUSK` toward the ground, where the crown and the roots shut the sky out; it runs into the ground over
-// the lowest `FOOT_SINK` of its rise (litter and soil cover the roots' tops), so it never stands on a drawn line.
-const FOOT_FLARE = 1.7; const FOOT_RISE = 0.06; const FOOT_TRUNK = 0.06; const FOOT_FINS = 5.0; const FIN_SHADE = 0.2;
-const FOOT_BARK = vec3f(0.09, 0.07, 0.05); const FOOT_LIT = 0.35; const FOOT_DUSK = 0.5; const FOOT_SINK = 0.35;
-
-// The texel `t` of sprite s at `uv` (`g` of it a pixel) with the flared foot of a tree whose kind is `wet` wet: the
-// flare where the sprite shows nothing.
-fn flared_foot(t: vec4f, s: i32, uv: vec2f, g: f32, wet: f32) -> vec4f {
-  let up = (1.0 - uv.y) / FOOT_RISE;
-  if (up >= 1.0 || t.a >= 1.0) { return t; }
-  let low = (1.0 - up) * (1.0 - up) * (1.0 - up);
-  let half = 0.5 * FOOT_TRUNK * (1.0 + (FOOT_FLARE - 1.0) * wet * low);
-  let x = (uv.x - 0.5) / max(half, 1e-4);
-  let inside = (1.0 - smoothstep(1.0 - g / half, 1.0, abs(x))) * smoothstep(0.0, FOOT_SINK, up);
-  if (inside <= 0.0) { return t; }
-  let trunk = model_texel(s, vec2f(0.5 + 0.5 * FOOT_TRUNK * clamp(x, -1.0, 1.0), 1.0 - FOOT_RISE), g);
-  let bark = mix(FOOT_BARK, trunk.rgb, trunk.a);
-  let fins = 1.0 - FIN_SHADE * (0.5 + 0.5 * sin(PI * FOOT_FINS * x));
-  let side = 1.0 + FOOT_LIT * x * sign(LIGHT.x);
-  let flare = vec4f(bark * fins * side * mix(1.0 - FOOT_DUSK, 1.0, up), inside);
-  return vec4f(mix(flare.rgb, t.rgb, t.a), t.a + flare.a * (1.0 - t.a));
+// Buttress roots splay from the stem into the contact hollow. The ground
+// occludes the base between the ridges. A short fan also breaks the straight
+// lower edge of a trunk whose source card ends exactly at the ground plane.
+const ROOT_RADIUS = 0.18; const ROOT_RISE = 0.108;
+const ROOT_BARK = vec3f(0.122, 0.049, 0.034);
+const ROOT_SKY = vec3f(0.029, 0.018, 0.039);
+fn buttress(card: vec4f, uv: vec2f, w: f32, h: f32, e: f32, draw_of: vec3f, foot: f32) -> vec4f {
+  let span = min(w, h);
+  let up = (1.0 - foot - uv.y) * h / (ROOT_RISE * span);
+  let across = (uv.x - 0.5) * w / (ROOT_RADIUS * span);
+  if (abs(across) > 1.0 || up > 1.0 || up < 0.0) { return card; }
+  let scale = as_thing(ROOT_RADIUS * span, e);
+  let phase = across * (2.6 + 2.4 * up) + draw_of.x;
+  let ridge = abs(fract(phase) - 0.5) * 2.0;
+  let reach = (1.0 - up) * (1.0 - up);
+  let x = abs(across) + 0.38 * ridge * reach;
+  let sink = 0.03 + 0.19 * abs(across) + 0.18 * ridge;
+  let soft = max(0.04, e / (ROOT_RISE * span));
+  let body = (1.0 - smoothstep(0.13, 0.13 + soft, x - 0.84 * reach)) * (1.0 - up);
+  let keep = smoothstep(sink - soft, sink + soft, up);
+  let colour = mix(ROOT_BARK, ROOT_SKY, saturate(ridge + 0.25 * across));
+  let a = max(body, card.a);
+  let bark = mix(colour, card.rgb, card.a * smoothstep(0.0, 0.83, up));
+  return mix(card, vec4f(bark, a * keep), scale * (1.0 - smoothstep(0.86, 1.0, abs(across))));
 }

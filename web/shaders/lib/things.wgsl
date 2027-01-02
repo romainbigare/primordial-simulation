@@ -11,19 +11,19 @@
 // dry bare ground and pebbles; driftwood has its own on a channel's bars; its boulders where it moves large stones
 // (`bed_rocks`); cobbles on a shore of pebbles (`COBBLE_CELL_M`). Each sort's number is a density, things in 100 m²
 // where the ground suits it most; `per_cell` turns it into the expected things in a cell.
-const BIG_CELL_M = 6.0; const SMALL_CELL_M = 2.4;
+const BIG_CELL_M = 3.0; const SMALL_CELL_M = 0.66;
 // The foot lies within this inset and span of its lattice cell.
 const FOOT_INSET = 0.1; const FOOT_SPAN = 0.8;
-const ROCK_PER_100M2 = 0.71; const ROCK_M = vec2f(0.5, 2.4);
-const PEBBLE_PER_100M2 = 11.7; const PEBBLE_M = vec2f(0.12, 0.45);
-const WOOD_PER_100M2 = 0.56; const WOOD_M = vec2f(1.5, 5.0); const WOOD_DRY = 0.35;
-const DEAD_BUSH_PER_100M2 = 2.8; const DEAD_BUSH_M = vec2f(0.5, 1.3);
+const ROCK_PER_100M2 = 9.8; const ROCK_M = vec2f(0.49, 1.62);
+const PEBBLE_PER_100M2 = 161.0; const PEBBLE_M = vec2f(0.09, 0.37);
+const WOOD_PER_100M2 = 0.56; const WOOD_M = vec2f(1.5, 3.0); const WOOD_DRY = 0.35;
+const DEAD_BUSH_PER_100M2 = 2.8; const DEAD_BUSH_M = vec2f(0.38, 0.68);
 // Rocks follow the depth of the loose ground: where it is thinner than `ROCK_LOOSE_M.x` the rocks are drawn as large as
 // `ROCK_M`, where it is deeper than `.y` as large as `ROCK_DEEP` of it.
-const ROCK_LOOSE_M = vec2f(0.1, 1.0); const ROCK_DEEP = 0.45;
+const ROCK_LOOSE_M = vec2f(0.1, 1.0); const ROCK_DEEP = 0.71;
 // A rock wider than `GROUP_FROM_M` lies in a group in `GROUP_SHARE` of the cells: one or two smaller rocks, `GROUP_SIZE`
 // of its width, south of it by up to `GROUP_REACH` of its width.
-const GROUP_FROM_M = 0.6; const GROUP_SHARE = 0.4; const GROUP_SIZE = vec2f(0.3, 0.6); const GROUP_REACH = 0.9;
+const GROUP_FROM_M = 0.14; const GROUP_SHARE = 0.72; const GROUP_SIZE = vec2f(0.32, 0.66); const GROUP_REACH = 1.02;
 // Sand holds `1 - SAND_BARE` as many rocks and dead bushes as other bare ground.
 const SAND_BARE = 0.6;
 // Pressed ground (`Spot.trail`: a trail's tread, a print's sole) holds `PACKED_OPEN` fewer loose stones, which are pressed flush, and no dead wood, which is trodden to splinters.
@@ -38,12 +38,15 @@ const COOL_DRIFTWOOD = vec3f(0.53, 0.51, 0.46);
 // Cobbles worn round lie over a shore of pebbles (colour_spot.wgsl `shore_grain`), larger than its pebbles: in cells of
 // `COBBLE_CELL_M` m, one in `COBBLE_FILL` of them, `COBBLE_SIZE_M` m across, as wet as the shore is soaked (the waves and the
 // swash leave the coarsest stones on top of a beach of pebbles: from memory).
-const COBBLE_CELL_M = 1.5; const COBBLE_FILL = 0.35; const COBBLE_SIZE_M = vec2f(0.12, 0.35);
+const COBBLE_CELL_M = 0.76; const COBBLE_FILL = 0.58; const COBBLE_SIZE_M = vec2f(0.12, 0.46);
 // A thing's shadow: a seam `CONTACT` of its width wide and deep (`CONTACT_UP` of it north of its foot, under it)
 // `CONTACT_DARK` dark where it sits in the ground, and the shade it casts, `OBJECT_SHADOW` dark, `CAST` of its width
 // across, its middle at `CAST_AT` of its width from its foot (east and a little north: mostly under it).
-const CONTACT = vec2f(0.5, 0.1); const CONTACT_UP = 0.04; const CONTACT_DARK = 0.55;
-const OBJECT_SHADOW = 0.4; const CAST = vec2f(0.6, 0.22); const CAST_AT = vec2f(0.22, -0.06);
+// The shoulders of large objects hide low growth. Their feet sit behind it.
+var<private> object_cover: f32;
+const SHOULDER_M = vec2f(0.22, 0.46);
+const CONTACT = vec2f(0.5, 0.145); const CONTACT_UP = 0.1; const CONTACT_DARK = 0.80;
+const OBJECT_SHADOW = 0.54; const CAST = vec2f(0.6, 0.22); const CAST_AT = vec2f(0.22, -0.06);
 // Each sort's sprites (sprites.wgsl): rocks, wood (a fallen trunk and branches), dead bushes, worn rocks
 // under moss, driftwood, stones worn round.
 const ROCK_SORT = 0; const WOOD_SORT = 1; const DEAD_BUSH_SORT = 2; const MOSSY_ROCK_SORT = 3; const DRIFTWOOD_SORT = 4;
@@ -65,11 +68,11 @@ fn stone_sprites() -> bool { return true; }
 // averaged with coverage as weights (detail-worker.ts). Colour is unpremultiplied,
 // so the coarsest mip already holds the lit mean, including at the stone's edge.
 // Keep the stone within STONE_GRAIN of that mean. A little dome light ties its
-// faces to the map's sun. Fade a sunk foot over a pixel where it meets the ground.
-const STONE_GRAIN = vec2f(0.32, 2.2); const STONE_SHADING = 0.18; const STONE_SPRITE_SHADE = 0.55;
+// faces to the map's sun. Foreshorten buried stones to keep the rounded outline at the foot.
+const STONE_GRAIN = vec2f(0.32, 1.72); const STONE_SHADING = 0.28; const STONE_SPRITE_SHADE = 0.78;
 // Fine fractures from the rock photograph, tiled at STONE_GRAIN_M on the stone
 // with a different offset per stone. Read them only where the grain resolves.
-const STONE_GRAIN_M = 1.6; const STONE_SPECKLE = 0.32;
+const STONE_GRAIN_M = 1.6; const STONE_SPECKLE = 0.12;
 fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
   let wide = 2.0 * r;
@@ -79,18 +82,16 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
   let shade = STONE_SPRITE_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.3, 1.0, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let w = lowbias_mix(p.x);
   let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
-  let h = wide * model_h(k) / model_w(k);
-  let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
+  let h = wide * model_h(k) / model_w(k) * max(0.4, 1.0 - s.sunk);
+  let uv = vec2f(p.v.x / wide + 0.5, 0.5 + p.v.y / h);
   var a = 0.0;
-  var rho = 0.0;
   var t = vec4f(0.0);
-  if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0 - s.sunk) {
+  if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0) {
     t = model_texel(k, uv, (e + stone_blur(wide, water)) / wide);
-    let q = vec2f(v.x, 2.0 * p.v.y / (h * (1.0 - s.sunk)));
-    rho = length(q);
-    a = t.a * smoothstep(0.0, e / h, 1.0 - s.sunk - uv.y);
+    a = t.a;
   }
-  let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
+  let seam = 1.0 - smoothstep(0.24, 1.0, length((uv - vec2f(0.5, 0.87)) / vec2f(0.53, 0.25)));
+  let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), select(max(shade, CONTACT_DARK * seam), 0.38 * shade, water.depth > 0.0) * stone_shadow(wide, water) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let whole = model_texel(k, vec2f(0.5), 1.0);
   let grain = clamp(t.rgb / max(whole.rgb, vec3f(1e-4)), vec3f(STONE_GRAIN.x), vec3f(STONE_GRAIN.y));
@@ -103,8 +104,8 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
     let veins = photo_light(ROCK_TEX, offset + p.v / STONE_GRAIN_M, e / STONE_GRAIN_M);
     speckle = mix(1.0, clamp(veins, STONE_GRAIN.x, STONE_GRAIN.y), STONE_SPECKLE * fine);
   }
-  let rgb = stone_face(tone * grain * light * speckle, lit, s, rho, wide, water, e);
-  return mix(dst, vec4f(rgb, 1.0), a * shows);
+  let face = stone_face(mix(tone * grain, t.rgb, 0.75) * light * speckle, lit, s, 2.0 * uv - 1.0, wide, water, e);
+  return mix(dst, vec4f(face.rgb, 1.0), a * shows * face.a);
 }
 
 // One sort of things on a lattice: its sort, its width in m (the smallest and the largest), and how many a cell holds
@@ -139,6 +140,8 @@ fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, w
   var uv = vec2f(v.x / w + 0.5, 1.0 + v.y / h);
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return out; }
   let t = model_texel(s, uv, p.e / (w * cell_m));
+  let solid = seen * t.a * smoothstep(SHOULDER_M.x, SHOULDER_M.y, w * cell_m);
+  object_cover = max(object_cover, solid * (1.0 - smoothstep(0.69, 1.0, uv.y)));
   let lit = dot(t.rgb, LUMA) / max(dot(model_texel(s, uv, 1.0).rgb, LUMA), 1e-4);
   // (On a burn's fresh char a thing is charred as the stones are, burn.wgsl `sooted`.)
   let faded = mix(COOL_DRIFTWOOD, SHELL_SAND, ease(TROPICAL_K.x, TROPICAL_K.y, p.t));
@@ -180,7 +183,7 @@ const NEARLY_NONE = 0.005;
 // where `h` is under `total` (the draw's rule), eased over `PRESENCE_REL` of `total` either side of `h`'s edge, so where
 // the place's suit for the sort changes across a thing it fades whole, and no line of the field cuts its sprite (the
 // mean number of things a cell holds is the same).
-const PRESENCE_REL = 0.5;
+const PRESENCE_REL = 0.055;
 fn presence(h: f32, total: f32) -> f32 { return clamp(0.5 + (total - h) / (2.0 * PRESENCE_REL * total), 0.0, 1.0); }
 
 // Ground of colour g at spot p with the things `t` over it.
@@ -236,7 +239,7 @@ fn scatter(g: vec3f, p: Spot, t: Strewn, anchor: LandscapeAnchor) -> vec3f {
         if ((z >> 27u) % 2u == 1u) { grouped = group_piece(grouped, p, at, c, grove_stream, foot, trunk, cell_m, t.wet, share, 1, kind.sort); }
         out = mix(ordinary, grouped, opening);
       } else { out = ordinary; }
-      if (kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE) {
+      if ((kind.sort == ROCK_SORT || kind.sort == COBBLE_SORT) && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE) {
         out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 0, kind.sort);
         if ((y >> 27u) % 2u == 1u) { out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 1, kind.sort); }
       }
@@ -247,12 +250,22 @@ fn scatter(g: vec3f, p: Spot, t: Strewn, anchor: LandscapeAnchor) -> vec3f {
 
 // The widest thing any lattice lays, m: no draw shows one from `THING_PX.x` pixels of this size a pixel on.
 const THINGS_MOST_M = max(max(WOOD_M.y, DRIFTWOOD_M.y), max(ROCK_M.y, BED_ROCK_CELL_M));
+// Minor clumps of debris leave open soil between groups of stones.
+const STONE_PATCH_M = 3.6; const STONE_PATCH_STREAM = 127;
+const STONE_SPARSE = 0.50; const STONE_PATCH_SWING = 0.48;
 // The things lying on ground of colour g at spot p, where the plants leave `bare` of it bare.
 fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32, anchor: LandscapeAnchor) -> vec3f {
   if (!models_ready() || thing_unseen(THINGS_MOST_M)) { return g; }
   let canopy = min(p.canopy, 1.0);
   let open = bare * (1.0 - SAND_BARE * p.sand) * (1.0 - canopy) * (1.0 - PACKED_OPEN * p.trail);
-  let stony = open * max(max(p.rock, ease(0.15, 0.6, p.slope)), 0.35 + 0.65 * ease(1.0, 0.1, p.loose));
+  // Smaller stones persist under partial canopy. Moist banks and exposed slopes
+  // collect more pieces. Bare ground controls the final occlusion by actual plants.
+  let bank = max(p.stony, max(p.wash, soaked(p)));
+  let exposed = max(p.rock, max(ease(0.15, 0.6, p.slope), ease(1.0, 0.1, p.loose)));
+  let clump = noise_l(lat_turned(STONE_PATCH_M, vec2f(0.4)), STONE_PATCH_STREAM).x;
+  let supply = mix(STONE_SPARSE, 1.0, max(saturate(bank), exposed));
+  let stony = (1.0 - SAND_BARE * p.sand) * (1.0 - 0.48 * canopy) * (1.0 - PACKED_OPEN * p.trail)
+    * saturate(supply + STONE_PATCH_SWING * clump);
   let dry = ease(0.4, 0.1, p.wet) * open;
   let wood = p.dead_wood * max(canopy, WOOD_DRY * dry) * (1.0 - p.sand) * (1.0 - p.trail);
   let big = per_cell(1.0, BIG_CELL_M);
@@ -261,8 +274,8 @@ fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32, anchor: LandscapeAnchor) ->
   // One loop over the lattices, so the program holds the code that draws a thing once.
   let grain = shore_grain(p);
   var lattices = array<Strewn, 5>(
-    Strewn(BIG_CELL_M, 0.0, 120, Kind(WOOD_SORT, WOOD_M, WOOD_PER_100M2 * big * wood), Kind(ROCK_SORT, rocks, ROCK_PER_100M2 * big * stony), NO_KIND),
-    Strewn(SMALL_CELL_M, 0.0, 124, Kind(DEAD_BUSH_SORT, DEAD_BUSH_M, DEAD_BUSH_PER_100M2 * small * dry), Kind(ROCK_SORT, PEBBLE_M, PEBBLE_PER_100M2 * small * stony), NO_KIND),
+    Strewn(BIG_CELL_M, p.swash.x, 120, Kind(WOOD_SORT, WOOD_M, WOOD_PER_100M2 * big * wood), Kind(ROCK_SORT, rocks, ROCK_PER_100M2 * big * stony), NO_KIND),
+    Strewn(SMALL_CELL_M, p.swash.x, 124, Kind(DEAD_BUSH_SORT, DEAD_BUSH_M, DEAD_BUSH_PER_100M2 * small * dry), Kind(ROCK_SORT, PEBBLE_M, PEBBLE_PER_100M2 * small * stony), NO_KIND),
     Strewn(DRIFTWOOD_CELL_M, 0.0, 160, Kind(DRIFTWOOD_SORT, DRIFTWOOD_M, DRIFTWOOD_FILL * p.driftwood * bare),
       Kind(SHELL_WOOD_SORT, DRIFTWOOD_M, SHELL_WOOD_FILL * wrack * bare), NO_KIND),
     bed_rocks(p, bare, soaked(p)),

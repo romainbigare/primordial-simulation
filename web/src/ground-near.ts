@@ -3,6 +3,7 @@
 // least distance to its channel's line a point of the block may have, so the test costs a few numbers a block and a block's few samples, never a texel.
 import { unhalf } from './canopy';
 import { CHANNEL_BLOCK, CHANNEL_SLOTS, PLANE_A, PLANE_B, PLANE_C, type Kept, type MapOf, type PlateAt, type TileMeta, keyOf } from './ground-types';
+import type { Bank } from './ground-types';
 import type { SamplesOf } from './land-laws';
 
 /** A slot with no sample, and a block that names more samples than it has slots (its test says the channels are needed). */
@@ -11,8 +12,9 @@ const blocksAcross = (meta: TileMeta): number => Math.ceil((meta.size + 2 * meta
 
 /** Summarize both channel samples per texel. A point may use either bed even if the other has
  * no discharge. Subtract two texels to allow for the distance from the centre and the reach margin. */
-export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, depth: number, x: number, y: number, data: Uint16Array): { near: Float32Array; sample: Int32Array } {
+export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, depth: number, x: number, y: number, data: Uint16Array): { bank: Bank | null; near: Float32Array; sample: Int32Array } {
   const { size, gutter, step_most } = meta, side = size + 2 * gutter, n = side * side, span = 2 * step_most + 1, across = blocksAcross(meta);
+  let bank: Bank | null = null;
   const near = new Float32Array(across * across * CHANNEL_SLOTS).fill(Infinity), sample = new Int32Array(across * across * CHANNEL_SLOTS).fill(EMPTY);
   const texel = map.cell_m / 2 ** (depth - map.square_depth), scale = 2 ** (samples.depth - depth), at = [x * size - gutter, y * size - gutter];
   for (let j = 0; j < side; j++) {
@@ -20,7 +22,7 @@ export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, de
       const t = j * side + i, first = PLANE_A * n + PLANE_B * t;
       if (!data[first]) continue;
       const b = (Math.floor(j / CHANNEL_BLOCK) * across + Math.floor(i / CHANNEL_BLOCK)) * CHANNEL_SLOTS;
-      if (sample[b] === MANY) continue;
+
       const other = (PLANE_A + PLANE_B) * n + PLANE_C * t;
       for (let slot = 0; slot < 2; slot++) {
         const code = data[slot ? other : first];
@@ -29,6 +31,12 @@ export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, de
         const sx = Math.floor((at[0] + i + 0.5) * scale) + (c % span) - step_most;
         const sy = Math.floor((at[1] + j + 0.5) * scale) + Math.floor(c / span) - step_most;
         const k = Math.min(Math.max(sy, 0), samples.down - 1) * samples.across + Math.min(Math.max(sx, 0), samples.across - 1);
+        if (!slot) {
+          bank ??= { sample: new Int32Array(n).fill(EMPTY), distance: new Uint16Array(n) };
+          bank.sample[t] = k;
+          bank.distance[t] = data[PLANE_A * t + 3];
+        }
+        if (sample[b] === MANY) break;
         let s = 0;
         while (s < CHANNEL_SLOTS && sample[b + s] !== EMPTY && sample[b + s] !== k) s++;
         if (s === CHANNEL_SLOTS) { sample[b] = MANY; break; }
@@ -38,7 +46,7 @@ export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, de
       }
     }
   }
-  return { near, sample };
+  return { bank, near, sample };
 }
 
 /** Whether a point of `window` (m from the map's north-west corner: west, north, east, south) may lie within a channel's reach of its line, of the tiles `tiles` it reads, held by `kept` (a tile not kept: it may): where a block the window

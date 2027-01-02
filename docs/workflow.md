@@ -305,7 +305,7 @@ Each script's log (`log_<script>.json`) ends with `state`, and the run prints it
 
 **The picture check** (`web/look/frame-check.mjs`, in the page's hooks only: the shipped page holds none of it). At every 6th composed
 frame, at the end of its draw, the frame is blitted down by halves to a texture of 160 px or less on its long side, the screen is drawn
-again by `PlateCompose` from cells the check chooses itself (not `choose`: the depth whose texel takes 1.25 drawn pixels or less, each plate its own
+again by `PlateCompose` from cells the check chooses itself (not `choose`: the depth whose texel takes at most 1.25 drawn pixels, or 1.04 before the final level, each plate its own
 picture or its nearest resident ancestor, no mix of depths), halved the same way, and both are read back through the GPU's fenced reads. So a fault of the
 map's choice of cells, of their parts of a plate or of their mix is in the frame and not in the view; the check shares with the map only the plate store and the
 program that draws cells, so it cannot see a plate whose own picture is wrong. The two are alike up to the placing of an edge by a small pixel,

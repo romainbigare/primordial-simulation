@@ -14,7 +14,7 @@ const TREE_LIE_WIDEN = 1.25;
 const TREE_LIE_THICK = 0.05;
 // The seconds before it lands over which a tree tips down onto the ground.
 const TREE_TIP_S = 0.8;
-// A ray through a flying tree's crown meets this many times as many leaves as the map sees (as a plant's shadow, cast.wgsl `SHADOW_LAYERS`); its shadow's edge is as soft as
+// A ray through a flying tree's crown meets this many times as many leaves as the map sees (as a plant's shadow, models.wgsl `CROWN_LAYERS`); its shadow's edge is as soft as
 // the sun's disc over its height makes it (`AIR_SOFT`, body_marks.wgsl).
 const TREE_SHADE_LAYERS = 3.0;
 // The root plate: its radius over the sprite's width, its soil (linear), the roots that hang from it (their number, the length of the longest over its radius, and their wood), and how
@@ -183,8 +183,8 @@ fn tree_seen(q: vec2f, m: TreeMap, len: f32, e: f32, air: Air, look: f32, draw_o
     a = smoothstep(0.5 - edge, 0.5 + edge, t.a);
     if (a > 0.0) {
       let lum = dot(t.rgb, LUMA);
-      let leafy = smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, t.g / max(t.r + t.g + t.b, 1e-4));
-      let mine = leaf * lum / max(model_leaf(s), 1e-4);
+      let leafy = leaf_fraction(t.rgb);
+      let mine = spray_light(leaf, lum / max(model_leaf(s), 1e-4));
       rgb = mix(t.rgb, mine, leafy);
       rgb = mix(rgb, LEAF_DRY * (0.5 + lum * 4.0), ease(0.0, 0.8, decay) * 0.8 * leafy);
     }

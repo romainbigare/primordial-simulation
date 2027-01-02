@@ -17,6 +17,7 @@ import type { TrailBook } from './trail-book';
 import type { BlowBook } from './blow-book';
 import type { LivePass } from './live-pass';
 import { detailLost, sendDetail } from './detail';
+import { aimed } from './map-surface';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
@@ -48,7 +49,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
  * rest. The god tools' are made when first used, but the lying bodies' (`lying`), which is drawn only where one lies, is made with these,
  * after them, so the first death waits for none. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'cloud_light', 'overhead', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'interactions', 'lines', 'signs', 'moving_flood', 'smoke', 'fire_ground', 'fire_smoke', 'fire_flames', 'soft', 'lying'];
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'cloud_light', 'overhead', 'ridges', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'interactions', 'lines', 'signs', 'moving_flood', 'smoke', 'fire_ground', 'fire_smoke', 'fire_flames', 'soft', 'lying'];
 /** The live map's programs are asked in order, then the variants of the ground program (ground-parts.ts): a plate takes the one that leaves out the most parts it holds none of, of those made, so none is waited for. */
 const warmLive = (gpu: Gpu): void => [...LIVE_PROGRAMS, ...groundVariants()].forEach(name => gpu.warm(name));
 
@@ -58,7 +59,12 @@ export class MapView {
 
   constructor(cv: HTMLCanvasElement, onHover: (i: number) => void, onPick: (i: number) => void, onView: (v: View) => void = () => {}) {
     const st = this.st = new MapState(cv, onHover, onPick, onView, () => draw(st));
-    st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
+    st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s), (cam, at) => {
+      const mesh = st.terrain.mesh(st, cam);
+      if (!mesh) return null;
+      const x = (at.x - cam.ox) / cam.s, y = (mesh.planY(at.x, at.y) - cam.oy) / cam.s;
+      return (s, to) => aimed(st, x, y, s, to.x, to.y);
+    });
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
       { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.dirty = true; st.scheduleFrame(); } },
@@ -167,7 +173,7 @@ export class MapView {
 
   /** Draw the live map `land` in place of the map's squares (null: the squares). */
   setLand(land: Land | null): void {
-    if (this.st.land !== land) { this.st.land?.stop(this.st.gpu); this.st.season.reset(this.st.gpu); }
+    if (this.st.land !== land) { this.st.terrain.clear(this.st.gpu); this.st.land?.stop(this.st.gpu); this.st.season.reset(this.st.gpu); }
     this.st.land = land;
     gridFor(this.st);
     this.st.invalidate();

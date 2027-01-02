@@ -78,7 +78,14 @@ const MOUTH_BARS = 0.5; const MOUTH_MELTS = 0.3; const MOUTH_CALM = 2.0;
 fn mouth_cuts(mouth: f32) -> f32 { return 1.0 - ease(MOUTH_MELTS, 1.0, mouth); }
 
 // The ground of a bar of colour `c` at `edge` m out of the water of channel `ch` (`BAR_WASHED`, `BAR_DAMP`).
-fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f { return washed(c, BAR_WASHED) * mix(BAR_DAMP, 1.0, ease(0.0, damp_of(ch), edge)); }
+const BAR_SILT = vec3f(0.93, 0.676, 0.42);
+const BAR_WIDE_M = vec2f(1.8, 9.0);
+fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f {
+  let dried = ease(0.0, damp_of(ch), edge);
+  let loose = smoothstep(BAR_WIDE_M.x, BAR_WIDE_M.y, ch.water);
+  let sand = mix(washed(c, BAR_WASHED), BAR_SILT, 0.86 * loose);
+  return sand * mix(mix(BAR_DAMP, 0.76, loose), 1.0, dried);
+}
 // How far out of the water of channel `ch` its bed is damp, m (`DAMP_SWING`).
 fn damp_of(ch: Channel) -> f32 { return DAMP_M + DAMP_SWING * max(ch.bed - ch.water, 0.0); }
 
@@ -121,8 +128,13 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   // The bars' colour (`BAR_OF_BED`); the bed seen through the water is the same, soaked (colour_ground.wgsl `soil`).
   let gravel = mix(s.dry.ground, bed_make_at(at, s.dry.place, e, false).soft, BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
   // On its bars the ground is that gravel, bare, rising from the water's edge, as far as they cover the pixel.
-  let bars = r.bars * (1.0 - ease(0.0, MOUTH_BARS, mouth)) * seen;
-  out.dry.ground = mix(out.dry.ground, bar_ground(gravel * bar_tone(e, g.along, r), r.edge, ch), bars);
+  // A shallow, broad reach leaves a strand along the same broken
+  // waterline as the gravel. Keep steep cut banks exposed.
+  let strand = min(3.2, ch.water * 0.22) * (1.0 - r.steep);
+  let lip = smoothstep(BAR_WIDE_M.x, BAR_WIDE_M.y, ch.water) * open
+    * (1.0 - smoothstep(0.0, max(e, strand), max(0.0, r.margin)));
+  let bars = max(r.bars, lip) * (1.0 - ease(0.0, MOUTH_BARS, mouth)) * seen;
+  out.dry.ground = mix(out.dry.ground, bar_ground(gravel, r.edge, ch) * bar_tone(e, g.along, r), bars);
   // The floods strand dead wood high on the bars, as much as woody crowns stand about the channel (the trees' share of
   // the ground of its cells, lib/cover_field.wgsl `STANDS`).
   if (bars > 0.0) { out.dry.driftwood = min(field_at(at, STANDS).a, 1.0) * bars * ease(DRIFTWOOD_UP.x, DRIFTWOOD_UP.y, r.up); }
@@ -185,6 +197,8 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   out.wet.shade = hill_shade(g.slope + bank, EXAGGERATE * earth.look.x) * banks;
   // Water too narrow for its pools and riffles to show is as broken as a reach on the mean (river_water.wgsl).
   out.flow.x += (1.0 - resolved) * runs * ROUGH_FAR;
+  // Signed distance in metres, positive on land. Subpixel channels have no visible bank.
+  out.margin = vec2f(r.margin, seen * runs * ease(1.0, 3.0, ch.water / e));
   out.shaped = resolved * runs;
   return out;
 }

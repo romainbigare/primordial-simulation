@@ -33,10 +33,19 @@ struct Varying {
 }
 
 const PI = 3.14159265;
-// The light from the north-west, 15 degrees over the horizon (a unit vector to the sun: east, south, up): a low sun,
+// The light from the north-west, 31 degrees over the horizon (a unit vector to the sun: east, south, up): a low sun,
 // under which the heights cast long shades (style.wgsl `relief_shade`). The ground's rock holds each sample's horizon
 // toward the north-west (view/src/ground/horizon.rs).
 const LIGHT = vec3f(-LIGHT_SIDE, -LIGHT_SIDE, LIGHT_UP);
+
+// Shared linear illumination of spray, airborne debris and clouds. Direct light
+// is relative to a flat surface. The sky fills the side facing away from the sun.
+const SUN_RGB = vec3f(1.0, 0.90, 0.78); const SKY_RGB = vec3f(0.40, 0.55, 0.74);
+const SKY_SHARE = 0.35;
+fn air_light(albedo: vec3f, n: vec3f) -> vec3f {
+  let sun = max(dot(n, LIGHT), 0.0) / LIGHT.z;
+  return albedo * (SUN_RGB * sun * (1.0 - SKY_SHARE) + SKY_RGB * SKY_SHARE * (0.75 + 0.25 * n.z));
+}
 // How a round dome seen from above is lit at its point `d` (from its middle, in its radius, east and south): the sun's
 // light on its face (Lambert), whose normal is (d, the rest of a unit up), 1 at the flat ground's `LIGHT.z`. A crown
 // (crowns.wgsl `dome_lit`) and a small stone (stone.wgsl `stone_speck`) are lit by it alike.

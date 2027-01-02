@@ -86,13 +86,35 @@ fn reed_place(b: Beneath) -> f32 { let w = wet_edge(b); return max(w.x, w.y); }
 // How much reeds stand at a place that holds them as `place`, where the herbs cover `herbs` of the ground (`REED_HERBS`):
 // one rule far and near.
 fn reeds_of(place: f32, herbs: f32) -> f32 { return place * ease(0.0, REED_HERBS, herbs); }
-// Flowers: colonies over `FLOWER_COLONY_M` and clusters as large as the noise's cells, `FLOWER_M`, over as much of the sward as is in flower; in a
-// cluster their heads, of radius `DOT_R`, `DOT_PRESENT` of them to a cell `DOT_GAP` across, cover their mean share of
-// the ground where a head takes less than a pixel, and show in the tile of petals where it takes more (detail.wgsl
-// `flower_heads`); the colonies melt into their mean as they become smaller than a pixel, and their tint fades when
-// the colonies no longer show.
-const FLOWER_COLONY_M = 32.0; const FLOWER_COLONY_SWING = 0.8;
-const FLOWER_M = 1.2; const DOT_R = 0.045; const DOT_GAP = 0.171; const DOT_PRESENT = 0.8;
+// Flowering ground is broken into colonies, then into groups of whole plants.
+// The simulated herb field uses this lattice. See detail_filler.wgsl for the understory.
+// The area and colour below are the broad mean when individual plants no longer resolve.
+const FLOWER_COLONY_M = 6.0; const FLOWER_CELL_M = 0.86;
+const FLOWER_AREA = 0.14; const FLOWER_MEAN = vec3f(0.19, 0.26, 0.085);
+const FLOWER_FILL = vec2f(0.57, 1.0);
+const FLOWER_COLONY_STREAM = 71; const FLOWER_STEM_STREAM = 72;
+fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
+  let cell = lat_axes(FLOWER_CELL_M, vec2f(0.0));
+  let colony = noise_turned(vec2f(cell.i) * (FLOWER_CELL_M / FLOWER_COLONY_M), FLOWER_COLONY_STREAM);
+  let chance = saturate(bloom * max(0.0, 1.0 + 1.4 * colony * shows_at(FLOWER_COLONY_M, e)));
+  let average = vec4f(mix(FLOWER_MEAN, petal, 0.12), FLOWER_AREA * chance);
+  let detail = as_thing(FLOWER_CELL_M, e);
+  if (detail <= 0.0) { return average; }
+  let x = lowbias(cell.i, FLOWER_STEM_STREAM);
+  let pick = f32(x & 255u) / 256.0;
+  let show = ease(pick, pick + 0.08, chance);
+  var plant = vec4f(0.0);
+  if (show > 0.0) {
+    let span = mix(FLOWER_FILL.x, FLOWER_FILL.y, f32((x >> 8u) & 31u) / 31.0);
+    let jitter = vec2f(f32((x >> 13u) & 255u), f32((x >> 21u) & 255u)) / 255.0;
+    let local = (cell.f - (1.0 - span) * jitter) / span;
+    if (all(local >= vec2f(0.0)) && all(local <= vec2f(1.0))) {
+      plant = flower_heads(local, e / (FLOWER_CELL_M * span), lowbias_mix(x), petal);
+    }
+  }
+  let a = vec2f(average.a * (1.0 - detail), plant.a * show * detail);
+  return vec4f((average.rgb * a.x + plant.rgb * a.y) / max(a.x + a.y, 1e-5), a.x + a.y);
+}
 // Alpine flowering herbs form coloured colonies, with small heads in cells fixed to the ground. Their mean is used
 // where the heads are too small to resolve. The altitude is above the sea, not above the world origin.
 const ALPINE_FLOWER_HEIGHT = vec2f(500.0, 1000.0);

@@ -56,30 +56,6 @@ fn in_stands(at: vec2f, e: f32, f: vec4f, l: i32, first: i32, rest: i32, m: f32)
   return stands_colour(k, stand_share(stand_draw(at, m), k.share));
 }
 
-// The flowers over the sward at `at`, seen at `e` m a pixel, of the herbs whose share `bloom` is in flower: their
-// colour and the share of the ground they cover (the sward's own share times it): clusters (`FLOWER_M`) of flower heads
-// (`DOT_R`).
-fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
-  // The clusters: where the noise, made even, falls in the share in flower; softened over a pixel.
-  let n = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(FLOWER_M, vec2f(0.0)), 71).x);
-  let edge = max(e / FLOWER_M, 0.05);
-  let cluster = mix(bloom, ease(1.0 - bloom - edge, 1.0 - bloom + edge, n), shows_at(FLOWER_M, e));
-  let mean = DOT_PRESENT * PI * DOT_R * DOT_R / (DOT_GAP * DOT_GAP);
-  let dots = shows_at(2.0 * DOT_R, e);
-  var cover = mean;
-  var c = petal;
-  if (dots > 0.0 && cluster > 0.0) {
-    // Their heads in the tile of petals (detail_grass.wgsl `flower_heads`).
-    let h = flower_heads(e);
-    cover = mix(mean, h.x, dots);
-    c = petal * h.y;
-  }
-  // A broad colony gives neighbouring clusters a shared density. The noise has zero mean, so its mean remains the
-  // herb's bloom; it is filtered away with the colony's size as the view recedes.
-  let colony = 1.0 + FLOWER_COLONY_SWING * shows_at(FLOWER_COLONY_M, e) * noise_l(lat_turned(FLOWER_COLONY_M, vec2f(0.21)), 72).x;
-  return vec4f(c, clamp(cover * cluster * colony, 0.0, 1.0));
-}
-
 // Flower colours vary between and within colonies. The existing kind's petal colour contributes to every head.
 fn alpine_petal(draw: f32, petal: vec3f) -> vec3f {
   let blue = smoothstep(0.20, 0.28, draw);
@@ -360,7 +336,7 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
       let petal = fl.rgb / fl.a;
       let alpine = ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude);
       if (alpine < 1.0) {
-        let dots = flowers_at(e, bloom, petal);
+        let dots = flowers_at(e, sqrt(bloom), petal);
         c = mix(c, dots.rgb, dots.a * flowers * (1.0 - alpine));
       }
       var out = vec4f(c * k.seen, k.seen);

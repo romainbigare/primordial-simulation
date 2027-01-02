@@ -1,5 +1,6 @@
 // What an event of god mode draws over the map with the 2D canvas (events.ts `draw`), whether or not god mode is open: the
 // trail of each planting till the core settled it, and the water of a lake being dug.
+import type { Projection } from './map-surface';
 import { drawFill, drawTrail } from './god-draw';
 import type { GodPage } from './god-types';
 
@@ -22,13 +23,13 @@ export class EventMarks {
   clear(): void { this.trails = []; this.lake = null; }
 
   /** Over the map with its corner at (ox, oy) css px, a square `s` css px, at `now` (ms). */
-  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, now: number, page: GodPage): void {
-    for (const t of this.trails) drawTrail(ctx, t.at.map(([x, y]) => [ox + x * s, oy + y * s]), t.radius.map(r => (r / page.squareM()) * s), t.ink);
+  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, now: number, page: GodPage, mesh: Projection | null): void {
+    for (const t of this.trails) drawTrail(ctx, t.at.map(([x, y]) => [ox + x * s, oy + y * s]), t.radius.map(r => (r / page.squareM()) * s), t.ink, mesh);
     const lake = this.lake;
     if (!lake) return;
     const [version, shown] = page.ground();
     if (lake.settled && ((version !== lake.from && shown === version) || now - lake.settled > FILL_MOST_MS)) { this.lake = null; page.redraw(); return; }
-    drawFill(ctx, ox + lake.at[0] * s, oy + lake.at[1] * s, (lake.radius / page.squareM()) * s, lake.ink, now - lake.began);
+    drawFill(ctx, ox + lake.at[0] * s, oy + lake.at[1] * s, (lake.radius / page.squareM()) * s, lake.ink, now - lake.began, mesh);
     page.redraw();
   }
 }

@@ -21,7 +21,7 @@ import { Fallen } from './flood-fallen';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_SHORTEST_M, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
-import { riversReach, type Laws, type SamplesOf } from './land-laws';
+import { channelAt, riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import type { Logs } from './flood-state';
@@ -29,7 +29,7 @@ import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { FieldUploads } from './texture-changes';
 import { patchedTable } from './gen-patch';
-import { shadowRun } from './sun';
+import { mapShadowRun } from './sun';
 import { airField, type AirField } from './atmosphere';
 
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
@@ -69,7 +69,11 @@ export class Land {
    * said. */
   private melt = 0;
   private sea = 0;
-  /** How far a thing's shadow runs south and east a metre of its height, in the month of the frame (sun.ts `shadowRun` of the table's sun). */
+
+  /** Planes the relief mesh and its pointer rays stand on. */
+  get waterLevel(): number { return this.sea; }
+  channelRadius(sample: number): number { return channelAt(this.laws, this.flows.flowAt(sample)).width / 2; }
+  /** How far a thing's shadow runs south and east a metre of its height, in the month of the frame (sun.ts `mapShadowRun` of the table's sun). */
   private run = 0;
   /** The bytes of the layer shown over which an empty point fades into a full one (`OVER_FADE`). */
   private fade = OVER_FADE;
@@ -184,7 +188,7 @@ export class Land {
     return discharge => {
       if (discharge) this.flows.setDischarge(discharge);
       this.tiles.stand(table.levels);
-      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt; this.run = shadowRun(table.sun);
+      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt; this.run = mapShadowRun(table.sun);
       this.frameSeen = between.frames;
       if (turn) this.flows.turn(between.stepped);
       this.data = both;

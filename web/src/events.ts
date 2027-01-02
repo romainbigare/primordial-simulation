@@ -5,6 +5,7 @@
 // flood's course (flood-course.ts), the world's hold and what waits for the event to end. The page's clock moves it on at
 // each turn (`step`), whether or not god mode is open and whether or not the map is drawn; god mode (god.ts) is only the
 // hand that presses, moves and lets go.
+import type { Projection } from './map-surface';
 import { UNCHANGED, amountOf, blowOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
 import { litSites, StrokeFire } from './god-fire';
 import type { BrushFireSpec } from './air-fire';
@@ -115,10 +116,10 @@ export class WorldEvents implements RunHost {
 
   /** The map was drawn with its corner at (ox, oy) css px, a square `s` css px, `w` by `h` css px of it in view: the marks
    * of the events are drawn on it. */
-  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, w: number, h: number, now: number): void {
+  draw(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number, w: number, h: number, now: number, mesh: Projection | null): void {
     this.viewed = [-ox / s, -oy / s, (w - ox) / s, (h - oy) / s];
     this.scale = s;
-    this.marks.draw(ctx, ox, oy, s, now, this.page);
+    this.marks.draw(ctx, ox, oy, s, now, this.page, mesh);
   }
 
   /** The brush of tool `t` comes down at `at` (squares) at `ms` (`grown`: the sizes it grew by while it was held before): a stroke of the event that goes on, or of a new one. */

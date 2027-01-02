@@ -1,6 +1,7 @@
 // What the map draws next: the screen as the camera puts it (`screenOf`), the plates its versions want in the order to draw them
 // and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
+import { groundHeight } from './map-surface';
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, softness, type Screen, type Softness } from './plate-choice';
 import { orderSources } from './plate-sources';
@@ -27,7 +28,10 @@ export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boo
  * globe's columns. */
 export function screenOf(st: MapState, g: Grid): Screen {
   const wrap = st.globe !== null && !st.fitted;
-  const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = st.cv.clientHeight, dpr = st.drawnDpr();
+  const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = groundHeight(st), dpr = st.drawnDpr();
+  const pad = (h - st.cv.clientHeight) / 2;
+  const then = st.motion.ahead(cam, w, st.cv.clientHeight, st.gesture.focal);
+  cam.oy += pad;
   // The viewport can change independently of the device screen. Keep resident plates and live versions.
   if (g.room.w !== w * dpr || g.room.h !== h * dpr || st.plan?.sc.dpr !== dpr) {
     if (resizeGrid(g, st.room(), mostScale(st))) {
@@ -35,7 +39,7 @@ export function screenOf(st: MapState, g: Grid): Screen {
       st.focusRevision = -1;
     }
   }
-  return { cam, then: st.motion.ahead(cam, w, h, st.gesture.focal), w, h, dpr, copies: copiesOf(g, cam, w, wrap), wrap };
+  return { cam, then: { ...then, oy: then.oy + pad }, w, h, dpr, copies: copiesOf(g, cam, w, wrap), wrap };
 }
 
 /** The metres a tape's map reads the plates' grid by: a map has no ground tiles, so its plates are of a grid whose coarsest depth

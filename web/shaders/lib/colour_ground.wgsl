@@ -1,9 +1,9 @@
 // Shell-rich sand drains above the swash. The surface dries white while the
 // wave-washed edge keeps the gold of wet sand and reflects the sky.
-const WHITE_SAND = vec3f(0.93, 0.905, 0.84);
+const WHITE_SAND = vec3f(0.935, 0.817, 0.606);
 const WHITE_SHARE = vec2f(0.06, 0.35);
-const SHELL_SAND = vec3f(0.83, 0.76, 0.61);
-const SWASH_SAND = vec3f(0.73, 0.56, 0.34);
+const SHELL_SAND = vec3f(0.84, 0.66, 0.405);
+const SWASH_SAND = vec3f(0.73, 0.477, 0.236);
 const SHELL_SORT = 0.18; // Share of the local mineral sand left among the shells.
 fn beach_colour(p: Spot, grain: vec3f, coast: f32) -> vec3f {
   if (!styled()) { return mix(SAND, p.bed, grain.x); }
@@ -46,9 +46,9 @@ fn beach_wrack(g: vec3f, p: Spot, wrack: f32) -> vec3f {
 const DRY_GROUND_K = vec2f(285.0, 299.0);
 const DRY_GROUND_WET = vec2f(0.08, 0.4);
 const DRY_GROUND_FILLED = vec2f(0.2, 0.65);
-const DRY_GRAVEL = vec3f(0.37, 0.27, 0.18);
-const DRY_SOIL = vec3f(0.48, 0.36, 0.23);
-const DRY_SAND = vec3f(0.65, 0.46, 0.29);
+const DRY_GRAVEL = vec3f(0.41, 0.221, 0.174);
+const DRY_SOIL = vec3f(0.54, 0.284, 0.137);
+const DRY_SAND = vec3f(0.72, 0.429, 0.193);
 const DRY_GROUND_MIX = 0.55;
 fn dry_ground(p: Spot) -> f32 {
   return ease(DRY_GROUND_K.x, DRY_GROUND_K.y, p.t)
@@ -69,10 +69,10 @@ const DUNE_SKIN_M = vec2f(0.001, 0.04);
 const DUNE_SKIN_SHARE = 0.58;
 const DUNE_COVER_M = vec2f(0.2, 4.0);
 const DUNE_CREST_M = vec2f(5.0, 85.0);
-const DUNE_HOLLOW_RGB = vec3f(0.42, 0.29, 0.20);
-const DUNE_BODY_RGB = vec3f(0.63, 0.46, 0.31);
-const DUNE_CREST_RGB = vec3f(0.75, 0.60, 0.43);
-const DUNE_WET_RGB = vec3f(0.31, 0.23, 0.16);
+const DUNE_HOLLOW_RGB = vec3f(0.40, 0.194, 0.147);
+const DUNE_BODY_RGB = vec3f(0.72, 0.393, 0.19);
+const DUNE_CREST_RGB = vec3f(0.81, 0.605, 0.323);
+const DUNE_WET_RGB = vec3f(0.325, 0.194, 0.162);
 const DUNE_WETNESS = vec2f(0.1, 0.7);
 const DUNE_WET_MIX = 0.5;
 const DUNE_HOLLOW_SHARE = 0.4;
@@ -114,6 +114,45 @@ fn dune_ripple(p: Spot, dune: f32) -> f32 {
   return 1.0 + DUNE_RIPPLE_GAIN * shown * sin(2.0 * PI * phase);
 }
 
+// The washes under the marks follow clay, local cover and moisture. A trail
+// or a channel exposes its own ground. These are pigments in linear light.
+const LOAM_PAINT = vec3f(0.495, 0.283, 0.155);
+const CLAY_PAINT = vec3f(0.405, 0.177, 0.134);
+const GRASS_PAINT = vec3f(0.328, 0.44, 0.103);
+const SHADE_PAINT = vec3f(0.086, 0.257, 0.143);
+// Pale, mineral ground along the low coastal apron. Shade, deep
+// humus and fine mud shelter the darker soil from bleaching.
+const APRON_M = vec2f(2.0, 105.0);
+const APRON_PAINT = vec3f(0.846, 0.541, 0.308);
+const SOIL_WASH = 0.54; const SOIL_CLAY_SHARE = vec2f(0.1, 0.58);
+const MEADOW_K = vec2f(267.0, 282.0); const MEADOW_COVER = vec2f(0.012, 0.56);
+const MEADOW_SHADE = vec2f(0.55, 0.62); const MEADOW_WASH = 0.82;
+// Raised flecks sit inside broader cool and warm deposits in the soil.
+const DAB_M = 0.29; const DAB_STREAM = 759;
+const FLECK = mat2x2f(6.0, 3.5, -2.0, 13.0);
+const DAB_COOL = vec3f(0.39, 0.83, 1.09); const DAB_HOT = vec3f(1.52, 1.22, 0.78);
+fn ground_wash(p: Spot, soil_rgb: vec3f, running: bool) -> vec3f {
+  let earth_colour = mix(LOAM_PAINT, CLAY_PAINT, smoothstep(SOIL_CLAY_SHARE.x, SOIL_CLAY_SHARE.y, p.grain.y));
+  let low = 1.0 - smoothstep(APRON_M.x, APRON_M.y, max(0.0, p.z - earth.view.z));
+  let sun = low * (1.0 - saturate(p.canopy + p.low)) * (1.0 - humus(p.grain.z)) * (1.0 - p.wet);
+  let exposed = mix(soil_rgb, earth_colour, SOIL_WASH * (1.0 - dry_ground(p)));
+  let base = mix(exposed, APRON_PAINT, 0.67 * sun * (1.0 - p.rock));
+  let meadow = mix(GRASS_PAINT, SHADE_PAINT, saturate(dot(MEADOW_SHADE, vec2f(p.canopy, p.wet))));
+  let living = saturate(p.low + p.canopy);
+  let site = smoothstep(MEADOW_COVER.x, MEADOW_COVER.y, living) * smoothstep(MEADOW_K.x, MEADOW_K.y, p.t);
+  let cleared = select(max(p.trail, p.sand), 1.0, running || p.depth > 0.0);
+  let flat = mix(base, meadow, site * (1.0 - cleared) * MEADOW_WASH);
+  let shows = shows_at(DAB_M, p.e);
+  if (shows <= 0.0) { return flat; }
+  let pool = noise_l(lat_turned(DAB_M, vec2f(0.0)), DAB_STREAM).x;
+  let grain = noise_l(lat(FLECK, vec2f(0.0)), DAB_STREAM + 1);
+  let flecks = shows_at(0.091, p.e);
+  let cut = clamp(dot(grain.yz, vec2f(0.053, 0.083)), -0.21, 0.21);
+  let pigment = mix(DAB_COOL, DAB_HOT, smoothstep(-0.71, 0.68, pool + flecks * 0.43 * grain.x));
+  let strength = mix(0.47, 1.0, site) * shows;
+  return flat * mix(vec3f(1.0), pigment * (1.0 + flecks * cut), strength);
+}
+
 const COMPOSE_WIND_SOIL = 0.07;
 fn ground_of(p: Spot, running: bool) -> Ground {
   var g: Ground;
@@ -147,7 +186,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   g.rgb = mix(g.rgb, UPLAND, ease(1200.0, 2600.0, p.z) * 0.5);
   var dune = 0.0;
   if (styled()) {
-    g.rgb = mix(g.rgb, dry_ground_colour(p), DRY_GROUND_MIX * dry_ground(p));
+    g.rgb = mix(ground_wash(p, g.rgb, running), dry_ground_colour(p), DRY_GROUND_MIX * dry_ground(p));
     // Fine aligned variation belongs to exposed loose soil, below the real plants.
     g.rgb *= 1.0 + COMPOSE_WIND_SOIL * p.wind_gap * (1.0 - min(p.canopy, 1.0));
     dune = select(dune_share(p), 0.0, running);
@@ -307,7 +346,7 @@ fn ground_for(p: Spot, running: bool) -> Ground {
 // from the slope `BARE_STEEP.y`, none under `.x`: no plants soften it, and a fresh scarp or a crater's wall stands out.
 const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
 // High ground shows its relief more strongly. Height is above the sea, not an absolute world coordinate.
-const ALPINE_RELIEF = 0.65;
+const ALPINE_RELIEF = 0.46;
 fn alpine_of(p: Spot) -> f32 { return alpine_detail(p.z, earth.view.z, p.e); }
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`): on its
 // ground (`lit_at`), and on snow lying over it (`snow_light_at`: snow shows the relief as `snow_lit` says, and hides
@@ -315,7 +354,7 @@ fn alpine_of(p: Spot) -> f32 { return alpine_detail(p.z, earth.view.z, p.e); }
 fn lit_at(p: Spot) -> f32 { return lit_on(p, 0.0, (1.0 - p.cover.a) * ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
 fn snow_light_at(p: Spot) -> f32 { return lit_on(p, 1.0, ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
 // The Earth light trades some of the steep-side gain for more separation on hills and room for the walls' fill light.
-const EARTH_HILL_RELIEF = 1.25; const EARTH_WALL_RELIEF = 0.2;
+const EARTH_HILL_RELIEF = 1.37; const EARTH_WALL_RELIEF = 0.2;
 fn lit_on(p: Spot, snow: f32, bare: f32) -> f32 {
   let departure = snow_lit(p.shade, snow) - 1.0;
   if (styled()) {

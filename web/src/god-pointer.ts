@@ -1,6 +1,7 @@
 // The place under the cursor of god mode (god.ts): where it is (squares) and what the core says lies there (`Probe`), asked
 // of the core at most once every `PROBE_MS` and one question at a time; and, for a tool whose wave is aimed, where that
 // wave would come ashore (`WaveAim`), asked anew when the place, the brush, the wave or the ground changes.
+import type { Projection } from './map-surface';
 import type { Editor, Probe } from './god-types';
 import type { WaveAim } from './god-wave';
 
@@ -13,7 +14,7 @@ const PROBE_MS = 80;
 export interface PointerHost {
   editor(): Editor | null;
   aiming(): boolean;
-  drawnAt(): [number, number, number] | null;
+  drawnAt(): [number, number, number, Projection | null] | null;
   toolOn(): boolean;
   redraw(): void;
   answered(was: Probe | null, p: Probe): void;
@@ -41,7 +42,7 @@ export class Pointer {
     const follow = (e: PointerEvent) => {
       const v = h.drawnAt();
       if (!v || h.aiming()) return;
-      this.at = [(e.offsetX - v[0]) / v[2], (e.offsetY - v[1]) / v[2]];
+      this.at = [(e.offsetX - v[0]) / v[2], ((v[3]?.planY(e.offsetX, e.offsetY) ?? e.offsetY) - v[1]) / v[2]];
       this.ask();
       if (h.toolOn()) h.redraw();
     };

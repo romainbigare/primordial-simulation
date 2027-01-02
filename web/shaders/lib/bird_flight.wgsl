@@ -13,8 +13,8 @@ const BIRD_SPAN_M = vec2f(2.0, 3.1);
 const BIRD_HEIGHT_M = vec2f(3.5, 5.0); const BIRD_BOB_M = 0.28;
 const BIRD_HZ = vec2f(1.4, 2.3);
 const BIRD_CULL_M = 2.4; const BIRD_MPX = vec2f(0.58, 1.20);
-const BIRD_UMBER = vec3f(0.13, 0.14, 0.16);
-const BIRD_PEARL = vec3f(0.85, 0.82, 0.73);
+const BIRD_UMBER = vec3f(0.12, 0.155, 0.22);
+const BIRD_PEARL = vec3f(1.0, 0.935, 0.76);
 const BIRD_SHADOW = 0.28;
 const BIRD_PENUMBRA_M = 0.12;
 
@@ -94,7 +94,9 @@ fn flock_flight(at: vec2f, metres: f32, seed: i32, seconds: f32) -> FlightLook {
       let shape = bird_shape(vec2f(dot(v, axis), dot(v, cross)) / stretch, flap);
       let alpha = show * (1.0 - smoothstep(-soft, soft, shape.x));
       if (alpha > look.bird.a) {
-        let pearl = (1.0 - ease(0.30, 0.92, shape.y)) * mix(0.50, 0.88, flutter);
+        // Light catches the leading feathers as the wings lift. Dark tips keep the silhouette.
+        let crest = 1.0 - ease(0.54, 0.84, shape.y);
+        let pearl = crest * mix(0.59, 0.88, flutter) * (1.0 + 0.12 * flap);
         look.bird = vec4f(mix(BIRD_UMBER, BIRD_PEARL, pearl), alpha);
       }
     }

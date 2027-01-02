@@ -168,13 +168,19 @@ fn sward_tufts(c: vec3f, veil: vec3f, e: f32, s: f32, t: Tufts, depth: f32) -> v
 // How far the tufts `t` show as things at e m a pixel (`sward_tufts`, draw.wgsl `as_thing`).
 fn tufts_seen(t: Tufts, e: f32) -> f32 { return as_thing(0.5 * (TUFT_WIDE.x + TUFT_WIDE.y) * t.cell_m, e); }
 
-// The flowers' heads up close (cover_sward.wgsl `flowers_at`): the share of the pixel their petals cover and
-// their lightness, from the tile of petals, a petal's texel `PETAL_LIT` light (linear) where it is lit as a whole.
-const PETAL_LIT = 0.25;
-fn flower_heads(e: f32) -> vec2f {
-  let s = carpet_m(FLOWER_CARPET);
-  let g = vec2f(e / s, 0.0);
-  let v = dot(photo(CARPETS_FROM + FLOWER_CARPET, lat_axes(s, vec2f(0.0)).f, g, g.yx), LUMA) / PETAL_LIT;
-  return vec2f(min(v, 1.0), clamp(v, 0.5, 1.6));
+// The four rows in flowers.py are green blades, ferns, wildflowers and straw.
+// Their alpha is the cover of foliage. The gutter keeps neighbours out of the mip.
+const HERB_ATLAS = 4.0; const HERB_FOCUS = 0.69; const BLOSSOM_KIND = 0.32;
+const GREEN_ROW = 0; const FERN_ROW = 1; const FLOWER_ROW = 2; const STRAW_ROW = 3;
+fn herb_card(local: vec2f, step: f32, bits: u32, row: i32) -> vec4f {
+  let uv = vec2f(select(local.x, 1.0 - local.x, (bits & 8u) != 0u), local.y);
+  let at = (vec2f(f32(bits & 3u), f32(row)) + uv) / HERB_ATLAS;
+  let g = vec2f(HERB_FOCUS * step / HERB_ATLAS, 0.0);
+  let texel = textureSampleGrad(detail_tex, detail_sampler, at, CARPETS_FROM + FLOWER_CARPET, g, g.yx);
+  return vec4f(exposed(texel.rgb), texel.a);
 }
-
+fn flower_heads(local: vec2f, step: f32, bits: u32, petal: vec3f) -> vec4f {
+  let t = herb_card(local, step, bits, FLOWER_ROW);
+  let head = smoothstep(0.08, 0.46, t.r - 0.52 * t.g);
+  return vec4f(mix(t.rgb, max(t.r, t.g) * petal, head * BLOSSOM_KIND), t.a);
+}

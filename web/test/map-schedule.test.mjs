@@ -41,7 +41,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop, lacking: () => ({ soft: 0, far: 0 }), between: { epoch: 0 }, monthTurn: sharp => sharp,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
-  const source = ['pace', 'debug-screens', 'beat', 'trace', 'cost', 'batch-log', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
+  const source = ['pace', 'debug-screens', 'beat', 'trace', 'cost', 'batch-log', 'deciding', 'job-budget', 'map-jobs', 'map-frame', 'map-surface', 'map-state'].map(plain).join('\n');
   const { plates, wantsFrame, MapState, Beat } = new Function(...Object.keys(deps),
     `${source}\nreturn { plates, wantsFrame, MapState, Beat };`)(...Object.values(deps));
   const tiles = {
@@ -52,7 +52,7 @@ function fixture(coastMode = 'baseline', wet = false) {
   const st = {
     room: MapState.prototype.room, drawnDpr: MapState.prototype.drawnDpr, dpr: () => 2,
     composed: 0, landedComposition: 0, cellM: 2000, gpu, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, sent: null, drawing: null, dirty: true, planDue: false,
-    asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
+    asked: [], windowAsk: null, readGeneration: 0, land: { tiles }, look: { mode: 'layer' }, cv: { clientWidth: 390, clientHeight: 675 },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
       current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false, waited: () => 0,
