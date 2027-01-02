@@ -1,5 +1,6 @@
 //! The days of the records given out together (laws.md 3b).
 
+use super::left::{add_kg, Kg};
 use super::plan::{goer, ones, One};
 use super::tables::Tables;
 use super::tests::record;
@@ -52,7 +53,7 @@ fn goers<'a>(w: &World, there: &'a [One]) -> Vec<Goers<'a>> {
 }
 
 fn days(w: &World, tables: &Tables, goers: &[Goers]) -> Vec<Trips> {
-    trips(w, tables, goers)
+    trips(w, tables, goers, Kg::new())
 }
 
 /// The kg a record takes of all the layers of cell `c`.
@@ -141,4 +142,20 @@ fn neither_the_order_nor_the_threads_change_a_record_s_days() {
             assert!(x.cell == y.cell && (x.share - y.share).abs() < 1e-12 && (x.left - y.left).abs() < 1e-6, "{x:?} {y:?}");
         }
     }
+}
+
+/// Records that plan after others take no more of a layer than those have left.
+#[test]
+fn who_plans_after_others_takes_what_they_leave() {
+    let (w, tables, own, beside) = ready(&[20.0; 12], (20000.0, 20.0));
+    let there = there(&w, &tables, own);
+    let goers = goers(&w, &there);
+    let first = days(&w, &tables, &goers[..6]);
+    let mut before = Kg::new();
+    first.iter().flat_map(|t| &t.takes).for_each(|(&c, kg)| add_kg(&mut before, c, kg));
+    let after = trips(&w, &tables, &goers[6..], before);
+    let taken: f64 = first.iter().chain(&after).map(|t| of(t, beside)).sum();
+    let lies = first.iter().find(|t| of(t, beside) > 0.0).map(|t| shown(&w, t, beside)).expect("the few are taken");
+    assert!(taken <= lies * (1.0 + 1e-9), "{taken} kg taken of {lies}");
+    assert!(after.iter().all(|t| all(t) > 0.0), "who comes after still finds the poor prey");
 }

@@ -4,12 +4,13 @@
 //! `larder`); liquid it cannot have cuts its working time, by the takers' law of thirst (`fauna::work_one`). The
 //! records first plan them from where they stand, each with the whole pile; what those plans eat of it is what each
 //! asks (`pile::parts`). Then each that is short decides whether to walk as a whole (`walk`), all on one picture: what
-//! the others leave of the cells by those first plans (`others`). Where one walks or is given less of the pile than it
-//! asked, the days of all are found again, one that walks with what the walk leaves of its working time and with the
-//! load it takes along. Nothing of it is saved.
+//! the others leave of the cells by those first plans (`others`). Days are given out to all together once. Whoever then
+//! has other hours or another larder than it planned with (it walks; it may eat less of the pile than it asked; liquid
+//! cuts its hours) plans its days again, with the others that do, on what the days of the rest leave. Nothing of it is
+//! saved.
 
 use super::larder::Larder;
-use super::left::Kg;
+use super::left::{add_kg, Kg};
 use super::month::{needs, Given, Intake, Need};
 use super::others::Others;
 use super::pile::{self, Part};
@@ -132,13 +133,11 @@ pub(super) fn ones<'a>(w: &World, p: &Parts, tables: &Tables, records: &[(usize,
     })
 }
 
-/// The days of a record from its cell: the share of its working time the liquid allows, the visits, what they take and
-/// what they eat of its larder, kg of each sort.
+/// The days of a record from its cell: the share of its working time the liquid allows, and its outings.
+#[derive(Default)]
 struct Days {
     work: f64,
-    visits: Vec<Visit>,
-    takes: Kg,
-    eaten: [f64; SORTS],
+    of: Trips,
 }
 
 /// The plans of the records, from `reach`, into `Life`: what each does, who comes to each cell and what each is given of
@@ -148,27 +147,26 @@ pub fn plan(w: &mut World, reach: Reach) {
     let records = records(w);
     let mut all = ones(w, &p, &tables, &records);
     let (mut days, others) = first(w, &p, &tables, &all);
-    let asked: Vec<[f64; SORTS]> = days.iter().map(|d| d.eaten).collect();
+    let asked: Vec<[f64; SORTS]> = days.iter().map(|d| d.of.eaten).collect();
     all.iter_mut().zip(pile::parts(w, &p, &records, &asked)).for_each(|(one, part)| one.wants.part = part);
     let walks = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
         let one = &all[k];
         if one.g.adults.n <= 0.0 || !looks(w, one.own, one.g) {
             return (0.0, None);
         }
-        choose(w, &p, &tables, (&others, &days[k].takes), one)
+        choose(w, &p, &tables, (&others, &days[k].of.takes), one)
     });
-    // (One that walks still gathers from where it stands, with the hours its walk leaves. The records share the land, so
-    // where the time or the larder of one changes, the days of all are found again.)
-    let short = |k: usize| (0..SORTS).any(|s| days[k].eaten[s] > all[k].wants.part.eats[s]);
-    if (0..all.len()).any(|k| walks[k].1.is_some() || short(k)) {
-        days = pass(w, &p, &tables, &all, |k| {
-            let wants = &all[k].wants;
-            (walks[k].0, if walks[k].1.is_some() { wants.walks() } else { wants.stays() })
-        });
-    }
+    // (One that walks still gathers from where it stands, with the hours its walk leaves. One that walks or may eat less
+    // of the pile than it planned with plans its days again, on what the rest leave.)
+    let short = |k: usize| (0..SORTS).any(|s| days[k].of.eaten[s] > all[k].wants.part.eats[s]);
+    let changed = (0..all.len()).filter(|&k| walks[k].1.is_some() || short(k)).map(|k| {
+        let wants = &all[k].wants;
+        (k, (walks[k].0, if walks[k].1.is_some() { wants.walks() } else { wants.stays() }))
+    });
+    pass(w, &p, &tables, &all, &changed.collect::<Vec<_>>(), &mut days);
     let planned = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| planned(w, &p, &tables, &all[k], &days[k], walks[k]));
     let mut visitors = vec![Vec::new(); w.mesh.cells().n()];
-    let eats: Vec<[f64; SORTS]> = days.iter().map(|d| d.eaten).collect();
+    let eats: Vec<[f64; SORTS]> = days.iter().map(|d| d.of.eaten).collect();
     let grants = pile::grants(w, &p, &records, &eats);
     let mut plans = Vec::with_capacity(planned.len());
     for (plan, coming) in planned {
@@ -180,9 +178,11 @@ pub fn plan(w: &mut World, reach: Reach) {
 
 /// The first plans of the records `all`, each from the cell it stands in, and what they leave of the cells (`others`).
 fn first(w: &World, p: &Parts, tables: &Tables, all: &[One]) -> (Vec<Days>, Others) {
-    let first = pass(w, p, tables, all, |k| (0.0, all[k].wants.pile));
-    let others = Others::new(w, first.iter().map(|d| &d.takes));
-    (first, others)
+    let mut days: Vec<Days> = all.iter().map(|_| Days::default()).collect();
+    let everyone: Vec<_> = all.iter().enumerate().map(|(k, one)| (k, (0.0, one.wants.pile))).collect();
+    pass(w, p, tables, all, &everyone, &mut days);
+    let others = Others::new(w, days.iter().map(|d| &d.of.takes));
+    (days, others)
 }
 
 /// What the records `there` leave of the cells by their first plans (`first`).
@@ -190,26 +190,35 @@ pub(super) fn left_by(w: &World, p: &Parts, tables: &Tables, there: &[(usize, &S
     first(w, p, tables, &ones(w, p, tables, there)).1
 }
 
-/// The days of all the records `all` together (`trips`), each from its cell after the walk in the month, m, and with the
-/// larder that `with` names for it: with all the working time the walk leaves, and where the liquid some can have cuts
-/// theirs, all again with what is left of it.
-fn pass(w: &World, p: &Parts, tables: &Tables, all: &[One], with: impl Fn(usize) -> (f64, Larder)) -> Vec<Days> {
-    let mut goers: Vec<Goers> = all.iter().enumerate().map(|(k, one)| goer(w, one, with(k))).collect();
-    let mut found = trips(w, tables, &goers);
-    let work = crate::par::map_n(all.len(), crate::par::UNCOUNTED, |k| {
-        let one = &all[k];
+/// Gives out the days of the records `who` of `all`, together, on what the `days` of the rest leave, each from its cell
+/// after the walk in the month, m, and with the larder that `who` names for it: with all the working time the walk leaves,
+/// and where the liquid some can have cuts theirs, theirs again with what is left of it.
+fn pass(w: &World, p: &Parts, tables: &Tables, all: &[One], who: &[(usize, (f64, Larder))], days: &mut [Days]) {
+    let mut goers: Vec<(usize, Goers)> = who.iter().map(|&(k, with)| (k, goer(w, &all[k], with))).collect();
+    on_the_rest(w, tables, &goers, days);
+    let work = crate::par::map_n(goers.len(), crate::par::UNCOUNTED, |j| {
+        let (k, one) = (goers[j].0, &all[goers[j].0]);
         if one.g.adults.n > 0.0 {
-            liquid(w, (one.g, one.own), p, &one.adults, found[k].matter, one.wants.theirs).0
+            liquid(w, (one.g, one.own), p, &one.adults, days[k].of.matter, one.wants.theirs).0
         } else {
             1.0
         }
     });
-    if work.iter().any(|&x| x < 1.0) {
-        goers.iter_mut().zip(&work).for_each(|(goer, work)| goer.hours *= work);
-        found = trips(w, tables, &goers);
+    for ((k, goer), work) in goers.iter_mut().zip(work) {
+        (days[*k].work, goer.hours) = (work, goer.hours * work);
     }
-    let of = |(t, work): (Trips, f64)| Days { work, visits: t.visits, takes: t.takes, eaten: t.eaten };
-    found.into_iter().zip(work).map(of).collect()
+    goers.retain(|&(k, _)| days[k].work < 1.0);
+    on_the_rest(w, tables, &goers, days);
+}
+
+/// Finds the days of the records `who` (in their order), each as it goes, together (`trips`), on what the `days` of all
+/// the rest take: the rest keep theirs.
+fn on_the_rest(w: &World, tables: &Tables, who: &[(usize, Goers)], days: &mut [Days]) {
+    let mut taken = Kg::new();
+    let rest = days.iter().enumerate().filter(|(k, _)| who.binary_search_by_key(k, |x| x.0).is_err());
+    rest.flat_map(|x| &x.1.of.takes).for_each(|(&c, kg)| add_kg(&mut taken, c, kg));
+    let goers: Vec<Goers> = who.iter().map(|x| x.1).collect();
+    who.iter().zip(trips(w, tables, &goers, taken)).for_each(|(&(k, _), of)| days[k].of = of);
 }
 
 /// `one` as it goes from its cell after a walk of `walked` m in the month, with `larder`.
@@ -224,6 +233,7 @@ pub(super) fn goer<'a>(w: &World, one: &'a One, (walked, larder): (f64, Larder))
 fn planned(w: &World, p: &Parts, tables: &Tables, one: &One, days: &Days, (walked, to): (f64, Option<[f64; 2]>)) -> (Plan, Vec<Visitor>) {
     let g = one.g;
     let coming = days
+        .of
         .visits
         .iter()
         .map(|v| {
@@ -234,11 +244,11 @@ fn planned(w: &World, p: &Parts, tables: &Tables, one: &One, days: &Days, (walke
         .collect();
     let part = one.wants.part;
     let (load, along) = match to {
-        Some(_) => (part.load, std::array::from_fn(|s| (part.takes[s] - days.eaten[s]).max(0.0))),
+        Some(_) => (part.load, std::array::from_fn(|s| (part.takes[s] - days.of.eaten[s]).max(0.0))),
         None => (0.0, [0.0; SORTS]),
     };
     let (own, at) = (one.own, g.at);
-    (Plan { id: g.id, own, at, work: days.work, visits: days.visits.clone(), walked, to, load, along }, coming)
+    (Plan { id: g.id, own, at, work: days.work, visits: days.of.visits.clone(), walked, to, load, along }, coming)
 }
 
 /// Every record with the cell it stands in, in the order of the cells and their records.

@@ -2157,13 +2157,16 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   it asked (`fauna::share`), and all of it is taken. A record's step lasts the part of the days asked that it gets food
   for, the kg it gets over the kg it asks: its visits, what it eats of its larder, its body matter and its takes count
   for that part, and the days it did not use stay with it for the next step. Then what is left loses what was taken. It
-  ends when no record has days left or none finds a day that pays. The liquid the adults could have (the open liquid of
-  their cell, what is in what they eat, what they can fetch) cuts their working time by the law of thirst, and then the
-  days of all are given out again. First every record's days are found from the cell it stands in, with its full working
-  time and all of the pile at its place; what these plans eat of each sort of the pile is what it asks (The pile of a
-  place). Then each decides on its walk (Walk). Then, where any record walks or may eat less of the pile than it asked,
-  the days of all are given out once more, from the same cells: one that walks with what the walk leaves of its working
-  time and with its load as its larder, every other with what it may eat of the pile.
+  ends when no record has days left or none finds a day that pays. Days are given out to all together once, each from
+  the cell it stands in, with its full working time and all of the pile at its place; what these plans eat of each sort
+  of the pile is what it asks (The pile of a place). Then each decides on its walk (Walk). Whoever then has other hours
+  or another larder than it planned with plans its days again, from the same cell, together with the others that do, on
+  what the days of all the rest leave; the rest keep the days they have. So who plans again comes after the others at
+  the food, and what it no longer takes, the rest do not get. One that walks plans with what the walk leaves of its
+  working time and with its load as its larder; one that stays and may eat less of the pile than it asked, with what it
+  may eat. The liquid the adults could have (the open liquid of their cell, what is in what they eat, what they can
+  fetch) cuts their working time by the law of thirst: each time days are given out, whoever it then cuts plans again in
+  the same way, with what is left of its time.
 - **The worth of a place** (`body::walk`). Every place has one number: what a month there leaves an adult over all it
   burns, J; at 0 it just lives. By the books of a month it lived that is what its bodies digested less what they had to
   burn (`digested` − `due`: what they put by in their stores and kept of body matter for building, less what they drew

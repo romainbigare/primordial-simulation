@@ -174,7 +174,7 @@ mod tests {
             let there: Vec<(usize, &Situated)> = w.life.cells[own].situated.iter().map(|g| (own, g)).collect();
             let there = ones(&w, &p, &tables, &there);
             let goers: Vec<_> = there.iter().map(|one| goer(&w, one, (0.0, one.wants.pile))).collect();
-            trips(&w, &tables, &goers)
+            trips(&w, &tables, &goers, Default::default())
         };
         crate::life::month(&mut w);
         let eaten = w.counts.record_meals.iter().map(|m| m.cover_kg + m.prey_kg).collect();

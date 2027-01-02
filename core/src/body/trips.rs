@@ -1,7 +1,7 @@
-//! Where the days of the records go (laws.md 3b). The days of all are given out together, in steps of at most a part of
-//! the month: in each, every record finds its best day with an even part of what is left of its larder (`larder::fed`)
-//! on what all have left so far (`left`), for its own adults (`sight`), the zero-one rule of the diet (Charnov 1976) on
-//! places, and a layer asked for more than lies is shared by what each asks (`fauna::share`).
+//! Where the days of the records go (laws.md 3b). Days are given out to some records together, on what others have taken
+//! before, in steps of at most a part of the month: in each, every one finds its best day with an even part of what is
+//! left of its larder (`larder::fed`) on what is left so far (`left`), for its own adults (`sight`), the zero-one rule of
+//! the diet (Charnov 1976) on places, and a layer asked for more than lies is shared by what each asks (`fauna::share`).
 
 use super::larder::{self, Fed, Larder};
 use super::left::{add_kg, Kg, Left};
@@ -33,6 +33,7 @@ pub struct Visit {
 
 /// The month's outings of a record: the visits, the body matter an adult eats a day in the mean, mol, what they take of
 /// each cell, kg of each layer, and what the record eats of its larder, kg of each sort.
+#[derive(Default)]
 pub(super) struct Trips {
     pub(super) visits: Vec<Visit>,
     pub(super) matter: f64,
@@ -177,21 +178,23 @@ fn given(w: &World, left: &Left, asked: &Kg) -> Kg {
     asked.iter().map(share).collect()
 }
 
-/// The days of all the goers `all`, together, in their order: in each step all find their days on the same picture, and
-/// what they get of them is then taken from it.
-pub(super) fn trips(w: &World, tables: &Tables, all: &[Goers]) -> Vec<Trips> {
+/// The days of the goers `all`, together, in their order, on what is left where others have taken `before`: in each step
+/// all find their days on the same picture, and what they get of them is then taken from it.
+pub(super) fn trips(w: &World, tables: &Tables, all: &[Goers], before: Kg) -> Vec<Trips> {
     let mut left = Left::default();
+    left.take(w, &before);
     let mut going: Vec<Going> = all.iter().map(|&who| Going::new(who)).collect();
-    let mut asked = Kg::new();
+    // (What was taken of each cell since they saw it.)
+    let mut taken = before;
     for _ in 0..MOST_STEPS {
-        crate::par::each_init(&mut going, crate::par::UNCOUNTED, || (), |_, one| one.find(w, tables, &left, &asked));
+        crate::par::each_init(&mut going, crate::par::UNCOUNTED, || (), |_, one| one.find(w, tables, &left, &taken));
         if going.iter().all(|one| one.found.is_none()) {
             break;
         }
-        asked.clear();
-        going.iter().filter_map(|one| one.found.as_ref()).flat_map(|s| &s.asks).for_each(|(c, kg)| add_kg(&mut asked, *c, kg));
-        let given = given(w, &left, &asked);
-        left.take(w, &asked);
+        taken.clear();
+        going.iter().filter_map(|one| one.found.as_ref()).flat_map(|s| &s.asks).for_each(|(c, kg)| add_kg(&mut taken, *c, kg));
+        let given = given(w, &left, &taken);
+        left.take(w, &taken);
         going.iter_mut().for_each(|one| one.live(&given));
     }
     going.into_iter().map(|g| g.trips(tables.gut.matter())).collect()
