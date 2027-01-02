@@ -9,13 +9,16 @@ use serde::{Deserialize, Serialize};
 pub const PLACES: usize = 8;
 
 /// A place remembered: where it is on the map, in squares; the month it is of; what a month there brought over what the
-/// record burnt in it (1: it lived on it); and what lay there of the holding as the month ended, of each sort: kg, what
-/// an adult digests of a kg, J (fuel, body matter), and the seconds it chews a kg.
+/// record burnt in it (1: it lived on it); who lived on that cell as the month began, the adults of the record that
+/// lived the month (`own`) and those of all its other records (`others`); and what lay there of the holding as the month
+/// ended, of each sort: kg, what an adult digests of a kg, J (fuel, body matter), and the seconds it chews a kg.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub at: [f64; 2],
     pub month: u64,
     pub worth: f64,
+    pub own: f64,
+    pub others: f64,
     pub kg: [f64; SORTS],
     pub diet: [(f64, f64); SORTS],
     pub chew: [f64; SORTS],

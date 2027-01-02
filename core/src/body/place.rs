@@ -66,6 +66,8 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
     let lying = remains * contract::land(w, i) / members.max(1.0);
     let mut records = std::mem::take(d.records(i));
     let found = contract::liquid(w, d, i);
+    // (The adults of all its records as the month began: a memory of it holds how many lived on it.)
+    let began: f64 = records.iter().map(|g| g.adults.n).sum();
     let taken = |g: &Situated| Given { intake: intakes.get(&g.id).copied().unwrap_or_default(), cell: i, t, remains, lying };
     let mut given: Vec<Given> = records.iter().map(taken).collect();
     care::give(w, &p, &records, &mut given, (&mut d.counts.record_gifts, &mut d.out.fed));
@@ -92,7 +94,7 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
             ground - drunk
         };
         let mut out = month(w, g, &given, ready, share, shed, &mut b);
-        learn(w, g, adults, &mut out);
+        learn(w, g, (adults, began - adults), &mut out);
         let warmth = |x: &Situated| x.warmth(&w.chem, &sub, t);
         let target = warmth(g) + out.left.iter().map(warmth).sum::<f64>();
         let held = book(w, &mut d.moves, (i, t), (g.heat + given.intake.heat - paid, 0.0), target, &b);
@@ -113,19 +115,20 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
     *d.records(i) = records;
 }
 
-/// Record `g`, of `adults` adults as the month began, keeps the month it lived as its last (`Situated::last`) and
-/// remembers the place it lived it in, both by what the month truly left an adult over all it burned; what a month usually
-/// left it, the mean of all such months with the late ones counting more, by how far a memory that old is trusted
-/// (`memory::trust`; its first month is usual alone); and what it lacked: the part of its burning that no take paid, beside
-/// what it lacked before, which counts as a memory that old does. Who left it in the month remembers all this. What lay
-/// there is found once the month's loads are set down (`recall_lying`). A month that began with no adult leaves no memory.
-pub(super) fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
+/// Record `g`, of `adults` adults as the month began, beside `others` of the other records of its cell, keeps the month
+/// it lived as its last (`Situated::last`) and remembers the place it lived it in, both by what the month truly left an
+/// adult over all it burned, the memory by both those numbers too; what a month usually left it, the mean of all such
+/// months with the late ones counting more, by how far a memory that old is trusted (`memory::trust`; its first month
+/// is usual alone); and what it lacked: the part of its burning that no take paid, beside what it lacked before, which
+/// counts as a memory that old does. Who left it in the month remembers all this. What lay there is found once the
+/// month's loads are set down (`recall_lying`). A month that began with no adult leaves no memory.
+pub(super) fn learn(w: &World, g: &mut Situated, (adults, others): (f64, f64), out: &mut Lived) {
     if adults > 0.0 {
         let worth = (out.digested - out.due) / adults;
         let kept = memory::trust(1, 0, w.cfg.phys.memory_half);
         g.usual = if g.last.is_none() { worth } else { g.usual * kept + worth * (1.0 - kept) };
         g.last = Some(LastMonth { at: g.at, month: w.month(), worth });
-        g.places.push(Place { at: g.at, month: w.month(), worth, ..Place::default() });
+        g.places.push(Place { at: g.at, month: w.month(), worth, own: adults, others, ..Place::default() });
         let short = if out.due > 0.0 { (out.due - out.digested).max(0.0) / out.due } else { 0.0 };
         g.lack = g.lack * kept + short;
     }

@@ -1,6 +1,7 @@
 //! The choice of a place and the memory of places (laws.md 3b), within the crate: what a record goes to by what it
 //! remembers, and what it then learns there.
 
+use super::larder::Larder;
 use super::month::Lived;
 use super::pile;
 use super::pile_tests::world;
@@ -46,7 +47,16 @@ fn ready(lived: Option<(u64, f64)>) -> (World, usize, [f64; 2]) {
     let ways = crate::contract::ways_within(&w, own, 1e9);
     let beyond = ways.iter().rev().map(|x| x.0 as usize).find(|c| !seen.contains(c) && dry.contains(c)).expect("a far cell");
     let far = crate::contract::dry_place(&w, beyond, 0.5).expect("dry ground");
-    let pile = Place { at: far, month: w.month(), worth: 6e9, kg: [1e4, 0.0], diet: [(8e6, 2e6); SORTS], chew: [10.0; SORTS] };
+    let pile = Place {
+        at: far,
+        month: w.month(),
+        worth: 6e9,
+        own: 2.0,
+        others: 0.0,
+        kg: [1e4, 0.0],
+        diet: [(8e6, 2e6); SORTS],
+        chew: [10.0; SORTS],
+    };
     one.places.push(pile);
     w.time += 2 * w.cfg.calendar().month;
     if let Some((ago, worth)) = lived {
@@ -209,7 +219,7 @@ fn only_a_gain_over_its_own_mistake_moves_a_record() {
         // (One that has just grown up looks, and what it remembers of the far place is all it knows of it.)
         let mut one = record(&w, 1, 2.0);
         one.at = crate::contract::dry_place(&w, own, 0.5).expect("dry ground");
-        (one.line, one.places) = (2, vec![Place { at: far, month: w.month() - 1, worth, ..Place::default() }]);
+        (one.line, one.places) = (2, vec![Place { at: far, month: w.month() - 1, worth, own: 2.0, ..Place::default() }]);
         // (A month usually left it what that one did: doubt takes nothing from the memory.)
         one.usual = worth;
         w.life.cells[own].situated = vec![one];
@@ -237,7 +247,7 @@ fn a_load_feeds_a_remembered_place_no_longer_than_it_lasts() {
         swards(&mut w, &[own], 0.5);
         w.life.cells[own].situated = there;
         let now = w.month();
-        w.life.cells[own].situated[0].places[0] = Place { at: far, month: now, worth: -3e8, ..Place::default() };
+        w.life.cells[own].situated[0].places[0] = Place { at: far, month: now, worth: -3e8, own: 2.0, ..Place::default() };
         let g = &w.life.cells[own].situated[0];
         let (at, adults) = (g.at, g.adults.n);
         let need = usable(&w, g, crate::contract::place(&w, own).t).usable.energy;
@@ -281,10 +291,12 @@ fn a_record_remembers_what_a_month_usually_left_it() {
     let grown = record(&w, 2, 1.0);
     for (digested, due, usual) in [(10.0, 4.0, 3.0), (2.0, 4.0, 1.0), (4.0, 4.0, 0.5)] {
         let mut out = Lived { digested, due, left: vec![grown.clone()], ..Lived::default() };
-        learn(&w, &mut g, 2.0, &mut out);
+        learn(&w, &mut g, (2.0, 3.0), &mut out);
         assert_eq!((g.usual, out.left[0].usual), (usual, usual), "{digested} digested of {due}");
         let last = g.last.map(|x| (x.month, x.worth));
         assert_eq!((last, out.left[0].last), (Some((w.month(), (digested - due) / 2.0)), g.last), "its last month");
+        let kept = out.left[0].places.last().map(|x| (x.own, x.others));
+        assert_eq!(kept, Some((2.0, 3.0)), "who lived there: its own adults and the others");
     }
 }
 
@@ -300,6 +312,56 @@ fn what_a_record_is_told_is_not_what_it_lived() {
     planned(&mut w);
     assert_eq!(w.life.gather.plans[0].to, None, "it looked for a hunger it was told of");
     w.cfg.phys.memory_half = 1.0;
-    learn(&w, &mut told, 2.0, &mut Lived { digested: 10.0, due: 4.0, ..Lived::default() });
+    learn(&w, &mut told, (2.0, 0.0), &mut Lived { digested: 10.0, due: 4.0, ..Lived::default() });
     assert_eq!(told.usual, 3.0);
+}
+
+/// What a month at a remembered place is worth an adult of a record of `adults` that remembers it as `memory` says (its
+/// place and month are set here), taking along `load` kg of fuel.
+fn weighed(adults: f64, memory: Place, load: f64) -> f64 {
+    let (mut w, own, far) = ready(None);
+    let mut one = record(&w, 1, adults);
+    one.at = w.life.cells[own].situated[0].at;
+    one.genes[fauna::ROAM] = -4.0;
+    one.places = vec![Place { at: far, month: w.month(), ..memory }];
+    w.life.cells[own].situated = vec![one];
+    crate::contract::ways_to_liquid(&mut w);
+    let found = reach(&w);
+    fauna::sense(&mut w, &found.seen);
+    let (p, tables) = (Parts::of(&w.chem).expect("life's parts"), found.tables.expect("a record lives"));
+    let records = records(&w);
+    let mut all = ones(&w, &p, &tables, &records);
+    let kg = [load, 0.0];
+    all[0].wants.pile = Larder { kg, diet: [(8e6, 2e6); SORTS], chew: [10.0; SORTS] };
+    all[0].wants.part = pile::Part { eats: kg, takes: kg, load };
+    recalled(&w, &all[0], &[own])[0].0
+}
+
+/// A memory of a place where `others` adults of other records lived beside one of its own, where `kg` of fuel lay, and
+/// where a month left so much, J.
+fn shared(others: f64, kg: f64, worth: f64) -> Place {
+    let (diet, chew) = ([(8e6, 2e6); SORTS], [10.0; SORTS]);
+    Place { worth, own: 1.0, others, kg: [kg, 0.0], diet, chew, ..Place::default() }
+}
+
+/// Where many others lived, a large record comes to a smaller part of what was digested there than a small one, and of
+/// what lay there.
+#[test]
+fn a_remembered_place_is_shared_with_those_who_lived_there() {
+    // (A good month there and nothing lying; a hungry one and a pile.)
+    for memory in [shared(10.0, 0.0, 1e8), shared(10.0, 200.0, -3e8)] {
+        let (small, large) = (weighed(1.0, memory, 0.0), weighed(4.0, memory, 0.0));
+        assert!(large < small - 1e7, "{large} J for four, {small} J for one: {memory:?}");
+    }
+}
+
+/// The load a record takes along is its own: it adds the same where many others lived as where none did.
+#[test]
+fn the_load_is_not_shared() {
+    let adds = |others: f64| {
+        let memory = Place { own: 2.0, ..shared(others, 0.0, -3e8) };
+        weighed(2.0, memory, 40.0) - weighed(2.0, memory, 0.0)
+    };
+    let (alone, many) = (adds(0.0), adds(1000.0));
+    assert!(alone > 1e7 && (many - alone).abs() < 1.0, "{alone} J alone, {many} J among many");
 }

@@ -155,3 +155,21 @@ fn records_at_one_place_take_over_the_largest_lack_of_those_with_an_adult() {
     lacks.sort_by_key(|x| x.0);
     assert_eq!(lacks, [(1, 0.4), (2, 0.4), (3, 0.9), (4, 0.2)]);
 }
+
+/// A month is remembered with who lived on its cell as it began: the record's own adults, and those of the others there.
+#[test]
+fn a_memory_holds_how_many_lived_on_the_cell() {
+    let mut w = world();
+    let cells = dry(&w);
+    for (id, cell, adults) in [(1, cells[1], 1.0), (2, cells[1], 3.0), (3, cells[0], 2.0)] {
+        let at = middle(&w, cell);
+        put(&mut w, cell, at, id, adults);
+    }
+    w.life.numbered = 3;
+    crate::contract::ways_to_liquid(&mut w);
+    lived(&mut w, &Intakes::new(), &Moves::new());
+    let mut held: Vec<(u64, f64, f64)> =
+        w.life.cells.iter().flat_map(|c| &c.situated).map(|g| (g.id, g.places[0].own, g.places[0].others)).collect();
+    held.sort_by_key(|x| x.0);
+    assert_eq!(held, [(1, 1.0, 3.0), (2, 3.0, 1.0), (3, 2.0, 0.0)]);
+}

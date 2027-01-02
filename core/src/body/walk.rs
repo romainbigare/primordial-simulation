@@ -103,7 +103,9 @@ pub(super) fn choose(
 /// working time of a month, in the order of their cells, each by its memory: what an adult digested there, what the
 /// month left it (as far as that is still trusted, `memory::doubted`) and its burning, in the share of the working time
 /// the walk leaves, or what the load it takes along and what lay there would give it (`at_hand`) where that is more;
-/// less its burning and the work of the walk.
+/// less its burning and the work of the walk. The place is weighed as shared with the others who lived there: what was
+/// digested there counts in part where its own adults and those others are more than lived on it then, and what lay there
+/// is among them all.
 pub(super) fn recalled(w: &World, one: &One, seen: &[usize]) -> Vec<Choice> {
     let (own, g, adults, wants) = (one.own, one.g, &one.adults, &one.wants);
     let (now, half) = (w.month(), w.cfg.phys.memory_half);
@@ -123,9 +125,11 @@ pub(super) fn recalled(w: &World, one: &One, seen: &[usize]) -> Vec<Choice> {
         let left = (1.0 - metres / adults.speed / time).max(0.0);
         let kept = memory::trust(now, x.month, half);
         let lay = Larder { kg: x.kg.map(|kg| kg * kept), diet: x.diet, chew: x.chew };
-        let lies = at_hand(wants, [wants.walks(), lay], (g.adults.n * days, adults.busy * left)) * days;
+        let sharing = x.others + g.adults.n;
+        let lies = at_hand(wants, [(wants.walks(), g.adults.n), (lay, sharing)], (days, adults.busy * left)) * days;
         let moves = metres * wants.per_m + carried(adults, metres, wants.part.load);
-        let worth = ((over + burn) * left - burn).max(left_over(lies, heat, burn)) - moves;
+        let digested = (over + burn) * ((x.own + x.others) / sharing).min(1.0);
+        let worth = (digested * left - burn).max(left_over(lies, heat, burn)) - moves;
         Some((c, (worth, metres, Some(x.at))))
     });
     let mut reached: Vec<_> = reached.collect();
@@ -134,12 +138,12 @@ pub(super) fn recalled(w: &World, one: &One, seen: &[usize]) -> Vec<Choice> {
 }
 
 /// What an adult who wants `wants` digests in a day of `hours` s from what is at hand alone, J: from each of `larders` in
-/// turn, each as it lies, whole, the part of it that falls to one of `among` (adults times days).
-fn at_hand(wants: &Wants, larders: [Larder; 2], (among, hours): (f64, f64)) -> f64 {
+/// turn, each as it lies, whole, with the adults who share it: the part of it that falls to one of them a day of `days`.
+fn at_hand(wants: &Wants, larders: [(Larder, f64); 2], (days, hours): (f64, f64)) -> f64 {
     let none = |_: u32| -> (&Body, &fauna::Lone) { unreachable!("no way out") };
     let (mut usable, mut hours, mut got) = (wants.usable, hours, 0.0);
-    for larder in larders {
-        let fed = larder::fed(&[], none, (usable, hours), larder.one_of(among), Top::default());
+    for (larder, among) in larders {
+        let fed = larder::fed(&[], none, (usable, hours), larder.one_of(among * days), Top::default());
         (usable, hours, got) = (fed.usable, fed.hours, got + fed.got.total());
     }
     got

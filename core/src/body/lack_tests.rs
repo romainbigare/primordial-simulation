@@ -23,10 +23,10 @@ fn a_record_remembers_what_it_lacked_and_less_as_it_ages() {
     let mut g = record(&w, 1, 2.0);
     let grown = record(&w, 2, 1.0);
     let mut out = month(0.75, 1.0, &grown);
-    learn(&w, &mut g, 2.0, &mut out);
+    learn(&w, &mut g, (2.0, 0.0), &mut out);
     assert_eq!((g.lack, out.left[0].lack), (0.25, 0.25));
     let mut out = month(1.5, 1.0, &grown);
-    learn(&w, &mut g, 2.0, &mut out);
+    learn(&w, &mut g, (2.0, 0.0), &mut out);
     let less = 0.25 * memory::trust(1, 0, w.cfg.phys.memory_half);
     assert!(less < 0.25, "a memory ages");
     assert_eq!((g.lack, out.left[0].lack), (less, less));
