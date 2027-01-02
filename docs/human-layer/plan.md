@@ -342,7 +342,7 @@ alone" may not.
 |---|---|
 | The body: size, what it burns and stores, how fast it grows, how long it lasts | the animals' body laws with people's measured numbers (5.9) |
 | Hunger, thirst, cold, being tired, fear | what the body lacks or risks, as a weight in the choice |
-| Care: the hunger of another counts beside one's own, most for the young one lives with, less for a stranger | genes: how strong, and how fast it falls with how little one knows the other |
+| Care: the hunger of another counts beside one's own, most for the young near one, less for another adult | two numbers of a group, which change a little as a new one begins |
 | Liking to be near others | a gene, like the animals' `CROWD` |
 | To remember, to learn, to copy, to make a sign | the ability and its cost. What is remembered, learned, copied or meant is never given |
 
@@ -709,12 +709,14 @@ choose: the best, as far as one can judge.
    - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
-2. **Care.** What a group took in a month is shared by weights: an adult counts itself 1, the young it lives with c, any other body at the
-   same place c × d.
+2. **Care.** What a group took in a month is shared by weights: an adult counts itself 1, every young at the same place c, whoever bore
+   it, and an adult of another group at the same place d. The feeling is that a hungry child near me weighs on me (5.10); who bore it is not
+   asked. To live at one place is to be near.
    - *The share.* Each body gets so that the days of life it is left with, over its weight, are the same for all who get any. At c = 1 this is
      the fair pot; at c = 0 the young get nothing. So `pot::shares` takes weights, and the fair pot is no rule of its own.
-   - *Others.* All groups at one place give at the same moment, on one picture: each body there with what it holds and what its own group
-     gives it. So a group gives to another only where that one has fewer than c × d of its own days left. What is given moves with its heat
+   - *Others.* All groups at one place offer at the same moment, on one picture: each body there with what it holds and what its own group
+     gives it. Each finds what it would give if it gave alone. A body offered more than once gets what the largest offer holds, and those
+     who offered give it in parts as their offers stand: many givers share the cost, and nobody is filled twice. What is given moves with its heat
      inside one cell. What a group gets it can use, or lay down; it does not pass it on.
    - *Young with no adult.* No rule takes them in. They stay a group of their own, with their own line. They can gather nothing, so every place
      is worth the same to them but for who is there: they go to the nearest adult within a day's walk, and who stands there feeds them, or nobody
@@ -723,6 +725,8 @@ choose: the best, as far as one can judge.
      adults do) and d = 0.4 (who may share a sum with a stranger gives 28% of it in the mean: Engel 2011, so 0.28 / 0.72 of what they keep).
      They differ a little between the groups placed, and who leaves takes them with a small change (`life::kin::mutate`).
    - *What it does not touch.* What is over the burning still builds as in 5.2: the young, then the unborn, then the stores.
+   - *A check, no target.* Among real peoples a mother's death is worst for the very small, and most older children live on (Sear and Mace 2008). If nearly
+     all young left alone die, or none ever does, something is wrong.
 3. **Leaving.** A grown member makes its own draw: with the group, or elsewhere alone. What it would leave weighs as care does. The
    fixed chance is gone.
 4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
