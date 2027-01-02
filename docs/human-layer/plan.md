@@ -726,8 +726,9 @@ choose: the best, as far as one can judge.
      follows it looks around, hungry or not, with its own eyes: its own draws of what the land offers (1, *See*).
    - *There.* The worth of the best other place to one who goes alone: what a month there leaves it over what it burns, the walk paid. It can use no more
      than one body can.
-   - *Here.* The worth of this place to one of the family: what it gathers counts as far as it can use it, and, weighed by c, as far as its
-     part of what the young there need. So the young it would leave behind weigh as they do in care, and where they need it, it stays.
+   - *Here.* The worth of this place to it: what it gathers counts as far as it can use it, and beyond that, weighed by c, as far as its family went
+     short in the last month by the family's own memory of the place (1, *Remember*). Only what is lacking weighs: young who have enough hold
+     nobody back. So where they need it, it stays and helps.
    - *Then.* If there is better, it walks, and begins its own line where it arrives. Else it is one with its family again at the month's end, wherever
      that one stands. So nobody draws lots to go, and how big families grow is not written anywhere.
 4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
