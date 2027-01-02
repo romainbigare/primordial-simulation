@@ -7,7 +7,7 @@ use super::month::{month, prepare, share_heat, Given, Intake, Lived, Ready};
 use super::pile::{self, Move};
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, fresh_kg, memory, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
+use crate::life::{book, fresh_kg, memory, run_on, Books, Chunk, Holding, LastMonth, Parts, Place, Situated, DEATHS, NP};
 use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
@@ -113,24 +113,25 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
     *d.records(i) = records;
 }
 
-/// Record `g`, of `adults` adults as the month began, remembers the place it lived the month in by what the month truly
-/// left an adult over all it burned; what a month usually left it, the mean of all such months with the late ones
-/// counting more, by how far a memory that old is trusted (`memory::trust`; the first month it remembers is usual); and
-/// what it lacked: the part of its burning that no take paid, beside what it lacked before, which counts as a memory that
-/// old does. Who left it in the month remembers what it does. What lay there is found once the month's loads are set
-/// down (`recall_lying`). A month that began with no adult leaves no memory.
+/// Record `g`, of `adults` adults as the month began, keeps the month it lived as its last (`Situated::last`) and
+/// remembers the place it lived it in, both by what the month truly left an adult over all it burned; what a month usually
+/// left it, the mean of all such months with the late ones counting more, by how far a memory that old is trusted
+/// (`memory::trust`; its first month is usual alone); and what it lacked: the part of its burning that no take paid, beside
+/// what it lacked before, which counts as a memory that old does. Who left it in the month remembers all this. What lay
+/// there is found once the month's loads are set down (`recall_lying`). A month that began with no adult leaves no memory.
 pub(super) fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
     if adults > 0.0 {
         let worth = (out.digested - out.due) / adults;
         let kept = memory::trust(1, 0, w.cfg.phys.memory_half);
-        g.usual = if g.places.is_empty() { worth } else { g.usual * kept + worth * (1.0 - kept) };
+        g.usual = if g.last.is_none() { worth } else { g.usual * kept + worth * (1.0 - kept) };
+        g.last = Some(LastMonth { at: g.at, month: w.month(), worth });
         g.places.push(Place { at: g.at, month: w.month(), worth, ..Place::default() });
         let short = if out.due > 0.0 { (out.due - out.digested).max(0.0) / out.due } else { 0.0 };
         g.lack = g.lack * kept + short;
     }
     for x in &mut out.left {
         x.places.clone_from(&g.places);
-        (x.lack, x.usual) = (g.lack, g.usual);
+        (x.lack, x.usual, x.last) = (g.lack, g.usual, g.last);
     }
 }
 
@@ -139,8 +140,9 @@ pub(super) fn recall_lying(w: &World, p: &Parts, all: &mut [Situated]) {
     let (gut, now) = (fauna::Gut::of(&w.chem, p, &w.cfg.phys), w.month());
     let mm = fauna::mm(&w.chem, p);
     for g in all.iter_mut().filter(|g| g.adults.n > 0.0) {
+        let Some(last) = g.last.filter(|x| x.month == now) else { continue };
         let (kind, held) = (g.kind(&w.cfg.phys), g.adults);
-        for place in g.places.iter_mut().filter(|x| x.month == now) {
+        for place in g.places.iter_mut().filter(|x| x.month == now && x.at == last.at) {
             let t = contract::place(w, w.cell_under(place.at)).t;
             let adults = fauna::body(w, p, &kind, (&held, &mm), t, (gut.per_wall(), 0.0, 0.0));
             let lies = pile::lying(w, p, &gut, &adults, place.at);

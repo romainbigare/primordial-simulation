@@ -23,6 +23,15 @@ pub const CARE_OTHER: usize = 1;
 /// Mutation step (times `Physics::mut_size`) and range of each (`life::kin::mutate`).
 pub const CARE_RANGE: [(f32, f32, f32); 2] = [(0.05, 0.0, 2.0), (0.05, 0.0, 1.0)];
 
+/// A month a record lived with an adult: where it stood, which month it was, and what it left an adult over all it
+/// burned, J (as `Place::worth`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LastMonth {
+    pub at: [f64; 2],
+    pub month: u64,
+    pub worth: f64,
+}
+
 /// A record of situated bodies.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Situated {
@@ -46,6 +55,8 @@ pub struct Situated {
     pub at: [f64; 2],
     /// The places it remembers
     pub places: Vec<Place>,
+    /// The last month it lived with an adult (`body::place`); none before its first
+    pub last: Option<LastMonth>,
     /// What it remembers lacking, in shares of a month's burning (`body::place`)
     pub lack: f64,
     /// What a month usually left an adult over all it burned, J, as `Place::worth` (`body::place`)
@@ -116,8 +127,9 @@ impl Situated {
     }
     /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the
     /// order of their births (born in the same month, those of the lower number first). The one that began its line (its
-    /// number is its line's) keeps its number, its line, its place, its care, what it lacked and what a month usually left
-    /// it; of two that did, the one with adults. It remembers the places either did (the caller trims, `memory::trim`).
+    /// number is its line's) keeps its number, its line, its place, its care, what it lacked, what a month usually left it
+    /// and its last month; of two that did, the one with adults. It remembers the places either did (the caller trims,
+    /// `memory::trim`).
     pub fn join(a: Situated, b: Situated) -> Situated {
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
         let claim = |g: &Situated| (g.id == g.line, g.adults.n > 0.0);

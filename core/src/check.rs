@@ -192,7 +192,8 @@ fn placed(w: &World) -> Option<String> {
                 && g.heat.is_finite()
                 && g.heat >= 0.0
                 && g.places.len() <= crate::life::memory::PLACES
-                && g.places.iter().all(|p| p.at.iter().chain(&p.kg).chain(&p.chew).chain([&p.worth]).all(|v| v.is_finite()));
+                && g.places.iter().all(|p| p.at.iter().chain(&p.kg).chain(&p.chew).chain([&p.worth]).all(|v| v.is_finite()))
+                && g.last.iter().all(|x| x.at.iter().chain([&x.worth]).all(|v| v.is_finite()));
             let (placed, numbered) = (here(g.at), numbered(&mut before, g.id));
             (!(sound && placed && numbered))
                 .then(|| format!("the record {} of cell {i}: sound {sound}, placed {placed}, numbered {numbered}", g.id))

@@ -47,6 +47,7 @@ pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
         heat: 0.0,
         at: [1.0, 2.0],
         places: Vec::new(),
+        last: None,
         lack: 0.0,
         usual: 0.0,
     };

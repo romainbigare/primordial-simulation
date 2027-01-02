@@ -2196,36 +2196,38 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   day is at work there. **Limit:** in the cold a body's heat of digesting can stand for what it would burn to keep warm,
   which the plan counts twice.
 - **Walk** (`body::walk`, `body::others`). A record that has just grown up looks for another place (`walk::looks`),
-  hungry or not: its number is not its line's, the number of the record that began it. Else only one that is short looks:
-  one where it lived last month in the cell it stands in and that month left it less than nothing. Who has just come, or has
-  no memory of the cell, lives a month there first: it came for what it saw, and knows no more yet. Who does not look
-  stays, weighs no cell but those of its own days and draws nothing. Who looks weighs where to end the month, whole: its
-  own cell; a cell the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene
-  gives; on cells of 2 km, at most about 8 km off) with dry ground; and each place it remembers beyond those (Memory). It
-  takes the best, of two alike the one seen before the one remembered,
-  the lower cell before the higher. **It goes only for a gain it can tell:** where the best other place is worth more
-  than staying by more than `misjudge` × what that place would bring, its worth and what an adult burns there in the
-  month with no search, J; else it stays. Of many places judged a little wrong, the one that looks best is mostly the
-  one most overrated. This holds for every record that looks, and for a remembered place as for one in sight. Who has just grown up weighs staying with what it can use widened by c L, L what
-  the record of its line's number went short of last month by its own memory of that month, in whatever cell it lived it: max(0, −worth × its adults),
-  J, what they burned that no take paid (none without such a memory, or where it lived on the month). What it gathers
-  for them is burned in their guts, so its gut's limit widens as much; c L is net of the heat of digesting, so to gather
-  it is to digest c L / (1 − `feeding_heat`). So only what is lacking weighs, by c. A cell in sight is weighed by what is there now: the day is weighed for its own adults, in the
-  cells within a day's walk of the places it looks at, on what the outings of all other records leave: of each layer of
-  each cell, the share that the kg they take of it in the month leave, by the plans they made from where they stand. Where
-  it stays its larder is its part of the pile, and where it walks what it takes along. **It misjudges the food:** what a
-  second of work gets in each cell, as it chooses, is e^(`misjudge` z) of what is there, z a standard normal, one for
-  each cell, record and month (`rng::Purpose::Judge`), so that places that live of the same food share the mistake, and
-  records do not all go to one place. The days it then lives are planned on what is there. What lies in its own pile and
-  what it remembers of months it lived is not misjudged. No crowd weight, no room, no fear. All records decide on the
-  same picture, none seeing what the others decide this month. It walks in the month it decides in: it still gathers from
-  where it stands, the way is taken from that month's working time and paid in its work (every body walks it), and it
-  stands on the new cell's dry ground, or on the place it remembered, as the month lands. **Limits.** Several records may
-  choose the same place in one month; their days then share what is there (Plan), and next month they see each other
-  there. The takers are not among the others (what they take is not known when the records decide), nor is the liquid the
-  others drink; and what each gets of a cell in the month is settled by the cell's scheme among all its eaters (One pass
-  in a cell), not by these shares. The parts of a cut cell have each a mistake of their own, so on a finer map the
-  mistakes of one piece of land even out a little.
+  hungry or not: its number is not its line's, the number of the record that began it. Else only one that is short
+  looks: one where it lived last month in the cell it stands in and that month left it less than nothing. Who has just
+  come, or did not live last month there, lives a month there first, whatever it knows of the cell: it came for what it
+  saw, and knows no more yet. Who does not look stays, weighs no cell but those of its own days and draws nothing. Who
+  looks weighs where to end the month, whole: its own cell; a cell the takers' walk may look at from its own
+  (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene gives; on cells of 2 km, at most about 8 km off) with dry
+  ground; and each place it remembers beyond those (Memory). It takes the best, of two alike the one seen before the one
+  remembered, the lower cell before the higher. **It goes only for a gain it can tell:** where the best other place is
+  worth more than staying by more than `misjudge` × what that place would bring, its worth and what an adult burns there
+  in the month with no search, J; else it stays. Of many places judged a little wrong, the one that looks best is mostly
+  the one most overrated. This holds for every record that looks, and for a remembered place as for one in sight. Who
+  has just grown up weighs staying with what it can use widened by c L, L what the record of its line's number went
+  short of last month by its own last month, in whatever cell it lived it: max(0, −worth × its adults), J, what they
+  burned that no take paid (none without such a memory, or where it lived on the month). What it gathers for them is
+  burned in their guts, so its gut's limit widens as much; c L is net of the heat of digesting, so to gather it is to
+  digest c L / (1 − `feeding_heat`). So only what is lacking weighs, by c. A cell in sight is weighed by what is there
+  now: the day is weighed for its own adults, in the cells within a day's walk of the places it looks at, on what the
+  outings of all other records leave: of each layer of each cell, the share that the kg they take of it in the month
+  leave, by the plans they made from where they stand. Where it stays its larder is its part of the pile, and where it
+  walks what it takes along. **It misjudges the food:** what a second of work gets in each cell, as it chooses, is
+  e^(`misjudge` z) of what is there, z a standard normal, one for each cell, record and month (`rng::Purpose::Judge`),
+  so that places that live of the same food share the mistake, and records do not all go to one place. The days it then
+  lives are planned on what is there. What lies in its own pile and what it remembers of months it lived is not
+  misjudged. No crowd weight, no room, no fear. All records decide on the same picture, none seeing what the others
+  decide this month. It walks in the month it decides in: it still gathers from where it stands, the way is taken from
+  that month's working time and paid in its work (every body walks it), and it stands on the new cell's dry ground, or
+  on the place it remembered, as the month lands. **Limits.** Several records may choose the same place in one month;
+  their days then share what is there (Plan), and next month they see each other there. The takers are not among the
+  others (what they take is not known when the records decide), nor is the liquid the others drink; and what each gets
+  of a cell in the month is settled by the cell's scheme among all its eaters (One pass in a cell), not by these shares.
+  The parts of a cut cell have each a mistake of their own, so on a finer map the mistakes of one piece of land even out
+  a little.
 - **Memory** (`life::memory`, `Situated::places`). A record remembers at most `PLACES` places, one a cell: where on the
   map, the month it is of, what a month there truly brought (its worth by the books of the month it lived there), and
   what lay there of the holding as that month ended (of each sort the kg, what an adult digests of a kg and how long it
@@ -2235,14 +2237,16 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   in each `memory_half`. u is the mean of what all the months it remembered a place at brought, the late ones counting
   more: at each such month's end u × f + w × (1 − f), f = 2^(−1 / `memory_half`), and the first one's w alone. It is not
   the mean of the places remembered: only the best are kept, so that mean is too good, and an old memory would look fine
-  for ever. Who grows up has its record's u. A place beyond sight that a way over land reaches (`contract::ways_within`)
-  in the working time of a month is worth what an adult digested there (the memory's worth and B) in the share of the
-  working time the walk leaves, or what it would digest in that time of the load it takes along and what lay there (of
-  each, the part that falls to each of its adults a day of the month), less the heat of digesting it, where that is
-  more; less B and the work of the walk. B is what an adult burns in a month on its own ground with no search. Seen is
-  true: once there it finds what is there, and the month it lives corrects the memory. Who leaves a record remembers
-  what it does; two records that join remember the later entry of each cell and the best `PLACES` of both. Nobody begins
-  with a memory. A memory holds no matter: it is in no book.
+  for ever. Who grows up has its record's u. **Its last month** (`Situated::last`): where it stood in the last month it
+  lived with an adult, which month that was and its w. That is what it lived, not what it knows of places: the walk
+  reads no other. A place beyond sight that a way over land reaches (`contract::ways_within`) in the working time of a
+  month is worth what an adult digested there (the memory's worth and B) in the share of the working time the walk
+  leaves, or what it would digest in that time of the load it takes along and what lay there (of each, the part that
+  falls to each of its adults a day of the month), less the heat of digesting it, where that is more; less B and the
+  work of the walk. B is what an adult burns in a month on its own ground with no search. Seen is true: once there it
+  finds what is there, and the month it lives corrects the memory. Who leaves a record remembers what it does; two
+  records that join remember the later entry of each cell and the best `PLACES` of both. Nobody begins with a memory. A
+  memory holds no matter: it is in no book.
 - **Lack** (`body::place`, `body::land`, `Situated::lack`). A record remembers what it lacked, in shares of a month's
   burning: at the end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part
   of what it had to burn that it did not digest, max(0, due − digested) / due. It is a sum over the months, so one that
@@ -2275,14 +2279,14 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
   heat capacity. Where two records are one the sums add; the one that began its line keeps its number, its line, its
-  place, its c and d, what it lacked and what a month usually left it, and of two that did, the one with adults.
-  **Back** (the month after growing up): who walked, or where the record of its line is gone, begins its own line, its
-  number its line's; the others are one again with that record, where it stands, though it had no adult left: then the
-  grown one is the adult of the young there. A gift it made counts as that record's. A record with no adult is one of
-  who lives from its pot with it: at the landing it joins the record that gave it the most J in the month (of two alike
-  the lower number), where that one now stands, if it has an adult still; several may join one, in the order of their
-  numbers, and the mass that changes cell is booked. Given nothing, or its giver left with no adult, it stays a record
-  of its own.
+  place, its c and d, what it lacked, what a month usually left it and its last month, and of two that did, the one with
+  adults. **Back** (the month after growing up): who walked, or where the record of its line is gone, begins its own
+  line, its number its line's; the others are one again with that record, where it stands, though it had no adult left:
+  then the grown one is the adult of the young there. A gift it made counts as that record's. A record with no adult is
+  one of who lives from its pot with it: at the landing it joins the record that gave it the most J in the month (of two
+  alike the lower number), where that one now stands, if it has an adult still; several may join one, in the order of
+  their numbers, and the mass that changes cell is booked. Given nothing, or its giver left with no adult, it stays a
+  record of its own.
 - **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
   height and pace, kills the same share of the records' members as of the takers', adults and each young, whole and drawn
   from the record's own stream. A boot or a finger names members of the takers only.

@@ -25,7 +25,7 @@ pub(crate) use outbox::Grant;
 pub use outbox::{Gather, Outbox, Take};
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
 pub use shared::{breaking, fresh_kg, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
-pub use situated::{Situated, Young, CARE_OTHER, CARE_RANGE, CARE_YOUNG};
+pub use situated::{LastMonth, Situated, Young, CARE_OTHER, CARE_RANGE, CARE_YOUNG};
 
 use crate::cover::Cover;
 use crate::fauna::{Fauna, DELIVER_TIME, SENSE_TIME, STEP_TIME};

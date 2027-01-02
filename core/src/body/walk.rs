@@ -37,21 +37,21 @@ pub(super) fn burn(w: &World, g: &Situated, x: usize, hours: f64) -> f64 {
 type Choice = (f64, f64, Option<[f64; 2]>);
 
 /// Whether record `g` of cell `own` looks for another place: one that has just grown up (its number is not its line's),
-/// hungry or not; else only where it lived last month there and that brought less than it burned. Who has just come, or
-/// knows nothing of the cell, lives a month there first: it came for what it saw, and knows no more yet.
+/// hungry or not; else only where it lived last month there (`Situated::last`) and that brought less than it burned. Who
+/// has just come lives a month there first, whatever it knows of the cell: it came for what it saw.
 pub(super) fn looks(w: &World, own: usize, g: &Situated) -> bool {
     let now = w.month();
-    g.id != g.line || g.places.iter().any(|x| x.month + 1 == now && x.worth < 0.0 && w.cell_under(x.at) == own)
+    g.id != g.line || g.last.is_some_and(|x| x.month + 1 == now && x.worth < 0.0 && w.cell_under(x.at) == own)
 }
 
 /// What the record `one` wants of a month where it stays by `first`, the record that began its line (given where it has
 /// just grown up in it and that one is there): what it wants alone, and beyond that its care (c) of what `first` went
-/// short of last month by its own memory of that month, in whatever cell it lived it, J: what its adults burned that no
-/// take paid. What it gathers for them is burned in their guts, which take up as much more, and the heat of digesting it
-/// is on top.
+/// short of in the last month, by `first`'s own last month (`Situated::last`) in whatever cell it lived it, J: what its
+/// adults burned that no take paid. What it gathers for them is burned in their guts, which take up as much more, and the
+/// heat of digesting it is on top.
 fn staying(w: &World, one: &One, first: Option<&Situated>) -> Wants {
     let Some(first) = first else { return one.wants };
-    let short = first.places.iter().find(|x| x.month + 1 == w.month()).map_or(0.0, |x| (-x.worth * first.adults.n).max(0.0));
+    let short = first.last.filter(|x| x.month + 1 == w.month()).map_or(0.0, |x| (-x.worth * first.adults.n).max(0.0));
     let digested = one.g.care[CARE_YOUNG] as f64 * short / (1.0 - w.cfg.phys.feeding_heat);
     // (`usable` is what one adult digests a day.)
     let more = digested * DAY / (one.g.adults.n * w.cfg.calendar().month as f64);

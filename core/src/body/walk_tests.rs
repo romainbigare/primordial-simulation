@@ -12,7 +12,7 @@ use super::walk::{recalled, worth};
 use crate::body::{plan, reach};
 use crate::fauna::{self, group_tests};
 use crate::life::holding::{self, SORTS};
-use crate::life::{Parts, Place, CARE_YOUNG, FUEL, NP};
+use crate::life::{LastMonth, Parts, Place, CARE_YOUNG, FUEL, NP};
 use crate::rng::{Purpose, Rng};
 use crate::World;
 use worldgen::testkit;
@@ -50,6 +50,7 @@ fn ready(lived: Option<(u64, f64)>) -> (World, usize, [f64; 2]) {
     one.places.push(pile);
     w.time += 2 * w.cfg.calendar().month;
     if let Some((ago, worth)) = lived {
+        one.last = Some(LastMonth { at: one.at, month: w.month() - ago, worth });
         one.places.push(Place { at: one.at, month: w.month() - ago, worth, ..Place::default() });
     }
     w.life.cells[own].situated.push(one);
@@ -168,7 +169,8 @@ fn places_that_live_of_one_cell_share_its_mistake() {
 /// and its care (c) counts that; at c = 0, or where that one lived on the month, it goes to the better place in sight.
 #[test]
 fn who_has_just_grown_up_stays_only_where_its_line_went_short() {
-    let goes = |c: f32, worth: f64| {
+    // (`told`: what the first was told of the month by a neighbour, beside its own.)
+    let goes = |c: f32, worth: f64, told: Option<f64>| {
         let (mut w, own, _) = ready(None);
         let dry = |x: &usize| crate::contract::dry_place(&w, *x, 0.5).is_some();
         let there = w.mesh.cells().around(own).1.iter().map(|&x| x as usize).find(dry).expect("a dry cell beside it");
@@ -181,16 +183,19 @@ fn who_has_just_grown_up_stays_only_where_its_line_went_short() {
         (grown.genes[fauna::REACH], grown.genes[fauna::ENZYME]) = (-1.0, -5.0);
         let mut first = record(&w, 1, 1.0);
         first.at = grown.at;
-        first.places = vec![Place { at: grown.at, month: w.month() - 1, worth, ..Place::default() }];
+        first.last = Some(LastMonth { at: grown.at, month: w.month() - 1, worth });
+        let of = |worth: f64| Place { at: grown.at, month: w.month() - 1, worth, ..Place::default() };
+        first.places = told.into_iter().chain([worth]).map(of).collect();
         w.life.cells[own].situated = vec![first, grown];
         w.life.numbered = 2;
         planned(&mut w);
         let plan = w.life.gather.plans.iter().find(|x| x.id == 2).expect("its plan");
         plan.to.is_some()
     };
-    assert!(!goes(1.0, -2e8), "it left a line that went short");
-    assert!(goes(0.0, -2e8), "at c = 0 it stayed by the worse place");
-    assert!(goes(1.0, 2e8), "it stayed by a line that lived on its month");
+    assert!(!goes(1.0, -2e8, None), "it left a line that went short");
+    assert!(goes(0.0, -2e8, None), "at c = 0 it stayed by the worse place");
+    assert!(goes(1.0, 2e8, None), "it stayed by a line that lived on its month");
+    assert!(goes(1.0, 2e8, Some(-2e8)), "it stayed for what a neighbour of its line went short");
 }
 
 /// A gain over staying that is under its own mistake on what a place would bring moves nobody; one above it does. Told
@@ -278,5 +283,23 @@ fn a_record_remembers_what_a_month_usually_left_it() {
         let mut out = Lived { digested, due, left: vec![grown.clone()], ..Lived::default() };
         learn(&w, &mut g, 2.0, &mut out);
         assert_eq!((g.usual, out.left[0].usual), (usual, usual), "{digested} digested of {due}");
+        let last = g.last.map(|x| (x.month, x.worth));
+        assert_eq!((last, out.left[0].last), (Some((w.month(), (digested - due) / 2.0)), g.last), "its last month");
     }
+}
+
+/// Only a month a record lived itself is its last: one that has just come does not look for what it was told of a hunger
+/// where it stands, and one told of places before it lived a month takes its own first month as usual.
+#[test]
+fn what_a_record_is_told_is_not_what_it_lived() {
+    let (mut w, own, _) = ready(None);
+    let mut told = w.life.cells[own].situated[0].clone();
+    // (Beside the great pile far off, a neighbour's hungry month where it stands.)
+    told.places.push(Place { at: told.at, month: w.month() - 1, worth: -1e8, ..Place::default() });
+    w.life.cells[own].situated[0] = told.clone();
+    planned(&mut w);
+    assert_eq!(w.life.gather.plans[0].to, None, "it looked for a hunger it was told of");
+    w.cfg.phys.memory_half = 1.0;
+    learn(&w, &mut told, 2.0, &mut Lived { digested: 10.0, due: 4.0, ..Lived::default() });
+    assert_eq!(told.usual, 3.0);
 }
