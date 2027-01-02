@@ -729,8 +729,15 @@ choose: the best, as far as one can judge.
    - *What it does not touch.* What is over the burning still builds as in 5.2: the young, then the unborn, then the stores.
    - *A check, no target.* Among real peoples a mother's death is worst for the very small, and most older children live on (Sear and Mace 2008). If nearly
      all young left alone die, or none ever does, something is wrong.
-3. **Leaving.** A grown member makes its own draw: with the group, or elsewhere alone. What it would leave weighs as care does. The
-   fixed chance is gone.
+3. **Leaving.** Who has just grown up asks once: is life better here or there? The fixed chance is gone.
+   - *A month of its own.* A young that grows up stands as a record of its own at the same place, still of its family's line. In the month that
+     follows it looks around, hungry or not, with its own eyes: its own draws of what the land offers (1, *See*).
+   - *There.* The worth of the best other place to one who goes alone: what a month there leaves it over what it burns, the walk paid. It can use no more
+     than one body can.
+   - *Here.* The worth of this place to one of the family: what it gathers counts as far as it can use it, and, weighed by c, as far as its
+     part of what the young there need. So the young it would leave behind weigh as they do in care, and where they need it, it stays.
+   - *Then.* If there is better, it walks, and begins its own line where it arrives. Else it is one with its family again at the month's end, wherever
+     that one stands. So nobody draws lots to go, and how big families grow is not written anywhere.
 4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
    is tried; what was later eaten of it makes the habit stronger, what rotted makes it weaker. Groups at one place see each other's
    habits and best places, and may take one over, with a small mistake.
