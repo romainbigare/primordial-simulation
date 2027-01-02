@@ -698,7 +698,9 @@ choose: the best, as far as one can judge, and only for a gain one can tell.
    - *Look around.* Only who is short looks and chooses: the place where it stands brought less than it burned in the last month (5.5,
      step 2). The memory of its own place is the sign; no other state says who looks. The sign is what the month truly brought, never
      what the plan for the next one promises.
-   - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
+   - *Doubt.* An old memory counts less: its worth goes towards what a month usually leaves the group, by half in each `memory_half`. Usual is the
+     mean of all the months it lived, the late ones counting more, by the same half. It is not the mean of the places it remembers: it keeps only the
+     best of them, so that mean is always too good, and an old memory would look fine for ever.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
 2. **Care.** What a group took in a month is shared by weights: an adult counts itself 1, every young at the same place c, whoever bore
