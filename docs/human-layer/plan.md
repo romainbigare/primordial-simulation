@@ -742,7 +742,9 @@ choose: the best, as far as one can judge, and only for a gain one can tell.
    - *Who passes it on.* Who grows up remembers what its group does, as with places.
    - *Copying the habit.* Groups at one place see each other's hunger: each takes over the largest lack among them. So one who never went hungry learns
      to bring more from one who did, and takes it along when it goes.
-   - *Telling of places.* Open: who hears of good places crowds on them and goes hungry. The cause is looked for first.
+   - *Telling of places.* Groups at one place tell each other the places they remember, and each keeps the ones it thinks best. With a place goes how
+     many adults lived there that month: one who thinks of going counts the food there as shared with them, and what lay there too. Without that
+     count, those who hear of a good place crowd on it and go hungry.
 
 Each package is tried on seeds 1 to 5 against the one before it and with its part taken out, before the next begins.
 
