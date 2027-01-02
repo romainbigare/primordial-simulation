@@ -18,7 +18,7 @@ const RICH: usize = 5;
 
 /// A world where records of `adults` adults each stand in one cell, their own, with `poor` members of poor prey, and in
 /// a cell next to it `rich` members of rich prey: the world, its tables, their cell and the rich one.
-fn ready(adults: &[f64], (poor, rich): (f64, f64)) -> (World, Tables, usize, usize) {
+pub(super) fn ready(adults: &[f64], (poor, rich): (f64, f64)) -> (World, Tables, usize, usize) {
     let mut w = testkit::small_world();
     let cells = testkit::dry_lands(&w);
     let (own, beside) = (cells[cells.len() / 2], cells[cells.len() / 2 + 1]);

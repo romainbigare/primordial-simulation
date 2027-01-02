@@ -7,7 +7,7 @@ use super::month::{month, prepare, share_heat, Given, Intake, Lived, Ready};
 use super::pile::{self, Move};
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, fresh_kg, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
+use crate::life::{book, fresh_kg, memory, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
 use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
@@ -114,14 +114,21 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
 }
 
 /// Record `g`, of `adults` adults as the month began, remembers the place it lived the month in by what the month truly
-/// left an adult over all it burned, and who left it in the month remembers what it does. What lay there is found once
-/// the month's loads are set down (`recall_lying`). A month that began with no adult leaves no memory.
-fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
+/// left an adult over all it burned, and what it lacked: the part of its burning that no take paid, beside what it lacked
+/// before, which counts as a memory that old does (`memory::trust`). Who left it in the month remembers what it does.
+/// What lay there is found once the month's loads are set down (`recall_lying`). A month that began with no adult leaves
+/// no memory.
+pub(super) fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
     if adults > 0.0 {
         let worth = (out.digested - out.due) / adults;
         g.places.push(Place { at: g.at, month: w.month(), worth, ..Place::default() });
+        let short = if out.due > 0.0 { (out.due - out.digested).max(0.0) / out.due } else { 0.0 };
+        g.lack = g.lack * memory::trust(1, 0, w.cfg.phys.memory_half) + short;
     }
-    out.left.iter_mut().for_each(|x| x.places.clone_from(&g.places));
+    for x in &mut out.left {
+        x.places.clone_from(&g.places);
+        x.lack = g.lack;
+    }
 }
 
 /// The place each record of `all` lived this month in holds what lies there now of the holding (`pile::lying`).

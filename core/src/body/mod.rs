@@ -6,6 +6,8 @@
 mod care;
 mod grow;
 mod introduce;
+#[cfg(test)]
+mod lack_tests;
 mod land;
 #[cfg(test)]
 mod land_tests;

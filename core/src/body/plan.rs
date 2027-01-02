@@ -228,7 +228,9 @@ pub(super) fn goer<'a>(w: &World, one: &'a One, (walked, larder): (f64, Larder))
     let days = w.cfg.calendar().month as f64 / DAY;
     let hours = (one.adults.busy - walked / one.adults.speed / days).max(0.0);
     let (own, adults, sight) = (one.own, one.g.adults.n, &one.sight);
-    Goers { own, adults, usable: one.wants.usable, hours, days, larder, sight }
+    // (It sets out to get its need, and beside it as large a part of it as it remembers lacking; the gut's limit with it,
+    // since what is over the need is not eaten but laid down.)
+    Goers { own, adults, usable: one.wants.usable.scaled(1.0 + one.g.lack), hours, days, larder, sight }
 }
 
 /// The plan of `one` with its days `days` and its walk, and who comes to each cell of it.

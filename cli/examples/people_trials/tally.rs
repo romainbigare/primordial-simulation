@@ -1,6 +1,6 @@
 //! What a year of the trial world holds: what the people ate, bore and died of, month by month, and who lives at its end.
 use pcore::fauna::{adult, STRENGTH};
-use pcore::life::DEATHS;
+use pcore::life::{Parts, DEATHS};
 use pcore::World;
 use std::collections::HashSet;
 use worldgen::life::{FOUNDER_ROOT, TAKER_KINDS};
@@ -177,6 +177,7 @@ impl Year {
         .map(|(name, value, unit)| (name.to_string(), value, unit))
         .into();
         rows.extend(sizes(w));
+        rows.extend(stored(w));
         for (name, n) in [("grown_up", self.grown_up), ("went", self.went), ("stayed", self.stayed)] {
             rows.push((name.to_string(), n, "members"));
         }
@@ -190,6 +191,15 @@ impl Year {
         rows.extend((0..TAKER_KINDS.len()).map(|k| (format!("kind{k}"), sums.get(k).map_or(0.0, |s| s[0]), "members")));
         rows
     }
+}
+
+/// What the people remember lacking, the mean over their records, and the kg lying in all holdings.
+fn stored(w: &World) -> Vec<(String, f64, &'static str)> {
+    let cells = || (0..w.mesh.cells().n()).map(|i| w.life.cell_at(i));
+    let lack: Vec<f64> = cells().flat_map(|c| &c.situated).filter(|g| g.root == FOUNDER_ROOT).map(|g| g.lack).collect();
+    let mm = Parts::of(&w.chem).expect("life's parts").mm(&w.chem);
+    let kg: f64 = cells().flat_map(|c| &c.holdings).map(|h| h.kg(&mm)).sum();
+    vec![("lack_mean".into(), lack.iter().sum::<f64>() / (lack.len() as f64).max(1.0), "share"), ("held_kg".into(), kg, "kg")]
 }
 
 /// The members and the adults of a record, and the records at a place, in the mean and at most.

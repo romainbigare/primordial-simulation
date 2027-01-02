@@ -2139,6 +2139,11 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   take go with their mass), of the stocks as the month finds them, by the takers' own scheme (`fauna::lone`, on each of
   the two diets). The walk weighs the stocks as the others leave them (Walk). There is none where the walk fills the
   time or brings nothing over its work.
+- **The want** (`plan::goer`). What a record's adults set out to get in a day is what they can use (its need for the
+  month, over its days and adults), times 1 + its lack (Lack): fuel, body matter and the gut's limit alike, since the
+  limit is of what is eaten and what is over the need is not eaten but laid down (The pile of a place). Its pile counts
+  toward this want as it counts toward the need. Where to end the month is weighed by the need alone (Walk), and so is
+  what is laid down.
 - **A day's outings** (`outing::day`). A day is one or two trips, each from where the record lives. The first goes to
   the best trip on the diet by all the energy, e its fuel and body matter, its time to fill that of `Use::filled_in`: it
   ends when the need of energy is filled, or both are, or the gut is full, or the day is over (`busy` of it, as a
@@ -2234,6 +2239,10 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   search. Seen is true: once there it finds what is there, and the month it lives corrects the memory. Who
   leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
   `PLACES` of both. Nobody begins with a memory. A memory holds no matter: it is in no book.
+- **Lack** (`body::place`, `Situated::lack`). A record remembers what it lacked, in shares of a month's burning: at the
+  end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part of what it had
+  to burn that it did not digest, max(0, due − digested) / due. It is a sum over the months, so one that goes short
+  again and again remembers more than a month's burning. It starts at 0. Who grows up remembers what its record does.
 - **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one
   for each record that goes there, its adults by the share of the parts, the working time the plan has for it (what the
   walks and the day's other outing leave) and, as what a member can use (`Use`), what the plan sets out to get there: all
@@ -2258,13 +2267,13 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
   heat capacity. Where two records are one the sums add; the one that began its line keeps its number, its line, its
-  place, its c and d, and of two that did, the one with adults. **Back** (the month after growing up): who walked, or
-  where the record of its line is gone, begins its own line, its number its line's; the others are one again with that
-  record, where it stands, though it had no adult left: then the grown one is the adult of the young there. A gift it made counts as
-  that record's. A record with no adult is one of who lives from its pot with it: at
-  the landing it joins the record that gave it the most J in the month (of two alike the lower number), where that one
-  now stands, if it has an adult still; several may join one, in the order of their numbers, and the mass that changes
-  cell is booked. Given nothing, or its giver left with no adult, it stays a record of its own.
+  place, its c and d and what it lacked, and of two that did, the one with adults. **Back** (the month after growing
+  up): who walked, or where the record of its line is gone, begins its own line, its number its line's; the others are
+  one again with that record, where it stands, though it had no adult left: then the grown one is the adult of the young
+  there. A gift it made counts as that record's. A record with no adult is one of who lives from its pot with it: at the
+  landing it joins the record that gave it the most J in the month (of two alike the lower number), where that one now
+  stands, if it has an adult still; several may join one, in the order of their numbers, and the mass that changes cell
+  is booked. Given nothing, or its giver left with no adult, it stays a record of its own.
 - **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
   height and pace, kills the same share of the records' members as of the takers', adults and each young, whole and drawn
   from the record's own stream. A boot or a finger names members of the takers only.

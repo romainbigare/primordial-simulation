@@ -95,7 +95,7 @@ UNITS = {f'P2.8.{name}': unit for name, unit in [
     ('large_plant_eaters', 'members'), ('mean_young', 'members'), ('gifts', 'kg'), ('gifts_alone', 'kg'),
     ('alone_records', 'records'), ('alone_members', 'members'), ('alone_deaths', 'members'), ('alone_grown', 'members'),
     *[(f'{n}_{x}', 'members') for n in ('record_members', 'record_adults', 'place_records') for x in ('mean', 'max')],
-    *[(n, 'members') for n in ('grown_up', 'went', 'stayed', 'away_died', 'line_gone')], *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
+    *[(n, 'members') for n in ('grown_up', 'went', 'stayed', 'away_died', 'line_gone')], ('lack_mean', 'share'), ('held_kg', 'kg'), *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
     *[(f'kind{k}', 'members') for k in range(KINDS)]]}
 
 

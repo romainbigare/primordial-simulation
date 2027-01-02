@@ -47,6 +47,7 @@ pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
         heat: 0.0,
         at: [1.0, 2.0],
         places: Vec::new(),
+        lack: 0.0,
     };
     g.name(id);
     g.heat = g.warmth(&w.chem, &sub(&p), GROUND);
