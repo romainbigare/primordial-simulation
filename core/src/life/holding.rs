@@ -242,7 +242,7 @@ fn rots<'a>(chem: &'a Chemistry, p: &'a Parts) -> impl Iterator<Item = (&'a Reac
 fn decay(w: &World, p: &Parts, (t, moist, aired): (f64, f64, f64), h: &mut Holding, b: &mut Books<0>) {
     let (chem, mm, dt) = (&w.chem, p.mm(&w.chem), w.cfg.calendar().month as f64);
     let was = h.mol();
-    let mut mol = was;
+    let (mut mol, all) = (was, was.iter().sum::<f64>());
     for (rx, q, n) in rots(chem, p) {
         let (lim, kg) = (mol[q] / n, mol.iter().zip(&mm).map(|(a, m)| a * m).sum::<f64>());
         if lim <= 0.0 {
@@ -262,7 +262,7 @@ fn decay(w: &World, p: &Parts, (t, moist, aired): (f64, f64, f64), h: &mut Holdi
         let r = r * crate::change::breathing(rx, |k| chem.gas_at_surface(k), aired);
         let x = (lim * crate::change::gone(r * dt, 0.0)).min(b.room(&p.sub, rx));
         b.run(chem, &p.sub, &mut mol, rx, x);
-        assert!(-mol[q] <= ROUNDING * lim * n, "the rot overdrew a part: {} of {}", mol[q], lim * n);
+        assert!(-mol[q] <= ROUNDING * all, "the rot overdrew a part by {:e} of {all:e} mol", -mol[q]);
         mol[q] = mol[q].max(0.0);
     }
     for q in 0..NP {

@@ -186,6 +186,26 @@ fn the_least_amount_left_of_a_holding_does_not_rot() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// Beside what weighs, the least amounts of the other parts rot, and their own rounding stops nothing.
+#[test]
+fn the_least_amounts_rot_beside_what_weighs() {
+    let (mut start, i) = bare();
+    let p = Parts::of(&start.chem).unwrap();
+    // (Of all but the body matter a month leaves nothing that it may take.)
+    let others = start.chem.reactions.iter_mut().filter(|rx| rx.inputs.iter().all(|x| x.0 as usize != p.sub[MATTER]));
+    others.for_each(|rx| rx.k *= 1e9);
+    for bits in 1..40 {
+        let mut w = start.clone();
+        let mut mol = [f64::from_bits(bits); NP];
+        mol[MATTER] = PILE[MATTER];
+        let at = middle(&w, i);
+        holding::lay(&mut w, at, mol, [0.0; NP]).unwrap();
+        let books = Books::now(&w);
+        w.in_cell(i, holding::step);
+        books.assert_kept(&w, 1e-9);
+    }
+}
+
 /// Animals on a bare cell find a holding and eat of it: what they took is what it lost, with its heat and what of it lay
 /// inside cells with walls; one eaten whole is gone.
 #[test]
