@@ -2239,10 +2239,14 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   search. Seen is true: once there it finds what is there, and the month it lives corrects the memory. Who
   leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
   `PLACES` of both. Nobody begins with a memory. A memory holds no matter: it is in no book.
-- **Lack** (`body::place`, `Situated::lack`). A record remembers what it lacked, in shares of a month's burning: at the
-  end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part of what it had
-  to burn that it did not digest, max(0, due − digested) / due. It is a sum over the months, so one that goes short
-  again and again remembers more than a month's burning. It starts at 0. Who grows up remembers what its record does.
+- **Lack** (`body::place`, `body::land`, `Situated::lack`). A record remembers what it lacked, in shares of a month's
+  burning: at the end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part
+  of what it had to burn that it did not digest, max(0, due − digested) / due. It is a sum over the months, so one that
+  goes short again and again remembers more than a month's burning. It starts at 0. Who grows up remembers what its
+  record does. **Neighbours tell.** As the month lands, once everyone stands where it ends the month, every record with
+  an adult takes the largest lack of the records with an adult at its place (the same point on the map). One with no
+  adult neither tells nor learns: its lack does not age, so it would keep a place worried for ever. Places remembered
+  are not passed on.
 - **One pass in a cell.** The records that come to a cell are further eaters of its takers' scheme, after the groups: one
   for each record that goes there, its adults by the share of the parts, the working time the plan has for it (what the
   walks and the day's other outing leave) and, as what a member can use (`Use`), what the plan sets out to get there: all

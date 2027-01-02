@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 const WHOLE: f64 = 1e-9;
 
 /// A place as a key: its bits.
-fn key(at: [f64; 2]) -> [u64; 2] {
+pub(super) fn key(at: [f64; 2]) -> [u64; 2] {
     at.map(f64::to_bits)
 }
 

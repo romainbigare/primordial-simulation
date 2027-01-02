@@ -1,7 +1,8 @@
-//! The landing of the records' month (laws.md 3b), one by one in the order of their numbers: who walked stands where its
-//! walk ended and its load with it, what was laid down is set down (`pile`), who grew up takes a number, who had its
-//! month alone is one again with the record that began its line or begins its own, young with no adult join who fed them
-//! or else go to the nearest record that has one, and the empty are gone.
+//! The landing of the records' month (laws.md 3b), one by one in the order of their numbers: who walked stands where
+//! its walk ended and its load with it, what was laid down is set down (`pile`), who grew up takes a number, who had
+//! its month alone is one again with the record that began its line or begins its own, young with no adult join who fed
+//! them or else go to the nearest record that has one, those at one place tell each other what was lacked, and the
+//! empty are gone.
 
 use super::pile::{self, Move};
 use super::place::{recall_lying, Moves};
@@ -17,8 +18,8 @@ use std::collections::BTreeMap;
 /// ground); those of `moves` stand at their new places, those of them with adults taking their loads along; the loads and
 /// what was laid down are set down (`pile::set_down_all`); who had its month alone comes back or begins its line
 /// (`come_back`); young with no adult join who fed them (`join_givers`) or else go to where the nearest adult is
-/// (`go_to_adults`); and each stands on the cell under its place again. The mass that went to another cell is booked
-/// (`contract::travelled`).
+/// (`go_to_adults`); those at one place learn from each other what was lacked (`tell`); and each stands on the cell under
+/// its place again. The mass that went to another cell is booked (`contract::travelled`).
 pub(super) fn land(w: &mut World, moves: &Moves) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let mm = fauna::mm(&w.chem, &p);
@@ -53,6 +54,7 @@ pub(super) fn land(w: &mut World, moves: &Moves) {
     come_back(w, &mut all, (had, moves), &mut fed, &mm, &mut sent);
     join_givers(w, &mut all, fed, &mm, &mut sent);
     go_to_adults(w, &p, &mut all, &mm, &mut sent);
+    tell(&mut all);
     for mut g in all {
         let i = w.cell_under(g.at);
         memory::trim(&mut g.places, |at| w.cell_under(at), i, (w.month(), w.cfg.phys.memory_half));
@@ -153,6 +155,20 @@ fn go_to_adults(w: &World, p: &Parts, all: &mut [Situated], mm: &[f64; fauna::NF
         let Some((_, to)) = grown.filter(|x| x.0 <= reach).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
         carry(sent, (w.cell_under(at), w.cell_under(to)), kg(&all[k], mm));
         all[k].at = to;
+    }
+}
+
+/// Neighbours learn from each other how hard hunger can be: every record of `all` with an adult takes the largest lack
+/// (`Situated::lack`) of those with an adult that stand at its place. One with no adult neither tells nor learns: its own
+/// lack does not age, so it would keep a place worried for ever.
+fn tell(all: &mut [Situated]) {
+    let mut largest: BTreeMap<[u64; 2], f64> = BTreeMap::new();
+    for g in all.iter().filter(|g| g.adults.n > 0.0) {
+        let x = largest.entry(pile::key(g.at)).or_default();
+        *x = x.max(g.lack);
+    }
+    for g in all.iter_mut().filter(|g| g.adults.n > 0.0) {
+        g.lack = largest[&pile::key(g.at)];
     }
 }
 

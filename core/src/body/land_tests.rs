@@ -1,5 +1,6 @@
 //! The landing (`land`): who a young with no adult joins, and who comes back after its month alone.
 
+use super::land::land;
 use super::month::Intake;
 use super::pile::Move;
 use super::pile_tests::{dry, middle, put, world};
@@ -133,4 +134,24 @@ fn one_grown_where_only_young_are_left_of_its_line_becomes_their_adult() {
     let intakes = Intakes::from([(2, take(&w, 200.0))]);
     lived(&mut w, &intakes, &Moves::new());
     assert_eq!(records(&w), [(1, 1, 1.0, 1, cells[1])]);
+}
+
+#[test]
+fn records_at_one_place_take_over_the_largest_lack_of_those_with_an_adult() {
+    let mut w = world();
+    let cells = dry(&w);
+    let (here, off) = (middle(&w, cells[1]), middle(&w, cells[0]));
+    for (id, cell, at, lack) in [(1, cells[1], here, 0.1), (2, cells[1], here, 0.4), (3, cells[1], here, 0.9), (4, cells[0], off, 0.2)] {
+        put(&mut w, cell, at, id, 1.0);
+        w.life.cells[cell].situated.last_mut().expect("just put").lack = lack;
+    }
+    w.life.numbered = 4;
+    let genes = w.life.cells[cells[1]].situated[0].genes;
+    let child = young(&w, &genes);
+    let third = &mut w.life.cells[cells[1]].situated[2];
+    (third.adults, third.young) = (Default::default(), vec![child]);
+    land(&mut w, &Moves::new());
+    let mut lacks: Vec<(u64, f64)> = w.life.cells.iter().flat_map(|c| &c.situated).map(|g| (g.id, g.lack)).collect();
+    lacks.sort_by_key(|x| x.0);
+    assert_eq!(lacks, [(1, 0.4), (2, 0.4), (3, 0.9), (4, 0.2)]);
 }

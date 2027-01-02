@@ -738,7 +738,9 @@ choose: the best, as far as one can judge, and only for a gain one can tell.
      that day, so a good pile keeps it at home. What is over is laid down (5.2) and eaten on a bad day. Nobody is told to store.
    - *Only the days.* Where to live is still judged by the need alone (1, *Choose*).
    - *Who passes it on.* Who grows up remembers what its group does, as with places.
-   - *Copying.* Groups at one place see each other's habits and best places, and may take one over, with a small mistake.
+   - *Copying the habit.* Groups at one place see each other's hunger: each takes over the largest lack among them. So one who never went hungry learns
+     to bring more from one who did, and takes it along when it goes.
+   - *Telling of places.* Open: who hears of good places crowds on them and goes hungry. The cause is looked for first.
 
 Each package is tried on seeds 1 to 5 against the one before it and with its part taken out, before the next begins.
 
