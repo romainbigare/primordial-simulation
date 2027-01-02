@@ -30,7 +30,7 @@ pub struct Situated {
     pub id: u64,
     /// The number of the record it left (0: none)
     pub from: u64,
-    /// The number of the record that began its line: only records of one line join
+    /// The number of the record that began its line; another's than its own only where it has just grown up in it
     pub line: u64,
     /// The starting kind it descends from (a label, as `Fauna::root`)
     pub root: u32,
@@ -111,16 +111,13 @@ impl Situated {
         Situated { adults: Members::default(), young: Vec::new(), heat: 0.0, places: self.places.clone(), ..*self }
     }
     /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the
-    /// order of their births (born in the same month, those of the lower number first). The one with adults keeps its
-    /// number, its line, its place and its care; of two alike the one with more members, then the lower number. It
-    /// remembers what either did (the caller trims, `memory::trim`).
+    /// order of their births (born in the same month, those of the lower number first). The one that began its line (its
+    /// number is its line's) keeps its number, its line, its place and its care; of two that did, the one with adults.
+    /// It remembers what either did (the caller trims, `memory::trim`).
     pub fn join(a: Situated, b: Situated) -> Situated {
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
-        let grown = |g: &Situated| g.adults.n > 0.0;
-        let high_keeps = match (grown(&low), grown(&high)) {
-            (a, b) if a != b => b,
-            _ => high.members() > low.members(),
-        };
+        let claim = |g: &Situated| (g.id == g.line, g.adults.n > 0.0);
+        let high_keeps = claim(&high) > claim(&low);
         low.young.append(&mut high.young);
         low.young.sort_by_key(|y| y.born);
         let young = std::mem::take(&mut low.young);

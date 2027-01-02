@@ -154,7 +154,9 @@ pub fn plan(w: &mut World, reach: Reach) {
         if one.g.adults.n <= 0.0 || !looks(w, one.own, one.g) {
             return (0.0, None);
         }
-        choose(w, &p, &tables, (&others, &days[k].of.takes), one)
+        // (One that has just grown up weighs staying with the record that began its line.)
+        let first = records.iter().find(|x| one.g.id != one.g.line && x.1.id == one.g.line).map(|x| x.1);
+        choose(w, &p, &tables, (&others, &days[k].of.takes), (one, first))
     });
     // (One that walks still gathers from where it stands, with the hours its walk leaves. One that walks or may eat less
     // of the pile than it planned with plans its days again, on what the rest leave.)

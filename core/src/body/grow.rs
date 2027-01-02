@@ -25,8 +25,8 @@ pub(super) fn bury(p: &Parts, g: &mut Situated, (ones, gained): (&mut Vec<One>, 
 }
 
 /// The record grows from one pot (`Growth`): each body puts aside of its surplus, the young grow by what the pot gives
-/// each, those grown join the adults or, by the chance `Physics::leave_share`, leave; the adults build their unborn and
-/// bear; what is left fills the stores of all by the same part.
+/// each, each one grown stands from now as a record of its own, of the same line, at the same place; the adults build
+/// their unborn and bear; what is left fills the stores of all by the same part.
 pub(super) fn grow(
     w: &World,
     growth: &Growth,
@@ -46,13 +46,9 @@ pub(super) fn grow(
             continue;
         }
         out.grown.push(y.born);
-        if r.f64() < w.cfg.phys.leave_share {
-            let (from, root, genes, at) = (g.id, g.root, g.genes, g.at);
-            let care = kin::mutate(&g.care, &CARE_RANGE, w.cfg.phys.mut_size, r);
-            out.left.push(Situated { from, root, genes, care, at, adults: grown, ..Situated::default() });
-        } else {
-            g.adults.add(&grown);
-        }
+        let (from, line, root, genes, at) = (g.id, g.line, g.root, g.genes, g.at);
+        let care = kin::mutate(&g.care, &CARE_RANGE, w.cfg.phys.mut_size, r);
+        out.left.push(Situated { from, line, root, genes, care, at, adults: grown, ..Situated::default() });
     }
     g.young.retain(|y| y.held.n > 0.0);
     let mut newborns = growth.bear(&mut g.adults, (&ones[0].body, 1.0), &mut pot, b);

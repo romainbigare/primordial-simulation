@@ -178,10 +178,9 @@ Why records and not slots: a family stands at a place inside a cell, remembers, 
    what it holds and gets over what it must burn, as it weighs to the adults (2F, package 2). So it goes first to who has least, and the
    young live by the work of their elders. Groups at one place give to each other by the same weights. What is over builds: the young grow, each
    by the same part of what it could, then the unborn, then the stores. No one's body is food for another: only what was taken this month is shared.
-4. **Leave home, and join.** A young that is grown may leave and start a family of its own, by the animals' chance
-   (`Physics::leave_share`): a stand-in, choice takes its place (2F, package 3). Groups of one family that end a month at the same place are one
-   again: amounts add, and of two memories of one place the newer stays. Young left with no adult go to the nearest adult within a
-   day's walk, and live with who feeds them (2F, package 2). The rules for the exact split and join are in roadmap 6.
+4. **Leave home, and join.** Who has grown up chooses once between home and a place of its own (2F, package 3). Who goes begins a family of
+   its own. Young left with no adult go to the nearest adult within a day's walk, and live with who feeds them (2F, package 2).
+   When two groups become one the amounts add, and of two memories of one place the newer stays.
 5. **Ids.** A group keeps its id for life. The part that leaves gets a new id and the id of the group it left. When two
    join, the larger keeps its id. The facts tell the page, so it can follow one body through splits and joins.
 6. **The page draws single bodies.** A group of five is five bodies, each at its own place (`place_at` with the member's
@@ -348,8 +347,7 @@ The strengths are genes. People differ a little at the start. Who starts a new f
 one generation's small change, as an animal's newborn does (`life::kin::mutate`). Over a few hundred years this changes
 little. It lets families differ; it does not make them clever.
 
-**Stand-in.** One thing about the family is written until 2F is done: a grown young leaves by a fixed chance. Choice takes its place
-whole: is life better here or there? (`CLAUDE.md` 2.12.) Who gets food, and who feeds a child left alone, is care already.
+**No stand-in is left.** Who gets food, who feeds a child left alone, and when a grown one leaves all come from care and choice (2F).
 
 **How long they work is theirs to decide**, from the start. The body sets the most: half the day, as for the animals
 (`busy`), for a body must sleep. Within it they stop when they have what they can use, and do not go where a trip costs

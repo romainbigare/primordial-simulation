@@ -8,7 +8,7 @@ use super::walk::worth;
 use crate::body::{plan, reach};
 use crate::fauna::{self, group_tests};
 use crate::life::holding::SORTS;
-use crate::life::{Parts, Place};
+use crate::life::{Parts, Place, CARE_YOUNG};
 use crate::rng::{Purpose, Rng};
 use crate::World;
 use worldgen::testkit;
@@ -115,7 +115,7 @@ fn records_that_misjudge_the_cells_do_not_all_go_to_one_place() {
     };
     let [a, b] = places(0.0);
     assert!(a.is_some() && a == b, "{a:?} and {b:?}");
-    let [a, b] = places(3.0);
+    let [a, b] = places(0.2);
     assert!(a != b, "both go to {a:?}");
 }
 
@@ -158,4 +158,55 @@ fn places_that_live_of_one_cell_share_its_mistake() {
         on_it.insert(near.to_bits());
     }
     assert!(on_it.len() > 1, "the draws move nothing");
+}
+
+/// One that has just grown up looks though it is not short. It stays where the record of its line went short last month
+/// and its care (c) counts that; at c = 0, or where that one lived on the month, it goes to the better place in sight.
+#[test]
+fn who_has_just_grown_up_stays_only_where_its_line_went_short() {
+    let goes = |c: f32, worth: f64| {
+        let (mut w, own, _) = ready(None);
+        let dry = |x: &usize| crate::contract::dry_place(&w, *x, 0.5).is_some();
+        let there = w.mesh.cells().around(own).1.iter().map(|&x| x as usize).find(dry).expect("a dry cell beside it");
+        swards(&mut w, &[own], 0.01);
+        swards(&mut w, &[there], 0.5);
+        let mut grown = record(&w, 2, 1.0);
+        grown.at = crate::contract::dry_place(&w, own, 0.5).expect("dry ground");
+        (grown.line, grown.care[CARE_YOUNG], grown.genes[fauna::ROAM]) = (1, c, 3.5);
+        // (It eats what grows.)
+        (grown.genes[fauna::REACH], grown.genes[fauna::ENZYME]) = (-1.0, -5.0);
+        let mut first = record(&w, 1, 1.0);
+        first.at = grown.at;
+        first.places = vec![Place { at: grown.at, month: w.month() - 1, worth, ..Place::default() }];
+        w.life.cells[own].situated = vec![first, grown];
+        w.life.numbered = 2;
+        planned(&mut w);
+        let plan = w.life.gather.plans.iter().find(|x| x.id == 2).expect("its plan");
+        plan.to.is_some()
+    };
+    assert!(!goes(1.0, -2e8), "it left a line that went short");
+    assert!(goes(0.0, -2e8), "at c = 0 it stayed by the worse place");
+    assert!(goes(1.0, 2e8), "it stayed by a line that lived on its month");
+}
+
+/// A gain over staying that is under its own mistake on what a place would bring moves nobody; one above it does. Told
+/// exactly, the small gain moves it too.
+#[test]
+fn only_a_gain_over_its_own_mistake_moves_a_record() {
+    let goes = |misjudge: f64, worth: f64| {
+        let (mut w, own, far) = ready(Some((1, -1e8)));
+        w.cfg.phys.misjudge = misjudge;
+        swards(&mut w, &[own], 0.5);
+        // (One that has just grown up looks, and what it remembers of the far place is all it knows of it.)
+        let mut one = record(&w, 1, 2.0);
+        one.at = crate::contract::dry_place(&w, own, 0.5).expect("dry ground");
+        (one.line, one.places) = (2, vec![Place { at: far, month: w.month() - 1, worth, ..Place::default() }]);
+        w.life.cells[own].situated = vec![one];
+        planned(&mut w);
+        w.life.gather.plans[0].to.is_some()
+    };
+    let (small, large) = (-1.31e8, -1.1e8);
+    assert!(goes(0.0, small), "told exactly, any gain moves it");
+    assert!(!goes(0.108, small), "it went for a gain under its own mistake");
+    assert!(goes(0.108, large), "it stayed with a gain over its own mistake");
 }

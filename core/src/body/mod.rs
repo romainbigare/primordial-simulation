@@ -6,6 +6,9 @@
 mod care;
 mod grow;
 mod introduce;
+mod land;
+#[cfg(test)]
+mod land_tests;
 mod larder;
 mod left;
 mod month;
@@ -15,8 +18,6 @@ mod pile;
 #[cfg(test)]
 mod pile_tests;
 mod place;
-#[cfg(test)]
-mod place_tests;
 mod plan;
 mod pot;
 mod second;

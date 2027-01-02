@@ -1,15 +1,13 @@
-//! The records in their places (laws.md 3b): their month on the chunks of life, after the takers', and then the landing,
-//! one by one in the order of the cells and the numbers: who walked stands where its walk ended and its load with it,
-//! what was laid down is set down (`pile`), who left takes a number, young with no adult join who fed them or else go to
-//! the nearest record that has one, records of one line at one place are one again, and the empty are gone.
+//! The records in their places (laws.md 3b): their month on the chunks of life, after the takers', and then the landing
+//! (`land`).
 
 use super::care;
+use super::land::land;
 use super::month::{month, prepare, share_heat, Given, Intake, Lived, Ready};
 use super::pile::{self, Move};
-use super::plan::day_walk;
 use crate::contract;
 use crate::fauna;
-use crate::life::{book, fresh_kg, memory, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
+use crate::life::{book, fresh_kg, run_on, Books, Chunk, Holding, Parts, Place, Situated, DEATHS, NP};
 use crate::units::DAY;
 use crate::World;
 use std::collections::BTreeMap;
@@ -127,7 +125,7 @@ fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
 }
 
 /// The place each record of `all` lived this month in holds what lies there now of the holding (`pile::lying`).
-fn recall_lying(w: &World, p: &Parts, all: &mut [Situated]) {
+pub(super) fn recall_lying(w: &World, p: &Parts, all: &mut [Situated]) {
     let (gut, now) = (fauna::Gut::of(&w.chem, p, &w.cfg.phys), w.month());
     let mm = fauna::mm(&w.chem, p);
     for g in all.iter_mut().filter(|g| g.adults.n > 0.0) {
@@ -226,124 +224,4 @@ pub(super) fn gathered(w: &mut World, moves: &Moves) -> Intakes {
     }
     contract::travelled(w, sent);
     intakes
-}
-
-/// The landing of the month, serial: all records in the order of the cells and of their lists. Who left takes a number;
-/// those with no member are gone (their leavings lie in the ground); those of `moves` stand at their new places, those
-/// of them with adults taking their loads along; the loads and what was laid down are set down (`pile::set_down_all`);
-/// young with no adult join who fed them (`join_givers`) or else go to where the nearest adult is (`go_to_adults`);
-/// records of one line at one place join, in the order of their numbers; and each stands on the cell under its place
-/// again. The mass that went to another cell is booked (`contract::travelled`).
-fn land(w: &mut World, moves: &Moves) {
-    let Some(p) = Parts::of(&w.chem) else { return };
-    let mm = fauna::mm(&w.chem, &p);
-    let mut at: BTreeMap<(u64, u64, u64), Situated> = BTreeMap::new();
-    let mut all: Vec<Situated> = w.life.cells.iter_mut().flat_map(|c| std::mem::take(&mut c.situated)).collect();
-    all.iter_mut().filter(|g| g.id == 0).for_each(|g| {
-        let id = w.life.number();
-        g.name(id);
-    });
-    all.retain(|g| g.members() > 0.0);
-    all.sort_by_key(|g| g.id);
-    let mut sent = BTreeMap::new();
-    let mut loads = Vec::new();
-    for g in &mut all {
-        if let Some(&Move { to, along, .. }) = moves.get(&g.id) {
-            carry(&mut sent, (w.cell_under(g.at), w.cell_under(to)), kg(g, &mm));
-            if g.adults.n > 0.0 {
-                loads.push((g.at, to, along));
-            }
-            g.at = to;
-        }
-    }
-    let laid = std::mem::take(&mut w.life.out.laid);
-    pile::set_down_all(w, &p, &loads, laid, &mut sent);
-    recall_lying(w, &p, &mut all);
-    let fed = std::mem::take(&mut w.life.out.fed);
-    join_givers(w, &mut all, fed, &mm, &mut sent);
-    go_to_adults(w, &p, &mut all, &mm, &mut sent);
-    for g in all {
-        let key = (g.line, g.at[0].to_bits(), g.at[1].to_bits());
-        let one = match at.remove(&key) {
-            Some(before) => Situated::join(before, g),
-            None => g,
-        };
-        at.insert(key, one);
-    }
-    let mut all: Vec<Situated> = at.into_values().collect();
-    all.sort_by_key(|g| g.id);
-    for mut g in all {
-        let i = w.cell_under(g.at);
-        memory::trim(&mut g.places, |at| w.cell_under(at), i, (w.month(), w.cfg.phys.memory_half));
-        w.life.cells[i].situated.push(g);
-    }
-    contract::travelled(w, sent);
-}
-
-/// The kg of record `g` (parts' molar masses `mm`).
-fn kg(g: &Situated, mm: &[f64; fauna::NF]) -> f64 {
-    g.amounts().iter().zip(mm).map(|(a, m)| a * m).sum()
-}
-
-/// Books in `sent` the `kg` that went from cell `from` to cell `to`: by cell, what left its head and what came to it.
-pub(super) fn carry(sent: &mut BTreeMap<usize, [f64; 2]>, (from, to): (usize, usize), kg: f64) {
-    if from != to {
-        sent.entry(from).or_default()[0] += kg;
-        sent.entry(to).or_default()[1] += kg;
-    }
-}
-
-/// The farthest a young of record `g` can go in a day and come back, m, the least of them (`plan::day_walk`).
-fn young_walk(w: &World, p: &Parts, g: &Situated, mm: &[f64; fauna::NF]) -> f64 {
-    let gut = fauna::Gut::of(&w.chem, p, &w.cfg.phys);
-    let (kind, t) = (g.kind(&w.cfg.phys), contract::place(w, w.cell_under(g.at)).t);
-    let walk = |y: &crate::life::Young| day_walk(&fauna::body(w, p, &kind, (&y.held, mm), t, (gut.per_wall(), 0.0, 0.0)));
-    g.young.iter().map(walk).fold(f64::INFINITY, f64::min)
-}
-
-/// Each record of `all` (in the order of their numbers) that `fed` names, with no adult still, joins the one named with
-/// it, where that one now stands and if it has an adult still (`Situated::join`); the mass that went to another cell is
-/// booked in `sent`. Several may join one, in the order of their numbers.
-fn join_givers(w: &World, all: &mut Vec<Situated>, mut fed: Vec<(u64, u64)>, mm: &[f64; fauna::NF], sent: &mut BTreeMap<usize, [f64; 2]>) {
-    fed.sort_unstable();
-    for (young, giver) in fed {
-        let found = |all: &[Situated], id: u64| all.binary_search_by_key(&id, |g| g.id).ok();
-        let (Some(k), Some(j)) = (found(all, young), found(all, giver)) else { continue };
-        if all[k].adults.n > 0.0 || all[j].adults.n <= 0.0 {
-            continue;
-        }
-        carry(sent, (w.cell_under(all[k].at), w.cell_under(all[j].at)), kg(&all[k], mm));
-        let young = all.remove(k);
-        let j = found(all, giver).expect("the giver");
-        let keeper = all.remove(j);
-        all.insert(j, Situated::join(keeper, young));
-    }
-}
-
-/// Each record of `all` (in the order of their numbers) with young and no adult stands at the place of the nearest
-/// record with an adult within a day's walk of its young (`young_walk`), of two as near that of the lower number; the
-/// mass that went to another cell is booked in `sent`. It stays a record of its own.
-fn go_to_adults(w: &World, p: &Parts, all: &mut [Situated], mm: &[f64; fauna::NF], sent: &mut BTreeMap<usize, [f64; 2]>) {
-    for k in 0..all.len() {
-        if all[k].adults.n > 0.0 {
-            continue;
-        }
-        let (at, reach) = (all[k].at, young_walk(w, p, &all[k], mm));
-        let grown = all.iter().filter(|g| g.adults.n > 0.0).map(|g| (apart(w, at, g.at), g.at));
-        // (Of two as near, the first: the lower number.)
-        let Some((_, to)) = grown.filter(|x| x.0 <= reach).min_by(|a, b| a.0.total_cmp(&b.0)) else { continue };
-        carry(sent, (w.cell_under(at), w.cell_under(to)), kg(&all[k], mm));
-        all[k].at = to;
-    }
-}
-
-/// How far apart the places `a` and `b` are, in squares from the map's north-west corner, m: by the side of a square from
-/// north to south (as a brush measures), the shorter way round a globe.
-fn apart(w: &World, a: [f64; 2], b: [f64; 2]) -> f64 {
-    let map = &w.map;
-    let mut dx = (a[0] - b[0]).abs();
-    if map.wrap {
-        dx = dx.min(map.w as f64 - dx);
-    }
-    dx.hypot(a[1] - b[1]) * map.length(map.square_depth())
 }

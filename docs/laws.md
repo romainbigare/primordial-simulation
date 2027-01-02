@@ -2124,9 +2124,10 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   adult that is given something notes who gave it the most, for the landing (Part and join).
 - **Growth.** The share `YOUNG` of the fuel each body's store gained is put by, with all the body matter the bodies took
   and did not burn; the young grow from them, each by the same part of what
-  it could; one grown joins the adults or, by the chance `leave_share`, leaves as a record of its own line, with the
-  record's c and d after one generation's change of each (`life::kin::mutate`, `mut_size`, step 0.05); the adults
-  build their unborn and bear; what is left fills the stores of all by the same part of their room.
+  it could; each one grown stands from then as a record of its own, of one adult, at the place the record it grew up in ends
+  the month, of the same line, with the record's c and d after one generation's change of each (`life::kin::mutate`,
+  `mut_size`, step 0.05), and remembering what the record remembers; in the next month it chooses where to end it (Walk); the adults build their unborn and bear; what is left
+  fills the stores of all by the same part of their room.
 - **Place.** A record stands at a place on the map (`at`, squares); the cell under it holds it (`life::Cell`), as it holds
   its takers, so a cut of the cells, a save and every harm to a cell reach it. It covers and shades nothing. Its mass
   counts in the potential energy of the cell's life.
@@ -2189,14 +2190,22 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   an adult's share of the record burns besides in the month on that cell's ground with its adults out for the time that
   day is at work there. **Limit:** in the cold a body's heat of digesting can stand for what it would burn to keep warm,
   which the plan counts twice.
-- **Walk** (`body::walk`, `body::others`). Only a record that is short looks for another place (`walk::looks`): one
-  where it lived last month in the cell it stands in and that month left it less than nothing. Who has just come, or has
+- **Walk** (`body::walk`, `body::others`). A record that has just grown up looks for another place (`walk::looks`),
+  hungry or not: its number is not its line's, the number of the record that began it. Else only one that is short looks:
+  one where it lived last month in the cell it stands in and that month left it less than nothing. Who has just come, or has
   no memory of the cell, lives a month there first: it came for what it saw, and knows no more yet. Who does not look
   stays, weighs no cell but those of its own days and draws nothing. Who looks weighs where to end the month, whole: its
   own cell; a cell the takers' walk may look at from its own (`fauna::within`: `HOPS` steps of the spread its `ROAM` gene
   gives; on cells of 2 km, at most about 8 km off) with dry ground; and each place it remembers beyond those (Memory). It
-  takes the best: it stays unless another is better, and of two alike it takes the one seen before the one remembered,
-  the lower cell before the higher. A cell in sight is weighed by what is there now: the day is weighed for its own adults, in the
+  takes the best, of two alike the one seen before the one remembered,
+  the lower cell before the higher. **It goes only for a gain it can tell:** where the best other place is worth more
+  than staying by more than `misjudge` × what that place would bring, its worth and what an adult burns there in the
+  month with no search, J; else it stays. Of many places judged a little wrong, the one that looks best is mostly the
+  one most overrated. This holds for every record that looks, and for a remembered place as for one in sight. Who has just grown up weighs staying with what it can use widened by c L, L what
+  the record of its line's number went short of last month by its own memory of that month, in whatever cell it lived it: max(0, −worth × its adults),
+  J, what they burned that no take paid (none without such a memory, or where it lived on the month). What it gathers
+  for them is burned in their guts, so its gut's limit widens as much; c L is net of the heat of digesting, so to gather
+  it is to digest c L / (1 − `feeding_heat`). So only what is lacking weighs, by c. A cell in sight is weighed by what is there now: the day is weighed for its own adults, in the
   cells within a day's walk of the places it looks at, on what the outings of all other records leave: of each layer of
   each cell, the share that the kg they take of it in the month leave, by the plans they made from where they stand. Where
   it stays its larder is its part of the pile, and where it walks what it takes along. **It misjudges the food:** what a
@@ -2236,19 +2245,23 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   whose take is under way): what each record took is summed over its cells; the matter taken elsewhere is carried to its
   own cell (its potential energy is booked). Then, on the chunks of life, the records of a cell in the order of their
   numbers, each with what it took, the liquid of the ground and its member's share of the remains; then the books with
-  the ground. Then, one by one: who left takes a number; who walked stands at
-  its new place, and its load with it; what was laid down is set down (The pile of a place); a record with young and
-  still no adult that was given something joins who gave it the most (Part and join); the other young with no adult go to
+  the ground. Then, one by one: who grew up takes a number and stands where the record it grew up in ends the month; who walked stands at
+  its new place, and its load with it; what was laid down is set down (The pile of a place); who had its month alone comes
+  back or begins its own line; a record with young and still no adult that was given something joins who gave it the most
+  (Part and join); the other young with no adult go to
   where the nearest record with an adult stands, within a day's walk of the young (the least among them, there and back),
-  and stay a record of their own line until one feeds them; records of one line at one place are one; the empty are gone.
+  and stay a record of their own line until one feeds them; the empty are gone.
   Young with no adult gather nothing: who stands there gives to them, or nobody does.
 - **Liquid.** Each body thirsts by the takers' law in its own cell: the records of a cell get the same share of what they
   ask of its open liquid, after the takers had theirs; what a body lacks it fetches from the nearest open liquid, paying
   the way, and works less for what the way costs it; what is still missing kills by the lack. Its vapour is paid from
   the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
-  heat capacity; the sums add, and the one with adults keeps its number, its line, its place, its c and d; of two alike
-  the one with more members, then the lower number. A record with no adult is one of who lives from its pot with it: at
+  heat capacity. Where two records are one the sums add; the one that began its line keeps its number, its line, its
+  place, its c and d, and of two that did, the one with adults. **Back** (the month after growing up): who walked, or
+  where the record of its line is gone, begins its own line, its number its line's; the others are one again with that
+  record, where it stands, though it had no adult left: then the grown one is the adult of the young there. A gift it made counts as
+  that record's. A record with no adult is one of who lives from its pot with it: at
   the landing it joins the record that gave it the most J in the month (of two alike the lower number), where that one
   now stands, if it has an adult still; several may join one, in the order of their numbers, and the mass that changes
   cell is booked. Given nothing, or its giver left with no adult, it stays a record of its own.

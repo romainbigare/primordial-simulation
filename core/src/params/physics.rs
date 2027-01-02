@@ -74,7 +74,7 @@ pub struct Physics {
     pub kernel_far: f64,
     /// Share of what disperses that lands by the far scale
     pub kernel_far_share: f64,
-    /// Chance that a young taker leaves its mother's range as it matures (`fauna::leave_lots`)
+    /// Chance that a young taker leaves its mother's range as it matures (`fauna::leave_lots`); records have none
     pub leave_share: f64,
     /// Median distance it then jumps, in widths of its range (`fauna::leave_jump`)
     pub leave_widths: f64,

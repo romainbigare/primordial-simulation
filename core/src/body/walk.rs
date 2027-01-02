@@ -13,7 +13,7 @@ use super::sight::{Sight, Top};
 use super::tables::Tables;
 use crate::contract;
 use crate::fauna::{self, Body, Use};
-use crate::life::{memory, Parts, Place, Situated};
+use crate::life::{memory, Parts, Place, Situated, CARE_YOUNG};
 use crate::rng::{Purpose, Rng};
 use crate::units::DAY;
 use crate::World;
@@ -36,20 +36,43 @@ pub(super) fn burn(w: &World, g: &Situated, x: usize, hours: f64) -> f64 {
 /// A choice: its worth, the walk to it, m, and where it ends on the map (none: it stays).
 type Choice = (f64, f64, Option<[f64; 2]>);
 
-/// Whether record `g` of cell `own` looks for another place: only where it lived last month there and that brought less
-/// than it burned. Who has just come, or knows nothing of the cell, lives a month there first: it came for what it saw,
-/// and knows no more yet.
+/// Whether record `g` of cell `own` looks for another place: one that has just grown up (its number is not its line's),
+/// hungry or not; else only where it lived last month there and that brought less than it burned. Who has just come, or
+/// knows nothing of the cell, lives a month there first: it came for what it saw, and knows no more yet.
 pub(super) fn looks(w: &World, own: usize, g: &Situated) -> bool {
     let now = w.month();
-    g.places.iter().any(|x| x.month + 1 == now && x.worth < 0.0 && w.cell_under(x.at) == own)
+    g.id != g.line || g.places.iter().any(|x| x.month + 1 == now && x.worth < 0.0 && w.cell_under(x.at) == own)
+}
+
+/// What the record `one` wants of a month where it stays by `first`, the record that began its line (given where it has
+/// just grown up in it and that one is there): what it wants alone, and beyond that its care (c) of what `first` went
+/// short of last month by its own memory of that month, in whatever cell it lived it, J: what its adults burned that no
+/// take paid. What it gathers for them is burned in their guts, which take up as much more, and the heat of digesting it
+/// is on top.
+fn staying(w: &World, one: &One, first: Option<&Situated>) -> Wants {
+    let Some(first) = first else { return one.wants };
+    let short = first.places.iter().find(|x| x.month + 1 == w.month()).map_or(0.0, |x| (-x.worth * first.adults.n).max(0.0));
+    let digested = one.g.care[CARE_YOUNG] as f64 * short / (1.0 - w.cfg.phys.feeding_heat);
+    // (`usable` is what one adult digests a day.)
+    let more = digested * DAY / (one.g.adults.n * w.cfg.calendar().month as f64);
+    let Use { energy, matter, most } = one.wants.usable;
+    Wants { usable: Use { energy: energy + more, matter, most: most + more }, ..one.wants }
 }
 
 /// How far the record `one` walks in the month, m, and the place on the map it ends at: none where it stays in its own.
 /// It goes only to a cell with ground that no liquid stands over. It weighs, for its adults, every cell within a day's
 /// walk of the places it looks at, on what the records other than itself leave (`others`, its own outings taking
-/// `takes`), and takes the best place: it stays unless another is better, and of two alike it takes the one seen before
-/// the one remembered, the lower cell before the higher.
-pub(super) fn choose(w: &World, p: &Parts, tables: &Tables, (others, takes): (&Others, &Kg), one: &One) -> (f64, Option<[f64; 2]>) {
+/// `takes`), and takes the best place, of two alike the one seen before the one remembered, the lower cell before the
+/// higher. It goes there only for a gain it can tell: one over staying larger than its own mistake (`Physics::misjudge`)
+/// on what the place would bring it, its worth and the month's burning there. To stay is weighed by what it wants there
+/// (`staying`, `first` of its line).
+pub(super) fn choose(
+    w: &World,
+    p: &Parts,
+    tables: &Tables,
+    (others, takes): (&Others, &Kg),
+    (one, first): (&One, Option<&Situated>),
+) -> (f64, Option<[f64; 2]>) {
     let (own, g, adults, wants) = (one.own, one.g, &one.adults, &one.wants);
     let ways = tables.ways(w, own);
     // (A cell that no way over land reaches within a day's walk is not gone to.)
@@ -62,13 +85,17 @@ pub(super) fn choose(w: &World, p: &Parts, tables: &Tables, (others, takes): (&O
     cells.dedup();
     let judge = &mut Rng::new(w.seed, w.month(), g.id, Purpose::Judge);
     let sight = others.sight(w, p, tables, (g, adults), cells, (takes, &one.sight)).misjudged(w.cfg.phys.misjudge, judge);
-    let seen = |x: usize, metres: f64, with: (Larder, f64)| worth(w, p, tables, &sight, (x, g, adults), (metres, wants), with);
-    let stay = (seen(own, 0.0, (wants.stays(), 0.0)), 0.0, None);
+    let seen =
+        |x: usize, (metres, wants): (f64, &Wants), with: (Larder, f64)| worth(w, p, tables, &sight, (x, g, adults), (metres, wants), with);
+    let here = staying(w, one, first);
+    let stay = (seen(own, (0.0, &here), (here.stays(), 0.0)), 0.0, None);
     let along = (wants.walks(), wants.part.load);
     let dry = places.iter().filter_map(|&(c, metres)| Some((c, metres, contract::dry_place(w, c, STANDS_AT)?)));
-    let others_seen = dry.map(|(c, metres, at)| (seen(c, metres, along), metres, Some(at)));
+    let others_seen = dry.map(|(c, metres, at)| (seen(c, (metres, wants), along), metres, Some(at)));
     let choices = others_seen.chain(recalled(w, one, &walks));
-    let (_, walked, place) = choices.fold(stay, |best, x| if x.0 > best.0 { x } else { best });
+    let best = choices.fold(stay, |best, x| if x.0 > best.0 { x } else { best });
+    let told = |at: [f64; 2]| best.0 - stay.0 > w.cfg.phys.misjudge * (best.0 + burn(w, g, w.cell_under(at), 0.0));
+    let (_, walked, place) = if best.2.is_some_and(told) { best } else { stay };
     (walked, place)
 }
 

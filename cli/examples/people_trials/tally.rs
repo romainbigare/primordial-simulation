@@ -40,6 +40,15 @@ pub struct Year {
     alone_members: f64,
     alone_deaths: f64,
     alone_grown: f64,
+    /// The young that grew up; of them those that went to a line of their own and those one with their line again
+    grown_up: f64,
+    went: f64,
+    stayed: f64,
+    /// Of those with a month alone: who died in it, and whose line was gone though they stayed
+    away_died: f64,
+    line_gone: f64,
+    /// The records whose month alone is under way
+    away: HashSet<u64>,
 }
 
 impl Year {
@@ -65,11 +74,19 @@ impl Year {
             alone_members: 0.0,
             alone_deaths: 0.0,
             alone_grown: 0.0,
+            grown_up: 0.0,
+            went: 0.0,
+            stayed: 0.0,
+            away_died: 0.0,
+            line_gone: 0.0,
+            away: HashSet::new(),
         }
     }
 
     /// Note who has no adult in `w`, about to run a month.
     pub fn before(&mut self, w: &World) {
+        let all = || (0..w.mesh.cells().n()).flat_map(|i| &w.life.cell_at(i).situated);
+        self.away = all().filter(|g| g.id != g.line).map(|g| g.id).collect();
         self.alone.clear();
         for g in (0..w.mesh.cells().n()).flat_map(|i| &w.life.cell_at(i).situated).filter(|g| g.adults.n <= 0.0) {
             self.alone.insert(g.id);
@@ -113,6 +130,19 @@ impl Year {
             self.gifts += gift.kg;
             self.gifts_alone += if self.alone.contains(&gift.to) { gift.kg } else { 0.0 };
         }
+        self.grown_up += meals.iter().map(|m| m.grown.len() as f64).sum::<f64>();
+        let now = (0..w.mesh.cells().n()).flat_map(|i| &w.life.cell_at(i).situated);
+        let now: std::collections::HashMap<u64, u64> = now.map(|g| (g.id, g.line)).collect();
+        for &id in &self.away {
+            let walked = w.life.plans().iter().any(|p| p.id == id && p.to.is_some());
+            let died = meals.iter().any(|m| m.id == id && m.died.iter().sum::<f64>() >= 1.0);
+            match (now.get(&id), walked) {
+                (Some(_), true) => self.went += 1.0,
+                (Some(_), false) => self.line_gone += 1.0,
+                (None, _) if died => self.away_died += 1.0,
+                (None, _) => self.stayed += 1.0,
+            }
+        }
         let living = Living::of(w);
         self.member_months += living.members();
         self.young_months += living.young;
@@ -146,6 +176,13 @@ impl Year {
         ]
         .map(|(name, value, unit)| (name.to_string(), value, unit))
         .into();
+        rows.extend(sizes(w));
+        for (name, n) in [("grown_up", self.grown_up), ("went", self.went), ("stayed", self.stayed)] {
+            rows.push((name.to_string(), n, "members"));
+        }
+        rows.push(("away_died".into(), self.away_died, "members"));
+        rows.push(("line_gone".into(), self.line_gone, "members"));
+
         for (age, deaths) in [("adult", self.adult_deaths), ("young", self.young_deaths)] {
             rows.extend(CAUSES.iter().zip(deaths).map(|(cause, n)| (format!("deaths_{age}_{cause}"), n, "members")));
         }
@@ -153,6 +190,27 @@ impl Year {
         rows.extend((0..TAKER_KINDS.len()).map(|k| (format!("kind{k}"), sums.get(k).map_or(0.0, |s| s[0]), "members")));
         rows
     }
+}
+
+/// The members and the adults of a record, and the records at a place, in the mean and at most.
+fn sizes(w: &World) -> Vec<(String, f64, &'static str)> {
+    let mut rows = Vec::new();
+    let mut records = [Vec::new(), Vec::new()];
+    let mut places = std::collections::BTreeMap::new();
+    for i in 0..w.mesh.cells().n() {
+        for g in w.life.cell_at(i).situated.iter().filter(|g| g.root == FOUNDER_ROOT) {
+            records[0].push(g.members());
+            records[1].push(g.adults.n);
+            *places.entry(g.at.map(f64::to_bits)).or_insert(0.0) += 1.0;
+        }
+    }
+    let [members, adults] = records;
+    for (name, of) in [("record_members", members), ("record_adults", adults), ("place_records", places.into_values().collect())] {
+        let mean = of.iter().sum::<f64>() / (of.len() as f64).max(1.0);
+        rows.push((format!("{name}_mean"), mean, "members"));
+        rows.push((format!("{name}_max"), of.into_iter().fold(0.0, f64::max), "members"));
+    }
+    rows
 }
 
 /// The people living in a world now.

@@ -93,7 +93,9 @@ UNITS = {f'P2.8.{name}': unit for name, unit in [
     ('members_at_start', 'members'), ('mean_members', 'members'), ('plants', 'kg'), ('prey', 'kg'), ('digested', 'J'),
     ('due', 'J'), ('births', 'members'), ('born_grown', 'members'), ('born_died', 'members'),
     ('large_plant_eaters', 'members'), ('mean_young', 'members'), ('gifts', 'kg'), ('gifts_alone', 'kg'),
-    ('alone_records', 'records'), ('alone_members', 'members'), ('alone_deaths', 'members'), ('alone_grown', 'members'), *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
+    ('alone_records', 'records'), ('alone_members', 'members'), ('alone_deaths', 'members'), ('alone_grown', 'members'),
+    *[(f'{n}_{x}', 'members') for n in ('record_members', 'record_adults', 'place_records') for x in ('mean', 'max')],
+    *[(n, 'members') for n in ('grown_up', 'went', 'stayed', 'away_died', 'line_gone')], *[(f'deaths_{a}_{c}', 'members') for a in AGES for c in CAUSES],
     *[(f'kind{k}', 'members') for k in range(KINDS)]]}
 
 
@@ -151,6 +153,10 @@ def show_seed(rows, seed, variant, after):
         print(f'    no adult: {over("alone_records", years) / len(years):.3g} records of'
               f' {over("alone_members", years) / len(years):.3g} members in the mean,'
               f' {over("alone_deaths", years):g} died, {over("alone_grown", years):g} grew up')
+        print(f'    grown up {over("grown_up", years):g}: {over("went", years):g} went, {over("stayed", years):g} stayed,'
+              f' {over("away_died", years):g} died alone, {over("line_gone", years):g} found their line gone')
+        for name in ('record_members', 'record_adults', 'place_records'):
+            print(f'    {name.replace("_", " ")}: {at(name + "_mean", last):.3g} in the mean, {at(name + "_max", last):g} at most')
         for age in AGES:
             found = [(c, dead(age, c, years)) for c in CAUSES]
             print(f'    {age} deaths: ' + (', '.join(f'{c} {n:g}' for c, n in found if n > 0) or 'none'))

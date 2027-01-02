@@ -135,6 +135,8 @@ fn loaded(w: &World) -> World {
 fn three_years(threads: usize, chunks: u32, break_off: bool) -> World {
     pcore::par::on_threads(threads, || {
         let mut w = peopled();
+        // (On land this even only one who judges it well finds a gain it can tell, and takes its load there.)
+        w.cfg.phys.misjudge = 0.05;
         let usual = std::mem::replace(&mut w.cfg.chunks, chunks);
         let books = Books::now(&w);
         let months = 3 * w.cfg.months_per_year;

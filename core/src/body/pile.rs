@@ -3,9 +3,9 @@
 //! the month. No one owns a holding: it is the pile of all the records at its place. Each of its sorts is shared, taken
 //! along and laid by itself.
 
+use super::land::carry;
 use super::larder::Larder;
 use super::month::{bodies, gut_most, needs, Given, Intake};
-use super::place::carry;
 use super::plan::adult;
 use super::tables::Tables;
 use crate::fauna::{self, Body, Gut};

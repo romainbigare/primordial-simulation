@@ -1,0 +1,136 @@
+//! The landing (`land`): who a young with no adult joins, and who comes back after its month alone.
+
+use super::month::Intake;
+use super::pile::Move;
+use super::pile_tests::{dry, middle, put, world};
+use super::place::{lived, Intakes, Moves};
+use crate::fauna::{self, Members};
+use crate::life::{Parts, Situated, Young, CARE_YOUNG, FUEL, MATTER};
+use crate::units::DAY;
+use crate::World;
+
+/// Two records with adults, numbers 1 and 2, and a record 3 of one young at one place, all of care
+/// c for the young; 2 takes the more, and walks to another place. Returns the records after the landing, each with
+/// whether it stands at that place.
+fn landed(c: f32) -> Vec<(Situated, bool)> {
+    let mut w = world();
+    let cells = dry(&w);
+    let (here, there) = (middle(&w, cells[1]), middle(&w, cells[0]));
+    for (id, adults) in [(1, 2.0), (2, 2.0), (3, 1.0)] {
+        put(&mut w, cells[1], here, id, adults);
+    }
+    w.life.numbered = 3;
+    let records = &mut w.life.cells[cells[1]].situated;
+    // (A young small enough not to grow up in the month, with fuel enough to live it unfed.)
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let kg = 0.3 * fauna::adult(&records[2].genes);
+    let held = Members::made(1.0, (kg, 0.3 * kg), &fauna::mm(&w.chem, &p));
+    records[2].young.push(Young { held, born: 0 });
+    records[2].adults = Default::default();
+    records.iter_mut().for_each(|g| g.care[CARE_YOUNG] = c);
+    // (A line of its own each, so that no record joins another by its line.)
+    records.iter_mut().for_each(|g| g.line = g.id);
+    let intakes: Intakes = [(1, 1000.0), (2, 2000.0)]
+        .into_iter()
+        .map(|(id, mol)| {
+            let mut intake = Intake { hours: w.cfg.phys.busy * DAY, ..Intake::default() };
+            (intake.took[FUEL], intake.took[MATTER]) = (mol, 0.2 * mol);
+            (id, intake)
+        })
+        .collect();
+    lived(&mut w, &intakes, &Moves::from([(2, Move { to: there, load: 0.0, along: [0.0; 2] })]));
+    let all = w.life.cells.iter().flat_map(|x| &x.situated);
+    let mut all: Vec<_> = all.map(|g| (g.clone(), g.at == there)).collect();
+    all.sort_by_key(|g| g.0.id);
+    all
+}
+
+#[test]
+fn a_fed_young_joins_who_gave_it_most_and_stands_where_that_one_walked() {
+    let all = landed(1.0);
+    let ids: Vec<u64> = all.iter().map(|g| g.0.id).collect();
+    assert_eq!(ids, [1, 2]);
+    assert!(all[0].0.young.is_empty() && all[1].0.young.len() == 1, "it did not join who gave the most");
+    assert!(all[1].1, "it does not stand where that one walked");
+    // (With c at 0 it is given nothing and no one takes it in, whether it lives the month or not.)
+    assert!(landed(0.0).iter().all(|(g, _)| g.id == 3 || g.young.is_empty()), "one not fed was taken in");
+}
+
+/// A month's take, by a full month of work.
+fn take(w: &World, kg: f64) -> Intake {
+    let mut intake = Intake { hours: w.cfg.phys.busy * DAY, ..Intake::default() };
+    (intake.took[FUEL], intake.took[MATTER]) = (5.0 * kg, kg);
+    intake
+}
+
+/// A young that holds fuel enough, of the genes `genes`.
+fn young(w: &World, genes: &[f32; fauna::NG]) -> Young {
+    let p = Parts::of(&w.chem).expect("life's parts");
+    let kg = 0.3 * fauna::adult(genes);
+    Young { held: Members::made(1.0, (kg, 0.3 * kg), &fauna::mm(&w.chem, &p)), born: 0 }
+}
+
+/// The records of `w` in the order of their numbers, and of each its number, line, adults and young, and its cell.
+fn records(w: &World) -> Vec<(u64, u64, f64, usize, usize)> {
+    let cells = w.life.cells.iter().enumerate().flat_map(|(i, c)| c.situated.iter().map(move |g| (i, g)));
+    let mut all: Vec<_> = cells.map(|(i, g)| (g.id, g.line, g.adults.n, g.young.len(), i)).collect();
+    all.sort_by_key(|x| x.0);
+    all
+}
+
+/// Three of one line, the second and third just grown up; the first walks, and so does the third. With `grown` false each
+/// began its own line, as a control.
+fn month_of_three(grown: bool) -> (World, Vec<usize>) {
+    let mut w = world();
+    let cells = dry(&w);
+    let (here, there, off) = (middle(&w, cells[1]), middle(&w, cells[0]), middle(&w, cells[2]));
+    for (id, adults) in [(1, 2.0), (2, 1.0), (3, 1.0)] {
+        put(&mut w, cells[1], here, id, adults);
+    }
+    w.life.numbered = 3;
+    if grown {
+        w.life.cells[cells[1]].situated[1..].iter_mut().for_each(|g| g.line = 1);
+    }
+    let walk = |to| Move { to, load: 0.0, along: [0.0; 2] };
+    let intakes: Intakes = (1..=3).map(|id| (id, take(&w, 200.0))).collect();
+    lived(&mut w, &intakes, &Moves::from([(1, walk(there)), (3, walk(off))]));
+    (w, cells)
+}
+
+/// The members and the amounts of all adults of `w`.
+fn held(w: &World) -> (f64, [f64; fauna::NF]) {
+    let mut sum = (0.0, [0.0; fauna::NF]);
+    for g in w.life.cells.iter().flat_map(|c| &c.situated) {
+        sum.0 += g.adults.n;
+        sum.1.iter_mut().zip(g.adults.mol).for_each(|(s, x)| *s += x);
+    }
+    sum
+}
+
+#[test]
+fn who_stays_is_one_with_the_first_of_its_line_wherever_that_walked_and_who_walked_begins_a_line() {
+    let ((w, cells), (control, _)) = (month_of_three(true), month_of_three(false));
+    assert_eq!(records(&w), [(1, 1, 3.0, 0, cells[0]), (3, 3, 1.0, 0, cells[2])]);
+    let ((n, mol), (n0, mol0)) = (held(&w), held(&control));
+    assert_eq!(n, n0);
+    assert!(mol.iter().zip(mol0).all(|(a, b)| (a - b).abs() <= 1e-9 * b.abs()), "{mol:?} {mol0:?}");
+}
+
+#[test]
+fn one_grown_where_only_young_are_left_of_its_line_becomes_their_adult() {
+    let mut w = world();
+    let cells = dry(&w);
+    let here = middle(&w, cells[1]);
+    for id in [1, 2] {
+        put(&mut w, cells[1], here, id, 1.0);
+    }
+    w.life.numbered = 2;
+    let genes = w.life.cells[cells[1]].situated[0].genes;
+    let child = young(&w, &genes);
+    let records_there = &mut w.life.cells[cells[1]].situated;
+    (records_there[0].adults, records_there[1].line) = (Default::default(), 1);
+    records_there[0].young.push(child);
+    let intakes = Intakes::from([(2, take(&w, 200.0))]);
+    lived(&mut w, &intakes, &Moves::new());
+    assert_eq!(records(&w), [(1, 1, 1.0, 1, cells[1])]);
+}
