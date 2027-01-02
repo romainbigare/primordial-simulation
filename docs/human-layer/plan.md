@@ -718,9 +718,11 @@ choose: the best, as far as one can judge.
      gives it. Each finds what it would give if it gave alone. A body offered more than once gets what the largest offer holds, and those
      who offered give it in parts as their offers stand: many givers share the cost, and nobody is filled twice. What is given moves with its heat
      inside one cell. What a group gets it can use, or lay down; it does not pass it on.
-   - *Young with no adult.* No rule takes them in. They stay a group of their own, with their own line. They can gather nothing, so every place
-     is worth the same to them but for who is there: they go to the nearest adult within a day's walk, and who stands there feeds them, or nobody
-     does. This liking to be near others needs no strength here, for nothing stands against it.
+   - *Young with no adult.* They can gather nothing, so every place is worth the same to them but for who is there: they go to the nearest adult
+     within a day's walk. This liking to be near others needs no strength here, for nothing stands against it. There they are fed by who
+     stands there, by the same offers as all, or by nobody. A group is those who live from one pot: so at the month's end a young with no adult is one
+     of the group that gave it the most, and goes where that one goes. Who was given nothing stays alone. So no rule takes a child in: care
+     does, and where c is 0 nobody does.
    - *How strong.* c and d are two numbers of each group, not of the animals. They start at c = 1 (in poor homes children get as much of what they need as
      adults do) and d = 0.4 (who may share a sum with a stranger gives 28% of it in the mean: Engel 2011, so 0.28 / 0.72 of what they keep).
      They differ a little between the groups placed, and who leaves takes them with a small change (`life::kin::mutate`).
