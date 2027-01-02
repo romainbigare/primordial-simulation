@@ -2304,14 +2304,14 @@ share taken of a sort keeps the holding's temperature, as the rest does. Rot and
     per_m L / m more a metre, L fresh (the dry kg over 1 − `WET_TISSUE`). It is carried where matter is brought back from
     another cell, over the way there, and where a load or what is over goes along on a move, over the move. It is part of
     what the adults must burn.
-- **Rot** (`holding::step`, in life's month after the cover and before the takers). Each reaction that
+- **Rot** (`holding::step`, in life's month after the cover and before the takers). What is left under `EMPTY_KG` is no
+  holding: it goes to the ground whole and does not rot. On each other holding each reaction that
   takes one of its parts and otherwise only gases of the air runs on it at its ground's temperature, by the rate and extent of 2.1 (`change::rate`, `change::gone`), each on what the one before left, no more
   than the cell's air offers. A holding lies in the open on its ground, which wets it as it wets the remains beside it:
   it is as moist and as aired to its decomposers as that ground (`change::decomposers`; 2.1, 2.3), so the same matter
   rots at one rate as remains or as a holding. It lies on the land out of any standing liquid, with no film over it.
   Gases go to the air, the rest and the heat of reaction to the ground (`life::book`); each sort of a part changes by the
-  share the part does, and the holding ends at the ground's temperature. Under `EMPTY_KG` it goes to the ground
-  whole.
+  share the part does, and the holding ends at the ground's temperature.
 - **Eaten**: each sort of all the holdings of a cell is one layer lying on its ground (`contract::Layer::Holdings`),
   found as seeds are, each holding giving in proportion to what it holds of the sort, with what of it is walled. A diet
   ranks a layer by its walls, as any layer. One eaten whole is gone.

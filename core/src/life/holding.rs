@@ -10,6 +10,7 @@ use super::{book, Books, Chunk, Parts, Take, FUEL, MATTER, NP};
 use crate::chem::{Chemistry, Reaction};
 use crate::contract;
 use crate::cover::EMPTY_KG;
+use crate::store::ROUNDING;
 use crate::World;
 use serde::{Deserialize, Serialize};
 
@@ -195,10 +196,10 @@ fn give(w: &World, d: &mut Chunk, p: &Parts, i: usize) {
     }
 }
 
-/// The holdings of cell `i` of chunk `d` rot for the month, one after the other, at its ground's temperature and as
-/// moist and aired as its ground is to its decomposers (`change::decomposers`; they lie on its land, out of the liquid
-/// that stands on it, so no film covers them); one under `EMPTY_KG` goes to the ground whole. Gases go to the air, the
-/// rest and the heat of reaction to the ground (`book`), and each ends at the ground's temperature.
+/// The holdings of cell `i` of chunk `d`: one under `EMPTY_KG` goes to the ground whole, and the others rot for the
+/// month, one after the other, at its ground's temperature and as moist and aired as its ground is to its decomposers
+/// (`change::decomposers`; they lie on its land, out of the liquid that stands on it, so no film covers them). Gases go
+/// to the air, the rest and the heat of reaction to the ground (`book`), and each ends at the ground's temperature.
 fn rot(w: &World, d: &mut Chunk, p: &Parts, i: usize) {
     let (chem, mm, t) = (&w.chem, p.mm(&w.chem), w.t_ground_last(i));
     let (_, moist, aired) = crate::change::decomposers(w, &w.scratch.view(), i);
@@ -207,11 +208,12 @@ fn rot(w: &World, d: &mut Chunk, p: &Parts, i: usize) {
     let (held, moves) = d.holdings_with(i);
     let before: f64 = held.iter().map(|h| h.heat).sum();
     for h in held.iter_mut() {
-        decay(w, p, (t, moist, aired), h, &mut b);
         if h.speck(&mm) {
             let mol = h.mol();
             (0..NP).for_each(|q| b.dead[p.sub[q]] += mol[q]);
             h.sorts = [[0.0; NP]; SORTS];
+        } else {
+            decay(w, p, (t, moist, aired), h, &mut b);
         }
     }
     held.retain(|h| !h.empty());
@@ -232,7 +234,7 @@ fn rots<'a>(chem: &'a Chemistry, p: &'a Parts) -> impl Iterator<Item = (&'a Reac
     })
 }
 
-/// Holding `h` rots for a month at `t` K, `moist` and `aired`: each reaction that takes one of its parts (`rots`) runs on
+/// Holding `h`, no speck, rots for a month at `t` K, `moist` and `aired`: each reaction that takes one of its parts (`rots`) runs on
 /// what the one before left of that solid, at the rate of Change (`change::rate`) and the extent of its law
 /// (`change::gone`), no more than the gas the cell's share of its air offers (`Books::room`). It runs on the whole; each
 /// sort of a part then changes by the share the part does, and what there is of a part that was not there lies open, but
@@ -260,6 +262,7 @@ fn decay(w: &World, p: &Parts, (t, moist, aired): (f64, f64, f64), h: &mut Holdi
         let r = r * crate::change::breathing(rx, |k| chem.gas_at_surface(k), aired);
         let x = (lim * crate::change::gone(r * dt, 0.0)).min(b.room(&p.sub, rx));
         b.run(chem, &p.sub, &mut mol, rx, x);
+        assert!(-mol[q] <= ROUNDING * lim * n, "the rot overdrew a part: {} of {}", mol[q], lim * n);
         mol[q] = mol[q].max(0.0);
     }
     for q in 0..NP {

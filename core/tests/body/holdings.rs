@@ -171,6 +171,21 @@ fn a_speck_of_a_holding_goes_to_the_ground() {
     books.assert_kept(&w, 1e-9);
 }
 
+/// The least amount a number can hold, as rounding leaves of a holding eaten whole, burns nothing: it weighs nothing, so
+/// it has no share of any matter to rot by.
+#[test]
+fn the_least_amount_left_of_a_holding_does_not_rot() {
+    let (mut w, i) = bare();
+    let mut mol = [0.0; NP];
+    mol[FUEL] = f64::from_bits(1);
+    let at = middle(&w, i);
+    holding::lay(&mut w, at, mol, [0.0; NP]).unwrap();
+    let books = Books::now(&w);
+    w.in_cell(i, holding::step);
+    assert!(w.life.cell_at(i).holdings.is_empty(), "it lies");
+    books.assert_kept(&w, 1e-9);
+}
+
 /// Animals on a bare cell find a holding and eat of it: what they took is what it lost, with its heat and what of it lay
 /// inside cells with walls; one eaten whole is gone.
 #[test]
