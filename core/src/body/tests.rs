@@ -48,6 +48,7 @@ pub(super) fn record(w: &World, id: u64, adults: f64) -> Situated {
         at: [1.0, 2.0],
         places: Vec::new(),
         lack: 0.0,
+        usual: 0.0,
     };
     g.name(id);
     g.heat = g.warmth(&w.chem, &sub(&p), GROUND);
@@ -244,7 +245,7 @@ fn a_record_parts_and_joins_and_nothing_is_lost() {
     assert_eq!(back.id, 7, "the larger keeps its number");
     assert!(back.young.windows(2).all(|y| y[0].born <= y[1].born));
     let mut places = back.places.clone();
-    memory::trim(&mut places, |at| at[0] as usize, 0, (9, 12.0));
+    memory::trim(&mut places, |at| at[0] as usize, 0, 0.0, (9, 12.0));
     assert_eq!(places.len(), memory::PLACES, "two that join keep no more than one record does");
     assert!(places.contains(&known(1, 9)) && !places.contains(&known(1, 5)), "of one cell the later entry");
 

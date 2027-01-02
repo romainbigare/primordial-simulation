@@ -48,6 +48,8 @@ pub struct Situated {
     pub places: Vec<Place>,
     /// What it remembers lacking, in shares of a month's burning (`body::place`)
     pub lack: f64,
+    /// What a month usually left an adult over all it burned, J, as `Place::worth` (`body::place`)
+    pub usual: f64,
 }
 
 impl Situated {
@@ -114,8 +116,8 @@ impl Situated {
     }
     /// Two records are one (the caller says which may: `body::live`): amounts and heat add, the young stand in the
     /// order of their births (born in the same month, those of the lower number first). The one that began its line (its
-    /// number is its line's) keeps its number, its line, its place, its care and what it lacked; of two that did, the one
-    /// with adults. It remembers the places either did (the caller trims, `memory::trim`).
+    /// number is its line's) keeps its number, its line, its place, its care, what it lacked and what a month usually left
+    /// it; of two that did, the one with adults. It remembers the places either did (the caller trims, `memory::trim`).
     pub fn join(a: Situated, b: Situated) -> Situated {
         let (mut low, mut high) = if a.id < b.id { (a, b) } else { (b, a) };
         let claim = |g: &Situated| (g.id == g.line, g.adults.n > 0.0);

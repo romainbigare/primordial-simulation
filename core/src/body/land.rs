@@ -57,7 +57,7 @@ pub(super) fn land(w: &mut World, moves: &Moves) {
     tell(&mut all);
     for mut g in all {
         let i = w.cell_under(g.at);
-        memory::trim(&mut g.places, |at| w.cell_under(at), i, (w.month(), w.cfg.phys.memory_half));
+        memory::trim(&mut g.places, |at| w.cell_under(at), i, g.usual, (w.month(), w.cfg.phys.memory_half));
         w.life.cells[i].situated.push(g);
     }
     contract::travelled(w, sent);

@@ -1,7 +1,10 @@
 //! The choice of a place and the memory of places (laws.md 3b), within the crate: what a record goes to by what it
 //! remembers, and what it then learns there.
 
+use super::month::Lived;
 use super::pile;
+use super::pile_tests::world;
+use super::place::learn;
 use super::plan::{adult, ones, records, usable};
 use super::sight::Sight;
 use super::tests::record;
@@ -202,6 +205,8 @@ fn only_a_gain_over_its_own_mistake_moves_a_record() {
         let mut one = record(&w, 1, 2.0);
         one.at = crate::contract::dry_place(&w, own, 0.5).expect("dry ground");
         (one.line, one.places) = (2, vec![Place { at: far, month: w.month() - 1, worth, ..Place::default() }]);
+        // (A month usually left it what that one did: doubt takes nothing from the memory.)
+        one.usual = worth;
         w.life.cells[own].situated = vec![one];
         planned(&mut w);
         w.life.gather.plans[0].to.is_some()
@@ -258,4 +263,20 @@ fn a_load_feeds_a_remembered_place_no_longer_than_it_lasts() {
     assert!(two <= 2.0 * none.2, "a load of two days adds {two} J, its need a day is {} J", none.2);
     assert_eq!(short.1, None, "it went for a load of two days");
     assert!(month > 10.0 * none.2, "a load of a month and a half adds {month} J, its need a day is {} J", none.2);
+}
+
+/// What a month usually left is the mean of the months a record lived, the late ones counting more: the first is usual
+/// alone, and each later one moves it as far as it no longer trusts a memory a month old. Who grew up in the month has
+/// its record's.
+#[test]
+fn a_record_remembers_what_a_month_usually_left_it() {
+    let mut w = world();
+    w.cfg.phys.memory_half = 1.0;
+    let mut g = record(&w, 1, 2.0);
+    let grown = record(&w, 2, 1.0);
+    for (digested, due, usual) in [(10.0, 4.0, 3.0), (2.0, 4.0, 1.0), (4.0, 4.0, 0.5)] {
+        let mut out = Lived { digested, due, left: vec![grown.clone()], ..Lived::default() };
+        learn(&w, &mut g, 2.0, &mut out);
+        assert_eq!((g.usual, out.left[0].usual), (usual, usual), "{digested} digested of {due}");
+    }
 }

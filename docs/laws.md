@@ -2229,16 +2229,20 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
 - **Memory** (`life::memory`, `Situated::places`). A record remembers at most `PLACES` places, one a cell: where on the
   map, the month it is of, what a month there truly brought (its worth by the books of the month it lived there), and
   what lay there of the holding as that month ended (of each sort the kg, what an adult digests of a kg and how long it
-  chews one). At the month's end the place it lived the month in takes what the month brought; when full, the place worth
-  least after doubt is forgotten, never that of the cell it stands on. **Doubt:** a memory counts as
-  m + (w − m) 2^(−age / `memory_half`), m the mean of the worths it knows; what lay there is less by half in each
-  `memory_half`. A place beyond sight that a way over land reaches (`contract::ways_within`) in the working time of a
-  month is worth what an adult digested there (the memory's worth and B) in the share of the working time the walk
-  leaves, or what it would digest in that time of the load it takes along and what lay there (of each, the part that
-  falls to each of its adults a day of the month), less the heat of digesting it, where that is more; less B and the
-  work of the walk. B is what an adult burns in a month on its own ground with no search. Seen is true: once there it
-  finds what is there, and the month it lives corrects the memory. Who leaves a record remembers what it does; two records that join remember the later entry of each cell and the best
-  `PLACES` of both. Nobody begins with a memory. A memory holds no matter: it is in no book.
+  chews one). At the month's end the place it lived the month in takes what the month brought; when full, the place
+  worth least after doubt is forgotten, never that of the cell it stands on. **Doubt:** a memory counts as u + (w − u)
+  2^(−age / `memory_half`), u what a month usually left the record (`Situated::usual`); what lay there is less by half
+  in each `memory_half`. u is the mean of what all the months it remembered a place at brought, the late ones counting
+  more: at each such month's end u × f + w × (1 − f), f = 2^(−1 / `memory_half`), and the first one's w alone. It is not
+  the mean of the places remembered: only the best are kept, so that mean is too good, and an old memory would look fine
+  for ever. Who grows up has its record's u. A place beyond sight that a way over land reaches (`contract::ways_within`)
+  in the working time of a month is worth what an adult digested there (the memory's worth and B) in the share of the
+  working time the walk leaves, or what it would digest in that time of the load it takes along and what lay there (of
+  each, the part that falls to each of its adults a day of the month), less the heat of digesting it, where that is
+  more; less B and the work of the walk. B is what an adult burns in a month on its own ground with no search. Seen is
+  true: once there it finds what is there, and the month it lives corrects the memory. Who leaves a record remembers
+  what it does; two records that join remember the later entry of each cell and the best `PLACES` of both. Nobody begins
+  with a memory. A memory holds no matter: it is in no book.
 - **Lack** (`body::place`, `body::land`, `Situated::lack`). A record remembers what it lacked, in shares of a month's
   burning: at the end of each month that began with an adult, what it remembered × 2^(−1 / `memory_half`), and the part
   of what it had to burn that it did not digest, max(0, due − digested) / due. It is a sum over the months, so one that
@@ -2271,13 +2275,14 @@ upkeep of their own, they burn the share `situated_field` of the field line, the
   the ground.
 - **Part and join** (`Situated::part`, `join`). Who leaves takes its exact share of what is held, and of the heat by
   heat capacity. Where two records are one the sums add; the one that began its line keeps its number, its line, its
-  place, its c and d and what it lacked, and of two that did, the one with adults. **Back** (the month after growing
-  up): who walked, or where the record of its line is gone, begins its own line, its number its line's; the others are
-  one again with that record, where it stands, though it had no adult left: then the grown one is the adult of the young
-  there. A gift it made counts as that record's. A record with no adult is one of who lives from its pot with it: at the
-  landing it joins the record that gave it the most J in the month (of two alike the lower number), where that one now
-  stands, if it has an adult still; several may join one, in the order of their numbers, and the mass that changes cell
-  is booked. Given nothing, or its giver left with no adult, it stays a record of its own.
+  place, its c and d, what it lacked and what a month usually left it, and of two that did, the one with adults.
+  **Back** (the month after growing up): who walked, or where the record of its line is gone, begins its own line, its
+  number its line's; the others are one again with that record, where it stands, though it had no adult left: then the
+  grown one is the adult of the young there. A gift it made counts as that record's. A record with no adult is one of
+  who lives from its pot with it: at the landing it joins the record that gave it the most J in the month (of two alike
+  the lower number), where that one now stands, if it has an adult still; several may join one, in the order of their
+  numbers, and the mass that changes cell is booked. Given nothing, or its giver left with no adult, it stays a record
+  of its own.
 - **Harms** (3c, floods, blasts): the share of the land struck, or burnt under a member's flight, or drowned at a member's
   height and pace, kills the same share of the records' members as of the takers', adults and each young, whole and drawn
   from the record's own stream. A boot or a finger names members of the takers only.

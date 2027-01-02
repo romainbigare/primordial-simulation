@@ -114,20 +114,23 @@ fn cell(w: &World, d: &mut Chunk, i: usize, (intakes, moves): (&Intakes, &Moves)
 }
 
 /// Record `g`, of `adults` adults as the month began, remembers the place it lived the month in by what the month truly
-/// left an adult over all it burned, and what it lacked: the part of its burning that no take paid, beside what it lacked
-/// before, which counts as a memory that old does (`memory::trust`). Who left it in the month remembers what it does.
-/// What lay there is found once the month's loads are set down (`recall_lying`). A month that began with no adult leaves
-/// no memory.
+/// left an adult over all it burned; what a month usually left it, the mean of all such months with the late ones
+/// counting more, by how far a memory that old is trusted (`memory::trust`; the first month it remembers is usual); and
+/// what it lacked: the part of its burning that no take paid, beside what it lacked before, which counts as a memory that
+/// old does. Who left it in the month remembers what it does. What lay there is found once the month's loads are set
+/// down (`recall_lying`). A month that began with no adult leaves no memory.
 pub(super) fn learn(w: &World, g: &mut Situated, adults: f64, out: &mut Lived) {
     if adults > 0.0 {
         let worth = (out.digested - out.due) / adults;
+        let kept = memory::trust(1, 0, w.cfg.phys.memory_half);
+        g.usual = if g.places.is_empty() { worth } else { g.usual * kept + worth * (1.0 - kept) };
         g.places.push(Place { at: g.at, month: w.month(), worth, ..Place::default() });
         let short = if out.due > 0.0 { (out.due - out.digested).max(0.0) / out.due } else { 0.0 };
-        g.lack = g.lack * memory::trust(1, 0, w.cfg.phys.memory_half) + short;
+        g.lack = g.lack * kept + short;
     }
     for x in &mut out.left {
         x.places.clone_from(&g.places);
-        x.lack = g.lack;
+        (x.lack, x.usual) = (g.lack, g.usual);
     }
 }
 

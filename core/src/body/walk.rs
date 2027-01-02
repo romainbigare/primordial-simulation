@@ -116,7 +116,7 @@ pub(super) fn recalled(w: &World, one: &One, seen: &[usize]) -> Vec<Choice> {
     let ways = contract::ways_within(w, own, adults.speed * time);
     // (What is remembered has no day planned: its walk and what lies there are weighed by the burning with no search.)
     let (burn, heat) = (burn(w, g, own, 0.0), w.cfg.phys.feeding_heat);
-    let memories = g.places.iter().zip(memory::doubted(&g.places, now, half)).filter(|x| beyond(x.0));
+    let memories = g.places.iter().zip(memory::doubted(&g.places, g.usual, now, half)).filter(|x| beyond(x.0));
     let reached = memories.filter_map(|(x, over)| {
         let c = w.cell_under(x.at) as u32;
         let metres = ways.iter().find(|y| y.0 == c)?.1;
