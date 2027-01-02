@@ -685,10 +685,12 @@ yes: 2F, then P2.8 once more on new seeds, because who lives where changes in it
 
 **2F in four packages.** One measure for all choices: what a month in a place leaves an adult over all it burns, J, the pile there
 counted (`walk::worth`). At 0 it just lives. It is what is left over that feeds young and stores, so it is never a ratio. One way to
-choose: the best, as far as one can judge.
+choose: the best, as far as one can judge, and only for a gain one can tell.
 
 1. **The choice and the memory of places.**
-   - *Choose.* Stay, a place seen, or a place remembered: the best one is taken.
+   - *Choose.* Stay, a place seen, or a place remembered: the best one is taken. But who goes, goes for a gain it can tell: one larger than its
+     own mistake (*See*) on what the place would bring it. Of many places judged a little wrong, the one that looks best is mostly the one
+     most overrated; who followed every small gain would walk far for nothing. It is the same number as the mistake, not a new one.
    - *See.* A group sees the cells a walk of the month may look at. It judges the food of each cell a little wrong: by a keyed draw of
      about 11% of the amount, the least difference in an amount that people can tell (Halberda and Feigenson 2008). The mistake is in the
      food, not in the place: places near each other share the same food and so the same mistake. It is no gene: to see better has no
