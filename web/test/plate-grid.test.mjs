@@ -63,6 +63,15 @@ test('anchored groups extend close plate ground reads and edit dependencies only
 
 const SCALES = Array.from({ length: 4000 }, (_, i) => 1e-2 * 2 ** (i / 100));
 
+test('changing maximum tilt updates the ground margin on the same screen', () => {
+  const meta = { size: 256, gutter: 2, depths: [5, 13] }, map = { w: 32, h: 32, cell_m: 2000, square_depth: 2 };
+  const room = height => ({ w: 780, h: 1688, slots: 248, oblique: { height, threshold: 18 } });
+  const grid = P.gridOf(meta, map, 320000, 2, room(2200));
+  assert.equal(P.resizeGrid(grid, room(2800), 320000), true);
+  assert.equal(grid.room.oblique.height, 2800);
+  assert.equal(P.resizeGrid(grid, room(2800), 320000), false);
+});
+
 test('resizing recomputes depth thresholds and preserves mirror capacity', () => {
   const meta = { size: 256, gutter: 2, depths: [5, 13] }, map = { w: 32, h: 32, cell_m: 2000, square_depth: 2 };
   const tall = { w: 390 * 2, h: 844 * 2, slots: 248 }, short = { ...tall, h: 675 * 2 };

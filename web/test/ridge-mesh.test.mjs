@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { plain } from './kit.mjs';
 
-const { RidgeMesh, Heights, MapSurface, aimed, lens, groundHeight, FIELD_HEIGHT, fieldPixels } = new Function(
+const { RidgeMesh, Heights, MapSurface, aimed, lens, groundHeight, DEFAULT_ISLAND_CAMERA, fieldHeight, fieldPixels } = new Function(
   ['layout', 'seed', 'data', 'fields', 'earth', 'ridge-mesh', 'map-surface'].map(plain).join('\n') +
-  '\nreturn { RidgeMesh, Heights, MapSurface, aimed, lens, groundHeight, FIELD_HEIGHT, fieldPixels };')();
+  '\nreturn { RidgeMesh, Heights, MapSurface, aimed, lens, groundHeight, DEFAULT_ISLAND_CAMERA, fieldHeight, fieldPixels };')();
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.0001, a + ' vs ' + b);
 const width = 400, height = 320, cell = 2000;
 const camera = m => ({ s: cell * width / m, ox: 0, oy: 0 });
@@ -23,7 +23,7 @@ test('the island, lake outlet and bend share a continuous orthographic lens', ()
   }
   for (let m = 1; m < 100000; m *= 1.1) {
     assert.ok(lens(m).sin >= lens(m * 1.1).sin);
-    assert.ok(FIELD_HEIGHT * lens(m).sin >= 1.25);
+    assert.ok(fieldHeight() * lens(m).sin >= 1.25);
   }
 });
 
@@ -98,9 +98,40 @@ const tilesOf = () => {
     reliefVersion: 1, pondLevels: new Float32Array([10]), roots: () => [root] };
 };
 
+test('the island controls update a stationary mesh and its footprint, leaving close views overhead', () => {
+  const cam = camera(68000), relief = new MapSurface(), tiles = tilesOf();
+  const st = { land: { tiles, waterLevel: 0 }, cam, cellM: cell, look: { mode: 'earth' }, drawnDpr: () => 2,
+    cv: { clientWidth: width, clientHeight: height }, islandCamera: DEFAULT_ISLAND_CAMERA };
+  const initial = relief.mesh(st, cam);
+  near(initial.lens.sin, Math.cos(Math.PI / 5));
+  near(initial.lens.scale, 3.25);
+  st.islandCamera = { tilt: 36, exaggeration: 1 };
+  const natural = relief.mesh(st, cam);
+  near(natural.lens.scale, 1);
+  near(natural.lens.sin, initial.lens.sin);
+  st.islandCamera = { tilt: 45, exaggeration: 1 };
+  const steep = relief.mesh(st, cam);
+  near(steep.lens.sin, Math.SQRT1_2);
+  assert.ok(steep.field > initial.field);
+  assert.equal(steep.field, groundHeight(st));
+  assert.equal(relief.mesh(st, cam), steep);
+  st.islandCamera = { tilt: 0, exaggeration: 6 };
+  const flat = relief.mesh(st, cam);
+  near(flat.lens.scale, 6);
+  near(flat.lens.cos, 0);
+  near(flat.row(12, 28), 28);
+  assert.equal(groundHeight(st), height);
+  st.islandCamera = { tilt: 45, exaggeration: 6 };
+  const close = lens(1000, width, st.islandCamera);
+  near(close.scale, 1);
+  near(close.cos, 0);
+  const pivot = aimed(st, 3.3, 1.7, cam.s, 119, 72);
+  near(relief.mesh(st, pivot).row(119, pivot.oy + 1.7 * cam.s), 72);
+});
+
 test('permanent terrain follows lake levels and excludes detail traffic and camera-only changes', () => {
   const tiles = tilesOf(), cam = { ...camera(20000), ox: -500, oy: -500, pivot: [17.5, 16.5] };
-  const st = { land: { tiles, waterLevel: 0 }, cam, cellM: cell, look: { mode: 'earth' }, drawnDpr: () => 1, cv: { clientWidth: width, clientHeight: height } };
+  const st = { islandCamera: DEFAULT_ISLAND_CAMERA, land: { tiles, waterLevel: 0 }, cam, cellM: cell, look: { mode: 'earth' }, drawnDpr: () => 1, cv: { clientWidth: width, clientHeight: height } };
   const relief = new MapSurface(), m = relief.mesh(st, cam);
   assert.ok(m.nodes.every(z => z === 0));
   tiles.liquidVersion = 99;

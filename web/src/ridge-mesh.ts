@@ -10,23 +10,27 @@ const OVERHEAD_M = 14000, ISLAND_M = 52000;
  * and can enter a blend at 1.6 times that texel footprint. */
 const OBJECT_M_PX = 8;
 export function overheadWidth(pixels: number): number { return Math.max(OVERHEAD_M, OBJECT_M_PX * pixels); }
-/** At island scale, look across the ridges from 54 degrees above the horizon. */
-const ISLAND_TILT = 36 * Math.PI / 180;
-const ISLAND_RELIEF = 3.25;
+/** Degrees from vertical and the height multiplier at island scale. */
+export interface IslandCamera { readonly tilt: number; readonly exaggeration: number }
+export const DEFAULT_ISLAND_CAMERA: IslandCamera = { tilt: 36, exaggeration: 3.25 };
 const ISLAND_AIM_M = 800;
 /** Maximum projected sea-to-summit distance as a fraction of screen height.
  * Either edge can need the full margin when the camera pivots on a summit. */
 const RISE_SHARE = 0.125;
-export const FIELD_HEIGHT = (1 + 2 * RISE_SHARE) / Math.cos(ISLAND_TILT);
+/** Reserve a constant ground footprint through a zoom at the chosen maximum tilt. */
+export function fieldHeight(camera = DEFAULT_ISLAND_CAMERA): number {
+  if (camera.tilt === 0) return 1;
+  return (1 + 2 * RISE_SHARE) / Math.cos(camera.tilt * Math.PI / 180);
+}
 /** Sample the expanded field at five CSS pixels up to the mesh budget. */
 const STEP_PX = 5, MOST_STEPS = 224;
 const EDGE_ROUNDOFF = 1e-9;
 
-export function lens(widthM: number, pixels = 0) {
+export function lens(widthM: number, pixels = 0, camera = DEFAULT_ISLAND_CAMERA) {
   const near = overheadWidth(pixels);
   const far = smooth(0, 1, Math.log(widthM / near) / Math.log(Math.max(2, ISLAND_M / near)));
-  const angle = far * ISLAND_TILT;
-  return { sin: Math.cos(angle), cos: Math.sin(angle), sun: (44 - 15 * far) * Math.PI / 180, scale: 1 + (ISLAND_RELIEF - 1) * far, far };
+  const angle = far * (camera.tilt * Math.PI / 180);
+  return { sin: Math.cos(angle), cos: Math.sin(angle), sun: (44 - 15 * far) * Math.PI / 180, scale: 1 + (camera.exaggeration - 1) * far, far };
 }
 
 /** Cubic B-spline along a row. Non-negative weights keep a level lake flat and
@@ -37,8 +41,8 @@ function spline(a: number, b: number, c: number, d: number, t: number): number {
 }
 
 /** Same pixel centres in the intermediate surface and in the direct view. */
-export function fieldPixels(height: number): number {
-  return Math.round(height) + 2 * Math.ceil(height * (FIELD_HEIGHT - 1) / 2);
+export function fieldPixels(height: number, camera = DEFAULT_ISLAND_CAMERA): number {
+  return Math.round(height) + 2 * Math.ceil(height * (fieldHeight(camera) - 1) / 2);
 }
 
 export interface Terrain { cell: number; at(x: number, y: number): number }
@@ -109,10 +113,10 @@ export class RidgeMesh {
   /** Physical texels that the projected surface can sample, including the linear filter. */
   readonly materialClip: number[];
 
-  constructor(readonly cam: Camera, readonly w: number, readonly h: number, land: Terrain, dpr = 1) {
-    this.field = fieldPixels(h * dpr) / dpr;
+  constructor(readonly cam: Camera, readonly w: number, readonly h: number, land: Terrain, dpr = 1, camera = DEFAULT_ISLAND_CAMERA) {
+    this.field = fieldPixels(h * dpr, camera) / dpr;
     const { s, ox, oy } = cam, mpp = land.cell / s;
-    const eye = this.lens = lens(w * mpp, w * dpr);
+    const eye = this.lens = lens(w * mpp, w * dpr, camera);
     // The texture dimensions depend only on the viewport, including through a wheel gesture.
     const step = Math.max(STEP_PX, w / MOST_STEPS, this.field / MOST_STEPS);
     const cols = this.cols = 1 + 2 * Math.ceil(w / (2 * step)), rows = this.rows = 1 + 2 * Math.ceil(this.field / (2 * step));

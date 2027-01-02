@@ -16,7 +16,7 @@ export function groundHeight(st: MapState): number {
   const { clientWidth: w, clientHeight: h } = st.cv;
   if (!tilted(st)) return h;
   const d = st.drawnDpr();
-  return w * st.cellM / st.cam.s > overheadWidth(w * d) ? fieldPixels(h * d) / d : h;
+  return w * st.cellM / st.cam.s > overheadWidth(w * d) ? fieldPixels(h * d, st.islandCamera) / d : h;
 }
 
 export function tilted(st: MapState): boolean { return !!st.land && st.look.mode === 'earth' && !st.globe; }
@@ -24,7 +24,7 @@ export function tilted(st: MapState): boolean { return !!st.land && st.look.mode
 /** Put the selected point on the sight plane and retain it through a change of pitch. */
 export function aimed(st: MapState, x: number, y: number, s: number, px: number, py: number): Camera {
   const mid = st.cv.clientHeight / 2;
-  const pitch = lens(st.cv.clientWidth * st.cellM / s, st.cv.clientWidth * st.drawnDpr()).sin;
+  const pitch = lens(st.cv.clientWidth * st.cellM / s, st.cv.clientWidth * st.drawnDpr(), st.islandCamera).sin;
   return { s, ox: px - x * s, oy: mid + (py - mid) / pitch - y * s, pivot: [x, y] };
 }
 
@@ -67,10 +67,10 @@ export class MapSurface {
       this.heights = new Heights(tiles, sea);
       this.key = '';
     }
-    const key = [cam.s, cam.ox, cam.oy, cam.pivot, width, height, dpr].join();
+    const key = [cam.s, cam.ox, cam.oy, cam.pivot, width, height, dpr, st.islandCamera.tilt, st.islandCamera.exaggeration].join();
     if (this.key === key) return this.shape;
     this.key = key;
-    return this.shape = new RidgeMesh({ ...cam }, width, height, this.heights, dpr);
+    return this.shape = new RidgeMesh({ ...cam }, width, height, this.heights, dpr, st.islandCamera);
   }
 
   /** Release the old world's vertices and the references to its ground and flow fields. */

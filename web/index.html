@@ -69,6 +69,15 @@
       <div><small>This world</small><div class="seedbig">Seed<b id="wseed"></b></div><span class="state" id="state"></span></div>
     </div>
     <div class="tiles3" id="meta"></div>
+    <div class="live-only camera-controls" role="group" aria-labelledby="camera-heading">
+      <div class="camera-heading"><h3 id="camera-heading">Terrain camera</h3>
+        <button type="button" id="camera-reset" aria-label="Reset terrain camera">Reset</button></div>
+      <label for="camera-tilt">Maximum camera tilt <output for="camera-tilt" id="camera-degrees"></output></label>
+      <input type="range" id="camera-tilt" min="0" max="45" step="1">
+      <label for="camera-height">Terrain exaggeration <output for="camera-height" id="camera-multiplier"></output></label>
+      <input type="range" id="camera-height" min="1" max="6" step="0.25">
+      <small>Zoom out to see the full effect. Close views stay overhead.</small>
+    </div>
     <div class="live-only" id="explore" hidden><h3>Explore</h3><div class="explore-places" id="explore-places"></div></div>
     <div class="costrow live-only"><button class="costs" id="costs" type="button" title="Where the time and the memory go">cost</button></div>
     <div class="cost" id="cost" hidden></div>

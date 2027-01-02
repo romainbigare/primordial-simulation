@@ -531,9 +531,11 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    tilted view. The plates, roots, stones, running water and cast shadows share its texture coordinates.
    The mesh reads a cubic spline through the permanent ground tiles with lake beds raised to the
    current water level. The height field changes with those tiles and water levels. A finer material
-   tile can arrive without moving a ridge under the pointer. The wide view tilts 36° from vertical and aims at 800 m above sea level.
-   Elevation is exaggerated by up to 3.25 times, with the projected rise bounded at one eighth
-   of the screen height. The ground footprint allows the full rise on either side of a pivot. The ground shader lights rock joints at two scales between the
+   tile can arrive without moving a ridge under the pointer. The wide view aims at 800 m above sea level.
+   World → Terrain camera sets the maximum tilt from vertical and the terrain exaggeration.
+   The browser remembers both until Reset restores 36° and 3.25×. As the player zooms in,
+   the tilt eases to zero and the height scale to 1×. Picking and the visible terrain share
+   these settings. The projected rise is bounded at one eighth of the screen height. The ground footprint allows the full rise on either side of a pivot. The ground shader lights rock joints at two scales between the
    gullies and the small ledges. Each scale of joints and pigment turns its own grid, with equal
    spacing along both axes. Their gradients shape rock and snow without shifting water.
    The camera reaches overhead at 14 km across, or earlier on a dense screen so every

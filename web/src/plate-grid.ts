@@ -51,7 +51,8 @@ export function gridOf(meta: TileMeta, map: MapOf, mostPxPerSquare: number, grou
 export function resizeGrid(g: Grid, room: Room, mostPxPerSquare: number): boolean {
   if (room.w <= 0 || room.h <= 0) return false;
   const top = gridOf(g.meta, g.map, mostPxPerSquare, g.groundStep, room).top;
-  if (g.room.w === room.w && g.room.h === room.h && g.room.slots === room.slots && !!g.room.oblique === !!room.oblique && g.top === top) return false;
+  if (g.room.w === room.w && g.room.h === room.h && g.room.slots === room.slots && g.top === top &&
+      g.room.oblique?.height === room.oblique?.height && g.room.oblique?.threshold === room.oblique?.threshold) return false;
   Object.assign(g.room, room);
   g.top = top;
   scalesByGrid.delete(g);

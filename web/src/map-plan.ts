@@ -33,7 +33,7 @@ export function screenOf(st: MapState, g: Grid): Screen {
   const then = st.motion.ahead(cam, w, st.cv.clientHeight, st.gesture.focal);
   cam.oy += pad;
   // The viewport can change independently of the device screen. Keep resident plates and live versions.
-  if (g.room.w !== w * dpr || g.room.h !== st.cv.clientHeight * dpr || !!g.room.oblique !== tilted(st) || st.plan?.sc.dpr !== dpr) {
+  if (st.planDue || g.room.w !== w * dpr || g.room.h !== st.cv.clientHeight * dpr || !!g.room.oblique !== tilted(st) || st.plan?.sc.dpr !== dpr) {
     if (resizeGrid(g, st.room(), mostScale(st))) {
       st.planDue = st.dirty = true;
       st.focusRevision = -1;

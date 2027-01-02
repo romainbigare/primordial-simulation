@@ -17,6 +17,7 @@ import type { TrailBook } from './trail-book';
 import type { BlowBook } from './blow-book';
 import type { LivePass } from './live-pass';
 import { detailLost, detailSent, sendDetail } from './detail';
+import type { IslandCamera } from './ridge-mesh';
 import { aimed, tilted } from './map-surface';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
@@ -158,6 +159,15 @@ export class MapView {
     st.month.stop();
     if (!staged || !st.gpu || !st.grid) drain(steps)();
     else { st.month.begin(steps); st.invalidate(); }
+  }
+
+  /** A change of pitch can expose more ground. Height alone only changes the projection. */
+  setIslandCamera(camera: IslandCamera): void {
+    const st = this.st;
+    if (st.islandCamera.tilt !== camera.tilt) st.planDue = true;
+    else if (st.islandCamera.exaggeration === camera.exaggeration) return;
+    st.islandCamera = camera;
+    st.invalidate();
   }
 
   /** Draw in view `look`. */

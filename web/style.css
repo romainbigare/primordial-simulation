@@ -492,6 +492,15 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 @media (max-width: 650px) { .reference-arrival { bottom: calc(var(--bar) + 2 * var(--edge)); } }
 
 /* Optional sound stays within the World panel and is usable with keyboard and touch. */
+.camera-controls { margin-top: 12px; }
+.camera-heading, .camera-controls label { display: flex; align-items: center; justify-content: space-between; }
+.camera-heading h3 { margin: 0; }
+.camera-heading button { padding: 8px 10px; border: 0; border-radius: var(--r); background: var(--chip); font-size: 13px; }
+.camera-heading button:enabled:hover { background: var(--hover); }
+.camera-controls label { margin-top: 6px; }
+.camera-controls output { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.camera-controls input[type=range] { height: 32px; touch-action: pan-y; }
+.camera-controls small { display: block; color: var(--muted); line-height: 1.4; }
 .sound-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .sound-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
 .sound-control input[type=range] { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }

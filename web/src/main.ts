@@ -2,6 +2,7 @@
 // frame and layer shown), page-play.ts (play and god mode) and page-live.ts (the world open). This joins the page's
 // buttons and keys to them and opens the world asked for.
 import { fetchBytes } from './data';
+import { installIslandCamera } from './island-camera';
 import { installSound } from './sound-control';
 import { CLASSES } from './earth';
 import { isolate } from './isolated';
@@ -23,6 +24,7 @@ showErrors($('errors'));
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 installSound();
+installIslandCamera(map);
 $('play').onclick = togglePlay;
 $('reference-cancel').onclick = stopReference;
 $('reference-play').onclick = () => { $('reference-arrival').hidden = true; holds.drop('arrival'); };
