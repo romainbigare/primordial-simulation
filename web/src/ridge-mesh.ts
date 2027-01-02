@@ -5,21 +5,28 @@ import type { GroundTiles } from './ground';
 import { clamp, smooth } from './earth';
 
 /** The lens comes straight overhead before individual crowns fill the frame. */
-const OVERHEAD_M = 14000, ISLAND_M = 67000;
+const OVERHEAD_M = 14000, ISLAND_M = 52000;
 /** The widest crown is 10 m across. Its plate needs two texels across it
  * and can enter a blend at 1.6 times that texel footprint. */
 const OBJECT_M_PX = 8;
 export function overheadWidth(pixels: number): number { return Math.max(OVERHEAD_M, OBJECT_M_PX * pixels); }
-export const FIELD_HEIGHT = 1.16;
-const STEP_PX = 5, MOST_STEPS = 192;
-const ISLAND_AIM_M = 520, RISE_SHARE = 0.041;
+/** At island scale, look across the ridges from 54 degrees above the horizon. */
+const ISLAND_TILT = 36 * Math.PI / 180;
+const ISLAND_RELIEF = 3.25;
+const ISLAND_AIM_M = 800;
+/** Maximum projected sea-to-summit distance as a fraction of screen height.
+ * Either edge can need the full margin when the camera pivots on a summit. */
+const RISE_SHARE = 0.125;
+export const FIELD_HEIGHT = (1 + 2 * RISE_SHARE) / Math.cos(ISLAND_TILT);
+/** Sample the expanded field at five CSS pixels up to the mesh budget. */
+const STEP_PX = 5, MOST_STEPS = 224;
 const EDGE_ROUNDOFF = 1e-9;
 
 export function lens(widthM: number, pixels = 0) {
   const near = overheadWidth(pixels);
   const far = smooth(0, 1, Math.log(widthM / near) / Math.log(Math.max(2, ISLAND_M / near)));
-  const angle = far * 19 * Math.PI / 180;
-  return { sin: Math.cos(angle), cos: Math.sin(angle), sun: (44 - 15 * far) * Math.PI / 180, scale: 1 + 0.85 * far, far };
+  const angle = far * ISLAND_TILT;
+  return { sin: Math.cos(angle), cos: Math.sin(angle), sun: (44 - 15 * far) * Math.PI / 180, scale: 1 + (ISLAND_RELIEF - 1) * far, far };
 }
 
 /** Cubic B-spline along a row. Non-negative weights keep a level lake flat and
@@ -99,6 +106,8 @@ export class RidgeMesh {
   readonly nodes: Float32Array;
   readonly field: number;
   private readonly screenY: Float32Array;
+  /** Physical texels that the projected surface can sample, including the linear filter. */
+  readonly materialClip: number[];
 
   constructor(readonly cam: Camera, readonly w: number, readonly h: number, land: Terrain, dpr = 1) {
     this.field = fieldPixels(h * dpr) / dpr;
@@ -117,6 +126,23 @@ export class RidgeMesh {
     }
     this.light(z, dx * mpp, dy * mpp);
     this.project(z, mpp);
+    this.materialClip = this.visibleStrip(dpr);
+  }
+
+  /** Reserve the full footprint throughout a zoom, but only shade rows that can
+   * reach the screen. A triangle lies between its vertex extrema, even when
+   * the near face of a ridge overlaps its far face. Keep both bordering rows. */
+  private visibleStrip(dpr: number): number[] {
+    const y = this.screenY;
+    let first = 0, last = y.length - 1;
+    while (first < last && y[first] < 0) first++;
+    while (last > first && y[last] > this.h) last--;
+    const pixels = Math.round(this.field * dpr);
+    const step = pixels / (this.rows - 1);
+    // The ridge shader samples the material bilinearly across texel boundaries.
+    const top = Math.max(0, Math.floor((Math.floor(first / this.cols) - 1) * step) - 1);
+    const end = Math.min(pixels, Math.ceil((Math.floor(last / this.cols) + 1) * step) + 1);
+    return [0, top, Math.round(this.w * dpr), end - top];
   }
 
   private light(z: Float32Array, dx: number, dy: number): void {

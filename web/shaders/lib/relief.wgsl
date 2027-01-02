@@ -45,15 +45,16 @@ fn rank_of(n: f32, w2: f32) -> f32 { return smoothstep(-EVEN_ONE, EVEN_ONE, NOIS
 // Each band has a rounded crest. Its analytical gradient lights the two
 // faces, and its height only changes the rock and snow, never the shore.
 const JOINT_SPAN_M = 432.0;
-const JOINT_GRADE = vec2f(0.08, 0.19);
+const JOINT_GRADE = vec2f(0.055, 0.145);
 const JOINT_SLOPE = vec2f(0.07, 0.54);
 fn rock_joints(e: f32, gg: GullyGround, cut: ptr<function, Gullies>) {
   let steep = smoothstep(JOINT_SLOPE.x, JOINT_SLOPE.y, length(gg.slope));
   let show = steep * smoothstep(2.0, 36.0, gg.over_level) * shows_at(JOINT_SPAN_M, e);
   if (show <= 0.0) { return; }
   let gain = show * mix(JOINT_GRADE.x, JOINT_GRADE.y, rough_of(gg.bare, gg.loose));
-  // Fractures are elongated along a common strike with shorter cross joints.
-  var axes = mat2x2f(0.84, 0.95, -0.54, 1.48);
+  // Equal scales along both axes. A second oblique octave interrupts
+  // the first without stamping a common diagonal across every slope.
+  var axes = mat2x2f(0.96, 0.28, -0.28, 0.96);
   var wave = JOINT_SPAN_M;
   for (var j = 0; j < rolled(2); j++) {
     let weight = gain * shows_at(wave * 0.65, e);

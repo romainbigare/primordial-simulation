@@ -331,7 +331,7 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
   let alpine_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
   if (max(flowers, alpine_shows) > 0.0 && b.depth <= 0.0) {
     let fl = field_smooth(at, FLOWER_LAYER);
-    let bloom = clamp(fl.a / f.a, 0.0, 1.0) * max(1.0 - reeds - ferns, 0.0) * (1.0 - min(canopy, 1.0));
+    let bloom = b.bloom_site * clamp(fl.a / f.a, 0.0, 1.0) * max(1.0 - reeds - ferns, 0.0) * (1.0 - min(canopy, 1.0));
     if (bloom > 0.0) {
       let petal = fl.rgb / fl.a;
       let alpine = ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude);

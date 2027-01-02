@@ -1,6 +1,7 @@
 // Inlines the compiled modules (dist/.js), the shaders (dist/.shaders.json, written by web/shade from web/shaders) and
 // style.css into one self-contained dist/index.html.
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { landscapeCredits } from './landscape-credits.mjs';
@@ -17,6 +18,20 @@ const script = async name => (await build({ entryPoints: [`dist/.js/${name}.js`]
 const [worker, helper, tiles, detail, paths, serviceWorker] = await Promise.all(['worker', 'pool-helper', 'tiles-worker', 'detail-worker', 'path-worker', 'service-worker'].map(script));
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
+// A strip and its smaller sides share one URL revision. A changed painting
+// reaches every device, while unrelated assets stay in the browser cache.
+const sized = readdirSync('textures').sort();
+function publishStrip(file) {
+  const dot = file.lastIndexOf('.'), stem = file.slice(0, dot), ext = file.slice(dot);
+  const revision = createHash('sha256');
+  for (const name of [file, ...sized.filter(n => n.startsWith(`${stem}@`) && n.endsWith(ext))]) {
+    const bytes = readFileSync(`textures/${name}`);
+    revision.update(name).update(bytes);
+    writeFileSync(`dist/${name}`, bytes);
+  }
+  return `${file}?v=${revision.digest('hex').slice(0, 16)}`;
+}
+for (const group of Object.keys(strips)) strips[group] = strips[group].map(publishStrip);
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
 const animals = JSON.parse(readFileSync('textures/animals.json', 'utf8'));
 // The giant's boot baked (textures/boot.json, written by textures/bake/boot.py: blow.ts).
@@ -80,12 +95,6 @@ writeFileSync('dist/coast.html', page(`<script>{const u=new URL(location.href);f
 const embed = process.argv[2];
 if (embed) writeFileSync('dist/standalone.html',
   page(`<script type="application/octet-stream" id="world-data">${readFileSync(embed).toString('base64')}</script>\n`));
-// The ground's photographs and plants, beside the page, with their smaller sides (`name@side.ext`, detail.ts).
-const sized = readdirSync('textures');
-for (const f of Object.values(strips).flat()) {
-  const [stem, ext] = [f.replace(/\.[a-z]+$/, ''), f.slice(f.lastIndexOf('.'))];
-  for (const g of [f, ...sized.filter(n => n.startsWith(`${stem}@`) && n.endsWith(ext))]) copyFileSync(`textures/${g}`, `dist/${g}`);
-}
 // The animals' packs (textures/animals/, written by textures/bake/animals.cjs), beside the page in `animals/`.
 mkdirSync('dist/animals', { recursive: true });
 for (const f of readdirSync('textures/animals')) copyFileSync(`textures/animals/${f}`, `dist/animals/${f}`);

@@ -75,5 +75,9 @@ fn season_at(rgb: vec3f, spots: Spots) -> Mapped {
   let p = spots.dry;
   if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return Mapped(vec4f(rgb, 0.0), vec4f(0.0)); }
   let light = snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill) * alpine_ridge_shade(spots);
-  return Mapped(vec4f(rgb, p.far), snow_texel(p.snow_line, light));
+  // Moving wash clears the snow even where the film is thin enough
+  // to show the bed. Ice on standing water is shaded in under_liquid.
+  let cleared = ease(SWASH_DRY, 1.0, p.swash.x);
+  let line = mix(p.snow_line, SNOW_LINE_HELD, cleared);
+  return Mapped(vec4f(rgb, p.far), snow_texel(line, light));
 }

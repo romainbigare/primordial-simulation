@@ -66,7 +66,7 @@ const NUMBER_LAYERS: Partial<Record<StripGroup, number>> = { fire: 1, water: Inf
 /** The strips' files of `set` beside the page at layers `side` texels a side (web/textures/bake/sizes.py), in their layers'
  * order, whether each is the trees' (cut-outs) and how many of its first layers hold numbers (`NUMBER_LAYERS`). */
 function stripFiles(set: LayerSet, side: number): [string, boolean, number][] {
-  const at = (f: string) => (side === PHOTO_SIDE ? f : f.replace(/(\.[a-z]+)$/, `@${side}$1`));
+  const at = (f: string) => (side === PHOTO_SIDE ? f : f.replace(/\.[a-z]+(?=\?|$)/, `@${side}$&`));
   return set.groups.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0] as [string, boolean, number]));
 }
 

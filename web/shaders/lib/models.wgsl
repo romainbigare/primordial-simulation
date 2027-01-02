@@ -169,6 +169,9 @@ struct ModelFit { s: i32, choices: vec2i, w: f32, h: f32, dense: f32, k: f32, sp
 // sprite's natural aspect and let the crowns share the width. For a sparse single tree, keep the
 // narrower of its crown and its natural silhouette, thinning the leaves instead of pinching the trunk.
 // A bush is spread over the ground, so its width sets both dimensions.
+// A young tree with a wide mark must not become a horizontal smear
+// once the clump has reached its stem limit. Excess area goes into density.
+const CROWN_WIDTH_LIMIT = 1.14;
 fn fit_sprite(q: Plant, s: i32, choices: vec2i) -> ModelFit {
   let conifer = (s >= CONIFER_FROM && s < CONIFER_FROM + CONIFER_N) ||
     (s >= SPRUCE_YOUNG_FROM && s < SPRUCE_YOUNG_FROM + SPRUCE_YOUNG_N) ||
@@ -185,7 +188,8 @@ fn fit_sprite(q: Plant, s: i32, choices: vec2i) -> ModelFit {
   let h = select(min(height, sqrt(each * aspect)), height, tree);
   let least = select(0.0, min(q.d, h / aspect), tree && k == 1.0);
   let tilt = abs(q.lean.x) * h;
-  let w = min(max(least, each / max(h, 1e-6)), 2.0 * (q.reach - tilt));
+  let fitted = min(max(least, each / max(h, 1e-6)), 2.0 * (q.reach - tilt));
+  let w = select(fitted, min(fitted, CROWN_WIDTH_LIMIT * h / aspect), s < TREES);
   // Space the stems by the area of the boxes. Crowns may overhang the disc of stems,
   // but even the outermost crown and its foot must stay inside the lattice.
   let room = q.reach - max(0.5 * w + tilt, foot_rise(s) * (h + clump_rise(h, k, q.up)));
@@ -229,10 +233,13 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   // Balance height around the mark's mean. Cycle the family's views from the
   // parent's pick so adjacent stems do not draw the same silhouette.
   let h = fit.h + rise * (2.0 * f32(rank) / (fit.k - 1.0) - 1.0);
-  let w = fit.w * mix(CLUMP_NARROW, 1.0, u.z);
+  let width = fit.w * mix(CLUMP_NARROW, 1.0, u.z);
   let candidate = fit.choices.x + (fit.s - fit.choices.x + i) % fit.choices.y;
   // A different view must not extend below the original sprite's foot box.
   let s = select(fit.s, candidate, foot_rise(candidate) <= foot_rise(fit.s));
+  // A rotated view can be narrower and a foreground stem shorter.
+  // Keep its own aspect within the parent box, including for its shadow.
+  let w = select(width, min(width, CROWN_WIDTH_LIMIT * h * model_w(s) / model_h(s)), s < TREES);
   // A tall plant can already reach the last row the pixel reads. Fit the clump's
   // feet in the remaining space so its northern crowns keep their tops.
   let north = min(fit.spread, max(q.up - fit.h - rise, 0.0));

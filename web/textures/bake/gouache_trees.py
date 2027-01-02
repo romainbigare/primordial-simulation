@@ -4,18 +4,23 @@ Run on the fresh renderer output. The model supplies the stem, branch tips, foli
 distribution and light. Sprays of leaves are drawn at the scale of each crown.
 """
 import json
-from math import cos, pi, sin
+from math import cos, sin
 from pathlib import Path
 from random import Random
 import re
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 # Folded leaves, from backlit to direct sun.
 LEAF = ['#16434a', '#155958', '#167968', '#238c67', '#549f4b', '#8fbc49', '#c7d858']
 
+# Broadleaf shoot radius as a fraction of the shorter side of its crown.
+SHOOT_RADIUS = 1 / 20
+# Shoots per square radius of foliage. Keep some on isolated branch tips.
+SHOOT_DENSITY = 1.32
+EDGE_WEIGHT = 0.48
 SIDE = 512
 FOOT = 2  # Bottom margin of a sprite.html card.
 # Linear luminance weights and the leaf boundary in the material shader.
@@ -68,7 +73,7 @@ def block_in(image, snag):
 
 
 def spray(draw, rng, x, y, radius, light, family):
-    """Layer irregular lobes with a smaller lit face and a few marks along its edge."""
+    """Paint one shoot in folded strokes with broken highlights."""
     def ink(tone):
         return LEAF[min(len(LEAF) - 1, max(0, round(light + tone)))]
     squash = rng.uniform(0.63, 1.06)
@@ -93,15 +98,33 @@ def spray(draw, rng, x, y, radius, light, family):
         for side in (-1, 1):
             draw.polygon([point(-1.28, 0), point(0.24, side), point(1.28, 0)], ink(-side))
         return
-    angles = [i * pi / 5 for i in range(10)]
-    lengths = [rng.uniform(0.86, 1.15) for _ in angles]
-    for scale, offset, tint in [(1, 0, -0.96), (0.85, -0.16, 0.4), (0.54, -0.39, 1.34)]:
-        draw.polygon([point(offset + scale * l * cos(a), offset + scale * l * sin(a))
-                      for a, l in zip(angles, lengths)], ink(tint))
-    for _ in range(3):
-        a, b = rng.uniform(-0.82, 0.51), rng.uniform(-0.68, 0.1)
-        draw.polygon([point(a - 0.19, b), point(a, b - 0.17), point(a + 0.28, b - 0.08),
-                      point(a, b + 0.08)], ink(rng.uniform(1.5, 3.2)))
+    # Small compound shoots follow an angled twig. Leave daylight between
+    # the tips. A dark lower plane, a lit fold and broken flecks give each
+    # blade the same three-value paint as the conifers.
+    twig = rng.uniform(-2.9, 2.9)
+    u, v = cos(twig), sin(twig)
+    squash = rng.uniform(0.78, 1.08)
+    draw.line([point(-0.72, 0.0), point(0.05, -0.1), point(0.85, 0.0)],
+              ink(-1.8), width=max(1, round(radius * 0.064)))
+    for j in range(7):
+        side = 1 if j % 2 == 0 else -1
+        stem = -0.66 + 0.21 * j
+        angle = side * rng.uniform(0.56, 1.65) if j < 6 else rng.uniform(-0.4, 0.4)
+        long = rng.uniform(0.48, 0.88)
+        wide = long * rng.uniform(0.20, 0.36)
+        a, b = cos(angle), sin(angle)
+        def blade(t, q):
+            return point(stem + t * long * a - q * wide * b, -0.06 + t * long * b + q * wide * a)
+        tone = rng.uniform(-1.05, 0.94) + 0.58 * j / 6 - 0.6 * sin(twig + angle)
+        root, tip = blade(0, 0), blade(1, -0.15)
+        draw.polygon([root, blade(0.28, -0.80), blade(0.66, -0.9), tip,
+                      blade(0.55, 0.88), blade(0.23, 0.77)], ink(tone - 0.93))
+        lit = -1 if cos(twig + angle) > 0 else 1
+        draw.polygon([root, blade(0.32, lit * 0.89), blade(0.61, lit * 0.8),
+                      tip, blade(0.5, -0.07)], ink(tone + 0.85))
+        if rng.random() < 0.36:
+            draw.polygon([blade(0.51, lit * 0.73), blade(0.83, lit * 0.39),
+                          tip, blade(0.65, lit * 0.2)], ink(tone + 2.12))
 
 
 def tree(image, family, wet, rng):
@@ -114,8 +137,18 @@ def tree(image, family, wet, rng):
     # Leave them exposed, even when they pass the leaf colour test.
     if family == 'CYPRESS':
         foliage[round(h * 0.68):] = 0
-    radius = max(4, min(w, h) / (26 if family in LANCES else 16 if family in NEEDLES else 12))
-    samples = max(1, round(foliage.sum() * 1.6 / radius ** 2))
+    if family in NEEDLES | LANCES:
+        radius = max(4, min(w, h) / (26 if family in LANCES else 16))
+        coverage = 1.6
+    else:
+        # Look one shoot out from each tip. Dense lit boughs carry more leaves.
+        # A thin twig beside a gap stays visible through the painted crown.
+        radius = max(4, min(w, h) * SHOOT_RADIUS)
+        cover = Image.fromarray(np.uint8(foliage * 255)).filter(ImageFilter.BoxBlur(radius))
+        support = np.asarray(cover) / 255
+        foliage *= EDGE_WEIGHT + (1 - EDGE_WEIGHT) * support * light.clip(0.55, 1.2)
+        coverage = SHOOT_DENSITY
+    samples = max(1, round(foliage.sum() * coverage / radius ** 2))
     # Draw from the foliage mask. The darkest, innermost groups go down first.
     ranks = np.cumsum(foliage, dtype=np.float64)
     picks = [rng.random() * ranks[-1] for _ in range(samples)]
@@ -124,7 +157,7 @@ def tree(image, family, wet, rng):
     paths = Image.new('RGBA', (2 * w, 2 * h))
     draw = ImageDraw.Draw(paths)
     for y, x in active:
-        # Roll off the size at the edges so a lobe never ends at the edge of its card.
+        # Roll off the size at the edges so a shoot never ends at the edge of its card.
         limit = min(x, y, w - x, h - y) * 0.70
         r = min(radius * rng.uniform(0.51, 1.32), limit)
         if r > 1:

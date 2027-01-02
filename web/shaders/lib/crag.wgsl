@@ -128,21 +128,23 @@ fn floor_of(c: vec3f, e: f32, canopy: f32, needle: f32, wet: f32, wet_forest: f3
   return out;
 }
 
-// Ground pigment comes in broad strokes on the same grid at every zoom.
+// Each scale of pigment has its own orientation, fixed in world space.
 // A warm face and a cooler edge share a mark. Widen the transition over a
 // pixel, then let the pigment average out before the narrow axis disappears.
-const DRAG = mat2x2f(0.47, -0.29, 0.14, 0.96);
+const BRUSH_TURN = mat2x2f(0.6, 0.8, -0.8, 0.6);
 const EDGE_SOFTNESS = 0.13;
 const SUN_PIGMENT = vec3f(1.16, 0.77, 0.29);
 const SKY_PIGMENT = vec3f(1.0, 0.68, -0.28);
 fn brush_ground(e: f32, open: f32) -> vec3f {
   var pigment = vec3f(1.0);
+  var axes = mat2x2f(0.96, -0.28, 0.28, 0.96);
   for (var o = 0; o < rolled(SOIL_OCTAVES); o++) {
     let t = f32(o) / f32(SOIL_OCTAVES - 1);
     let size = SOIL_PATCH_M * pow(CLOD_M / SOIL_PATCH_M, t);
     let shown = shows_at(size, e);
     if (shown <= 0.0) { break; }
-    let grid = lat(DRAG * (1.0 / size), vec2f(0.0));
+    let grid = lat(axes * (1.0 / size), vec2f(0.0));
+    axes = BRUSH_TURN * axes;
     let n = noise_l(grid, SOIL_TONE_STREAM + o).x;
     let width = EDGE_SOFTNESS + e / size;
     let mark = mix(n, 2.0 * smoothstep(-width, width, n) - 1.0, 0.53);

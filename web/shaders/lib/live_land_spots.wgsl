@@ -19,7 +19,8 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
   let flood_rim = flood_rise(length(lg.tiled.slope), e);
   let mouth = through_band(lg.g, e);
   let ch = lc.ch;
-  let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold) + fine.rock_h, sheet);
+  let cut = shore_cut(lg.g, length(lg.tiled.slope), depth_in(lg.g, ch), e);
+  let st = state_on(at, lg.g, cs, cut, vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold) + fine.rock_h, sheet);
   let surface = blended(SURFACE, cs);
   let left = sheet_left(at);
   return LandWater(sheet, flooded, flood_rim, mouth, ch, st, left, surface);
@@ -168,7 +169,21 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
       p.wind_gap = dry * composition_wind(group, at, cover_wind, stream + 7);
     }
   }
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, vec2f(lg.fine.spur, lg.fine.fold), cover_wind, stream, styled()));
+  p.fetch = lg.g.water.z;
+  let waves = waves_of(p.sea, p.fetch);
+  // Waves sort the coarse fraction of marine deposits above the swash.
+  // A delta's fines and the flood plain beyond the wash retain their colour.
+  let sorted = p.sea * sandy_of(p.grain);
+  let reach = earth.look.z * (1.0 - laid_share(p) * (1.0 - sorted));
+  // The lowest basin can lie below the local sea. Use the same height
+  // above the water as the deposits and swash, including on the wet bed.
+  p.sand = beach(p.sea, over_level(p), p.over, p.shore_slope, p.loose, reach, waves);
+  // The visible water ends at FILM_M. Continue the wash from that line
+  // across the film instead of giving every point in it the same foam.
+  let above = w.st.over + max(0.0, FILM_M - w.st.depth);
+  p.swash = swash_of(above, waves, p.shore_slope, at, e);
+  p.tuft_site = tuft_site(p, margin.x);
+  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, vec2f(lg.fine.spur, lg.fine.fold), cover_wind, stream, styled(), p.tuft_site.x * p.tuft_site.y));
   p.cover = cf.cover;
   p.alpine_living = cf.alpine_living;
   p.canopy = cf.canopy;
@@ -302,7 +317,6 @@ fn coast_openness(at: vec2f) -> vec2f {
 // The bed's colour where it shows or stones of it lie, and the shore's waves, sand and swash.
 fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen: ptr<function, BedSeen>) -> Spot {
   var p = p0;
-  let look = earth.look;
   var make = (*seen).make;
   var made = (*seen).made;
   let loose = lg.loose;
@@ -314,14 +328,8 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
     if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); made = true; }
     p.bed = make.sharp;
   }
-  p.fetch = lg.g.water.z;
-  let waves = waves_of(p.sea, p.fetch);
-  // On a deposit (colour_spot.wgsl `laid_share`) the waves sort sand up their storms' swash alone: past it lies what the
-  // floods laid, a delta's top or a flood plain, not a beach.
-  p.sand = beach(p.sea, lg.g.h - earth.view.z, p.over, p.shore_slope, p.loose, look.z * (1.0 - laid_share(p)), waves);
-  p.swash = swash_of(over_ponds(lg.tiled, 0.0), waves, length(lg.tiled.slope), at, e);
   // Only the immediate sea edge pays for the local obstruction probe.
-  let coast_near = 1.0 - ease(COAST_ZONE_M.x, COAST_ZONE_M.y, abs(lg.tiled.h - earth.view.z));
+  let coast_near = 1.0 - ease(COAST_ZONE_M.x, COAST_ZONE_M.y, max(p.depth, over_level(p)));
   if (styled() && p.sand > 0.0 && p.sea > 0.0 && coast_near > 0.0) {
     let access = coast_openness(at);
     p.coast_exposure = mix(1.0, access.x, coast_near * p.sea);
@@ -384,7 +392,12 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   // The depth less the film, signed (under the ground drawn: minus its height over the level, as the share of the point
   // that is the ponds' weighs it), over the depth's change across a pixel.
   let signed = w.st.depth - min(w.st.over, NO_LIQUID_M) * g.water.y - FILM_M;
-  let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
+  // Even at maximum zoom a wet contact has a physical width. The
+  // pixel footprint takes over in the distance without moving the edge.
+  let pixel = max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e;
+  let contact = min(SHORE_WET_M.y, SHORE_WET_M.x * max(p.shore_slope, SHORE_WET_MIN_GRADE)) * g.water.y;
+  let footprint = select(pixel, max(pixel, contact), styled());
+  let pool = select(0.0, tent(signed / footprint), g.water.y > 0.0);
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
   p = burnt_spot(trodden(p));
   // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)

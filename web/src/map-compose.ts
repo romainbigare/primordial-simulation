@@ -93,8 +93,8 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const deferClouds = !!mesh || st.live.need.water;
   const into = mesh ? st.terrain.paint(gpu, sc) : null;
   const overhead = inFrame('compose plates', () => {
-    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, into, season(shown.cover), surfaceOf(st, gpu, shown), deferClouds);
-    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, into, season(pending!.cover), surfaceOf(st, gpu, pending!), deferClouds);
+    const deck = compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, into, season(shown.cover), surfaceOf(st, gpu, shown), deferClouds, mesh?.materialClip);
+    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, into, season(pending!.cover), surfaceOf(st, gpu, pending!), deferClouds, mesh?.materialClip);
     return deck;
   });
   const seen = next && share >= versions.half() ? next : kept;

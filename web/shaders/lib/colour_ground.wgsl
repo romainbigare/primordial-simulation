@@ -1,6 +1,8 @@
 // Shell-rich sand drains above the swash. The surface dries white while the
 // wave-washed edge keeps the gold of wet sand and reflects the sky.
-const WHITE_SAND = vec3f(0.935, 0.817, 0.606);
+// Dry mineral sand reflects more light on sheltered shores.
+const QUARTZ_SHARE = vec2f(0.68, 0.94);
+const WHITE_SAND = vec3f(0.962, 0.904, 0.759);
 const WHITE_SHARE = vec2f(0.06, 0.35);
 const SHELL_SAND = vec3f(0.84, 0.66, 0.405);
 const SWASH_SAND = vec3f(0.73, 0.477, 0.236);
@@ -196,11 +198,18 @@ fn ground_of(p: Spot, running: bool) -> Ground {
       g.shell = tropical_sand(p, grain);
       coast = g.shell / max(p.sand, 1e-6);
       if (p.depth <= 0.0) {
-        let strand = ease(WHITE_SHARE.x, WHITE_SHARE.y, g.shell) * (1.0 - p.rock);
+        // Clean quartz beaches stay pale outside the tropical shell
+        // belt. Keep muddy deltas, gravel, cliff faces and lake shores.
+        // Wave sorting in shore_grain already removes the silt fraction.
+        // A deposit can supply clean sand even where shells cannot collect.
+        let washed_beach = p.sand * p.sea * saturate(1.0 - grain.x - grain.y);
+        let clean = washed_beach * (1.0 - max(p.mouth, p.mud)) * (1.0 - p.ice);
+        let quartz = clean * mix(QUARTZ_SHARE.x, QUARTZ_SHARE.y, p.shell_reach);
+        let strand = max(quartz, ease(WHITE_SHARE.x, WHITE_SHARE.y, g.shell)) * (1.0 - p.rock);
         g.white = strand * (1.0 - ease(SWASH_DRY, 1.0, p.swash.x));
         // The storm strip is kept open below the first tufts on a shell beach.
         let reach = run_up(waves_of(p.sea, p.fetch), p.shore_slope);
-        stripped = max(stripped, strand * (1.0 - ease(reach, STORM_RUN_UP * reach, over_level(p))));
+        stripped = max(stripped, max(washed_beach, strand * (1.0 - ease(reach, STORM_RUN_UP * reach, over_level(p)))));
       }
     }
   }
@@ -323,7 +332,10 @@ fn swash_of(over: f32, waves: vec2f, slope: f32, at: vec2f, e: f32) -> vec2f {
     let shows = shows_at(BORE_CLUMP_M, e);
     foam = max(band * mix(0.2 * (1.0 - level), clumps, shows), edge * mix(0.3, ease(0.1, 0.6, n), shows));
   }
-  return vec2f(wet, foam);
+  // Sheltered lake waves leave fewer bubbles. Even on open coasts,
+  // separate fronts reach the shore, leaving quiet gaps between them.
+  let breaker = ease(-0.65, 0.68, ragged) * min(1.0, waves.x / SEA_WAVE.x);
+  return vec2f(wet, foam * breaker);
 }
 
 // Ground g soaked to s, lit by `lit` (its shade's multiplier): its bare part (on peat its soil seen, `wets`) the darker the more soaked (and in the

@@ -199,7 +199,7 @@ fn covers_at(at: vec2f) -> vec4f {
 // holds there (cover_roots.wgsl `held_at`, as the field reads it with `loose` m of loose ground their roots hold by,
 // `foot_loose`, and `lush` for the ground's lushness), so the clumps the marks stand in are the field's.
 fn marks_hold(l: i32, at: vec2f, loose: f32, lush: f32) -> f32 {
-  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, lush, 0.0, vec2f(0.0), vec2f(0.5), vec2f(0.0), 0, false), covers_at(at))[l];
+  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, lush, 0.0, vec2f(0.0), vec2f(0.5), vec2f(0.0), 0, false, 1.0), covers_at(at))[l];
 }
 
 // How many times as many marks of a lattice whose marks cover `own` of the ground cover `want` of it. Marks at random places whose crowns sum to x of the ground cover 1 - e^-x of it

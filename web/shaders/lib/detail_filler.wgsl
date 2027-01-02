@@ -28,7 +28,6 @@ const GROUND_PATCH_M = 1.65; const GROUND_PATCH_STREAM = 713;
 const TUFT_DRAWS = 717; const TUFT_FOOT = vec2f(0.50, 0.82);
 const TUFT_CONTACT = vec2f(0.33, 0.108); const TUFT_SHADE = vec2f(0.41, 0.175);
 const VERGE_SHADOW = vec2f(0.55, 0.72);
-const BLOOM_WARM_K = vec2f(270.0, 282.0); const BLOOM_HOT_K = vec2f(306.0, 321.0);
 const BLOOM_WATER = vec2f(0.06, 0.38); const BLOOM_SLOPE = vec2f(0.39, 1.15);
 // A broad opening through a sward, and smaller single-species colonies.
 const CLEARING_M = 3.48;
@@ -51,7 +50,7 @@ fn tuft_count(index: vec2i, layer: i32) -> i32 {
   let draw = f32(lowbias(index, TUFT_COUNT_STREAM + layer) & 65535u) / 65536.0;
   return i32(dot(step(TUFT_CDF, vec4f(draw)), vec4f(1.0)));
 }
-fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, room: f32, light: vec3f, layer: i32) -> vec3f {
+fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, flowering: f32, room: f32, light: vec3f, layer: i32) -> vec3f {
   let tall = layer == 1;
   let side = select(BLADE_GRID_M, FERN_GRID_M, tall);
   let detail = ease(2.0, 6.0, side / e);
@@ -101,9 +100,9 @@ fn ground_tuft(g: vec3f, e: f32, chance: f32, lush: f32, room: f32, light: vec3f
       let fresh = byte_of(z, 2u) < lush;
       let row = select(STRAW_ROW, select(GREEN_ROW, FERN_ROW, tall), fresh);
       var flower = 0.0;
-      if (tall && byte_of(z, 1u) < COLONY_SHARE.y * lush) {
+      if (tall && byte_of(z, 1u) < COLONY_SHARE.y * flowering) {
         let bloom = noise_turned(foot / GROUND_PATCH_M, GROUND_PATCH_STREAM + 2);
-        flower = mix(COLONY_SHARE.x, COLONY_SHARE.y, smoothstep(COLONY_EDGE.x, COLONY_EDGE.y, bloom)) * lush;
+        flower = mix(COLONY_SHARE.x, COLONY_SHARE.y, smoothstep(COLONY_EDGE.x, COLONY_EDGE.y, bloom)) * flowering;
       }
       let card = herb_card(uv, e / (side * span), z, select(row, FLOWER_ROW, tall && byte_of(z, 1u) < flower));
       let tint = mix(VERGE_COOL, VERGE_LIT, saturate(byte_of(z, 3u) + 0.20 * colony));
@@ -189,10 +188,10 @@ fn verge(colour: vec3f, s: Spots) -> vec3f {
     out = bank_stones(out, s, light);
   }
   if (s.share >= 1.0) { return out; }
-  let warm = ease(BLOOM_WARM_K.x, BLOOM_WARM_K.y, p.t) * ease(BLOOM_HOT_K.y, BLOOM_HOT_K.x, p.t);
+  if (p.tuft_site.x <= 0.0) { return out; }
   let intact = (1.0 - p.trail) * (1.0 - p.ice) * (1.0 - p.scar.x) * (1.0 - s.share);
   let soil = (1.0 - p.rock) * (1.0 - p.sand) * ease(BLOOM_SLOPE.y, BLOOM_SLOPE.x, p.shore_slope);
-  let room = (1.0 - object_cover) * warm * intact * mix(soil, 1.0, bank) * mix(1.0, smoothstep(0.0, 0.22, d), bank);
+  let room = (1.0 - object_cover) * p.tuft_site.x * intact * mix(soil, 1.0, bank) * mix(1.0, smoothstep(0.0, 0.22, d), bank);
   if (room <= 0.0) { return out; }
   let water = ease(BLOOM_WATER.x, BLOOM_WATER.y, max(p.filled, p.wet));
   let corridor = s.margin.y * (1.0 - smoothstep(0.57, 4.65, abs(d)));
@@ -201,7 +200,7 @@ fn verge(colour: vec3f, s: Spots) -> vec3f {
   let fertile = ease(0.0, 0.5, lush);
   for (var layer = 0; layer < rolled(2); layer++) {
     let density = base - 0.14 * f32(layer);
-    out = ground_tuft(out, p.e, density, lush, room * near * mix(0.54, 1.0, fertile), light, layer);
+    out = ground_tuft(out, p.e, density, lush, lush * p.tuft_site.y, room * near * mix(0.54, 1.0, fertile), light, layer);
   }
   return out;
 }

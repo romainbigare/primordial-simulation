@@ -192,7 +192,8 @@ struct Spot {
   fill: f32,
   // Beach sand on it and a river through it, 0..1, and the river's depth, m; how much of a river's mouth it is, 0..1
   // (river_spots.wgsl `MOUTH_CALM`).
-  sand: f32, river: f32, river_depth: f32, mouth: f32,
+  // Room for tufts and the fraction that can bear flowers.
+  tuft_site: vec2f, sand: f32, river: f32, river_depth: f32, mouth: f32,
   // The reflectance of its bed; the share of the bed that shows (rock.wgsl `bed_shows`); the depth of its loose
   // ground, m; and of its channel's stones there (stone.wgsl `Stony`): the largest's size as drawn, m, what each is
   // of that size, the share of the places that hold one (0: none), how round the channel has worn them, 0..1, and

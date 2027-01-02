@@ -255,8 +255,10 @@ sprites.json out <model>...` writes those models' sprites alone, to compare; `no
 The Summer gouache tree cards and snags use Blender 4.3, NumPy and Pillow. Run
 `python3 bake/gouache_palms.py PALM_DIR`, then `python3 bake/gouache_trees.py RAW_DIR OUT_DIR PALM_DIR`
 on the original full-size strips including the split snags, `strips.json` and `sprites.wgsl`.
-The tool reads the model lighting and leaf distribution, paints groups of lobes, needle sprays or
-long leaves over the branches, and draws broad planes on the bark. Wet trees retain their original
+The tool reads the model lighting and leaf distribution, paints folded leaves on branching
+shoots, needle sprays or long leaves over the branches, and draws broad planes on the bark.
+Each broadleaf shoot carries seven blades. Sunlit branches carry more shoots, with space
+between them where the model shows sky or wood. Wet trees retain their original
 height masks. Cycles renders 14 views of the project's `palm_mesh.py` models. The folded fronds, ringed stems
 and roots share a centred anchor. The tree bake writes the layered PNGs and measured cover and leaf brightness
 in `OUT_DIR/sprites.wgsl`. Projected model area sets the stem count. The separate ink coverage sets

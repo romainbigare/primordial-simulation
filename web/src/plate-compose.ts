@@ -65,7 +65,7 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: SeasonDraw, surface: Surface | null = null, deferClouds = false): Draw | null {
+  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: SeasonDraw, surface: Surface | null = null, deferClouds = false, clip?: number[]): Draw | null {
     const { cells } = view;
     const room = alpha < 1
       ? (this.incomingCells = this.room(gpu, this.incomingCells, 'incoming plate cells', cells.length))
@@ -104,7 +104,7 @@ export class PlateCompose {
     this.bindField(gpu, view.field, d);
     const later = deferClouds && clouds && !notMade(gpu, ['overhead']).length;
     d.src = later ? BELOW_CLOUDS : undefined;
-    const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
+    const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined, clip);
     if (cells.length) p.draw('plates', d, alpha < 1);
     p.end();
     // Keep the first composition's cells. The fade and tree depth reuse the draw header.

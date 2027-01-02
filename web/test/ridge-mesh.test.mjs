@@ -14,7 +14,7 @@ const surface = (m, z, cam = camera(m)) => new RidgeMesh(cam, width, height, {
 });
 
 test('the island, lake outlet and bend share a continuous orthographic lens', () => {
-  for (const [m, angle, sun] of [[67000, 71, 29], [182, 90, 44], [9.6, 90, 44]]) {
+  for (const [m, angle, sun] of [[67000, 54, 29], [52000, 54, 29], [182, 90, 44], [9.6, 90, 44]]) {
     near(Math.asin(lens(m).sin) * 180 / Math.PI, angle);
     near(lens(m).sun * 180 / Math.PI, sun);
     const mesh = surface(m, () => 10, { ...camera(m), pivot: [m / (2 * cell), m * height / (2 * width * cell)] });
@@ -23,7 +23,49 @@ test('the island, lake outlet and bend share a continuous orthographic lens', ()
   }
   for (let m = 1; m < 100000; m *= 1.1) {
     assert.ok(lens(m).sin >= lens(m * 1.1).sin);
-    assert.ok(FIELD_HEIGHT * lens(m).sin > 1.082);
+    assert.ok(FIELD_HEIGHT * lens(m).sin >= 1.25);
+  }
+});
+
+test('a whole island shows summit displacement on a phone and a dense desktop', () => {
+  // Two points on the same latitude. The 3 km crest must rise visibly
+  // above the coast, regardless of marker position or pixel density.
+  for (const [w, h, dpr] of [[390, 390, 2], [1170, 1170, 1], [1920, 1080, 2], [2160, 1215, 2]]) {
+    const cam = { s: cell * w / 68000, ox: 0, oy: 0 };
+    const m = new RidgeMesh(cam, w, h, { cell, at: x => x < 34000 ? 0 : 3000 }, dpr);
+    const displacement = m.row(w / 4, h / 2) - m.row(3 * w / 4, h / 2);
+    assert.ok(displacement > 0.065 * h && displacement <= 0.125 * h);
+    assert.ok(m.lens.sin < 0.82);
+  }
+});
+
+test('the projected field reaches both screen edges even when pivoting on high ground', () => {
+  for (const m of [14001, 24000, 40000, 52000, 67000, 98000]) {
+    for (const crest of [true, false]) {
+      const cam = { ...camera(m), pivot: [m / (2 * cell), m * height / (2 * width * cell)] };
+      const mesh = surface(m, (_, y) => (Math.abs(y * width / m - height / 2) < 20) === crest ? 50000 : 0, cam);
+      const margin = (mesh.field - mesh.h) / 2;
+      assert.ok(mesh.row(0, -margin) <= 0);
+      assert.ok(mesh.row(width, height + margin) >= height);
+    }
+  }
+});
+
+test('the material strip includes both filtered texels of every visible ray', () => {
+  for (const span of [14001, 26000, 50000, 67000]) for (const dpr of [1, 1.25, 2]) {
+    const cam = { ...camera(span), pivot: [0.5, 0.5] };
+    const mesh = new RidgeMesh(cam, width, height, {
+      cell, at: (x, y) => 2700 * (1 + Math.sin(x / 2600) * Math.cos(y / 750)),
+    }, dpr);
+    const [left, top, across, down] = mesh.materialClip;
+    assert.equal(left, 0);
+    assert.equal(across, width * dpr);
+    assert.ok(top >= 0 && top + down <= fieldPixels(height * dpr));
+    if (span === 14001) assert.ok(down <= (height + 14) * dpr);
+    for (let x = 0; x < width; x += 4) for (let y = 0; y <= height; y += 4) {
+      const source = (mesh.planY(x, y) + (mesh.field - height) / 2) * dpr - 0.5;
+      assert.ok(Math.floor(source) >= top && Math.ceil(source) < top + down);
+    }
   }
 });
 

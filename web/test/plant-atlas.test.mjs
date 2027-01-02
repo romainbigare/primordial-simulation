@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { plain } from './kit.mjs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url));
 const specs = JSON.parse(read('textures/bake/sprites.json'));
@@ -9,6 +10,14 @@ const sprites = read('shaders/lib/sprites.wgsl').toString();
 const heights = read('shaders/lib/heights.wgsl').toString();
 const views = group => specs[group].sprites.flatMap(s => Array((s.turns?.length ?? 1) * (s.parts?.length ?? 1)).fill(s));
 const trees = views('trees'), models = views('models'), all = trees.concat(models);
+
+test('the phone selects the smaller tree strip with the same art revision', () => {
+  const files = new Function('TOUCH_SCREEN', 'STRIPS',
+    `${plain('detail')}\nreturn stripFiles(DETAIL, SIDE_MOST);`);
+  const art = { trees: ['trees7.png?v=bc52'], ground: ['ground.jpg'] };
+  assert.deepEqual(files(true, art), [['ground@256.jpg', false, 0], ['trees7@256.png?v=bc52', true, 0]]);
+  assert.deepEqual(files(false, art), [['ground.jpg', false, 0], ['trees7.png?v=bc52', true, 0]]);
+});
 
 test('tree and model strips keep the same layer addresses at every device size', () => {
   const cells = { trees: trees.length, models: models.length + trees.filter(s => s.bare).length, heights: all.filter(s => s.height).length };

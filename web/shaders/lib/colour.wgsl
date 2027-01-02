@@ -28,6 +28,9 @@ const ALPINE_RIM_SHARE = 0.6;
 // bottom sends diffuse green-blue light up through a band of broken foam.
 const SHELF_GLOW = vec3f(0.094, 0.518, 0.515);
 const SHELF_BREAK = vec3f(0.60, 0.79, 0.67);
+// Water depths in metres over which the bed, whitewater and shelf exchange light.
+const SHORE_BED_M = 0.28;
+const SHELF_RISE_M = vec2f(0.14, 0.48);
 const SHELF_SPAN_M = vec2f(9.0, 82.0);
 const SKY_STREAK_M = vec2f(990.0, 157.0);
 const SKY_STREAK_STREAM = 803;
@@ -39,9 +42,15 @@ fn shelf_light(rgb: vec3f, p: Spot, calm: f32) -> vec3f {
   let coast = lift * (1.0 - smoothstep(0.33, 0.85, p.shore_slope));
   let span = mix(SHELF_SPAN_M.x, SHELF_SPAN_M.y, p.sea);
   let deep = rim_depth(max(p.shore_slope, 0.012), p.e, span * max(p.shore_slope, 0.012));
-  let shoal = coast * (1.0 - smoothstep(0.0, deep, p.depth));
-  let breaker = coast * (1.0 - smoothstep(0.0, 0.27 * deep, p.depth));
-  var reflected = mix(mix(rgb, SHELF_GLOW, 0.65 * shoal), SHELF_BREAK, 0.55 * breaker);
+  // A shallow film transmits the bed. The turquoise shelf and broken
+  // wash develop offshore and diminish again in deep water.
+  let column = max(0.0, p.depth - FILM_M);
+  let shoal = coast * smoothstep(0.0, min(SHELF_RISE_M.y, deep * 0.4), column)
+    * (1.0 - smoothstep(0.0, deep, column));
+  let breaker = coast * smoothstep(0.0, min(SHELF_RISE_M.x, deep * 0.13), column)
+    * (1.0 - smoothstep(0.0, 0.36 * deep, column));
+  let scatter = 0.47 + 0.31 * p.hollow + 0.22 * p.basin;
+  var reflected = mix(mix(rgb, SHELF_GLOW, 0.49 * shoal), SHELF_BREAK, 0.38 * breaker * scatter);
   let reach = max(fetch, p.sea) * smoothstep(31.0, 195.0, p.depth);
   if (reach > 0.0) {
     let broad = noise_turned(p.at / 1860.0, SKY_STREAK_STREAM);
@@ -121,7 +130,15 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   if (standing > 0.0) { water = mix(water, lit_by(p.cover.rgb / p.cover.a, lit), standing); }
   // Ice where the cells' share of it lies (ice.wgsl `ice_cover`), as floes at its margin.
   let ice = ice_cover(p.ice, p.depth, p.at, p.e);
-  let rgb = ice_on(water, ice, p.depth, p.at, p.e);
+  var rgb = ice_on(water, ice, p.depth, p.at, p.e);
+  if (styled() && p.depth < SHORE_BED_M && p.mud < 1.0) {
+    // Show the saturated bed through the first few centimetres of
+    // water or shore ice. Fade the same fraction of the moving light.
+    let wet = 1.0 - smoothstep(FILM_M, SHORE_BED_M, p.depth);
+    let contact = (1.0 - p.mud) * wet * (1.0 - standing) * (0.72 + 0.16 * p.hollow);
+    rgb = mix(rgb, bed, contact);
+    moves *= 1.0 - contact;
+  }
   if (moves > 0.0) {
     let wind = wind_at(p.at);
     let drift = wind_drift(wind);

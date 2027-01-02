@@ -531,11 +531,15 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    tilted view. The plates, roots, stones, running water and cast shadows share its texture coordinates.
    The mesh reads a cubic spline through the permanent ground tiles with lake beds raised to the
    current water level. The height field changes with those tiles and water levels. A finer material
-   tile can arrive without moving a ridge under the pointer. The wide view frames the shoreline
-   from 520 m above sea level. The ground shader lights rock joints at two scales between the
-   gullies and the small ledges. Their gradients shape rock and snow without shifting water.
+   tile can arrive without moving a ridge under the pointer. The wide view tilts 36° from vertical and aims at 800 m above sea level.
+   Elevation is exaggerated by up to 3.25 times, with the projected rise bounded at one eighth
+   of the screen height. The ground footprint allows the full rise on either side of a pivot. The ground shader lights rock joints at two scales between the
+   gullies and the small ledges. Each scale of joints and pigment turns its own grid, with equal
+   spacing along both axes. Their gradients shape rock and snow without shifting water.
    The camera reaches overhead at 14 km across, or earlier on a dense screen so every
    individual crown draws in its native projection. The grid budgets the guard rows per level.
+   The material pass shades only the strip of rows that can project onto the screen, including
+   both rows of each bounding triangle and a texel for filtering.
    Crossing the overhead point retains its focus and the source pixel centres. A new pivot
    translates the bounded surface without changing its slopes. Isolated high samples stop at
    the height of their highest neighbour before the spline is evaluated. Closer views draw
@@ -776,10 +780,14 @@ the same freedom of placement as a small one. The search covers all neighbouring
 a plant could reach, so leaves and contact shadows can cross cell edges. Each card leans
 about its foot. Paths, bare rock, frost
 and burns leave gaps. The plant field uses the same flower artwork for its flowering herbs.
+Both layers read the same growing conditions. Flowers open on thawed ground above 3 °C.
+Snow, ice, beach sand, dunes and the wet shore exclude them even beside a river.
 The decorative clumps, loose stones and larger outcrops have no effect on biomass, erosion or saves.
 
 A tree's projected area and height set the number of stems in a stand. The amount of paint
-within its silhouette determines the opacity of those stems. The trunk flares into roots at the
+within its silhouette determines the opacity of those stems. Each stem keeps within 14% above
+its painted width at its projected height, including shorter stems in groups. Extra leaf area
+increases the density of the crown. The trunk flares into roots at the
 foot used to cast its shadow. A fallen stone casts its own shadow. Where it sinks into the soil
 the visible projection shortens, preserving the irregular shape of its base.
 
@@ -827,7 +835,11 @@ drawing reserves space for the soft edge and keeps the darkest overlapping shade
 The distant field gives way to individual crowns only where a pixel fits within one cell of their lattice.
 This keeps each plate within two tree tiles on each side.
 
-On gentle sandy sea shores, the Earth view uses local heat and latitude to blend in pale shell sand.
+On lakes and coasts, small ledges and pebbles break up the waterline. The same height controls
+the wet strip, the swash and the depth. The dark wet bed shows through shallow water and thin ice.
+The brightest turquoise and broken white wash lie farther offshore.
+The local waterline sets the beach height even when another basin lies lower. The moving wash
+clears snow from the wet strip. Clean mineral sand dries pale on gentle sea shores. Local heat and latitude add shell sand.
 Where shells collect above the swash, the surface drains to ivory white. Storm waves keep
 the lower strip clear of low cover. The same sand brightens the shallows. The colour fades over pebbles, in silt and under ice. The terrain slope sets the
 shore material and the wave reach. Smaller bumps catch light. At a river mouth the stones
@@ -977,7 +989,10 @@ query and the map use this same fit.
 The model inventory and the methods for preparing trees, stones and fallen wood live in
 `web/textures/bake/` (see `growing.md`). Each standing stem shares its frame with its bare twin where
 one is needed. A new shape uses its own measured cover, even within a family. The wood and leaf meshes
-stay in the baker. The map reads the packed strips and table. On the forest floor the local needle
+stay in the baker. It places more folded leaves on well-lit branches with dense neighbouring
+foliage, leaving openings between the tips. The map reads the packed strips and table.
+Each strip URL includes a digest of its full and reduced sizes so a phone requests fresh artwork
+when the strip changes. On the forest floor the local needle
 cover gives a share of the litter to fallen needles and moss. Wet ground keeps more ferns.
 **World → Landscape credits** opens the source records used by the page build.
 
