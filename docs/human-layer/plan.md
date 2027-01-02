@@ -709,11 +709,20 @@ choose: the best, as far as one can judge.
    - *Doubt.* An old memory counts less: its worth goes towards the mean of what the group knows, by half in each `memory_half`.
    - *Learn.* At the month's end the place takes what the month truly brought, not what was hoped. A pile that is gone is worth nothing
      from then on.
-2. **Care.** The pot is shared by weights: an adult counts itself 1, the young it lives with c, others at the same place c × d
-   (c, d genes), and each gets so that the days of life it is left with stand as the weights. At c = 1 this is the fair pot; at
-   c = 0 the young get nothing. So `pot::shares` takes weights and the fair pot is gone. A young with no adult gets from who stands at its
-   place, or from nobody: no rule takes it in. It chooses a place as all do, and since it can gather nothing, what draws it is the
-   liking to be near others (a gene, as the animals' `CROWD`).
+2. **Care.** What a group took in a month is shared by weights: an adult counts itself 1, the young it lives with c, any other body at the
+   same place c × d.
+   - *The share.* Each body gets so that the days of life it is left with, over its weight, are the same for all who get any. At c = 1 this is
+     the fair pot; at c = 0 the young get nothing. So `pot::shares` takes weights, and the fair pot is no rule of its own.
+   - *Others.* All groups at one place give at the same moment, on one picture: each body there with what it holds and what its own group
+     gives it. So a group gives to another only where that one has fewer than c × d of its own days left. What is given moves with its heat
+     inside one cell. What a group gets it can use, or lay down; it does not pass it on.
+   - *Young with no adult.* No rule takes them in. They stay a group of their own, with their own line. They can gather nothing, so every place
+     is worth the same to them but for who is there: they go to the nearest adult within a day's walk, and who stands there feeds them, or nobody
+     does. This liking to be near others needs no strength here, for nothing stands against it.
+   - *How strong.* c and d are two numbers of each group, not of the animals. They start at c = 1 (in poor homes children get as much of what they need as
+     adults do) and d = 0.4 (who may share a sum with a stranger gives 28% of it in the mean: Engel 2011, so 0.28 / 0.72 of what they keep).
+     They differ a little between the groups placed, and who leaves takes them with a small change (`life::kin::mutate`).
+   - *What it does not touch.* What is over the burning still builds as in 5.2: the young, then the unborn, then the stores.
 3. **Leaving.** A grown member makes its own draw: with the group, or elsewhere alone. What it would leave weighs as care does. The
    fixed chance is gone.
 4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
