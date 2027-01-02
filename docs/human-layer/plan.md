@@ -731,9 +731,14 @@ choose: the best, as far as one can judge, and only for a gain one can tell.
      nobody back. So where they need it, it stays and helps.
    - *Then.* If there is better, it walks, and begins its own line where it arrives. Else it is one with its family again at the month's end, wherever
      that one stands. So nobody draws lots to go, and how big families grow is not written anywhere.
-4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene: a little more or less
-   is tried; what was later eaten of it makes the habit stronger, what rotted makes it weaker. Groups at one place see each other's
-   habits and best places, and may take one over, with a small mistake.
+4. **Learned acts, and copying.** How much more than its need a group brings is a habit of the group, not a gene, and it comes from hunger.
+   - *Remember.* A group remembers what it lacked: of each month the part of its burning that no food paid. An old lack counts less, by half in each
+     `memory_half`, as an old memory of a place does. So there is no new number, and a group that never went hungry remembers nothing.
+   - *Then.* Each day it tries to get its need, and beside it as large a part of its need as it remembers lacking. The pile at its place counts as food of
+     that day, so a good pile keeps it at home. What is over is laid down (5.2) and eaten on a bad day. Nobody is told to store.
+   - *Only the days.* Where to live is still judged by the need alone (1, *Choose*).
+   - *Who passes it on.* Who grows up remembers what its group does, as with places.
+   - *Copying.* Groups at one place see each other's habits and best places, and may take one over, with a small mistake.
 
 Each package is tried on seeds 1 to 5 against the one before it and with its part taken out, before the next begins.
 
