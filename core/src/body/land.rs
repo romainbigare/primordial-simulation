@@ -9,17 +9,17 @@ use super::place::{recall_lying, Moves};
 use super::plan::day_walk;
 use crate::contract;
 use crate::fauna;
-use crate::life::{memory, Parts, Situated};
+use crate::life::{memory, Parts, Place, Situated};
 use crate::World;
 use std::collections::BTreeMap;
 
-/// The landing of the month, serial: all records in the order of the cells and of their lists. Who grew up takes a number
-/// and stands where the record it grew up in ends the month; those with no member are gone (their leavings lie in the
-/// ground); those of `moves` stand at their new places, those of them with adults taking their loads along; the loads and
-/// what was laid down are set down (`pile::set_down_all`); who had its month alone comes back or begins its line
-/// (`come_back`); young with no adult join who fed them (`join_givers`) or else go to where the nearest adult is
-/// (`go_to_adults`); those at one place learn from each other what was lacked (`tell`); and each stands on the cell under
-/// its place again. The mass that went to another cell is booked (`contract::travelled`).
+/// The landing of the month, serial: all records in the order of the cells and of their lists. Who grew up takes a
+/// number and stands where the record it grew up in ends the month; those with no member are gone (their leavings lie
+/// in the ground); those of `moves` stand at their new places, those of them with adults taking their loads along; the
+/// loads and what was laid down are set down (`pile::set_down_all`); who had its month alone comes back or begins its
+/// line (`come_back`); young with no adult join who fed them (`join_givers`) or else go to where the nearest adult is
+/// (`go_to_adults`); those at one place tell each other what they lacked and the places they remember (`tell`); and
+/// each stands on the cell under its place again. The mass that went to another cell is booked (`contract::travelled`).
 pub(super) fn land(w: &mut World, moves: &Moves) {
     let Some(p) = Parts::of(&w.chem) else { return };
     let mm = fauna::mm(&w.chem, &p);
@@ -54,7 +54,7 @@ pub(super) fn land(w: &mut World, moves: &Moves) {
     come_back(w, &mut all, (had, moves), &mut fed, &mm, &mut sent);
     join_givers(w, &mut all, fed, &mm, &mut sent);
     go_to_adults(w, &p, &mut all, &mm, &mut sent);
-    tell(&mut all);
+    tell(w, &mut all);
     for mut g in all {
         let i = w.cell_under(g.at);
         memory::trim(&mut g.places, |at| w.cell_under(at), i, g.usual, (w.month(), w.cfg.phys.memory_half));
@@ -158,17 +158,27 @@ fn go_to_adults(w: &World, p: &Parts, all: &mut [Situated], mm: &[f64; fauna::NF
     }
 }
 
-/// Neighbours learn from each other how hard hunger can be: every record of `all` with an adult takes the largest lack
-/// (`Situated::lack`) of those with an adult that stand at its place. One with no adult neither tells nor learns: its own
-/// lack does not age, so it would keep a place worried for ever.
-fn tell(all: &mut [Situated]) {
-    let mut largest: BTreeMap<[u64; 2], f64> = BTreeMap::new();
+/// Neighbours tell each other: the records of `all` with an adult that stand at one place learn how hard hunger can be,
+/// each taking the largest lack (`Situated::lack`) among them, and the places the others remember: each is given what
+/// they know together, of each cell the latest memory (of two of one month that of the first of them in `all`), after its
+/// own, so that its own stands before one it is told of the same month (`memory::trim`, which keeps the best by each
+/// one's own usual month). One with no adult neither tells nor learns: its own lack does not age, so it would keep a
+/// place worried for ever.
+fn tell(w: &World, all: &mut [Situated]) {
+    let mut heard: BTreeMap<[u64; 2], (f64, u32, Vec<Place>)> = BTreeMap::new();
     for g in all.iter().filter(|g| g.adults.n > 0.0) {
-        let x = largest.entry(pile::key(g.at)).or_default();
-        *x = x.max(g.lack);
+        let (lack, there, places) = heard.entry(pile::key(g.at)).or_default();
+        (*lack, *there) = (lack.max(g.lack), *there + 1);
+        places.extend_from_slice(&g.places);
     }
+    heard.values_mut().for_each(|(.., places)| memory::one_a_cell(places, |at| w.cell_under(at)));
     for g in all.iter_mut().filter(|g| g.adults.n > 0.0) {
-        g.lack = largest[&pile::key(g.at)];
+        let (lack, there, places) = &heard[&pile::key(g.at)];
+        g.lack = *lack;
+        // (One alone at its place is told nothing.)
+        if *there > 1 {
+            g.places.extend_from_slice(places);
+        }
     }
 }
 

@@ -35,10 +35,8 @@ pub fn doubted(places: &[Place], usual: f64, now: u64, half: f64) -> impl Iterat
     places.iter().map(move |p| usual + (p.worth - usual) * trust(now, p.month, half))
 }
 
-/// One memory of each cell (`cell` of a place), the later one, and no more than `PLACES`: the one worth least after
-/// doubt (towards `usual`) is forgotten (of two alike the older, then the first), never the one of the cell `here` the
-/// record stands on.
-pub fn trim(places: &mut Vec<Place>, cell: impl Fn([f64; 2]) -> usize, here: usize, usual: f64, (now, half): (u64, f64)) {
+/// One memory of each cell (`cell` of a place): the later one, of two of one month the first.
+pub fn one_a_cell(places: &mut Vec<Place>, cell: impl Fn([f64; 2]) -> usize) {
     let mut k = 0;
     while k < places.len() {
         let c = cell(places[k].at);
@@ -52,6 +50,12 @@ pub fn trim(places: &mut Vec<Place>, cell: impl Fn([f64; 2]) -> usize, here: usi
             None => k += 1,
         }
     }
+}
+
+/// One memory of each cell (`one_a_cell`), and no more than `PLACES`: the one worth least after doubt (towards `usual`)
+/// is forgotten (of two alike the older, then the first), never the one of the cell `here` the record stands on.
+pub fn trim(places: &mut Vec<Place>, cell: impl Fn([f64; 2]) -> usize, here: usize, usual: f64, (now, half): (u64, f64)) {
+    one_a_cell(places, &cell);
     while places.len() > PLACES {
         let worths = doubted(places, usual, now, half).enumerate().filter(|x| cell(places[x.0].at) != here);
         let least = worths.min_by(|a, b| a.1.total_cmp(&b.1).then(places[a.0].month.cmp(&places[b.0].month)));

@@ -6,7 +6,7 @@ use super::pile::Move;
 use super::pile_tests::{dry, middle, put, world};
 use super::place::{lived, Intakes, Moves};
 use crate::fauna::{self, Members};
-use crate::life::{Parts, Situated, Young, CARE_YOUNG, FUEL, MATTER};
+use crate::life::{memory, Parts, Place, Situated, Young, CARE_YOUNG, FUEL, MATTER};
 use crate::units::DAY;
 use crate::World;
 
@@ -172,4 +172,82 @@ fn a_memory_holds_how_many_lived_on_the_cell() {
         w.life.cells.iter().flat_map(|c| &c.situated).map(|g| (g.id, g.places[0].own, g.places[0].others)).collect();
     held.sort_by_key(|x| x.0);
     assert_eq!(held, [(1, 1.0, 3.0), (2, 3.0, 1.0), (3, 2.0, 0.0)]);
+}
+
+/// A record to be landed: its number, whether it stands at the one place, and the places it remembers, each by which
+/// place it is of, the month of it and what that month left.
+type Teller = (u64, bool, Vec<(usize, u64, f64)>);
+
+/// The records `tellers` after their landing, by their numbers: the places each then remembers, in the order of the
+/// places. Of those at the one place, the one numbered `childless` has a young and no adult.
+fn told(tellers: &[Teller], childless: u64) -> Vec<Vec<(usize, u64, f64)>> {
+    let mut w = world();
+    let cells = dry(&w);
+    let (here, off) = (middle(&w, cells[1]), middle(&w, cells[0]));
+    w.time += 9 * w.cfg.calendar().month;
+    // (The places remembered are on cells of their own.)
+    let of = |k: usize| middle(&w, cells[2 + k]);
+    let ats: Vec<[f64; 2]> = (0..24).map(of).collect();
+    for (id, there, known) in tellers {
+        let (cell, at) = if *there { (cells[1], here) } else { (cells[0], off) };
+        put(&mut w, cell, at, *id, 1.0);
+        let g = w.life.cells[cell].situated.last_mut().expect("just put");
+        g.places = known.iter().map(|&(k, month, worth)| Place { at: ats[k], month, worth, ..Place::default() }).collect();
+        if *id == childless {
+            let genes = g.genes;
+            let child = young(&w, &genes);
+            let g = w.life.cells[cell].situated.last_mut().expect("just put");
+            (g.adults, g.young) = (Default::default(), vec![child]);
+        }
+    }
+    w.life.numbered = tellers.len() as u64;
+    land(&mut w, &Moves::new());
+    let mut all: Vec<&Situated> = w.life.cells.iter().flat_map(|c| &c.situated).collect();
+    all.sort_by_key(|g| g.id);
+    let which = |x: &Place| (ats.iter().position(|&at| at == x.at).expect("a place told of"), x.month, x.worth);
+    let known = |g: &&Situated| {
+        let mut known: Vec<_> = g.places.iter().map(which).collect();
+        known.sort_by_key(|x| x.0);
+        known
+    };
+    all.iter().map(known).collect()
+}
+
+/// Records with an adult at one place learn the places the others remember, of each the latest memory; of two of one
+/// month each keeps its own, and who had none is told that of the lower number. Who stands elsewhere learns nothing and
+/// tells nothing, and so does one with no adult.
+#[test]
+fn records_at_one_place_tell_each_other_the_places_they_remember() {
+    let known = told(
+        &[
+            (1, true, vec![(0, 1, 1.0), (2, 1, 1.0), (5, 3, 1.0)]),
+            (2, true, vec![(1, 1, 1.0), (2, 2, 2.0), (5, 3, 2.0)]),
+            (3, false, vec![(3, 1, 1.0)]),
+            (4, true, vec![(4, 1, 1.0)]),
+            (5, true, vec![]),
+        ],
+        4,
+    );
+    let together = |five: f64| vec![(0, 1, 1.0), (1, 1, 1.0), (2, 2, 2.0), (5, 3, five)];
+    assert_eq!(known, [together(1.0), together(2.0), vec![(3, 1, 1.0)], vec![(4, 1, 1.0)], together(1.0)]);
+}
+
+/// Who knows what does not turn on the numbers of the records that tell it.
+#[test]
+fn what_is_told_does_not_turn_on_who_tells_first() {
+    let places = [vec![(0, 1, 1.0)], vec![(1, 2, 2.0), (0, 4, 4.0)], vec![(2, 3, 3.0)]];
+    let with = |ids: [u64; 3]| told(&[0, 1, 2].map(|k| (ids[k], true, places[k].clone())), 0);
+    let together = vec![(0, 4, 4.0), (1, 2, 2.0), (2, 3, 3.0)];
+    for ids in [[1, 2, 3], [3, 2, 1], [2, 3, 1]] {
+        assert_eq!(with(ids), vec![together.clone(); 3], "numbered {ids:?}");
+    }
+}
+
+/// A record told of more places than it can hold keeps the best of them.
+#[test]
+fn a_record_told_of_many_places_keeps_no_more_than_it_holds() {
+    let from = |first: usize| -> Vec<(usize, u64, f64)> { (first..first + memory::PLACES).map(|k| (k, 8, k as f64)).collect() };
+    let known = told(&[(1, true, from(0)), (2, true, from(memory::PLACES))], 0);
+    let best = from(memory::PLACES);
+    assert_eq!(known, [best.clone(), best]);
 }
